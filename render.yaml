@@ -3,42 +3,16 @@
 # collector (t.syruvia.com). Four cron services run the syncs in src/lib/jobs.
 
 envVarGroups:
+  # Platform sign-ins and keys are added on the dashboard's Connections page and
+  # stored encrypted in the database with CONNECTIONS_SECRET (generated here).
   - name: syruvia-analytics-secrets
     envVars:
+      - key: CONNECTIONS_SECRET
+        generateValue: true
       - key: SHOPIFY_STORE_DOMAIN
         value: syruvia.myshopify.com
-      - key: SHOPIFY_CLIENT_ID
-        sync: false
-      - key: SHOPIFY_CLIENT_SECRET
-        sync: false
-      - key: INVENTORY_HUB_URL
-        sync: false
-      - key: INVENTORY_HUB_API_KEY
-        sync: false
-      - key: META_ACCESS_TOKEN
-        sync: false
       - key: META_AD_ACCOUNTS
         value: "734704884820822,2785909231791494"
-      - key: GOOGLE_ADS_DEVELOPER_TOKEN
-        sync: false
-      - key: GOOGLE_ADS_CLIENT_ID
-        sync: false
-      - key: GOOGLE_ADS_CLIENT_SECRET
-        sync: false
-      - key: GOOGLE_ADS_REFRESH_TOKEN
-        sync: false
-      - key: GOOGLE_ADS_CUSTOMER_IDS
-        sync: false
-      - key: GOOGLE_ADS_LOGIN_CUSTOMER_ID
-        sync: false
-      - key: TIKTOK_ACCESS_TOKEN
-        sync: false
-      - key: TIKTOK_ADVERTISER_IDS
-        sync: false
-      - key: KLAVIYO_API_KEY
-        sync: false
-      - key: ANTHROPIC_API_KEY
-        sync: false
       - key: STORE_TZ
         value: America/New_York
       - key: NODE_VERSION

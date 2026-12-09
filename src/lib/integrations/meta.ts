@@ -1,5 +1,6 @@
 // Meta Marketing API: ad-level daily insights and creatives.
-// Env: META_ACCESS_TOKEN (system user token, ads_read), META_AD_ACCOUNTS (comma list of numeric ids).
+// Auth: Connect Meta on the Connections page (or META_ACCESS_TOKEN + META_AD_ACCOUNTS).
+import { metaCreds } from "../connect/creds";
 import { markSync, num, replaceStats, upsertEntity, type StatRow } from "./ads-common";
 
 const V = process.env.META_API_VERSION || "v26.0";
@@ -34,9 +35,8 @@ const pick = (acts: Action[] | undefined, key?: "1d_view" | "7d_click") => {
 };
 
 export async function syncMeta(from: string, to: string) {
-  const token = process.env.META_ACCESS_TOKEN;
-  const accounts = (process.env.META_AD_ACCOUNTS || "").split(",").map((s) => s.trim().replace(/^act_/, "")).filter(Boolean);
-  if (!token || !accounts.length) throw new Error("Meta is not connected: set META_ACCESS_TOKEN and META_AD_ACCOUNTS");
+  const { token, accounts } = await metaCreds();
+  if (!token || !accounts.length) throw new Error("Meta is not connected: press Connect Meta on the Connections page and tick the ad accounts");
   let total = 0;
   try {
     for (const acct of accounts) {

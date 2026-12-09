@@ -4,12 +4,18 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
+import { anthropicKey } from "./connect/creds";
 
 const MODEL = process.env.AI_MODEL || "claude-opus-5-5";
-let client: Anthropic | null = null;
-const ai = () => (client ??= new Anthropic());
+let client: { key: string; c: Anthropic } | null = null;
+async function ai() {
+  const key = await anthropicKey();
+  if (!key) return (client ??= { key: "", c: new Anthropic() }).c; // ANTHROPIC_AUTH_TOKEN etc.
+  if (client?.key !== key) client = { key, c: new Anthropic({ apiKey: key }) };
+  return client.c;
+}
 
-export const aiEnabled = () => Boolean(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);
+export const aiEnabled = async () => Boolean((await anthropicKey()) || process.env.ANTHROPIC_AUTH_TOKEN);
 
 const SYSTEM = `You are the analyst inside Syruvia's own analytics dashboard. Syruvia sells flavored syrups (regular and sugar free), bundles and pumps on its Shopify store (syruvia.com), with Meta, Google Ads, TikTok and Klaviyo email/SMS as marketing.
 
@@ -33,7 +39,7 @@ const Digest = z.object({
 export type DigestT = z.infer<typeof Digest>;
 
 export async function explainDay(context: Record<string, unknown>): Promise<DigestT> {
-  const msg = await ai().beta.messages.parse({
+  const msg = await (await ai()).beta.messages.parse({
     model: MODEL,
     max_tokens: 16000,
     betas: ["server-side-fallback-2026-07-01"],
@@ -52,7 +58,7 @@ export async function explainDay(context: Record<string, unknown>): Promise<Dige
 }
 
 export async function askAnalyst(question: string, snapshot: Record<string, unknown>): Promise<string> {
-  const msg = await ai().beta.messages.create({
+  const msg = await (await ai()).beta.messages.create({
     model: MODEL,
     max_tokens: 8000,
     betas: ["server-side-fallback-2026-07-01"],

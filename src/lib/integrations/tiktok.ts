@@ -1,18 +1,23 @@
-// TikTok Marketing API v1.3 integrated report. Env: TIKTOK_ACCESS_TOKEN, TIKTOK_ADVERTISER_IDS (comma).
+// TikTok Marketing API v1.3 integrated report. Auth: Connect TikTok on the
+// Connections page (or TIKTOK_ACCESS_TOKEN + TIKTOK_ADVERTISER_IDS).
+import { tiktokCreds } from "../connect/creds";
 import { markSync, num, replaceStats, upsertEntity, type StatRow } from "./ads-common";
 
 const BASE = "https://business-api.tiktok.com/open_api/v1.3";
 
+let TOKEN = "";
 async function tt<T>(path: string, params: Record<string, string>): Promise<T> {
-  const r = await fetch(`${BASE}${path}?${new URLSearchParams(params)}`, { headers: { "Access-Token": process.env.TIKTOK_ACCESS_TOKEN! } });
+  const r = await fetch(`${BASE}${path}?${new URLSearchParams(params)}`, { headers: { "Access-Token": TOKEN } });
   const j = await r.json();
   if (j.code !== 0) throw new Error(`TikTok: ${j.message}`);
   return j.data as T;
 }
 
 export async function syncTikTok(from: string, to: string) {
-  const ids = (process.env.TIKTOK_ADVERTISER_IDS || "").split(",").map((s) => s.trim()).filter(Boolean);
-  if (!ids.length || !process.env.TIKTOK_ACCESS_TOKEN) throw new Error("TikTok is not connected");
+  const c = await tiktokCreds();
+  const ids = c.advertiserIds;
+  if (!ids.length || !c.token) throw new Error("TikTok is not connected: press Connect TikTok on the Connections page");
+  TOKEN = c.token;
   let total = 0;
   try {
     for (const adv of ids) {

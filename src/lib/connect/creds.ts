@@ -1,0 +1,56 @@
+// What each sync needs, from the Connections page first and env vars second.
+import { env, getConn, list } from "./store";
+
+const pick = (a?: string, b?: string) => a || b || "";
+
+export async function shopifyCreds() {
+  const c = await getConn("shopify");
+  return {
+    shop: pick(c.secrets.shop, env("SHOPIFY_STORE_DOMAIN")) || "syruvia.myshopify.com",
+    accessToken: pick(c.secrets.accessToken, env("SHOPIFY_ADMIN_TOKEN")),
+    clientId: pick(c.secrets.clientId, env("SHOPIFY_CLIENT_ID")),
+    clientSecret: pick(c.secrets.clientSecret, env("SHOPIFY_CLIENT_SECRET")),
+  };
+}
+
+export async function metaCreds() {
+  const c = await getConn("meta");
+  const token = pick(c.secrets.accessToken, env("META_ACCESS_TOKEN"));
+  const accounts = c.meta.selected?.length ? c.meta.selected : list(env("META_AD_ACCOUNTS"));
+  return { token, accounts: accounts.map((a) => a.replace(/^act_/, "")), appId: pick(c.secrets.clientId, env("META_APP_ID")), appSecret: pick(c.secrets.clientSecret, env("META_APP_SECRET")) };
+}
+
+export async function googleCreds() {
+  const c = await getConn("google");
+  return {
+    clientId: pick(c.secrets.clientId, env("GOOGLE_ADS_CLIENT_ID")),
+    clientSecret: pick(c.secrets.clientSecret, env("GOOGLE_ADS_CLIENT_SECRET")),
+    refreshToken: pick(c.secrets.refreshToken, env("GOOGLE_ADS_REFRESH_TOKEN")),
+    developerToken: pick(c.secrets.developerToken, env("GOOGLE_ADS_DEVELOPER_TOKEN")),
+    customerIds: (c.meta.selected?.length ? c.meta.selected : list(env("GOOGLE_ADS_CUSTOMER_IDS"))).map((s) => s.replace(/-/g, "")),
+    loginCustomerId: pick(c.secrets.loginCustomerId, env("GOOGLE_ADS_LOGIN_CUSTOMER_ID")).replace(/-/g, ""),
+  };
+}
+
+export async function tiktokCreds() {
+  const c = await getConn("tiktok");
+  return {
+    token: pick(c.secrets.accessToken, env("TIKTOK_ACCESS_TOKEN")),
+    advertiserIds: c.meta.selected?.length ? c.meta.selected : list(env("TIKTOK_ADVERTISER_IDS")),
+    appId: pick(c.secrets.clientId, env("TIKTOK_APP_ID")),
+    secret: pick(c.secrets.clientSecret, env("TIKTOK_APP_SECRET")),
+  };
+}
+
+export async function klaviyoKey() {
+  return pick((await getConn("klaviyo")).secrets.apiKey, env("KLAVIYO_API_KEY"));
+}
+
+export async function hubCreds() {
+  const c = await getConn("inventory_hub");
+  return { url: pick(c.secrets.url, env("INVENTORY_HUB_URL")).replace(/\/$/, ""), apiKey: pick(c.secrets.apiKey, env("INVENTORY_HUB_API_KEY")) };
+}
+
+export async function anthropicKey() {
+  return pick((await getConn("anthropic")).secrets.apiKey, env("ANTHROPIC_API_KEY"));
+}

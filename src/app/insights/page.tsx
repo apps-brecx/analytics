@@ -33,7 +33,7 @@ export default async function Insights({ searchParams }: { searchParams: SP }) {
   const overallHop = [[0, 2], [2, 3], [3, 5], [5, 9]].map(([a, b]) => (all?.steps[a] ? all.steps[b] / all.steps[a] : 0));
   const leaks = all ? findLeaks({ all, seg, by: "device", products, search, fric, landing, overallHop }) : [];
   const digest = digestRow?.data as (DigestT & { day: string }) | undefined;
-  const on = aiEnabled();
+  const on = await aiEnabled();
   const sp = JSON.stringify(Object.fromEntries(Object.entries(searchParams).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v])));
 
   return (

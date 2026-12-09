@@ -1,20 +1,21 @@
 // Shopify Admin GraphQL: orders, customers, products, sessions.
-// Auth: SHOPIFY_ADMIN_TOKEN (custom app token), or SHOPIFY_CLIENT_ID +
-// SHOPIFY_CLIENT_SECRET (Dev Dashboard app, client-credentials grant).
+// Auth: the token from Connect Shopify (Connections page), or SHOPIFY_ADMIN_TOKEN,
+// or the app's client id + secret (Dev Dashboard app, client-credentials grant).
 import { createHash } from "node:crypto";
+import { shopifyCreds } from "../connect/creds";
 import { prisma } from "../db";
 import { salesChannelKey } from "../channels";
 
-export const SHOP = process.env.SHOPIFY_STORE_DOMAIN || "syruvia.myshopify.com";
 export const API_VERSION = process.env.SHOPIFY_API_VERSION || "2026-01";
 
 let cached: { token: string; exp: number } | null = null;
-async function token(): Promise<string> {
-  if (process.env.SHOPIFY_ADMIN_TOKEN) return process.env.SHOPIFY_ADMIN_TOKEN;
-  if (cached && cached.exp > Date.now() + 60_000) return cached.token;
-  const id = process.env.SHOPIFY_CLIENT_ID, secret = process.env.SHOPIFY_CLIENT_SECRET;
-  if (!id || !secret) throw new Error("Shopify is not connected: set SHOPIFY_ADMIN_TOKEN or SHOPIFY_CLIENT_ID/SHOPIFY_CLIENT_SECRET");
-  const r = await fetch(`https://${SHOP}/admin/oauth/access_token`, {
+async function token(): Promise<{ shop: string; token: string }> {
+  const c = await shopifyCreds();
+  if (c.accessToken) return { shop: c.shop, token: c.accessToken };
+  if (cached && cached.exp > Date.now() + 60_000) return { shop: c.shop, token: cached.token };
+  const id = c.clientId, secret = c.clientSecret;
+  if (!id || !secret) throw new Error("Shopify is not connected: press Connect Shopify on the Connections page");
+  const r = await fetch(`https://${c.shop}/admin/oauth/access_token`, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ grant_type: "client_credentials", client_id: id, client_secret: secret }),
@@ -22,14 +23,15 @@ async function token(): Promise<string> {
   if (!r.ok) throw new Error(`Shopify token ${r.status}: ${await r.text()}`);
   const j = (await r.json()) as { access_token: string; expires_in?: number };
   cached = { token: j.access_token, exp: Date.now() + (j.expires_in ?? 3600) * 1000 };
-  return cached.token;
+  return { shop: c.shop, token: cached.token };
 }
 
 export async function shopifyGql<T>(query: string, variables: Record<string, unknown> = {}): Promise<T> {
   for (let attempt = 0; attempt < 5; attempt++) {
-    const r = await fetch(`https://${SHOP}/admin/api/${API_VERSION}/graphql.json`, {
+    const t = await token();
+    const r = await fetch(`https://${t.shop}/admin/api/${API_VERSION}/graphql.json`, {
       method: "POST",
-      headers: { "content-type": "application/json", "x-shopify-access-token": await token() },
+      headers: { "content-type": "application/json", "x-shopify-access-token": t.token },
       body: JSON.stringify({ query, variables }),
     });
     if (r.status === 429 || r.status >= 500) { await new Promise((s) => setTimeout(s, 1000 * 2 ** attempt)); continue; }

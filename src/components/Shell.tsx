@@ -6,7 +6,7 @@ import { FilterBar } from "./FilterBar";
 export const NAV: [string, string][] = [
   ["/", "Summary"], ["/live", "Live"], ["/attribution", "Attribution"], ["/journeys", "Journeys"], ["/funnel", "Funnel & drop-off"],
   ["/insights", "AI insights"], ["/products", "Products"], ["/customers", "Customers & LTV"], ["/creative", "Creative"], ["/email", "Email & SMS"],
-  ["/costs", "Costs"], ["/health", "Data health"], ["/settings", "Settings"],
+  ["/costs", "Costs"], ["/health", "Data health"], ["/connections", "Connections"], ["/settings", "Settings"],
 ];
 const ATTR_PAGES = new Set(["/", "/attribution", "/journeys", "/creative", "/email", "/customers"]);
 

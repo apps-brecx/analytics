@@ -1,24 +1,29 @@
-// Google Ads API (REST, GAQL). Env: GOOGLE_ADS_DEVELOPER_TOKEN, GOOGLE_ADS_CLIENT_ID, GOOGLE_ADS_CLIENT_SECRET,
-// GOOGLE_ADS_REFRESH_TOKEN, GOOGLE_ADS_CUSTOMER_IDS (comma), optional GOOGLE_ADS_LOGIN_CUSTOMER_ID (manager).
+// Google Ads API (REST, GAQL). Auth: Connect Google Ads on the Connections page
+// (or the GOOGLE_ADS_* env vars).
+import { googleCreds } from "../connect/creds";
 import { markSync, num, replaceStats, upsertEntity, type StatRow } from "./ads-common";
 
 const V = process.env.GOOGLE_ADS_API_VERSION || "v26";
 
-async function accessToken() {
+type G = Awaited<ReturnType<typeof googleCreds>>;
+export async function googleAccessToken(c: G) {
   const r = await fetch("https://oauth2.googleapis.com/token", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ client_id: process.env.GOOGLE_ADS_CLIENT_ID!, client_secret: process.env.GOOGLE_ADS_CLIENT_SECRET!, refresh_token: process.env.GOOGLE_ADS_REFRESH_TOKEN!, grant_type: "refresh_token" }) });
+    body: new URLSearchParams({ client_id: c.clientId, client_secret: c.clientSecret, refresh_token: c.refreshToken, grant_type: "refresh_token" }) });
   const j = await r.json();
   if (!j.access_token) throw new Error(`Google OAuth: ${JSON.stringify(j).slice(0, 200)}`);
   return j.access_token as string;
 }
 
-async function search(customer: string, token: string, query: string) {
+export const googleHeaders = (c: G, token: string) => ({ authorization: `Bearer ${token}`, "developer-token": c.developerToken, "content-type": "application/json", ...(c.loginCustomerId ? { "login-customer-id": c.loginCustomerId } : {}) });
+export const GOOGLE_ADS_BASE = `https://googleads.googleapis.com/${V}`;
+
+async function search(c: G, customer: string, token: string, query: string) {
   const out: Record<string, Record<string, unknown>>[] = [];
   let pageToken: string | undefined;
   do {
     const r = await fetch(`https://googleads.googleapis.com/${V}/customers/${customer}/googleAds:search`, {
       method: "POST",
-      headers: { authorization: `Bearer ${token}`, "developer-token": process.env.GOOGLE_ADS_DEVELOPER_TOKEN!, "content-type": "application/json", ...(process.env.GOOGLE_ADS_LOGIN_CUSTOMER_ID ? { "login-customer-id": process.env.GOOGLE_ADS_LOGIN_CUSTOMER_ID } : {}) },
+      headers: googleHeaders(c, token),
       body: JSON.stringify({ query, pageToken }),
     });
     const j = await r.json();
@@ -30,17 +35,18 @@ async function search(customer: string, token: string, query: string) {
 }
 
 export async function syncGoogle(from: string, to: string) {
-  const ids = (process.env.GOOGLE_ADS_CUSTOMER_IDS || "").split(",").map((s) => s.replace(/-/g, "").trim()).filter(Boolean);
-  if (!ids.length || !process.env.GOOGLE_ADS_DEVELOPER_TOKEN) throw new Error("Google Ads is not connected");
-  const token = await accessToken();
+  const c = await googleCreds();
+  const ids = c.customerIds;
+  if (!ids.length || !c.developerToken || !c.refreshToken) throw new Error("Google Ads is not connected: press Connect Google Ads on the Connections page");
+  const token = await googleAccessToken(c);
   let total = 0;
   try {
     for (const cid of ids) {
       // ad_group level covers Search/Shopping; Performance Max has no ad groups, so campaigns are added separately.
-      const ag = await search(cid, token, `SELECT segments.date, campaign.id, campaign.name, campaign.status, campaign.advertising_channel_type, ad_group.id, ad_group.name,
+      const ag = await search(c, cid, token, `SELECT segments.date, campaign.id, campaign.name, campaign.status, campaign.advertising_channel_type, ad_group.id, ad_group.name,
         metrics.cost_micros, metrics.impressions, metrics.clicks, metrics.conversions, metrics.conversions_value, metrics.view_through_conversions
         FROM ad_group WHERE segments.date BETWEEN '${from}' AND '${to}' AND metrics.impressions > 0`);
-      const pmax = await search(cid, token, `SELECT segments.date, campaign.id, campaign.name, campaign.status, campaign.advertising_channel_type,
+      const pmax = await search(c, cid, token, `SELECT segments.date, campaign.id, campaign.name, campaign.status, campaign.advertising_channel_type,
         metrics.cost_micros, metrics.impressions, metrics.clicks, metrics.conversions, metrics.conversions_value, metrics.view_through_conversions
         FROM campaign WHERE segments.date BETWEEN '${from}' AND '${to}' AND campaign.advertising_channel_type = 'PERFORMANCE_MAX' AND metrics.impressions > 0`);
       const rows: StatRow[] = [];

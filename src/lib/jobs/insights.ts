@@ -8,7 +8,7 @@ import { dailyStore } from "../metrics";
 import { contributions, rateZ, robustZ } from "../anomaly";
 import { FUNNEL } from "../events";
 import { findLeaks, friction, funnel, landingPages, productFunnel, searches } from "../funnel";
-import { explainDay } from "../ai";
+import { aiEnabled, explainDay } from "../ai";
 
 const n = (v: unknown) => (v == null ? 0 : Number(v));
 const Z = 2.5;
@@ -109,7 +109,7 @@ export async function runInsights(opts: { day?: string; ai?: boolean } = {}) {
   if (findings.length) {
     await prisma.anomaly.createMany({ data: findings.map((f) => ({ metric: f.metric, segment: (f.segment ?? undefined) as Prisma.InputJsonValue | undefined, period: day, expected: f.expected, actual: f.actual, zScore: f.z, direction: f.direction, evidence: { label: f.label, good: f.good, ...f.evidence } as Prisma.InputJsonValue })) });
   }
-  if (opts.ai === false || !(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN)) return { day, anomalies: findings.length, ai: "skipped" };
+  if (opts.ai === false || !(await aiEnabled())) return { day, anomalies: findings.length, ai: "skipped" };
 
   // Context for the explanation: yesterday's funnel, top leaks over the last 7 days, friction, searches, products.
   const week = { from: addDayKey(day, -6), to: day };

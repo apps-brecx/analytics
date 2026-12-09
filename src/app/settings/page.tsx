@@ -3,26 +3,18 @@ import { prisma } from "@/lib/db";
 import { CARDS, SECTIONS } from "@/lib/metrics";
 import { JOBS } from "@/lib/jobs";
 import { SURVEY_OPTIONS } from "@/lib/survey";
+import { PROVIDERS } from "@/lib/connect/providers";
+import { status } from "@/lib/connect/status";
 import { saveBoard, saveIncrementality, saveSurvey, saveTargets } from "../actions/settings";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
 
-const CONNECTIONS: { name: string; env: string[]; what: string }[] = [
-  { name: "Shopify", env: ["SHOPIFY_CLIENT_ID|SHOPIFY_ADMIN_TOKEN"], what: "Orders, products, sales channels, sessions" },
-  { name: "Inventory Hub (COGS)", env: ["INVENTORY_HUB_URL", "INVENTORY_HUB_API_KEY"], what: "Product costs and shipping label costs" },
-  { name: "Meta Ads", env: ["META_ACCESS_TOKEN", "META_AD_ACCOUNTS"], what: "Spend, ads and Meta's own purchase claims" },
-  { name: "Google Ads", env: ["GOOGLE_ADS_DEVELOPER_TOKEN", "GOOGLE_ADS_REFRESH_TOKEN", "GOOGLE_ADS_CUSTOMER_IDS"], what: "Spend and conversions" },
-  { name: "TikTok Ads", env: ["TIKTOK_ACCESS_TOKEN", "TIKTOK_ADVERTISER_IDS"], what: "Spend and conversions" },
-  { name: "Klaviyo", env: ["KLAVIYO_API_KEY"], what: "Email and SMS campaigns and flows" },
-  { name: "AI analyst (Claude)", env: ["ANTHROPIC_API_KEY"], what: "Daily digest and questions" },
-];
-const has = (e: string) => e.split("|").some((x) => Boolean(process.env[x]));
-
 export default async function Settings({ searchParams }: { searchParams: SP }) {
-  const [settings, syncs] = await Promise.all([
+  const [settings, syncs, conns] = await Promise.all([
     prisma.setting.findMany({ where: { key: { in: ["targets", "board_cards", "incrementality_factors", "survey_question", "attribution_model"] } } }),
     prisma.syncStatus.findMany(),
+    Promise.all(PROVIDERS.map((p) => status(p.id))),
   ]);
   const get = <T,>(k: string, d: T) => (settings.find((s) => s.key === k)?.value as T) ?? d;
   const targets = get<Record<string, number>>("targets", {});
@@ -36,19 +28,19 @@ export default async function Settings({ searchParams }: { searchParams: SP }) {
       <h1 className="page">Settings</h1>
 
       <section className="card overflow-x-auto p-4">
-        <h2 className="section mb-2">Connections</h2>
+        <div className="mb-2 flex items-center justify-between">
+          <h2 className="section">Connections</h2>
+          <a href="/connections" className="btn btn-primary">Manage connections</a>
+        </div>
         <table className="data">
           <thead><tr><th>Source</th><th>Brings in</th><th>Status</th></tr></thead>
           <tbody>
-            {CONNECTIONS.map((c) => {
-              const missing = c.env.filter((e) => !has(e));
-              return (
-                <tr key={c.name}>
-                  <td>{c.name}</td><td className="muted text-xs">{c.what}</td>
-                  <td className="text-xs">{missing.length ? <span className="text-[var(--bad-text)]">Not connected: set {missing.map((m) => m.split("|")[0]).join(", ")}</span> : <span className="text-[var(--good-text)]">Connected</span>}</td>
-                </tr>
-              );
-            })}
+            {PROVIDERS.map((p, i) => (
+              <tr key={p.id}>
+                <td><a href={`/connections#${p.id}`} className="underline">{p.name}</a></td><td className="muted text-xs">{p.brings}</td>
+                <td className={`text-xs ${conns[i].state === "connected" ? "text-[var(--good-text)]" : conns[i].state === "problem" ? "text-[var(--bad-text)]" : "muted"}`}>{conns[i].label}</td>
+              </tr>
+            ))}
           </tbody>
         </table>
       </section>

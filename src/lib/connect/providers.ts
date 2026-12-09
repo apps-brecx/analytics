@@ -1,0 +1,308 @@
+// The platforms on the Connections page: how to sign in (OAuth) or which key to
+// paste, and a quick check that the connection works.
+import Anthropic from "@anthropic-ai/sdk";
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { getConn, saveConn, type Meta, type Secrets } from "./store";
+import { hubCreds, klaviyoKey, shopifyCreds, googleCreds, metaCreds, tiktokCreds, anthropicKey } from "./creds";
+import { GOOGLE_ADS_BASE, googleAccessToken, googleHeaders } from "../integrations/google";
+
+export type ProviderId = "shopify" | "meta" | "google" | "tiktok" | "klaviyo" | "anthropic" | "inventory_hub";
+
+export const SHOPIFY_SCOPES = "read_orders,read_all_orders,read_products,read_customers,read_reports,read_analytics";
+const META_V = process.env.META_API_VERSION || "v26.0";
+const TT = "https://business-api.tiktok.com/open_api/v1.3";
+
+type Field = { key: string; label: string; secret?: boolean; placeholder?: string; optional?: boolean };
+export type Provider = {
+  id: ProviderId;
+  name: string;
+  brings: string;
+  oauth: boolean;
+  /** One-time app setup fields (OAuth apps) or the key fields (key-only platforms). */
+  fields: Field[];
+  /** Plain steps for the one-time setup, shown on the card. `{redirect}` is replaced. */
+  setup: string[];
+  setupLink?: { href: string; label: string };
+  /** Secret keys that survive Disconnect (the app setup). */
+  keep: string[];
+};
+
+export const PROVIDERS: Provider[] = [
+  {
+    id: "shopify", name: "Shopify", brings: "Orders, products, sales channels, sessions", oauth: true,
+    fields: [
+      { key: "clientId", label: "Client ID" },
+      { key: "clientSecret", label: "Client secret", secret: true },
+    ],
+    setup: [
+      "In the Shopify Dev Dashboard, create an app named Syruvia Analytics.",
+      "In its version settings set App URL to {origin}/connections and add the redirect URL {redirect}.",
+      `Scopes: ${SHOPIFY_SCOPES}. Release the version.`,
+      "Copy the Client ID and secret from Settings into the boxes here, then press Connect.",
+    ],
+    setupLink: { href: "https://dev.shopify.com/dashboard", label: "Open Shopify Dev Dashboard" },
+    keep: ["clientId", "clientSecret", "shop"],
+  },
+  {
+    id: "meta", name: "Meta Ads", brings: "Spend, ads and Meta's own purchase claims", oauth: true,
+    fields: [
+      { key: "clientId", label: "App ID" },
+      { key: "clientSecret", label: "App secret", secret: true },
+    ],
+    setup: [
+      "On developers.facebook.com create an app (type Business) under the Syruvia business.",
+      "Add Facebook Login for Business and the Marketing API to it.",
+      "Under Facebook Login settings add the redirect URL {redirect}.",
+      "Copy the App ID and App secret (App settings, Basic) here, then press Connect.",
+    ],
+    setupLink: { href: "https://developers.facebook.com/apps/", label: "Open Meta for Developers" },
+    keep: ["clientId", "clientSecret"],
+  },
+  {
+    id: "google", name: "Google Ads", brings: "Spend and conversions", oauth: true,
+    fields: [
+      { key: "clientId", label: "OAuth client ID" },
+      { key: "clientSecret", label: "OAuth client secret", secret: true },
+      { key: "developerToken", label: "Developer token", secret: true },
+      { key: "loginCustomerId", label: "Manager account ID (only if you use one)", optional: true, placeholder: "123-456-7890" },
+    ],
+    setup: [
+      "In Google Cloud (signed in with your syruvia.com Google account) create a project and enable the Google Ads API.",
+      "OAuth consent screen: user type Internal. Then Credentials, Create OAuth client ID, type Web application, redirect URL {redirect}.",
+      "In Google Ads go to Tools, API Center, and apply for a developer token (Basic access). Google approves it in 1 to 3 days.",
+      "Paste the client ID, secret and developer token here, then press Connect.",
+    ],
+    setupLink: { href: "https://console.cloud.google.com/apis/credentials", label: "Open Google Cloud credentials" },
+    keep: ["clientId", "clientSecret", "developerToken", "loginCustomerId"],
+  },
+  {
+    id: "tiktok", name: "TikTok Ads", brings: "Spend and conversions", oauth: true,
+    fields: [
+      { key: "clientId", label: "App ID" },
+      { key: "clientSecret", label: "Secret", secret: true },
+    ],
+    setup: [
+      "On TikTok for Business Developers, register as a developer and create an app.",
+      "Set the Advertiser redirect URL to {redirect} and tick the Ad account management and Reporting scopes.",
+      "TikTok reviews the app, usually in 1 to 2 days.",
+      "Copy the App ID and Secret here, then press Connect.",
+    ],
+    setupLink: { href: "https://business-api.tiktok.com/portal/apps", label: "Open TikTok developer portal" },
+    keep: ["clientId", "clientSecret"],
+  },
+  {
+    id: "klaviyo", name: "Klaviyo", brings: "Email and SMS campaigns and flows", oauth: false,
+    fields: [{ key: "apiKey", label: "Private API key", secret: true, placeholder: "pk_..." }],
+    setup: ["In Klaviyo: Settings, API keys, Create Private API Key, Read-only access. Paste it here."],
+    setupLink: { href: "https://www.klaviyo.com/settings/account/api-keys", label: "Open Klaviyo API keys" },
+    keep: [],
+  },
+  {
+    id: "anthropic", name: "AI analyst (Claude)", brings: "Daily digest and questions", oauth: false,
+    fields: [{ key: "apiKey", label: "Claude API key", secret: true, placeholder: "sk-ant-..." }],
+    setup: ["In the Claude Console: Settings, API keys, Create key. Paste it here."],
+    setupLink: { href: "https://console.anthropic.com/settings/keys", label: "Open Claude Console" },
+    keep: [],
+  },
+  {
+    id: "inventory_hub", name: "Inventory Hub (COGS)", brings: "Product costs and shipping label costs", oauth: false,
+    fields: [
+      { key: "url", label: "Inventory Hub address", placeholder: "https://..." },
+      { key: "apiKey", label: "Analytics key", secret: true },
+    ],
+    setup: ["The analytics key is the Inventory Hub setting ppc-api-key-analytics. Paste the hub's address and that key here."],
+    keep: [],
+  },
+];
+
+export const provider = (id: string) => PROVIDERS.find((p) => p.id === id);
+export const redirectUrl = (origin: string, id: string) => `${origin}/api/connect/${id}/callback`;
+
+// ---------- OAuth: where to send the user ----------
+
+export async function authorizeUrl(id: ProviderId, origin: string, state: string): Promise<string> {
+  const c = await getConn(id);
+  const clientId = c.secrets.clientId;
+  if (!clientId || !c.secrets.clientSecret) throw new Error("Fill in the app setup first.");
+  const redirect = redirectUrl(origin, id);
+  switch (id) {
+    case "shopify": {
+      const shop = (await shopifyCreds()).shop;
+      return `https://${shop}/admin/oauth/authorize?${new URLSearchParams({ client_id: clientId, scope: SHOPIFY_SCOPES, redirect_uri: redirect, state })}`;
+    }
+    case "meta":
+      return `https://www.facebook.com/${META_V}/dialog/oauth?${new URLSearchParams({ client_id: clientId, redirect_uri: redirect, state, scope: "ads_read,business_management", response_type: "code" })}`;
+    case "google":
+      return `https://accounts.google.com/o/oauth2/v2/auth?${new URLSearchParams({ client_id: clientId, redirect_uri: redirect, state, response_type: "code",
+        scope: "https://www.googleapis.com/auth/adwords", access_type: "offline", prompt: "consent", include_granted_scopes: "true" })}`;
+    case "tiktok":
+      return `https://business-api.tiktok.com/portal/auth?${new URLSearchParams({ app_id: clientId, state, redirect_uri: redirect })}`;
+    default:
+      throw new Error("This platform uses a key, not a sign-in.");
+  }
+}
+
+// ---------- OAuth: the callback ----------
+
+/** Shopify signs the callback query with the app secret (hex HMAC-SHA256 of the sorted params minus hmac). */
+export function shopifyHmacOk(params: URLSearchParams, secret: string): boolean {
+  const given = params.get("hmac") || "";
+  const msg = [...params.entries()].filter(([k]) => k !== "hmac" && k !== "signature").sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([k, v]) => `${k}=${v}`).join("&");
+  const want = createHmac("sha256", secret).update(msg).digest("hex");
+  return given.length === want.length && timingSafeEqual(Buffer.from(given), Buffer.from(want));
+}
+
+async function json(r: Response) {
+  const t = await r.text();
+  try { return JSON.parse(t); } catch { throw new Error(`${r.status} ${t.slice(0, 200)}`); }
+}
+
+export async function finishOAuth(id: ProviderId, params: URLSearchParams, origin: string) {
+  const c = await getConn(id);
+  const { clientId, clientSecret } = c.secrets;
+  const redirect = redirectUrl(origin, id);
+  const now = new Date().toISOString();
+  const code = params.get("code") || params.get("auth_code") || "";
+  if (!code) throw new Error(params.get("error_description") || params.get("error_message") || params.get("error") || "The sign-in was cancelled.");
+
+  if (id === "shopify") {
+    const shop = params.get("shop") || "";
+    if (!/^[a-z0-9][a-z0-9-]*\.myshopify\.com$/.test(shop)) throw new Error("Unexpected shop.");
+    if (!shopifyHmacOk(params, clientSecret)) throw new Error("Shopify's signature did not match. Check the client secret.");
+    const j = await json(await fetch(`https://${shop}/admin/oauth/access_token`, { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ client_id: clientId, client_secret: clientSecret, code }) }));
+    if (!j.access_token) throw new Error(`Shopify: ${JSON.stringify(j).slice(0, 200)}`);
+    await saveConn(id, { secrets: { shop, accessToken: j.access_token }, meta: { connectedAt: now, who: shop, scopes: j.scope ?? null, expiresAt: j.expires_in ? new Date(Date.now() + j.expires_in * 1000).toISOString() : null } });
+    await check(id);
+    return;
+  }
+
+  if (id === "meta") {
+    const G = `https://graph.facebook.com/${META_V}`;
+    const short = await json(await fetch(`${G}/oauth/access_token?${new URLSearchParams({ client_id: clientId, client_secret: clientSecret, redirect_uri: redirect, code })}`));
+    if (!short.access_token) throw new Error(`Meta: ${short.error?.message ?? "no token"}`);
+    // Swap for a 60-day token.
+    const long = await json(await fetch(`${G}/oauth/access_token?${new URLSearchParams({ grant_type: "fb_exchange_token", client_id: clientId, client_secret: clientSecret, fb_exchange_token: short.access_token })}`));
+    const tokenV = long.access_token || short.access_token;
+    const exp = long.expires_in ?? short.expires_in;
+    await saveConn(id, { secrets: { accessToken: tokenV }, meta: { connectedAt: now, expiresAt: exp ? new Date(Date.now() + exp * 1000).toISOString() : null } });
+    await refreshAccounts(id);
+    return;
+  }
+
+  if (id === "google") {
+    const j = await json(await fetch("https://oauth2.googleapis.com/token", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ code, client_id: clientId, client_secret: clientSecret, redirect_uri: redirect, grant_type: "authorization_code" }) }));
+    if (!j.refresh_token) throw new Error(`Google: ${j.error_description || j.error || "no refresh token came back; press Connect again"}`);
+    await saveConn(id, { secrets: { refreshToken: j.refresh_token }, meta: { connectedAt: now, expiresAt: null } });
+    await refreshAccounts(id);
+    return;
+  }
+
+  if (id === "tiktok") {
+    const j = await json(await fetch(`${TT}/oauth2/access_token/`, { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ app_id: clientId, secret: clientSecret, auth_code: code }) }));
+    if (j.code !== 0 || !j.data?.access_token) throw new Error(`TikTok: ${j.message ?? "no token"}`);
+    await saveConn(id, { secrets: { accessToken: j.data.access_token }, meta: { connectedAt: now, expiresAt: null } });
+    await refreshAccounts(id);
+    return;
+  }
+  throw new Error("Unknown platform");
+}
+
+// ---------- Ad accounts the sign-in can see ----------
+
+export async function refreshAccounts(id: ProviderId): Promise<void> {
+  const cur = await getConn(id);
+  let accounts: { id: string; name: string }[] = [];
+  let who: string | null = cur.meta.who ?? null;
+  const extra: Partial<Meta> = {};
+  let secrets: Secrets | undefined;
+
+  try {
+    if (id === "meta") {
+      const { token } = await metaCreds();
+      const G = `https://graph.facebook.com/${META_V}`;
+      const me = await json(await fetch(`${G}/me?${new URLSearchParams({ fields: "name", access_token: token })}`));
+      who = me.name ?? who;
+      const a = await json(await fetch(`${G}/me/adaccounts?${new URLSearchParams({ fields: "account_id,name,account_status", limit: "200", access_token: token })}`));
+      if (a.error) throw new Error(a.error.message);
+      accounts = (a.data ?? []).map((x: { account_id: string; name: string }) => ({ id: x.account_id, name: x.name }));
+    } else if (id === "google") {
+      const g = await googleCreds();
+      if (!g.developerToken) throw new Error("Signed in. Add the developer token to list the ad accounts.");
+      const t = await googleAccessToken(g);
+      const base = { ...g, loginCustomerId: "" };
+      const r = await json(await fetch(`${GOOGLE_ADS_BASE}/customers:listAccessibleCustomers`, { headers: googleHeaders(base, t) }));
+      if (r.error) throw new Error(r.error.message);
+      const ids: string[] = (r.resourceNames ?? []).map((n: string) => n.split("/")[1]);
+      for (const cid of ids) {
+        const q = await json(await fetch(`${GOOGLE_ADS_BASE}/customers/${cid}/googleAds:search`, { method: "POST", headers: googleHeaders(base, t),
+          body: JSON.stringify({ query: "SELECT customer_client.id, customer_client.descriptive_name, customer_client.manager, customer_client.level FROM customer_client WHERE customer_client.level <= 1" }) })).catch(() => null);
+        const rows: { customerClient: { id: string; descriptiveName?: string; manager?: boolean; level?: string } }[] = q?.results ?? [];
+        const self = rows.find((x) => String(x.customerClient.level ?? "0") === "0");
+        if (self?.customerClient.manager) {
+          // A manager account: list its client accounts and sign in through it.
+          for (const x of rows) if (!x.customerClient.manager) accounts.push({ id: String(x.customerClient.id), name: x.customerClient.descriptiveName || String(x.customerClient.id) });
+          if (!g.loginCustomerId) secrets = { loginCustomerId: cid };
+        } else {
+          accounts.push({ id: cid, name: self?.customerClient.descriptiveName || cid });
+        }
+      }
+      accounts = [...new Map(accounts.map((a) => [a.id, a])).values()];
+    } else if (id === "tiktok") {
+      const { token, appId, secret } = await tiktokCreds();
+      const j = await json(await fetch(`${TT}/oauth2/advertiser/get/?${new URLSearchParams({ app_id: appId, secret })}`, { headers: { "Access-Token": token } }));
+      if (j.code !== 0) throw new Error(`TikTok: ${j.message}`);
+      accounts = (j.data?.list ?? []).map((x: { advertiser_id: string; advertiser_name: string }) => ({ id: String(x.advertiser_id), name: x.advertiser_name }));
+    } else {
+      return check(id);
+    }
+  } catch (e) {
+    await saveConn(id, { meta: { check: { ok: false, at: new Date().toISOString(), message: (e as Error).message } } });
+    return;
+  }
+
+  // Keep earlier choices; on first connect pick every account (Meta: the ones already in use if known).
+  const known = new Set(accounts.map((a) => a.id));
+  let selected = (cur.meta.selected ?? []).filter((s) => known.has(s));
+  if (!selected.length) {
+    const preset = id === "meta" ? (process.env.META_AD_ACCOUNTS || "").split(",").map((s) => s.trim()).filter((s) => known.has(s)) : [];
+    selected = preset.length ? preset : accounts.map((a) => a.id);
+  }
+  await saveConn(id, { secrets, meta: { accounts, selected, who, ...extra,
+    check: { ok: accounts.length > 0, at: new Date().toISOString(), message: accounts.length ? `${accounts.length} ad account${accounts.length === 1 ? "" : "s"} found` : "Signed in, but no ad accounts are visible to this login" } } });
+}
+
+// ---------- Quick check ----------
+
+export async function check(id: ProviderId): Promise<void> {
+  let ok = true, message = "Working";
+  let who: string | undefined;
+  try {
+    if (id === "shopify") {
+      const c = await shopifyCreds();
+      const { shopifyGql } = await import("../integrations/shopify");
+      const d = await shopifyGql<{ shop: { name: string } }>("{ shop { name } }");
+      who = `${d.shop.name} (${c.shop})`;
+    } else if (id === "klaviyo") {
+      const r = await fetch("https://a.klaviyo.com/api/accounts/", { headers: { Authorization: `Klaviyo-API-Key ${await klaviyoKey()}`, revision: "2025-10-15", accept: "application/vnd.api+json" } });
+      if (!r.ok) throw new Error(`Klaviyo said ${r.status}. Check the key.`);
+      const j = await r.json();
+      who = j.data?.[0]?.attributes?.contact_information?.organization_name;
+    } else if (id === "anthropic") {
+      const key = await anthropicKey();
+      await new Anthropic({ apiKey: key }).models.list({ limit: 1 });
+    } else if (id === "inventory_hub") {
+      const { url, apiKey } = await hubCreds();
+      if (!/^https?:\/\//.test(url)) throw new Error("The address should start with https://");
+      const r = await fetch(`${url}/api/ppc/product-cogs?asOf=${new Date().toISOString().slice(0, 10)}`, { headers: { "x-api-key": apiKey } });
+      if (!r.ok) throw new Error(`Inventory Hub said ${r.status}${r.status === 401 ? ": the key does not match ppc-api-key-analytics" : ""}`);
+    } else {
+      return refreshAccounts(id);
+    }
+  } catch (e) {
+    ok = false; message = (e as Error).message.slice(0, 300);
+  }
+  await saveConn(id, { meta: { check: { ok, at: new Date().toISOString(), message }, ...(who ? { who } : {}) } });
+}

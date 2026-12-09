@@ -1,13 +1,14 @@
 // Inventory Hub (apps-brecx/Inventory-Hub) read-only cost API.
-// Auth: x-api-key = INVENTORY_HUB_API_KEY (the hub's ppc-api-key-analytics setting).
+// Auth: x-api-key = the key saved on the Connections page (or INVENTORY_HUB_API_KEY),
+// matching the hub's ppc-api-key-analytics setting.
 import { prisma } from "../db";
 import { addDayKey, todayKey } from "../tz";
-
-const BASE = (process.env.INVENTORY_HUB_URL || "").replace(/\/$/, "");
+import { hubCreds } from "../connect/creds";
 
 async function hub<T>(path: string): Promise<T> {
-  if (!BASE || !process.env.INVENTORY_HUB_API_KEY) throw new Error("Inventory Hub is not connected: set INVENTORY_HUB_URL and INVENTORY_HUB_API_KEY");
-  const r = await fetch(`${BASE}${path}`, { headers: { "x-api-key": process.env.INVENTORY_HUB_API_KEY } });
+  const { url, apiKey } = await hubCreds();
+  if (!url || !apiKey) throw new Error("Inventory Hub is not connected: add its address and key on the Connections page");
+  const r = await fetch(`${url}${path}`, { headers: { "x-api-key": apiKey } });
   if (!r.ok) throw new Error(`Inventory Hub ${path}: ${r.status} ${await r.text().catch(() => "")}`);
   return (await r.json()) as T;
 }

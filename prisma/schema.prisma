@@ -447,3 +447,13 @@ model Insight {
   impact    Float?
   data      Json?
 }
+
+// Platform sign-ins and keys added from the Connections page. `secret` is
+// AES-256-GCM encrypted JSON (CONNECTIONS_SECRET); `meta` holds only
+// non-secret details (account names, chosen accounts, expiry, last check).
+model Connection {
+  provider  String   @id
+  secret    String?
+  meta      Json     @default("{}")
+  updatedAt DateTime @updatedAt
+}

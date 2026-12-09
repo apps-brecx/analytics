@@ -1,18 +1,19 @@
 // Klaviyo Reporting API: campaign and flow performance (email + SMS) per day.
-// Env: KLAVIYO_API_KEY (private key, read-only scopes: campaigns, flows, metrics, reports).
+// Auth: the private key saved on the Connections page (or KLAVIYO_API_KEY); read-only scopes: campaigns, flows, metrics, reports.
 // The reporting endpoints are heavily rate limited (a few calls per minute, ~225/day),
 // so one run makes one campaign call and one flow call.
 import { Prisma } from "@prisma/client";
 import { prisma } from "../db";
 import { markSync, num } from "./ads-common";
+import { klaviyoKey } from "../connect/creds";
 import { addDayKey, eachDay, startOfDayUtc, dayKey } from "../tz";
 
 const BASE = "https://a.klaviyo.com/api";
 const REV = process.env.KLAVIYO_REVISION || "2025-10-15";
 
 async function k<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {
-  const key = process.env.KLAVIYO_API_KEY;
-  if (!key) throw new Error("Klaviyo is not connected: set KLAVIYO_API_KEY");
+  const key = await klaviyoKey();
+  if (!key) throw new Error("Klaviyo is not connected: add the key on the Connections page");
   for (let a = 0; a < 5; a++) {
     const r = await fetch(path.startsWith("http") ? path : BASE + path, {
       method: init?.method || "GET",
