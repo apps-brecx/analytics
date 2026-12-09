@@ -86,7 +86,7 @@ function host(u: string | null | undefined): string | null {
 }
 
 /** Classify how a session arrived, from its landing URL and referrer. */
-export function classifyLanding(l: Landing, ownHosts: string[] = ["syruvia.com", "syruvia.myshopify.com", "checkout.syruvia.com"]): Classified {
+export function classifyLanding(l: Landing, ownHosts: string[] = ["syruvia.com", "syruvia.myshopify.com", "1afd15-57.myshopify.com", "checkout.syruvia.com"]): Classified {
   let q: URLSearchParams;
   try { q = new URL(l.url).searchParams; } catch { q = new URLSearchParams(); }
   const g = (k: string) => q.get(k) || null;

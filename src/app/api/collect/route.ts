@@ -3,7 +3,7 @@ import { ingest, validBatch } from "@/lib/collector";
 
 export const dynamic = "force-dynamic";
 
-const ALLOWED = (process.env.PIXEL_ORIGINS || "https://syruvia.com,https://www.syruvia.com,https://syruvia.myshopify.com,https://checkout.syruvia.com,https://shop.app").split(",");
+const ALLOWED = (process.env.PIXEL_ORIGINS || "https://syruvia.com,https://www.syruvia.com,https://syruvia.myshopify.com,https://1afd15-57.myshopify.com,https://checkout.syruvia.com,https://shop.app").split(",");
 const COOKIE = "_sa_vid";
 const COOKIE_DOMAIN = process.env.PIXEL_COOKIE_DOMAIN || ".syruvia.com";
 

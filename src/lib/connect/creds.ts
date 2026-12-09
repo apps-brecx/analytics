@@ -6,7 +6,7 @@ const pick = (a?: string, b?: string) => a || b || "";
 export async function shopifyCreds() {
   const c = await getConn("shopify");
   return {
-    shop: pick(c.secrets.shop, env("SHOPIFY_STORE_DOMAIN")) || "syruvia.myshopify.com",
+    shop: pick(c.secrets.shop, env("SHOPIFY_STORE_DOMAIN")) || "1afd15-57.myshopify.com",
     accessToken: pick(c.secrets.accessToken, env("SHOPIFY_ADMIN_TOKEN")),
     clientId: pick(c.secrets.clientId, env("SHOPIFY_CLIENT_ID")),
     clientSecret: pick(c.secrets.clientSecret, env("SHOPIFY_CLIENT_SECRET")),

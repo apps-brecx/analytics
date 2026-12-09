@@ -1,11 +1,15 @@
 # Filled in by `shopify app config link`.
 name = "Syruvia Analytics"
 client_id = ""
-application_url = "https://analytics.syruvia.com"
+application_url = "https://analytics.syruvia.com/connections"
 embedded = false
 
 [access_scopes]
-scopes = ""
+# Must match the dashboard's needs, or deploying this app removes its read access.
+scopes = "read_orders,read_all_orders,read_products,read_customers,read_reports,read_analytics"
+
+[auth]
+redirect_urls = ["https://analytics.syruvia.com/api/connect/shopify/callback"]
 
 [build]
 include_config_on_deploy = true

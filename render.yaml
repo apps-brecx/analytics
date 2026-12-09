@@ -10,7 +10,7 @@ envVarGroups:
       - key: CONNECTIONS_SECRET
         generateValue: true
       - key: SHOPIFY_STORE_DOMAIN
-        value: syruvia.myshopify.com
+        value: 1afd15-57.myshopify.com
       - key: META_AD_ACCOUNTS
         value: "734704884820822,2785909231791494"
       - key: STORE_TZ
