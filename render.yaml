@@ -18,7 +18,7 @@ envVarGroups:
       - key: META_ACCESS_TOKEN
         sync: false
       - key: META_AD_ACCOUNTS
-        value: "1468580070608130,4093432564275012"
+        value: "734704884820822,2785909231791494"
       - key: GOOGLE_ADS_DEVELOPER_TOKEN
         sync: false
       - key: GOOGLE_ADS_CLIENT_ID
