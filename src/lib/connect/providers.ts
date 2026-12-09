@@ -48,6 +48,7 @@ export const PROVIDERS: Provider[] = [
     fields: [
       { key: "clientId", label: "App ID" },
       { key: "clientSecret", label: "App secret", secret: true },
+      { key: "configId", label: "Login configuration ID (Facebook Login for Business)", optional: true },
     ],
     setup: [
       "On developers.facebook.com create an app (type Business) under the Syruvia business.",
@@ -56,7 +57,7 @@ export const PROVIDERS: Provider[] = [
       "Copy the App ID and App secret (App settings, Basic) here, then press Connect.",
     ],
     setupLink: { href: "https://developers.facebook.com/apps/", label: "Open Meta for Developers" },
-    keep: ["clientId", "clientSecret"],
+    keep: ["clientId", "clientSecret", "configId"],
   },
   {
     id: "google", name: "Google Ads", brings: "Spend and conversions", oauth: true,
@@ -130,8 +131,11 @@ export async function authorizeUrl(id: ProviderId, origin: string, state: string
       const shop = (await shopifyCreds()).shop;
       return `https://${shop}/admin/oauth/authorize?${new URLSearchParams({ client_id: clientId, scope: SHOPIFY_SCOPES, redirect_uri: redirect, state })}`;
     }
-    case "meta":
-      return `https://www.facebook.com/${META_V}/dialog/oauth?${new URLSearchParams({ client_id: clientId, redirect_uri: redirect, state, scope: "ads_read,business_management", response_type: "code" })}`;
+    case "meta": {
+      // Business-type apps use a Facebook Login for Business configuration (config_id) instead of scope.
+      const how: Record<string, string> = c.secrets.configId ? { config_id: c.secrets.configId } : { scope: "ads_read,business_management" };
+      return `https://www.facebook.com/${META_V}/dialog/oauth?${new URLSearchParams({ client_id: clientId, redirect_uri: redirect, state, response_type: "code", ...how })}`;
+    }
     case "google":
       return `https://accounts.google.com/o/oauth2/v2/auth?${new URLSearchParams({ client_id: clientId, redirect_uri: redirect, state, response_type: "code",
         scope: "https://www.googleapis.com/auth/adwords", access_type: "offline", prompt: "consent", include_granted_scopes: "true" })}`;
