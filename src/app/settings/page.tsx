@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
 
 const CONNECTIONS: { name: string; env: string[]; what: string }[] = [
-  { name: "Shopify", env: ["SHOPIFY_ADMIN_TOKEN|SHOPIFY_CLIENT_ID"], what: "Orders, products, sales channels, sessions" },
+  { name: "Shopify", env: ["SHOPIFY_CLIENT_ID|SHOPIFY_ADMIN_TOKEN"], what: "Orders, products, sales channels, sessions" },
   { name: "Inventory Hub (COGS)", env: ["INVENTORY_HUB_URL", "INVENTORY_HUB_API_KEY"], what: "Product costs and shipping label costs" },
   { name: "Meta Ads", env: ["META_ACCESS_TOKEN", "META_AD_ACCOUNTS"], what: "Spend, ads and Meta's own purchase claims" },
   { name: "Google Ads", env: ["GOOGLE_ADS_DEVELOPER_TOKEN", "GOOGLE_ADS_REFRESH_TOKEN", "GOOGLE_ADS_CUSTOMER_IDS"], what: "Spend and conversions" },

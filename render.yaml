@@ -7,7 +7,9 @@ envVarGroups:
     envVars:
       - key: SHOPIFY_STORE_DOMAIN
         value: syruvia.myshopify.com
-      - key: SHOPIFY_ADMIN_TOKEN
+      - key: SHOPIFY_CLIENT_ID
+        sync: false
+      - key: SHOPIFY_CLIENT_SECRET
         sync: false
       - key: INVENTORY_HUB_URL
         sync: false
@@ -16,7 +18,7 @@ envVarGroups:
       - key: META_ACCESS_TOKEN
         sync: false
       - key: META_AD_ACCOUNTS
-        sync: false
+        value: "1468580070608130,4093432564275012"
       - key: GOOGLE_ADS_DEVELOPER_TOKEN
         sync: false
       - key: GOOGLE_ADS_CLIENT_ID
