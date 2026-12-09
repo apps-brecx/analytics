@@ -1,0 +1,179 @@
+import Link from "next/link";
+import { Shell } from "@/components/Shell";
+import { Stat } from "@/components/Stat";
+import { BarChart } from "@/components/BarChart";
+import { getFilters, qs } from "@/lib/filters";
+import { attributionTable, channelPlatform, modelComparison, surveyComparison, timeToConvert, LEVELS, type Level, type AttrRow } from "@/lib/attribution-report";
+import { ALL_MODELS, MODEL_LABELS } from "@/lib/attribution";
+import { channelLabel } from "@/lib/channels";
+import { surveyChannel } from "@/lib/survey";
+import { fmt } from "@/lib/format";
+
+export const dynamic = "force-dynamic";
+type SP = Record<string, string | string[] | undefined>;
+const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? null;
+
+const LEVEL_LABEL: Record<Level, string> = { channel: "Channels", campaign: "Campaigns", adset: "Ad sets", ad: "Ads" };
+
+export default async function Attribution({ searchParams }: { searchParams: SP }) {
+  const f = await getFilters(searchParams);
+  const channel = one(searchParams.channel);
+  const platform = channel ? channelPlatform(channel) : null;
+  const level: Level = platform && LEVELS.includes(one(searchParams.level) as Level) ? (one(searchParams.level) as Level) : "channel";
+  const [rows, grid, ttc, survey] = await Promise.all([
+    attributionTable({ range: f.range, channels: f.channels, model: f.model, window: f.window, level, channel }),
+    level === "channel" ? modelComparison(f.range, f.channels, f.window) : Promise.resolve(null),
+    level === "channel" ? timeToConvert(f.range, f.channels) : Promise.resolve([]),
+    level === "channel" ? surveyComparison(f.range, f.channels, f.window) : Promise.resolve(null),
+  ]);
+  const answered = survey ? survey.answers.reduce((s, a) => s + a.n, 0) : 0;
+  const sv = new Map<string, { said: number; answers: string[]; last: number; house: number }>();
+  const svGet = (c: string) => { if (!sv.has(c)) sv.set(c, { said: 0, answers: [], last: 0, house: 0 }); return sv.get(c)!; };
+  for (const a of survey?.answers ?? []) { const r = svGet(surveyChannel(a.answer) ?? "other"); r.said += a.n; r.answers.push(a.answer); }
+  for (const c of survey?.credits ?? []) { const r = svGet(c.channel); if (c.model === "house") r.house += c.w; else r.last += c.w; }
+  const tot = rows.reduce((s, r) => ({ spend: s.spend + r.spend, revenue: s.revenue + r.revenue, orders: s.orders + r.orders, newOrders: s.newOrders + r.newOrders, profit: s.profit + r.profit, platValue: s.platValue + r.platValue }), { spend: 0, revenue: 0, orders: 0, newOrders: 0, profit: 0, platValue: 0 });
+  const link = (over: Record<string, string | null>) => `/attribution${qs(f, { channel, level: level === "channel" ? null : level, ...over })}`;
+
+  return (
+    <Shell path="/attribution" sp={searchParams}>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h1 className="page">Attribution</h1>
+        <span className="muted text-sm">{MODEL_LABELS[f.model as keyof typeof MODEL_LABELS]} model · {f.window}-day click window · {f.range.from} to {f.range.to}</span>
+      </div>
+
+      <nav className="flex flex-wrap items-center gap-2 text-sm" aria-label="Level">
+        <Link href={link({ channel: null, level: null })} className={`rounded-md border px-3 py-1 ${level === "channel" ? "bg-[var(--grid)] font-medium" : ""}`}>All channels</Link>
+        {platform && (["campaign", "adset", "ad"] as Level[]).map((l) => (
+          <Link key={l} href={link({ level: l })} className={`rounded-md border px-3 py-1 ${level === l ? "bg-[var(--grid)] font-medium" : ""}`}>{channelLabel(channel!)}: {LEVEL_LABEL[l]}</Link>
+        ))}
+        {!platform && <span className="muted text-xs">Click a paid channel to see its campaigns, ad sets and ads.</span>}
+      </nav>
+
+      <section className="grid grid-cols-2 gap-3 md:grid-cols-5">
+        <Stat label="Spend" v={fmt(tot.spend, "money")} />
+        <Stat label="Revenue credited" v={fmt(tot.revenue, "money")} />
+        <Stat label="Blended ROAS" v={tot.spend ? fmt(tot.revenue / tot.spend, "ratio") : "–"} />
+        <Stat label="Orders credited" v={fmt(tot.orders, "int")} />
+        <Stat label="Platforms claim" v={tot.platValue ? fmt(tot.platValue, "money") : "–"} hint={tot.platValue && tot.revenue ? `${fmt(tot.platValue / tot.revenue, "ratio")} what we credit` : undefined} />
+      </section>
+
+      <section className="card overflow-x-auto p-4">
+        <h2 className="section mb-2">{level === "channel" ? "By channel" : `${channelLabel(channel!)} by ${level === "adset" ? "ad set" : level}`}</h2>
+        <AttrTable rows={rows} level={level} drill={(r) => (level === "channel" && r.platform ? link({ channel: r.channel, level: "campaign" }) : null)} />
+        <p className="muted mt-2 text-xs">
+          Credited revenue is split so every order counts once: the columns add up to real net sales. &quot;Platform claim&quot; is what Meta, Google, TikTok or Klaviyo say they drove.
+          NC = new customers. CPA = spend per credited order. Profit after ads = credited revenue minus COGS, shipping, fees and the spend.
+        </p>
+      </section>
+
+      {grid && Object.keys(grid).length > 0 && (
+        <section className="card overflow-x-auto p-4">
+          <h2 className="section mb-2">Same sales, every model</h2>
+          <table className="data">
+            <thead><tr><th>Channel</th>{ALL_MODELS.map((m) => <th key={m} className="num"><Link href={`/attribution${qs(f, { model: m })}`} className={m === f.model ? "font-semibold underline" : "underline"}>{MODEL_LABELS[m]}</Link></th>)}</tr></thead>
+            <tbody>
+              {Object.entries(grid).sort((a, b) => (b[1].house ?? 0) - (a[1].house ?? 0)).map(([ch, by]) => {
+                const vals = ALL_MODELS.map((m) => by[m] ?? 0), max = Math.max(...vals), min = Math.min(...vals);
+                return (
+                  <tr key={ch}>
+                    <td>{channelLabel(ch)}</td>
+                    {ALL_MODELS.map((m, i) => (
+                      <td key={m} className={`num ${vals[i] === max && max !== min ? "font-semibold" : ""}`}>{fmt(vals[i], "money")}</td>
+                    ))}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          <p className="muted mt-2 text-xs">Bold = the model that gives this channel the most credit. A channel that only looks good under first click starts journeys; one that only looks good under last click closes them.</p>
+        </section>
+      )}
+
+      {answered > 0 && (
+        <section className="card overflow-x-auto p-4">
+          <h2 className="section mb-1">What customers say vs what clicks show</h2>
+          <p className="muted mb-2 text-xs">{fmt(answered, "int")} survey answers ({survey!.webOrders ? fmt(answered / survey!.webOrders, "pct") : "–"} of online orders). Same orders in every column.</p>
+          <table className="data">
+            <thead><tr><th>Channel</th><th>Answers</th><th className="num">Customers say</th><th className="num">Last click</th><th className="num">House</th><th>Read</th></tr></thead>
+            <tbody>
+              {[...sv.entries()].sort((a, b) => b[1].said - a[1].said).map(([c, r]) => {
+                const said = r.said / answered, last = r.last / answered, house = r.house / answered;
+                const read = said > last * 1.5 && said > 0.03 ? "Clicks under-count it (views, word of mouth)" : last > said * 1.5 && last > 0.03 ? "Gets click credit people don't remember" : "";
+                return (
+                  <tr key={c}>
+                    <td>{c === "other" ? "Other" : channelLabel(c)}</td>
+                    <td className="muted max-w-[16rem] truncate text-xs">{r.answers.join(", ")}</td>
+                    <td className="num">{fmt(said, "pct")}</td>
+                    <td className="num">{fmt(last, "pct")}</td>
+                    <td className="num">{fmt(house, "pct")}</td>
+                    <td className="text-xs">{read}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </section>
+      )}
+
+      {ttc.length > 0 && (
+        <section className="card p-4">
+          <h2 className="section mb-2">Time from first visit to purchase</h2>
+          <BarChart data={ttc.map((t) => ({ bucket: t.bucket.slice(2), orders: Number(t.orders) }))} x="bucket" y="orders" label="Orders" />
+          <p className="muted mt-1 text-xs">Only orders our pixel saw. Long gaps mean a longer click window gives a fairer picture.</p>
+        </section>
+      )}
+
+      <section className="card p-4 text-sm">
+        <h2 className="section mb-2">How the House model works</h2>
+        <ol className="list-decimal space-y-1 pl-5">
+          <li>Starts from the data-driven (Markov) model: a channel earns credit by how much buying drops when it is removed from real customer paths.</li>
+          <li>Corrects with the post-purchase survey (&quot;How did you hear about us?&quot;), which catches views and word of mouth that clicks miss. The correction is capped at half to double and grows in trust up to 400 answers.</li>
+          <li>Applies the incrementality factor from lift tests when one is set in Settings.</li>
+          <li>Rescales so each order still counts exactly once.</li>
+        </ol>
+      </section>
+    </Shell>
+  );
+}
+
+function AttrTable({ rows, level, drill }: { rows: AttrRow[]; level: Level; drill: (r: AttrRow) => string | null }) {
+  if (!rows.length) return <p className="muted text-sm">Nothing yet for these dates. Attribution runs nightly once orders, pixel and ad data exist.</p>;
+  return (
+    <table className="data">
+      <thead>
+        <tr>
+          <th>{level === "channel" ? "Channel" : "Name"}</th>
+          <th className="num">Spend</th><th className="num">Orders</th><th className="num">NC orders</th><th className="num">Revenue</th>
+          <th className="num">ROAS</th><th className="num">NC ROAS</th><th className="num">CPA</th><th className="num">NC CPA</th><th className="num">Profit after ads</th>
+          <th className="num">Platform claim</th><th className="num">Over-claim</th><th className="num">CTR</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((r) => {
+          const href = drill(r);
+          const name = level === "channel" ? channelLabel(r.channel) : r.name;
+          return (
+            <tr key={r.key}>
+              <td className="max-w-[22rem] truncate" title={name}>
+                {href ? <Link href={href} className="underline">{name}</Link> : name}
+                {r.status && r.status !== "ACTIVE" && r.status !== "ENABLED" && <span className="muted ml-1 text-xs">({r.status.toLowerCase()})</span>}
+              </td>
+              <td className="num">{r.spend ? fmt(r.spend, "money") : "–"}</td>
+              <td className="num">{r.orders.toFixed(1)}</td>
+              <td className="num">{r.newOrders.toFixed(1)}</td>
+              <td className="num">{fmt(r.revenue, "money")}</td>
+              <td className="num">{r.spend ? fmt(r.revenue / r.spend, "ratio") : "–"}</td>
+              <td className="num">{r.spend ? fmt(r.newRevenue / r.spend, "ratio") : "–"}</td>
+              <td className="num">{r.spend && r.orders ? fmt(r.spend / r.orders, "money") : "–"}</td>
+              <td className="num">{r.spend && r.newOrders ? fmt(r.spend / r.newOrders, "money") : "–"}</td>
+              <td className="num">{fmt(r.profit - r.spend, "money")}</td>
+              <td className="num">{r.platValue ? fmt(r.platValue, "money") : "–"}</td>
+              <td className="num">{r.platValue && r.revenue ? fmt(r.platValue / r.revenue, "ratio") : "–"}</td>
+              <td className="num">{r.impressions ? fmt(r.clicks / r.impressions, "pct") : "–"}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}

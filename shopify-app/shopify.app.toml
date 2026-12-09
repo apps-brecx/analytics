@@ -1,0 +1,11 @@
+# Filled in by `shopify app config link`.
+name = "Syruvia Analytics"
+client_id = ""
+application_url = "https://analytics.syruvia.com"
+embedded = false
+
+[access_scopes]
+scopes = ""
+
+[build]
+include_config_on_deploy = true

@@ -1,0 +1,113 @@
+import { Prisma } from "@prisma/client";
+import { Shell } from "@/components/Shell";
+import { Stat } from "@/components/Stat";
+import { TrendChart } from "@/components/TrendChart";
+import { getFilters } from "@/lib/filters";
+import { attributedByChannel, storeAgg } from "@/lib/metrics";
+import { MODEL_LABELS } from "@/lib/attribution";
+import { prisma } from "@/lib/db";
+import { eachDay, utcBounds, STORE_TZ } from "@/lib/tz";
+import { fmt } from "@/lib/format";
+
+export const dynamic = "force-dynamic";
+type SP = Record<string, string | string[] | undefined>;
+const n = (v: unknown) => (v == null ? 0 : Number(v));
+
+export default async function Email({ searchParams }: { searchParams: SP }) {
+  const f = await getFilters(searchParams);
+  const dateWhere = { gte: new Date(f.range.from), lte: new Date(f.range.to) };
+  const b = utcBounds(f.range);
+  const ch = f.channels.length ? Prisma.sql`AND o."channelKey" IN (${Prisma.join(f.channels)})` : Prisma.sql`AND false`;
+  const [byItem, daily, credited, attr, store, sync] = await Promise.all([
+    prisma.emailStatDaily.groupBy({ by: ["kind", "externalId", "name", "channel"], where: { date: dateWhere }, _sum: { recipients: true, opens: true, clicks: true, unsubscribes: true, platOrders: true, platRevenue: true }, _min: { date: true } }),
+    prisma.emailStatDaily.groupBy({ by: ["date"], where: { date: dateWhere }, _sum: { platRevenue: true } }),
+    prisma.$queryRaw<{ day: string; revenue: unknown }[]>`
+      SELECT to_char(o."processedAt" AT TIME ZONE ${STORE_TZ}, 'YYYY-MM-DD') AS day, SUM(c.revenue) revenue
+        FROM "AttributionCredit" c JOIN "Order" o ON o.id = c."orderId"
+       WHERE c.model = ${f.model} AND c.window = ${f.window} AND c.channel IN ('email','sms') AND o."processedAt" >= ${b.gte} AND o."processedAt" < ${b.lt} AND o."cancelledAt" IS NULL ${ch}
+       GROUP BY 1`,
+    attributedByChannel(f.range, f.channels, f.model, f.window),
+    storeAgg(f.range, f.channels),
+    prisma.syncStatus.findUnique({ where: { source: "klaviyo" } }),
+  ]);
+
+  const sum = (c: "email" | "sms", k: "recipients" | "opens" | "clicks" | "unsubscribes" | "platRevenue" | "platOrders") => byItem.filter((r) => r.channel === c).reduce((s, r) => s + n(r._sum[k]), 0);
+  const credit = (c: string) => n(attr.find((a) => a.channel === c)?.revenue);
+  const net = n(store.netSales);
+  const claim = Object.fromEntries(daily.map((d) => [d.date.toISOString().slice(0, 10), n(d._sum.platRevenue)]));
+  const cred = Object.fromEntries(credited.map((d) => [d.day, n(d.revenue)]));
+  const chart = eachDay(f.range.from, f.range.to).map((day) => ({ day, claim: Math.round(claim[day] ?? 0), credited: Math.round(cred[day] ?? 0) }));
+  const rows = byItem.map((r) => ({ ...r, s: Object.fromEntries(Object.entries(r._sum).map(([k, v]) => [k, n(v)])) as Record<string, number> }));
+  const campaigns = rows.filter((r) => r.kind === "campaign").sort((a, z) => +z._min.date! - +a._min.date!);
+  const flows = rows.filter((r) => r.kind === "flow").sort((a, z) => z.s.platRevenue - a.s.platRevenue);
+
+  if (!rows.length) {
+    return (
+      <Shell path="/email" sp={searchParams}>
+        <h1 className="page">Email & SMS</h1>
+        <div className="card p-4 text-sm">
+          {sync?.ok === false ? <>The Klaviyo sync failed: {sync.message}</> : <>No Klaviyo data for these dates yet. Add a read-only Klaviyo private API key (KLAVIYO_API_KEY) and the sync fills this page every 3 hours.</>}
+        </div>
+      </Shell>
+    );
+  }
+
+  return (
+    <Shell path="/email" sp={searchParams}>
+      <div className="flex items-baseline justify-between">
+        <h1 className="page">Email & SMS</h1>
+        <span className="muted text-sm">Klaviyo · credit by the {MODEL_LABELS[f.model]} model, {f.window}-day window</span>
+      </div>
+
+      {(["email", "sms"] as const).map((c) => {
+        const rec = sum(c, "recipients"), kRev = sum(c, "platRevenue"), hRev = credit(c);
+        return (
+          <section key={c} className="space-y-2">
+            <h2 className="section">{c === "email" ? "Email" : "SMS"}</h2>
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-8">
+              <Stat label="Sends" v={fmt(rec, "int")} />
+              {c === "email" && <Stat label="Open rate" v={rec ? fmt(sum(c, "opens") / rec, "pct") : "–"} hint="Apple Mail inflates opens" />}
+              <Stat label="Click rate" v={rec ? fmt(sum(c, "clicks") / rec, "pct") : "–"} />
+              <Stat label="Unsubscribe rate" v={rec ? fmt(sum(c, "unsubscribes") / rec, "pct") : "–"} />
+              <Stat label="Klaviyo says it drove" v={fmt(kRev, "money")} />
+              <Stat label="We credit" v={fmt(hRev, "money")} hint={kRev && hRev ? `Klaviyo claims ${fmt(kRev / hRev, "ratio")}` : undefined} />
+              <Stat label="Credited per 1,000 sends" v={rec ? fmt((hRev / rec) * 1000, "money") : "–"} />
+              <Stat label="Share of net sales" v={net ? fmt(hRev / net, "pct") : "–"} />
+            </div>
+          </section>
+        );
+      })}
+
+      <section className="card p-4">
+        <h2 className="section mb-2">Klaviyo&apos;s claim vs what we credit, by day</h2>
+        <TrendChart data={chart} series={[{ key: "claim", label: "Klaviyo claim", color: "var(--series-2)" }, { key: "credited", label: "Credited (email + SMS)", color: "var(--series-1)" }]} />
+        <p className="muted mt-1 text-xs">Klaviyo counts any order within 5 days of an open or click, so it claims sales other channels drove too.</p>
+      </section>
+
+      {[["Campaigns", campaigns], ["Flows", flows]].map(([title, list]) => (
+        <section key={title as string} className="card overflow-x-auto p-4">
+          <h2 className="section mb-2">{title as string}</h2>
+          <table className="data">
+            <thead><tr><th>Name</th><th>Type</th>{title === "Campaigns" && <th>Sent</th>}<th className="num">Sends</th><th className="num">Open rate</th><th className="num">Click rate</th><th className="num">Unsub rate</th><th className="num">Orders (Klaviyo)</th><th className="num">Revenue (Klaviyo)</th><th className="num">Per 1,000 sends</th></tr></thead>
+            <tbody>
+              {(list as typeof rows).map((r) => (
+                <tr key={r.kind + r.externalId + r.channel}>
+                  <td className="max-w-[24rem] truncate" title={r.name}>{r.name}</td>
+                  <td>{r.channel === "sms" ? "SMS" : "Email"}</td>
+                  {title === "Campaigns" && <td>{r._min.date?.toISOString().slice(0, 10)}</td>}
+                  <td className="num">{fmt(r.s.recipients, "int")}</td>
+                  <td className="num">{r.channel === "email" && r.s.recipients ? fmt(r.s.opens / r.s.recipients, "pct") : "–"}</td>
+                  <td className="num">{r.s.recipients ? fmt(r.s.clicks / r.s.recipients, "pct") : "–"}</td>
+                  <td className="num">{r.s.recipients ? fmt(r.s.unsubscribes / r.s.recipients, "pct") : "–"}</td>
+                  <td className="num">{fmt(r.s.platOrders, "int")}</td>
+                  <td className="num">{fmt(r.s.platRevenue, "money")}</td>
+                  <td className="num">{r.s.recipients ? fmt((r.s.platRevenue / r.s.recipients) * 1000, "money") : "–"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      ))}
+    </Shell>
+  );
+}

@@ -1,0 +1,7 @@
+{
+  "name": "syruvia-analytics-shopify-app",
+  "private": true,
+  "scripts": { "deploy": "shopify app deploy", "dev": "shopify app dev" },
+  "dependencies": { "@shopify/ui-extensions": "2026.4.x", "preact": "^10.26.0" },
+  "devDependencies": { "@shopify/cli": "^3.80.0" }
+}

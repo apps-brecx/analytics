@@ -1,0 +1,39 @@
+// Event names our pixel sends, and the funnel step each one proves.
+export const FUNNEL: { step: number; key: string; label: string }[] = [
+  { step: 1, key: "session_start", label: "Visited" },
+  { step: 2, key: "engaged", label: "Engaged (10s+ or interacted)" },
+  { step: 3, key: "product_viewed", label: "Viewed a product" },
+  { step: 4, key: "add_to_cart", label: "Added to cart" },
+  { step: 5, key: "cart_viewed", label: "Viewed cart" },
+  { step: 6, key: "checkout_started", label: "Started checkout" },
+  { step: 7, key: "checkout_contact_info_submitted", label: "Entered contact info" },
+  { step: 8, key: "checkout_shipping_info_submitted", label: "Chose shipping" },
+  { step: 9, key: "payment_info_submitted", label: "Entered payment" },
+  { step: 10, key: "checkout_completed", label: "Purchased" },
+];
+export const STEP_OF: Record<string, number> = Object.fromEntries(FUNNEL.map((f) => [f.key, f.step]));
+STEP_OF.page_view = 1;
+STEP_OF.checkout_address_info_submitted = 7;
+
+export const EVENT_TYPES = new Set([
+  ...FUNNEL.map((f) => f.key), "page_view", "collection_viewed", "search_submitted", "remove_from_cart", "discount_tried",
+  "checkout_address_info_submitted", "scroll", "rage_click", "dead_click", "js_error", "web_vitals", "identify", "click", "form_abandon", "page_hidden",
+]);
+
+export type IncomingEvent = {
+  t: string;                    // type
+  ts?: number;                  // client ms
+  url?: string;
+  ref?: string | null;
+  p?: Record<string, unknown>;  // props
+};
+
+export type IncomingBatch = {
+  v: string;                    // visitor id
+  s: string;                    // session id
+  ua?: string;
+  sw?: number;                  // screen width
+  tz?: string;
+  lang?: string;
+  e: IncomingEvent[];
+};

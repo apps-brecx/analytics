@@ -1,0 +1,58 @@
+import { describe, expect, it } from "vitest";
+import { ALL_MODELS, creditsFor, houseFactors, markovWeights, type Touch } from "./attribution";
+
+const D = 86_400_000;
+const now = Date.UTC(2026, 11, 9);
+const touches: Touch[] = [
+  { ts: now - 10 * D, channel: "meta_paid", platform: "meta", campaignId: "c1", adId: "a1" },
+  { ts: now - 5 * D, channel: "email", platform: "klaviyo" },
+  { ts: now - 2 * D, channel: "direct" },
+  { ts: now - 1 * D, channel: "google_paid", platform: "google", campaignId: "g1" },
+  { ts: now - 40 * D, channel: "tiktok_paid" }, // outside 30d window
+];
+const sum = (cs: { weight: number }[]) => cs.reduce((a, c) => a + c.weight, 0);
+
+describe("rule models", () => {
+  it("every model sums to exactly 1", () => {
+    const w = { markov: { meta_paid: 0.5, email: 0.2, google_paid: 0.3 } };
+    for (const m of ALL_MODELS) expect(sum(creditsFor(m, touches, now, 30, w))).toBeCloseTo(1, 9);
+  });
+  it("first, last, last non-direct", () => {
+    expect(creditsFor("first_click", touches, now, 30)[0].channel).toBe("meta_paid");
+    expect(creditsFor("first_click", touches, now, 60)[0].channel).toBe("tiktok_paid");
+    expect(creditsFor("last_click", touches, now, 30)[0].channel).toBe("google_paid");
+    const t2 = [...touches.slice(0, 3)];
+    expect(creditsFor("last_click", t2, now, 30)[0].channel).toBe("direct");
+    expect(creditsFor("last_non_direct", t2, now, 30)[0].channel).toBe("email");
+  });
+  it("position gives 40/20/40", () => {
+    const cs = creditsFor("position", touches, now, 30);
+    expect(cs.find((c) => c.channel === "meta_paid")!.weight).toBeCloseTo(0.4);
+    expect(cs.find((c) => c.channel === "google_paid")!.weight).toBeCloseTo(0.4);
+    expect(cs.find((c) => c.channel === "email")!.weight).toBeCloseTo(0.1);
+  });
+  it("no touches goes to direct", () => {
+    expect(creditsFor("linear", [], now, 30)).toEqual([{ channel: "direct", weight: 1 }]);
+  });
+});
+
+describe("markov", () => {
+  it("gives more credit to channels that convert", () => {
+    const w = markovWeights([
+      { channels: ["meta_paid", "email"], converted: true, count: 30 },
+      { channels: ["meta_paid"], converted: false, count: 50 },
+      { channels: ["email"], converted: true, count: 10 },
+      { channels: ["google_paid"], converted: true, count: 20 },
+      { channels: ["tiktok_paid"], converted: false, count: 100 },
+    ]);
+    expect(Object.values(w).reduce((a, b) => a + b, 0)).toBeCloseTo(1);
+    expect(w.tiktok_paid).toBe(0);
+    expect(w.meta_paid).toBeGreaterThan(0);
+    expect(w.email).toBeGreaterThan(w.google_paid * 0.5);
+  });
+  it("house survey correction is capped", () => {
+    const h = houseFactors({ markov: { meta_paid: 0.5, email: 0.5 }, surveyShare: { meta_paid: 0.9, email: 0.1 }, clickShare: { meta_paid: 0.3, email: 0.7 }, surveyN: 1000 });
+    expect(h.meta_paid).toBeCloseTo(1.0); // 0.5 x cap 2
+    expect(h.email).toBeCloseTo(0.25);    // 0.5 x floor 0.5
+  });
+});

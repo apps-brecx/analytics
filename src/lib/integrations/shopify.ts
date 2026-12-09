@@ -1,0 +1,237 @@
+// Shopify Admin GraphQL: orders, customers, products, sessions.
+// Auth: SHOPIFY_ADMIN_TOKEN (custom app token), or SHOPIFY_CLIENT_ID +
+// SHOPIFY_CLIENT_SECRET (Dev Dashboard app, client-credentials grant).
+import { createHash } from "node:crypto";
+import { prisma } from "../db";
+import { salesChannelKey } from "../channels";
+
+export const SHOP = process.env.SHOPIFY_STORE_DOMAIN || "syruvia.myshopify.com";
+export const API_VERSION = process.env.SHOPIFY_API_VERSION || "2026-01";
+
+let cached: { token: string; exp: number } | null = null;
+async function token(): Promise<string> {
+  if (process.env.SHOPIFY_ADMIN_TOKEN) return process.env.SHOPIFY_ADMIN_TOKEN;
+  if (cached && cached.exp > Date.now() + 60_000) return cached.token;
+  const id = process.env.SHOPIFY_CLIENT_ID, secret = process.env.SHOPIFY_CLIENT_SECRET;
+  if (!id || !secret) throw new Error("Shopify is not connected: set SHOPIFY_ADMIN_TOKEN or SHOPIFY_CLIENT_ID/SHOPIFY_CLIENT_SECRET");
+  const r = await fetch(`https://${SHOP}/admin/oauth/access_token`, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ grant_type: "client_credentials", client_id: id, client_secret: secret }),
+  });
+  if (!r.ok) throw new Error(`Shopify token ${r.status}: ${await r.text()}`);
+  const j = (await r.json()) as { access_token: string; expires_in?: number };
+  cached = { token: j.access_token, exp: Date.now() + (j.expires_in ?? 3600) * 1000 };
+  return cached.token;
+}
+
+export async function shopifyGql<T>(query: string, variables: Record<string, unknown> = {}): Promise<T> {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const r = await fetch(`https://${SHOP}/admin/api/${API_VERSION}/graphql.json`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-shopify-access-token": await token() },
+      body: JSON.stringify({ query, variables }),
+    });
+    if (r.status === 429 || r.status >= 500) { await new Promise((s) => setTimeout(s, 1000 * 2 ** attempt)); continue; }
+    const j = (await r.json()) as { data?: T; errors?: { message: string; extensions?: { code?: string } }[] };
+    if (j.errors?.some((e) => e.extensions?.code === "THROTTLED")) { await new Promise((s) => setTimeout(s, 2000 * (attempt + 1))); continue; }
+    if (j.errors?.length) throw new Error(`Shopify: ${j.errors.map((e) => e.message).join("; ")}`);
+    return j.data as T;
+  }
+  throw new Error("Shopify: too many retries");
+}
+
+export function hashEmail(e?: string | null): string | null {
+  if (!e) return null;
+  return createHash("sha256").update(e.trim().toLowerCase()).digest("hex");
+}
+
+const money = (s?: { shopMoney?: { amount?: string } } | null) => Number(s?.shopMoney?.amount ?? 0);
+const r2 = (n: number) => Math.round(n * 100) / 100;
+const num = (gid?: string | null) => (gid ? gid.split("/").pop()! : null);
+
+export const ORDER_FIELDS = `
+  id legacyResourceId name createdAt processedAt updatedAt cancelledAt test sourceName tags discountCodes
+  displayFinancialStatus displayFulfillmentStatus email
+  attribution { handle displayName }
+  customer { legacyResourceId createdAt numberOfOrders }
+  customAttributes { key value }
+  cartToken
+  customerJourneySummary { customerOrderIndex
+    firstVisit { landingPage referrerUrl occurredAt utmParameters { source medium campaign content term } }
+    lastVisit { landingPage referrerUrl occurredAt utmParameters { source medium campaign content term } } }
+  shippingAddress { countryCodeV2 provinceCode }
+  totalDiscountsSet { shopMoney { amount } }
+  totalShippingPriceSet { shopMoney { amount } }
+  totalTaxSet { shopMoney { amount } }
+  totalPriceSet { shopMoney { amount } }
+  transactions(first: 10) { gateway kind status fees { amount { amount } } }
+  refunds(first: 20) { id createdAt totalRefundedSet { shopMoney { amount } }
+    refundLineItems(first: 50) { nodes { quantity restockType subtotalSet { shopMoney { amount } } } } }
+  lineItems(first: 100) { nodes { id sku title variantTitle quantity
+    originalUnitPriceSet { shopMoney { amount } } totalDiscountSet { shopMoney { amount } }
+    product { legacyResourceId } variant { legacyResourceId } } }
+`;
+
+type MoneySet = { shopMoney?: { amount?: string } } | null;
+type Visit = { landingPage?: string | null; referrerUrl?: string | null; occurredAt?: string | null; utmParameters?: { source?: string | null; medium?: string | null; campaign?: string | null; content?: string | null; term?: string | null } | null } | null;
+export type ShopifyOrder = {
+  id: string; legacyResourceId: string; name: string; createdAt: string; processedAt: string; cancelledAt: string | null;
+  test: boolean; sourceName: string | null; tags: string[]; discountCodes: string[];
+  displayFinancialStatus: string | null; displayFulfillmentStatus: string | null; email?: string | null;
+  attribution?: { handle: string; displayName: string } | null;
+  customer?: { legacyResourceId: string; createdAt: string; numberOfOrders: string } | null;
+  customAttributes: { key: string; value: string | null }[];
+  cartToken?: string | null;
+  customerJourneySummary?: { customerOrderIndex?: number | null; firstVisit?: Visit; lastVisit?: Visit } | null;
+  shippingAddress?: { countryCodeV2?: string | null; provinceCode?: string | null } | null;
+  totalDiscountsSet: MoneySet; totalShippingPriceSet: MoneySet; totalTaxSet: MoneySet; totalPriceSet: MoneySet;
+  transactions: { gateway: string; kind: string; status: string; fees: { amount: { amount: string } }[] }[];
+  refunds: { id: string; createdAt: string; totalRefundedSet: MoneySet; refundLineItems: { nodes: { quantity: number; restockType: string; subtotalSet: MoneySet }[] } }[];
+  lineItems: { nodes: { id: string; sku: string | null; title: string; variantTitle: string | null; quantity: number; originalUnitPriceSet: MoneySet; totalDiscountSet: MoneySet; product?: { legacyResourceId: string } | null; variant?: { legacyResourceId: string } | null }[] };
+};
+
+/** The pixel writes this cart attribute; it rides onto the order. */
+export const VISITOR_ATTR = "_sa_vid";
+
+/** Shopify order -> our row. Pure; tested with a real order shape. */
+export function mapOrder(o: ShopifyOrder) {
+  const lines = o.lineItems.nodes.map((l) => ({
+    id: num(l.id)!, sku: l.sku, title: l.title, variant: l.variantTitle, quantity: l.quantity,
+    price: money(l.originalUnitPriceSet), discount: money(l.totalDiscountSet),
+    productId: l.product?.legacyResourceId ?? null, variantId: l.variant?.legacyResourceId ?? null,
+  }));
+  const grossSales = r2(lines.reduce((a, l) => a + l.price * l.quantity, 0));
+  const lineDiscounts = r2(lines.reduce((a, l) => a + l.discount, 0));
+  const totalDiscounts = money(o.totalDiscountsSet);
+  const shippingDiscount = Math.max(0, r2(totalDiscounts - lineDiscounts)); // free-shipping codes
+  const returns = r2(o.refunds.reduce((a, r) => a + r.refundLineItems.nodes.reduce((b, n) => b + money(n.subtotalSet), 0), 0));
+  const netSales = r2(grossSales - lineDiscounts - returns);
+  const shippingCharged = Math.max(0, r2(money(o.totalShippingPriceSet) - shippingDiscount));
+  const taxes = money(o.totalTaxSet);
+  const ok = o.transactions.filter((t) => t.status === "SUCCESS" && (t.kind === "SALE" || t.kind === "CAPTURE"));
+  const fees = ok.flatMap((t) => t.fees.map((f) => Number(f.amount.amount)));
+  const channelName = o.attribution?.displayName || (o.sourceName === "web" ? "Online Store" : o.sourceName === "shopify_draft_order" ? "Draft Orders" : o.sourceName || "Unknown");
+  const visitorId = o.customAttributes.find((a) => a.key === VISITOR_ATTR)?.value ?? null;
+  const idx = o.customerJourneySummary?.customerOrderIndex ?? null;
+  return {
+    order: {
+      id: o.legacyResourceId, name: o.name,
+      createdAt: new Date(o.createdAt), processedAt: new Date(o.processedAt),
+      cancelledAt: o.cancelledAt ? new Date(o.cancelledAt) : null, test: o.test,
+      channelKey: salesChannelKey(channelName), channelName, sourceName: o.sourceName,
+      financialStatus: o.displayFinancialStatus, fulfillmentStatus: o.displayFulfillmentStatus,
+      customerId: o.customer?.legacyResourceId ?? null, emailHash: hashEmail(o.email),
+      isFirstOrder: idx != null ? idx === 1 : o.customer ? Number(o.customer.numberOfOrders) <= 1 : true,
+      customerOrderIndex: idx ?? 1,
+      grossSales, discounts: lineDiscounts, returns, netSales, shippingCharged, taxes,
+      totalSales: r2(netSales + shippingCharged + taxes),
+      units: lines.reduce((a, l) => a + l.quantity, 0),
+      paymentFees: fees.length ? r2(fees.reduce((a, b) => a + b, 0)) : null,
+      gateway: ok[0]?.gateway ?? o.transactions[0]?.gateway ?? null,
+      discountCodes: o.discountCodes, tags: o.tags,
+      landingSite: o.customerJourneySummary?.firstVisit?.landingPage ?? null,
+      referringSite: o.customerJourneySummary?.firstVisit?.referrerUrl ?? null,
+      visitorId, checkoutToken: o.cartToken ?? null,
+      country: o.shippingAddress?.countryCodeV2 ?? null, province: o.shippingAddress?.provinceCode ?? null,
+    },
+    lines,
+    refunds: o.refunds.map((r) => ({
+      id: num(r.id)!, createdAt: new Date(r.createdAt), amount: money(r.totalRefundedSet),
+      restocked: r.refundLineItems.nodes.some((n) => n.restockType && n.restockType !== "NO_RESTOCK"),
+    })),
+    customer: o.customer ? { id: o.customer.legacyResourceId, createdAt: new Date(o.customer.createdAt) } : null,
+    journey: o.customerJourneySummary ?? null,
+  };
+}
+
+export async function upsertOrder(o: ShopifyOrder) {
+  const m = mapOrder(o);
+  const { order } = m;
+  await prisma.$transaction(async (tx) => {
+    if (m.customer) {
+      await tx.customer.upsert({ where: { id: m.customer.id }, create: { id: m.customer.id, createdAt: m.customer.createdAt, emailHash: order.emailHash }, update: { emailHash: order.emailHash ?? undefined } });
+    }
+    await tx.salesChannel.upsert({ where: { key: order.channelKey }, create: { key: order.channelKey, name: order.channelName }, update: {} });
+    const data = { ...order };
+    await tx.order.upsert({ where: { id: order.id }, create: data, update: { ...data, cogs: undefined } });
+    await tx.orderLine.deleteMany({ where: { orderId: order.id } });
+    if (m.lines.length) await tx.orderLine.createMany({ data: m.lines.map((l) => ({ ...l, orderId: order.id })) });
+    await tx.refund.deleteMany({ where: { orderId: order.id } });
+    if (m.refunds.length) await tx.refund.createMany({ data: m.refunds.map((r) => ({ ...r, orderId: order.id })) });
+  });
+  return m;
+}
+
+/** Pull every order updated since the cursor. Used hourly and for backfill. */
+export async function syncOrders(opts: { since?: string; max?: number; onJourney?: (orderId: string, j: NonNullable<ReturnType<typeof mapOrder>["journey"]>) => Promise<void> } = {}) {
+  const status = await prisma.syncStatus.findUnique({ where: { source: "shopify-orders" } });
+  const since = opts.since ?? status?.cursor ?? "2024-01-01T00:00:00Z";
+  let after: string | null = null, n = 0, last = since;
+  const q = `query($after:String,$q:String){ orders(first:50, after:$after, query:$q, sortKey:UPDATED_AT){ pageInfo{hasNextPage endCursor} nodes{ updatedAt ${ORDER_FIELDS} } } }`;
+  try {
+    for (;;) {
+      const d: { orders: { pageInfo: { hasNextPage: boolean; endCursor: string }; nodes: (ShopifyOrder & { updatedAt: string })[] } } =
+        await shopifyGql(q, { after, q: `updated_at:>='${since}'` });
+      for (const o of d.orders.nodes) {
+        const m = await upsertOrder(o);
+        if (m.journey && opts.onJourney) await opts.onJourney(m.order.id, m.journey);
+        n++; if (o.updatedAt > last) last = o.updatedAt;
+      }
+      if (!d.orders.pageInfo.hasNextPage || (opts.max && n >= opts.max)) break;
+      after = d.orders.pageInfo.endCursor;
+    }
+    await refreshChannelCounts();
+    await prisma.syncStatus.upsert({ where: { source: "shopify-orders" }, create: { source: "shopify-orders", ranAt: new Date(), ok: true, cursor: last, rows: n }, update: { ranAt: new Date(), ok: true, cursor: last, rows: n, message: null } });
+  } catch (e) {
+    await prisma.syncStatus.upsert({ where: { source: "shopify-orders" }, create: { source: "shopify-orders", ranAt: new Date(), ok: false, message: String(e) }, update: { ranAt: new Date(), ok: false, message: String(e) } });
+    throw e;
+  }
+  return n;
+}
+
+export async function refreshChannelCounts() {
+  const rows = await prisma.order.groupBy({ by: ["channelKey"], _count: { _all: true }, where: { test: false } });
+  for (const r of rows) await prisma.salesChannel.update({ where: { key: r.channelKey }, data: { orderCount: r._count._all } }).catch(() => {});
+}
+
+/** Customers: first/last order, count and spend, computed from our orders. */
+export async function rebuildCustomers() {
+  await prisma.$executeRawUnsafe(`
+    UPDATE "Customer" c SET
+      "firstOrderAt" = s.first, "lastOrderAt" = s.last, "ordersCount" = s.n, "totalSpent" = s.spent
+    FROM (SELECT "customerId", MIN("processedAt") first, MAX("processedAt") last, COUNT(*)::int n, SUM("netSales") spent
+            FROM "Order" WHERE "customerId" IS NOT NULL AND NOT test AND "cancelledAt" IS NULL GROUP BY 1) s
+    WHERE c.id = s."customerId"`);
+}
+
+export async function syncProducts() {
+  let after: string | null = null, n = 0;
+  const q = `query($after:String){ products(first:100, after:$after){ pageInfo{hasNextPage endCursor} nodes{ legacyResourceId title handle productType vendor status createdAt featuredMedia{ preview{ image{ url } } }
+    variants(first:100){ nodes{ legacyResourceId sku title price inventoryQuantity } } } } }`;
+  for (;;) {
+    type P = { legacyResourceId: string; title: string; handle: string; productType: string; vendor: string; status: string; createdAt: string; featuredMedia?: { preview?: { image?: { url?: string } } } | null; variants: { nodes: { legacyResourceId: string; sku: string | null; title: string; price: string; inventoryQuantity: number | null }[] } };
+    const d: { products: { pageInfo: { hasNextPage: boolean; endCursor: string }; nodes: P[] } } = await shopifyGql(q, { after });
+    for (const p of d.products.nodes) {
+      const data = { title: p.title, handle: p.handle, productType: p.productType, vendor: p.vendor, status: p.status, createdAt: new Date(p.createdAt), imageUrl: p.featuredMedia?.preview?.image?.url ?? null };
+      await prisma.product.upsert({ where: { id: p.legacyResourceId }, create: { id: p.legacyResourceId, ...data }, update: data });
+      for (const v of p.variants.nodes) {
+        const vd = { productId: p.legacyResourceId, sku: v.sku, title: v.title, price: Number(v.price), inventory: v.inventoryQuantity };
+        await prisma.variant.upsert({ where: { id: v.legacyResourceId }, create: { id: v.legacyResourceId, ...vd }, update: vd });
+      }
+      n++;
+    }
+    if (!d.products.pageInfo.hasNextPage) break;
+    after = d.products.pageInfo.endCursor;
+  }
+  await prisma.syncStatus.upsert({ where: { source: "shopify-products" }, create: { source: "shopify-products", ranAt: new Date(), rows: n }, update: { ranAt: new Date(), ok: true, rows: n } });
+  return n;
+}
+
+/** Shopify's own daily session counts, to compare with our pixel. */
+export async function shopifySessionsByDay(sinceDays = 30): Promise<{ day: string; sessions: number; conversionRate: number }[]> {
+  const d = await shopifyGql<{ shopifyqlQuery: { parseErrors: string[]; tableData: { rows: Record<string, string>[] } | null } }>(
+    `{ shopifyqlQuery(query: "FROM sessions SHOW sessions, conversion_rate TIMESERIES day SINCE -${sinceDays - 1}d UNTIL today") { parseErrors tableData { rows } } }`);
+  if (d.shopifyqlQuery.parseErrors?.length) throw new Error(d.shopifyqlQuery.parseErrors.join("; "));
+  return (d.shopifyqlQuery.tableData?.rows ?? []).map((r) => ({ day: r.day, sessions: Number(r.sessions), conversionRate: Number(r.conversion_rate) }));
+}

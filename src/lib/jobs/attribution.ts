@@ -1,0 +1,89 @@
+// Nightly attribution run: builds journeys, fits the Markov model, applies
+// survey correction, and writes credits for every order x model x window.
+import type { Prisma } from "@prisma/client";
+import { prisma } from "../db";
+import { ALL_MODELS, WINDOWS, creditsFor, houseFactors, markovWeights, type Path, type Touch } from "../attribution";
+import { classifyLanding } from "../channels";
+import { surveyChannel } from "../survey";
+
+const DAY = 86_400_000;
+
+export async function runAttribution(opts: { days?: number } = {}) {
+  const days = opts.days ?? 120;
+  const since = new Date(Date.now() - days * DAY);
+  const lookback = new Date(since.getTime() - 90 * DAY);
+
+  const orders = await prisma.order.findMany({
+    where: { processedAt: { gte: since }, test: false, cancelledAt: null },
+    select: { id: true, processedAt: true, netSales: true, shippingCharged: true, cogs: true, shippingCost: true, paymentFees: true, isFirstOrder: true, visitorId: true, customerId: true, emailHash: true, landingSite: true, referringSite: true, discountCodes: true },
+  });
+
+  // person keys: visitor -> person, so all devices of one person count together
+  const visitors = await prisma.visitor.findMany({ where: { lastSeen: { gte: lookback } }, select: { id: true, personId: true } });
+  const personOf = new Map(visitors.map((v) => [v.id, v.personId ?? v.id]));
+  const keyFor = (o: (typeof orders)[number]) => (o.visitorId ? personOf.get(o.visitorId) ?? o.visitorId : `order:${o.id}`);
+
+  // touchpoints by person key (visitorId or personId)
+  const tps = await prisma.touchpoint.findMany({ where: { ts: { gte: lookback } } });
+  const byKey = new Map<string, Touch[]>();
+  for (const t of tps) {
+    const k = t.visitorId ? personOf.get(t.visitorId) ?? t.personKey : t.personKey;
+    const list = byKey.get(k) ?? [];
+    list.push({ ts: t.ts.getTime(), channel: t.channel, platform: t.platform, campaignId: t.campaignId, adsetId: t.adsetId, adId: t.adId, isClick: t.isClick });
+    byKey.set(k, list);
+  }
+  // Orders the pixel never saw: fall back to Shopify's own first-visit data.
+  for (const o of orders) {
+    const k = keyFor(o);
+    if (byKey.get(k)?.length || !o.landingSite) continue;
+    const c = classifyLanding({ url: o.landingSite, referrer: o.referringSite });
+    byKey.set(k, [{ ts: o.processedAt.getTime() - 60_000, channel: c.channel, platform: c.channel.split("_")[0], campaignId: c.campaign }]);
+  }
+
+  // Markov paths: every journey in the window, converted or not.
+  const converted = new Set(orders.map(keyFor));
+  const pathCounts = new Map<string, Path>();
+  for (const [k, list] of byKey) {
+    const seq = list.filter((t) => t.ts >= since.getTime() - 30 * DAY).sort((a, b) => a.ts - b.ts).map((t) => t.channel);
+    if (!seq.length) continue;
+    const conv = converted.has(k);
+    const key = `${conv ? 1 : 0}|${seq.join(">")}`;
+    const p = pathCounts.get(key) ?? { channels: seq, converted: conv, count: 0 };
+    p.count = (p.count ?? 0) + 1;
+    pathCounts.set(key, p);
+  }
+  const markov = markovWeights([...pathCounts.values()]);
+
+  // survey correction inputs
+  const survey = await prisma.surveyResponse.findMany({ where: { createdAt: { gte: since } }, select: { answer: true } });
+  const surveyShare: Record<string, number> = {};
+  for (const s of survey) { const c = surveyChannel(s.answer); if (c) surveyShare[c] = (surveyShare[c] ?? 0) + 1 / survey.length; }
+  const clickShare: Record<string, number> = {};
+  for (const o of orders) {
+    const c = creditsFor("last_non_direct", byKey.get(keyFor(o)) ?? [], o.processedAt.getTime(), 30)[0];
+    clickShare[c.channel] = (clickShare[c.channel] ?? 0) + 1 / orders.length;
+  }
+  const incremental = ((await prisma.setting.findUnique({ where: { key: "incrementality_factors" } }))?.value ?? {}) as Record<string, number>;
+  const house = houseFactors({ markov, surveyShare, clickShare, surveyN: survey.length, incremental });
+  await prisma.setting.upsert({ where: { key: "attribution_model" }, create: { key: "attribution_model", value: { markov, house, surveyShare, clickShare, surveyN: survey.length, paths: pathCounts.size, ranAt: new Date().toISOString() } }, update: { value: { markov, house, surveyShare, clickShare, surveyN: survey.length, paths: pathCounts.size, ranAt: new Date().toISOString() } } });
+
+  // write credits in chunks
+  const ids = orders.map((o) => o.id);
+  for (let i = 0; i < ids.length; i += 1000) await prisma.attributionCredit.deleteMany({ where: { orderId: { in: ids.slice(i, i + 1000) } } });
+  let buf: Prisma.AttributionCreditCreateManyInput[] = [];
+  const flush = async () => { if (buf.length) { await prisma.attributionCredit.createMany({ data: buf }); buf = []; } };
+  for (const o of orders) {
+    const touches = byKey.get(keyFor(o)) ?? [];
+    const rev = Number(o.netSales);
+    const profit = rev + Number(o.shippingCharged) - Number(o.cogs ?? 0) - Number(o.shippingCost ?? 0) - Number(o.paymentFees ?? 0);
+    for (const model of ALL_MODELS) for (const window of WINDOWS) {
+      for (const c of creditsFor(model, touches, o.processedAt.getTime(), window, { markov, house })) {
+        buf.push({ orderId: o.id, model, window, channel: c.channel, platform: c.platform ?? null, campaignId: c.campaignId ?? null, adsetId: c.adsetId ?? null, adId: c.adId ?? null, weight: c.weight, revenue: Math.round(rev * c.weight * 100) / 100, profit: Math.round(profit * c.weight * 100) / 100, isNewCustomer: o.isFirstOrder });
+      }
+    }
+    if (buf.length > 5000) await flush();
+  }
+  await flush();
+  await prisma.syncStatus.upsert({ where: { source: "attribution" }, create: { source: "attribution", ranAt: new Date(), rows: orders.length }, update: { ranAt: new Date(), ok: true, rows: orders.length, message: null } });
+  return { orders: orders.length, paths: pathCounts.size, markov, house };
+}

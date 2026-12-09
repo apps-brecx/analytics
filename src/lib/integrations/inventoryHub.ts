@@ -1,0 +1,87 @@
+// Inventory Hub (apps-brecx/Inventory-Hub) read-only cost API.
+// Auth: x-api-key = INVENTORY_HUB_API_KEY (the hub's ppc-api-key-analytics setting).
+import { prisma } from "../db";
+import { addDayKey, todayKey } from "../tz";
+
+const BASE = (process.env.INVENTORY_HUB_URL || "").replace(/\/$/, "");
+
+async function hub<T>(path: string): Promise<T> {
+  if (!BASE || !process.env.INVENTORY_HUB_API_KEY) throw new Error("Inventory Hub is not connected: set INVENTORY_HUB_URL and INVENTORY_HUB_API_KEY");
+  const r = await fetch(`${BASE}${path}`, { headers: { "x-api-key": process.env.INVENTORY_HUB_API_KEY } });
+  if (!r.ok) throw new Error(`Inventory Hub ${path}: ${r.status} ${await r.text().catch(() => "")}`);
+  return (await r.json()) as T;
+}
+
+export type HubListing = { sku: string; unitCost: number; mapped: boolean; parts: { productSku: string; name: string | null; ups: number; unitCost: number; cogs?: Record<string, unknown> | null }[] };
+export type HubProductCogs = { ok: boolean; asOf: string; products: { sku: string; name: string | null; unitCost: number; cogs?: Record<string, unknown> | null }[]; listings: HubListing[] };
+export type HubOrder = { orderId: string; channel: string; units: number; cog: number; uncostedLines: number; shipping: number | null; shippingSource: string | null; lines: { sku: string; qty: number; unitCog: number | null; cog: number | null }[] };
+
+export async function productCogs(asOf?: string): Promise<HubProductCogs> {
+  return hub<HubProductCogs>(`/api/ppc/product-cogs${asOf ? `?asOf=${asOf}` : ""}`);
+}
+
+export async function orderCogs(from: string, to: string, channel?: string): Promise<HubOrder[]> {
+  const q = new URLSearchParams({ from, to, ...(channel ? { channel } : {}) });
+  const j = await hub<{ ok: boolean; orders: HubOrder[] }>(`/api/ppc/order-cogs?${q}`);
+  return j.orders ?? [];
+}
+
+/**
+ * Store today's unit cost per SKU (products and listings). A row is written
+ * only when the cost changed since the SKU's latest row, so the table is the
+ * cost history and orders are costed as of their own date.
+ */
+export async function syncUnitCosts(asOf = todayKey()) {
+  const j = await productCogs(asOf);
+  const rows = new Map<string, { cost: number; parts: unknown }>();
+  for (const p of j.products) rows.set(p.sku.toLowerCase(), { cost: p.unitCost, parts: p.cogs ?? null });
+  for (const l of j.listings) rows.set(l.sku.toLowerCase(), { cost: l.unitCost, parts: { listing: l.parts } });
+  let changed = 0;
+  for (const [sku, v] of rows) {
+    if (!(v.cost > 0)) continue;
+    const last = await prisma.unitCost.findFirst({ where: { sku, source: "inventory-hub", effectiveFrom: { lte: new Date(asOf) } }, orderBy: { effectiveFrom: "desc" } });
+    if (last && Math.abs(Number(last.cost) - v.cost) < 0.00005) continue;
+    await prisma.unitCost.upsert({
+      where: { sku_effectiveFrom_source: { sku, effectiveFrom: new Date(asOf), source: "inventory-hub" } },
+      create: { sku, effectiveFrom: new Date(asOf), cost: v.cost, parts: v.parts as object, source: "inventory-hub" },
+      update: { cost: v.cost, parts: v.parts as object },
+    });
+    changed++;
+  }
+  await prisma.syncStatus.upsert({ where: { source: "inventory-hub" }, create: { source: "inventory-hub", ranAt: new Date(), rows: changed }, update: { ranAt: new Date(), ok: true, rows: changed, message: null } });
+  return { skus: rows.size, changed };
+}
+
+/** Backfill history: one cost snapshot per month start for the last N months. */
+export async function backfillUnitCosts(months = 24) {
+  const t = todayKey();
+  for (let i = months; i >= 1; i--) {
+    const d = new Date(`${t.slice(0, 7)}-01T12:00:00Z`);
+    d.setUTCMonth(d.getUTCMonth() - i + 1);
+    await syncUnitCosts(d.toISOString().slice(0, 10));
+  }
+  await syncUnitCosts(t);
+}
+
+/**
+ * Actual shipping label cost per order (Veeqo, FBM app fallback). Inventory
+ * Hub keys Shopify orders by its own order id; we match on our order id,
+ * order name, and the name without '#'.
+ */
+export async function syncShippingCosts(from: string, to: string) {
+  let n = 0;
+  for (let a = from; a <= to; a = addDayKey(a, 92)) {
+    const b = addDayKey(a, 91) < to ? addDayKey(a, 91) : to;
+    const orders = await orderCogs(a, b, "Shopify");
+    for (const h of orders) {
+      if (h.shipping == null) continue;
+      const id = h.orderId.replace(/^#/, "");
+      const r = await prisma.order.updateMany({
+        where: { OR: [{ id }, { name: h.orderId }, { name: `#${id}` }] },
+        data: { shippingCost: h.shipping, shippingSource: h.shippingSource },
+      });
+      n += r.count;
+    }
+  }
+  return n;
+}

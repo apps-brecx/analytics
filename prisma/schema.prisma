@@ -1,0 +1,449 @@
+// Syruvia Analytics: database schema.
+// Money is stored as Decimal(12,2) dollars (store currency USD). Times are UTC;
+// day boundaries for reports are computed in the store time zone (America/New_York).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------- settings
+
+model Setting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}
+
+model SyncStatus {
+  source    String   @id // shopify-orders | inventory-hub | meta | google | tiktok | klaviyo | ...
+  ranAt     DateTime?
+  ok        Boolean  @default(true)
+  message   String?
+  cursor    String?  // e.g. last updated_at synced
+  rows      Int      @default(0)
+  updatedAt DateTime @updatedAt
+}
+
+// Every sales channel seen on an order. The user ticks which ones count.
+model SalesChannel {
+  key        String   @id // stable key, e.g. "online_store", "faire", "temu"
+  name       String
+  included   Boolean  @default(true)
+  orderCount Int      @default(0)
+  firstSeen  DateTime @default(now())
+}
+
+model ChannelSet {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  keys      String[]
+  createdAt DateTime @default(now())
+}
+
+// ---------------------------------------------------------------- shopify
+
+model Customer {
+  id            String    @id // shopify numeric id as string
+  emailHash     String?
+  phoneHash     String?
+  createdAt     DateTime?
+  firstOrderAt  DateTime?
+  lastOrderAt   DateTime?
+  ordersCount   Int       @default(0)
+  totalSpent    Decimal   @default(0) @db.Decimal(12, 2)
+  firstChannel  String?   // marketing channel of first order (House last-touch)
+  firstProduct  String?
+  country       String?
+  province      String?
+  tags          String[]
+  orders        Order[]
+
+  @@index([emailHash])
+  @@index([firstOrderAt])
+}
+
+model Order {
+  id                 String    @id // shopify numeric id as string
+  name               String    // #1234
+  createdAt          DateTime
+  processedAt        DateTime
+  cancelledAt        DateTime?
+  test               Boolean   @default(false)
+  channelKey         String
+  channelName        String
+  sourceName         String?
+  financialStatus    String?
+  fulfillmentStatus  String?
+  customerId         String?
+  customer           Customer? @relation(fields: [customerId], references: [id])
+  emailHash          String?
+  isFirstOrder       Boolean   @default(false)
+  customerOrderIndex Int       @default(1)
+
+  grossSales         Decimal   @default(0) @db.Decimal(12, 2) // line price x qty
+  discounts          Decimal   @default(0) @db.Decimal(12, 2)
+  returns            Decimal   @default(0) @db.Decimal(12, 2)
+  netSales           Decimal   @default(0) @db.Decimal(12, 2) // gross - discounts - returns
+  shippingCharged    Decimal   @default(0) @db.Decimal(12, 2)
+  taxes              Decimal   @default(0) @db.Decimal(12, 2)
+  totalSales         Decimal   @default(0) @db.Decimal(12, 2) // net + shipping + taxes
+  units              Int       @default(0)
+
+  cogs               Decimal?  @db.Decimal(12, 2)
+  uncostedLines      Int       @default(0)
+  shippingCost       Decimal?  @db.Decimal(12, 2)
+  shippingSource     String?
+  paymentFees        Decimal?  @db.Decimal(12, 2)
+  gateway            String?
+
+  discountCodes      String[]
+  landingSite        String?
+  referringSite      String?
+  visitorId          String?   // from our pixel's cart attribute
+  checkoutToken      String?
+  country            String?
+  province           String?
+  tags               String[]
+
+  lines              OrderLine[]
+  refunds            Refund[]
+  credits            AttributionCredit[]
+  syncedAt           DateTime  @default(now())
+
+  @@index([processedAt])
+  @@index([channelKey, processedAt])
+  @@index([customerId])
+  @@index([visitorId])
+  @@index([checkoutToken])
+}
+
+model OrderLine {
+  id         String  @id
+  orderId    String
+  order      Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId  String?
+  variantId  String?
+  sku        String?
+  title      String
+  variant    String?
+  quantity   Int
+  price      Decimal @db.Decimal(12, 2) // unit price before discount
+  discount   Decimal @default(0) @db.Decimal(12, 2) // total discount on the line
+  unitCost   Decimal? @db.Decimal(12, 4)
+
+  @@index([orderId])
+  @@index([productId])
+  @@index([sku])
+}
+
+model Refund {
+  id        String   @id
+  orderId   String
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  createdAt DateTime
+  amount    Decimal  @db.Decimal(12, 2)
+  restocked Boolean  @default(false)
+
+  @@index([createdAt])
+}
+
+model Product {
+  id          String    @id
+  title       String
+  handle      String?
+  productType String?
+  vendor      String?
+  status      String?
+  imageUrl    String?
+  createdAt   DateTime?
+  variants    Variant[]
+}
+
+model Variant {
+  id          String   @id
+  productId   String
+  product     Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  sku         String?
+  title       String?
+  price       Decimal? @db.Decimal(12, 2)
+  inventory   Int?
+
+  @@index([sku])
+}
+
+// ---------------------------------------------------------------- costs
+
+// Unit cost history by SKU. Pulled hourly from Inventory Hub; a manual row
+// (source = "manual") overrides Inventory Hub for the same SKU and date.
+model UnitCost {
+  id            String   @id @default(cuid())
+  sku           String
+  effectiveFrom DateTime @db.Date
+  cost          Decimal  @db.Decimal(12, 4)
+  parts         Json?
+  source        String   // inventory-hub | manual
+  note          String?
+  createdAt     DateTime @default(now())
+
+  @@unique([sku, effectiveFrom, source])
+  @@index([sku, effectiveFrom])
+}
+
+// Custom expenses and cost rules.
+// kind: fixed_monthly | one_time | pct_revenue | per_order | per_item | payment_pct
+model ExpenseRule {
+  id          String    @id @default(cuid())
+  name        String
+  category    String    @default("other") // payroll | software | rent | fees | shipping | packaging | marketing | other
+  kind        String
+  amount      Decimal   @db.Decimal(12, 4) // dollars, or percent (e.g. 2.9) for *_pct kinds
+  fixedAdd    Decimal   @default(0) @db.Decimal(12, 4) // e.g. $0.30 for payment_pct
+  channelKeys String[]  // empty = all channels
+  gateway     String?   // payment_pct only
+  startDate   DateTime  @db.Date
+  endDate     DateTime? @db.Date
+  createdAt   DateTime  @default(now())
+}
+
+// Spend on things with no API (influencer flat fees, podcasts) as a channel cost.
+model ManualSpend {
+  id        String   @id @default(cuid())
+  channel   String   // marketing channel key, e.g. "influencer"
+  label     String
+  date      DateTime @db.Date
+  amount    Decimal  @db.Decimal(12, 2)
+  createdAt DateTime @default(now())
+}
+
+// ---------------------------------------------------------------- ads
+
+model AdAccount {
+  id         String  @id // "<platform>:<externalId>"
+  platform   String  // meta | google | tiktok
+  externalId String
+  name       String
+  currency   String  @default("USD")
+  active     Boolean @default(true)
+}
+
+// One row per ad entity (campaign, adset/adgroup, ad).
+model AdEntity {
+  id          String   @id // "<platform>:<level>:<externalId>"
+  platform    String
+  level       String   // campaign | adset | ad
+  externalId  String
+  accountId   String
+  campaignId  String?  // external ids of parents
+  adsetId     String?
+  name        String
+  status      String?
+  objective   String?
+  thumbnail   String?
+  creativeId  String?
+  landingUrl  String?
+  format      String?  // image | video | carousel
+  createdTime DateTime?
+  updatedAt   DateTime @updatedAt
+
+  @@index([platform, level, externalId])
+}
+
+model AdStatDaily {
+  id             String   @id @default(cuid())
+  platform       String
+  date           DateTime @db.Date
+  accountId      String
+  campaignId     String
+  adsetId        String?
+  adId           String?
+  spend          Decimal  @default(0) @db.Decimal(12, 2)
+  impressions    Int      @default(0)
+  reach          Int?
+  clicks         Int      @default(0) // link clicks
+  video3s        Int?
+  videoP50       Int?
+  videoP100      Int?
+  platPurchases  Float    @default(0) // platform-reported, default window
+  platValue      Decimal  @default(0) @db.Decimal(12, 2)
+  platPurchasesClick Float?
+  platValueClick Decimal? @db.Decimal(12, 2)
+  platPurchasesView  Float?
+  platValueView  Decimal? @db.Decimal(12, 2)
+
+  @@unique([platform, date, campaignId, adsetId, adId])
+  @@index([date])
+}
+
+// ---------------------------------------------------------------- email/sms
+
+model EmailStatDaily {
+  id          String   @id @default(cuid())
+  source      String   // klaviyo
+  kind        String   // campaign | flow
+  externalId  String
+  name        String
+  channel     String   // email | sms
+  date        DateTime @db.Date
+  recipients  Int      @default(0)
+  opens       Int      @default(0)
+  clicks      Int      @default(0)
+  unsubscribes Int     @default(0)
+  platRevenue Decimal  @default(0) @db.Decimal(12, 2)
+  platOrders  Int      @default(0)
+
+  @@unique([source, kind, externalId, date])
+}
+
+// ---------------------------------------------------------------- pixel
+
+// A person = one or more visitor ids joined by a known email/phone/customer.
+model Person {
+  id         String    @id @default(cuid())
+  emailHash  String?   @unique
+  customerId String?
+  createdAt  DateTime  @default(now())
+  visitors   Visitor[]
+}
+
+model Visitor {
+  id         String    @id // uuid set by our cookie
+  personId   String?
+  person     Person?   @relation(fields: [personId], references: [id])
+  firstSeen  DateTime
+  lastSeen   DateTime
+  firstChannel String?
+  sessions   WebSession[]
+
+  @@index([personId])
+}
+
+model WebSession {
+  id           String    @id
+  visitorId    String
+  visitor      Visitor   @relation(fields: [visitorId], references: [id])
+  startedAt    DateTime
+  endedAt      DateTime
+  landingPage  String?
+  referrer     String?
+  channel      String    // classified marketing channel (meta_paid, google_paid, email, organic_search, direct...)
+  source       String?
+  medium       String?
+  campaign     String?
+  content      String?
+  term         String?
+  clickIdType  String?   // fbclid | gclid | ttclid | ...
+  clickId      String?
+  adId         String?   // from utm_content / {{ad.id}} macros when present
+  device       String?   // mobile | desktop | tablet
+  browser      String?
+  os           String?
+  country      String?
+  region       String?
+  pageviews    Int       @default(0)
+  events       Int       @default(0)
+  engagedMs    Int       @default(0)
+  maxStep      Int       @default(0) // furthest funnel step reached (see lib/funnel.ts)
+  isBot        Boolean   @default(false)
+  orderId      String?
+  revenue      Decimal?  @db.Decimal(12, 2)
+
+  @@index([startedAt])
+  @@index([visitorId, startedAt])
+  @@index([channel, startedAt])
+}
+
+model Event {
+  id         BigInt   @id @default(autoincrement())
+  ts         DateTime
+  receivedAt DateTime @default(now())
+  visitorId  String
+  sessionId  String
+  type       String   // page_view | product_viewed | add_to_cart | checkout_started | ... see lib/events.ts
+  path       String?
+  url        String?
+  props      Json?
+
+  @@index([ts])
+  @@index([sessionId, ts])
+  @@index([type, ts])
+}
+
+// Touchpoints that can earn attribution credit: sessions plus email/SMS clicks.
+model Touchpoint {
+  id         String   @id @default(cuid())
+  personKey  String   // personId or visitorId
+  visitorId  String?
+  sessionId  String?
+  ts         DateTime
+  channel    String
+  platform   String?  // meta | google | tiktok | klaviyo ...
+  campaignId String?
+  adsetId    String?
+  adId       String?
+  isClick    Boolean  @default(true)
+
+  @@index([personKey, ts])
+}
+
+model AttributionCredit {
+  id         String  @id @default(cuid())
+  orderId    String
+  order      Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  model      String  // first_click | last_click | last_non_direct | linear | time_decay | position | markov | house
+  window     Int     // days
+  channel    String
+  platform   String?
+  campaignId String?
+  adsetId    String?
+  adId       String?
+  weight     Float   // share of the order, 0..1; per order & model sums to 1
+  revenue    Decimal @db.Decimal(12, 2)
+  profit     Decimal? @db.Decimal(12, 2)
+  isNewCustomer Boolean @default(false)
+
+  @@index([model, window, channel])
+  @@index([orderId])
+}
+
+model SurveyResponse {
+  id        String   @id @default(cuid())
+  orderId   String   @unique // no foreign key: the answer arrives before the order syncs
+  answer    String
+  other     String?
+  source    String   @default("thank-you") // thank-you | import
+  createdAt DateTime @default(now())
+}
+
+// ---------------------------------------------------------------- AI
+
+model Anomaly {
+  id          String   @id @default(cuid())
+  detectedAt  DateTime @default(now())
+  metric      String
+  segment     Json?
+  period      String
+  expected    Float
+  actual      Float
+  zScore      Float
+  direction   String   // up | down
+  evidence    Json?
+  explanation String?
+  status      String   @default("open") // open | dismissed | resolved
+
+  @@index([detectedAt])
+}
+
+model Insight {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  kind      String   // daily_digest | drop_explanation | fix
+  title     String
+  body      String
+  impact    Float?
+  data      Json?
+}

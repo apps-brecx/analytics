@@ -1,101 +1,131 @@
-import Image from "next/image";
+import Link from "next/link";
+import { Shell } from "@/components/Shell";
+import { Card } from "@/components/Card";
+import { TrendChart } from "@/components/TrendChart";
+import { getFilters, qs } from "@/lib/filters";
+import { CARDS, SECTIONS, adAgg, attributedByChannel, computeTotals, dailySpend, dailyStore } from "@/lib/metrics";
+import { channelLabel } from "@/lib/channels";
+import { MODEL_LABELS } from "@/lib/attribution";
+import { fmt } from "@/lib/format";
+import { prisma } from "@/lib/db";
 
-export default function Home() {
+export const dynamic = "force-dynamic";
+type SP = Record<string, string | string[] | undefined>;
+
+export default async function Summary({ searchParams }: { searchParams: SP }) {
+  const f = await getFilters(searchParams);
+  const [cur, prev, days, spendDays, attr, ads, targets] = await Promise.all([
+    computeTotals(f.range, f.channels),
+    f.compareRange ? computeTotals(f.compareRange, f.channels) : Promise.resolve(null),
+    dailyStore(f.range, f.channels),
+    dailySpend(f.range),
+    attributedByChannel(f.range, f.channels, f.model, f.window),
+    adAgg(f.range),
+    prisma.setting.findUnique({ where: { key: "targets" } }),
+  ]);
+  const boardKeys = ((await prisma.setting.findUnique({ where: { key: "board_cards" } }))?.value ?? []) as string[];
+  const boardDefs = boardKeys.map((k) => CARDS.find((c) => c.key === k)).filter((c): c is (typeof CARDS)[number] => Boolean(c));
+  const tgt = (targets?.value ?? {}) as Record<string, number>;
+  const spark: Record<string, number[]> = {
+    totalSales: days.map((d) => d.totalSales), netSales: days.map((d) => d.netSales), orders: days.map((d) => d.orders),
+    newCustomers: days.map((d) => d.newCustomers), cogs: days.map((d) => d.cogs), adSpend: spendDays.map((d) => d.spend),
+    aov: days.map((d) => (d.orders ? d.netSales / d.orders : 0)), shippingCost: days.map((d) => d.shippingCost), paymentFees: days.map((d) => d.paymentFees),
+  };
+  const chart = days.map((d, i) => {
+    const spend = spendDays[i]?.spend ?? 0;
+    return { day: d.day, net: Math.round(d.netSales), spend: Math.round(spend), profit: Math.round(d.netSales - d.cogs - d.shippingCost - d.paymentFees - spend) };
+  });
+  const spendBy: Record<string, number> = {};
+  for (const a of ads) {
+    const k = a.platform.startsWith("manual:") ? a.platform.slice(7) : `${a.platform}_paid`;
+    spendBy[k] = (spendBy[k] ?? 0) + a.spend;
+  }
+  const platClaim: Record<string, number> = Object.fromEntries(ads.map((a) => [`${a.platform}_paid`, a.platValue]));
+  const attrTotal = attr.reduce((s, r) => s + Number(r.revenue), 0);
+
   return (
-    <div className="grid grid-rows-[20px_1fr_20px] items-center justify-items-center min-h-screen p-8 pb-20 gap-16 sm:p-20 font-[family-name:var(--font-geist-sans)]">
-      <main className="flex flex-col gap-8 row-start-2 items-center sm:items-start">
-        <Image
-          className="dark:invert"
-          src="https://nextjs.org/icons/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol className="list-inside list-decimal text-sm text-center sm:text-left font-[family-name:var(--font-geist-mono)]">
-          <li className="mb-2">
-            Get started by editing{" "}
-            <code className="bg-black/[.05] dark:bg-white/[.06] px-1 py-0.5 rounded font-semibold">
-              src/app/page.tsx
-            </code>
-            .
-          </li>
-          <li>Save and see your changes instantly.</li>
-        </ol>
+    <Shell path="/" sp={searchParams}>
+      <div className="flex items-baseline justify-between">
+        <h1 className="page">Summary</h1>
+        <span className="muted text-sm">
+          {f.range.from} to {f.range.to}
+          {f.compareRange ? ` · compared with ${f.compareRange.from} to ${f.compareRange.to}` : ""}
+        </span>
+      </div>
 
-        <div className="flex gap-4 items-center flex-col sm:flex-row">
-          <a
-            className="rounded-full border border-solid border-transparent transition-colors flex items-center justify-center bg-foreground text-background gap-2 hover:bg-[#383838] dark:hover:bg-[#ccc] text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="https://nextjs.org/icons/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
-            />
-            Deploy now
-          </a>
-          <a
-            className="rounded-full border border-solid border-black/[.08] dark:border-white/[.145] transition-colors flex items-center justify-center hover:bg-[#f2f2f2] dark:hover:bg-[#1a1a1a] hover:border-transparent text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 sm:min-w-44"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Read our docs
-          </a>
+      {boardDefs.length > 0 && (
+        <section className="space-y-2">
+          <div className="flex items-baseline justify-between"><h2 className="section">My board</h2><Link href="/settings" className="muted text-xs underline">Edit</Link></div>
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+            {boardDefs.map((d) => <Card key={d.key} def={d} value={cur[d.key] ?? 0} prev={prev ? prev[d.key] ?? 0 : null} series={spark[d.key]} target={tgt[d.key]} />)}
+          </div>
+        </section>
+      )}
+
+      <section className="card p-4">
+        <div className="mb-2 flex items-center justify-between">
+          <h2 className="section">Revenue, ad spend and profit by day</h2>
+          <span className="muted text-xs">Contribution profit = net sales - COGS - shipping - fees - ad spend</span>
         </div>
-      </main>
-      <footer className="row-start-3 flex gap-6 flex-wrap items-center justify-center">
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="https://nextjs.org/icons/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
-          />
-          Learn
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="https://nextjs.org/icons/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="https://nextjs.org/icons/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
-      </footer>
-    </div>
+        <TrendChart
+          data={chart}
+          series={[
+            { key: "net", label: "Net sales", color: "var(--series-1)" },
+            { key: "spend", label: "Ad spend", color: "var(--series-2)" },
+            { key: "profit", label: "Contribution profit", color: "var(--series-3)" },
+          ]}
+        />
+      </section>
+
+      {SECTIONS.map((sec) => {
+        const defs = CARDS.filter((c) => c.section === sec);
+        if (sec !== "Store" && sec !== "Profit" && defs.every((d) => !cur[d.key])) return null; // hide integrations with no data yet
+        return (
+          <section key={sec} className="space-y-2">
+            <h2 className="section">{sec}</h2>
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+              {defs.map((d) => (
+                <Card key={d.key} def={d} value={cur[d.key] ?? 0} prev={prev ? prev[d.key] ?? 0 : null} series={spark[d.key]} target={tgt[d.key]} />
+              ))}
+            </div>
+          </section>
+        );
+      })}
+
+      <section className="card overflow-x-auto p-4">
+        <div className="mb-2 flex items-center justify-between">
+          <h2 className="section">
+            Who really drove sales ({MODEL_LABELS[f.model]}, {f.window}-day window)
+          </h2>
+          <Link className="text-sm underline" href={`/attribution${qs(f)}`}>Full attribution</Link>
+        </div>
+        <table className="data">
+          <thead>
+            <tr><th>Channel</th><th className="num">Spend</th><th className="num">Orders credited</th><th className="num">Revenue credited</th><th className="num">Share</th><th className="num">ROAS</th><th className="num">Platform&apos;s own claim</th><th className="num">Over-claim</th></tr>
+          </thead>
+          <tbody>
+            {attr.map((r) => {
+              const rev = Number(r.revenue), sp = spendBy[r.channel] ?? 0, claim = platClaim[r.channel];
+              return (
+                <tr key={r.channel}>
+                  <td>{channelLabel(r.channel)}</td>
+                  <td className="num">{sp ? fmt(sp, "money") : "–"}</td>
+                  <td className="num">{Number(r.orders).toFixed(1)}</td>
+                  <td className="num">{fmt(rev, "money")}</td>
+                  <td className="num">{fmt(attrTotal ? rev / attrTotal : 0, "pct")}</td>
+                  <td className="num">{sp ? fmt(rev / sp, "ratio") : "–"}</td>
+                  <td className="num">{claim ? fmt(claim, "money") : "–"}</td>
+                  <td className="num">{claim && rev ? fmt(claim / rev, "ratio") : "–"}</td>
+                </tr>
+              );
+            })}
+            {!attr.length && <tr><td colSpan={8} className="muted">No attribution yet. It runs nightly once orders and pixel data exist.</td></tr>}
+          </tbody>
+        </table>
+        <p className="muted mt-2 text-xs">
+          Credited revenue adds up to exactly the real net sales of the selected channels. &quot;Over-claim&quot; is how many times more revenue a platform reports for itself than we credit it.
+        </p>
+      </section>
+    </Shell>
   );
 }

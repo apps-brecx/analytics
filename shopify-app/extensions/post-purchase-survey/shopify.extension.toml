@@ -1,0 +1,20 @@
+api_version = "2026-04"
+
+[[extensions]]
+type = "ui_extension"
+name = "Post-purchase survey"
+handle = "post-purchase-survey"
+
+[[extensions.targeting]]
+target = "purchase.thank-you.block.render"
+module = "./src/ThankYou.tsx"
+
+[extensions.capabilities]
+network_access = true
+
+[extensions.settings]
+[[extensions.settings.fields]]
+key = "endpoint"
+type = "single_line_text_field"
+name = "Survey endpoint"
+description = "Where answers are sent"

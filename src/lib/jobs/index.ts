@@ -1,0 +1,48 @@
+// Every scheduled job, its cadence and how to run it. scripts/run.ts runs one
+// by name; the Render cron services call `npm run job -- <name>`.
+import { runAttribution } from "./attribution";
+import { runInsights } from "./insights";
+import { applyCosts } from "../costs";
+import { rebuildCustomers, shopifySessionsByDay, syncOrders, syncProducts } from "../integrations/shopify";
+import { syncMeta } from "../integrations/meta";
+import { syncGoogle } from "../integrations/google";
+import { syncTikTok } from "../integrations/tiktok";
+import { syncKlaviyo } from "../integrations/klaviyo";
+import { prisma } from "../db";
+import { backfillUnitCosts, syncShippingCosts, syncUnitCosts } from "../integrations/inventoryHub";
+import { addDayKey, todayKey } from "../tz";
+
+export const JOBS = {
+  "shopify-orders": { every: "every 15 min", run: async (a: string[]) => { const n = await syncOrders({ since: a[0] }); await rebuildCustomers(); await applyCosts({ syncedAt: { gte: new Date(Date.now() - 3_600_000) } }); return { orders: n }; } },
+  "shopify-products": { every: "hourly", run: async () => ({ products: await syncProducts() }) },
+  "costs-hub": { every: "hourly", run: async () => { const c = await syncUnitCosts(); const s = await syncShippingCosts(addDayKey(todayKey(), -30), todayKey()); return { ...c, shippingMatched: s }; } },
+  "costs-backfill": { every: "manual", run: async (a: string[]) => { await backfillUnitCosts(Number(a[0]) || 24); return { ok: true }; } },
+  "costs-apply": { every: "nightly", run: async () => ({ orders: await applyCosts() }) },
+  insights: { every: "nightly 05:00 ET", run: async (a: string[]) => runInsights({ day: a[0] || undefined, ai: a[1] !== "no-ai" }) },
+  attribution: { every: "nightly 04:00 ET", run: async (a: string[]) => runAttribution({ days: Number(a[0]) || 120 }) },
+  // Ad platforms restate the last days (late conversions), so every run re-pulls 7 days.
+  ads: { every: "hourly", run: async (a: string[]) => {
+    const to = todayKey(); const from = a[0] || addDayKey(to, -6);
+    const out: Record<string, unknown> = {};
+    for (const [name, fn] of [["meta", syncMeta], ["google", syncGoogle], ["tiktok", syncTikTok]] as const) {
+      try { out[name] = await fn(from, to); } catch (e) { out[name] = (e as Error).message; }
+    }
+    return out;
+  } },
+  "ads-backfill": { every: "manual", run: async (a: string[]) => {
+    const months = Number(a[0]) || 13; const to = todayKey(); const out: Record<string, unknown> = {};
+    for (let start = addDayKey(to, -months * 30); start <= to; start = addDayKey(start, 30)) {
+      const end = addDayKey(start, 29) < to ? addDayKey(start, 29) : to;
+      for (const [name, fn] of [["meta", syncMeta], ["google", syncGoogle], ["tiktok", syncTikTok]] as const) {
+        try { await fn(start, end); } catch (e) { out[name] = (e as Error).message; }
+      }
+    }
+    return out;
+  } },
+  klaviyo: { every: "every 3 hours", run: async (a: string[]) => syncKlaviyo(a[0] || addDayKey(todayKey(), -30), todayKey()) },
+  "shopify-sessions": { every: "nightly", run: async () => {
+    const rows = await shopifySessionsByDay(90);
+    await prisma.setting.upsert({ where: { key: "shopify_sessions" }, create: { key: "shopify_sessions", value: rows }, update: { value: rows } });
+    return { days: rows.length };
+  } },
+} as const;

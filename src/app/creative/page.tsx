@@ -1,0 +1,124 @@
+import Link from "next/link";
+import { Shell } from "@/components/Shell";
+import { Stat } from "@/components/Stat";
+import { getFilters, qs } from "@/lib/filters";
+import { creatives, type CreativeRow } from "@/lib/creative";
+import { MODEL_LABELS } from "@/lib/attribution";
+import { fmt } from "@/lib/format";
+
+export const dynamic = "force-dynamic";
+type SP = Record<string, string | string[] | undefined>;
+const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? null;
+const rate = (a: number, b: number) => (b ? a / b : 0);
+const PLATFORM: Record<string, string> = { meta: "Meta", google: "Google", tiktok: "TikTok" };
+
+const SORTS: Record<string, [string, (r: CreativeRow) => number]> = {
+  spend: ["Spend", (r) => r.spend], revenue: ["Credited revenue", (r) => r.revenue], roas: ["ROAS", (r) => rate(r.revenue, r.spend)],
+  ncroas: ["New-customer ROAS", (r) => rate(r.newRevenue, r.spend)], ctr: ["CTR", (r) => rate(r.clicks, r.impressions)], hook: ["Hook rate", (r) => rate(r.video3s, r.impressions)],
+};
+
+function verdict(r: CreativeRow, avgRoas: number) {
+  const roas = rate(r.revenue, r.spend);
+  if (r.spend < 50) return { text: "Too early", tone: "muted" };
+  if (r.ctrEarly && r.ctrLate && r.ctrLate < r.ctrEarly * 0.7) return { text: `Tiring: CTR down ${fmt(1 - r.ctrLate / r.ctrEarly, "pct")}`, tone: "bad" };
+  if (roas >= avgRoas * 1.3) return { text: "Winner: scale", tone: "good" };
+  if (roas < avgRoas * 0.5) return { text: "Losing: cut or fix", tone: "bad" };
+  return { text: "Average", tone: "muted" };
+}
+const toneClass = (t: string) => (t === "good" ? "text-[var(--good-text)]" : t === "bad" ? "text-[var(--bad-text)]" : "muted");
+
+export default async function Creative({ searchParams }: { searchParams: SP }) {
+  const f = await getFilters(searchParams);
+  const sort = one(searchParams.sort) ?? "spend";
+  const platform = one(searchParams.platform);
+  const all = await creatives({ range: f.range, channels: f.channels, model: f.model, window: f.window });
+  const rows = all.filter((r) => !platform || r.platform === platform).sort((a, b) => (SORTS[sort] ?? SORTS.spend)[1](b) - (SORTS[sort] ?? SORTS.spend)[1](a));
+  const tot = rows.reduce((s, r) => ({ spend: s.spend + r.spend, revenue: s.revenue + r.revenue, imp: s.imp + r.impressions, clk: s.clk + r.clicks }), { spend: 0, revenue: 0, imp: 0, clk: 0 });
+  const avgRoas = rate(tot.revenue, tot.spend);
+  const verdicts = rows.map((r) => verdict(r, avgRoas));
+
+  if (!all.length) {
+    return (
+      <Shell path="/creative" sp={searchParams}>
+        <h1 className="page">Creative</h1>
+        <div className="card p-4 text-sm">No ad data yet. Connect Meta, Google Ads and TikTok (see Data health) and every ad shows here with its real, credited results.</div>
+      </Shell>
+    );
+  }
+
+  return (
+    <Shell path="/creative" sp={searchParams}>
+      <div className="flex items-baseline justify-between">
+        <h1 className="page">Creative</h1>
+        <span className="muted text-sm">Every ad, credited by the {MODEL_LABELS[f.model]} model · {f.range.from} to {f.range.to}</span>
+      </div>
+
+      <section className="grid grid-cols-2 gap-3 md:grid-cols-6">
+        <Stat label="Ads with spend" v={fmt(rows.filter((r) => r.spend > 0).length, "int")} />
+        <Stat label="Spend" v={fmt(tot.spend, "money")} />
+        <Stat label="Credited ROAS" v={fmt(avgRoas, "ratio")} />
+        <Stat label="CTR" v={fmt(rate(tot.clk, tot.imp), "pct")} />
+        <Stat label="Winners" v={fmt(verdicts.filter((v) => v.tone === "good").length, "int")} />
+        <Stat label="Tiring or losing" v={fmt(verdicts.filter((v) => v.tone === "bad").length, "int")} hint={`${fmt(rows.filter((_, i) => verdicts[i].tone === "bad").reduce((s, r) => s + r.spend, 0), "money")} spend`} />
+      </section>
+
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="section mr-1">Platform</span>
+        {[null, "meta", "google", "tiktok"].map((p) => (
+          <Link key={p ?? "all"} href={`/creative${qs(f, { platform: p, sort })}`} className={`rounded-md border px-2.5 py-0.5 ${p === platform ? "bg-[var(--grid)] font-medium" : ""}`}>{p ? PLATFORM[p] : "All"}</Link>
+        ))}
+        <span className="section ml-4 mr-1">Sort</span>
+        {Object.entries(SORTS).map(([k, [label]]) => (
+          <Link key={k} href={`/creative${qs(f, { platform, sort: k })}`} className={`rounded-md border px-2.5 py-0.5 ${k === sort ? "bg-[var(--grid)] font-medium" : ""}`}>{label}</Link>
+        ))}
+      </div>
+
+      <section className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+        {rows.slice(0, 12).map((r, i) => (
+          <div key={r.platform + r.key} className="card overflow-hidden">
+            <div className="flex aspect-square items-center justify-center bg-[var(--grid)]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              {r.thumbnail ? <img src={r.thumbnail} alt="" className="h-full w-full object-cover" /> : <span className="muted text-xs">{r.format ?? "No preview"}</span>}
+            </div>
+            <div className="space-y-0.5 p-2 text-xs">
+              <div className="truncate font-medium" title={r.name}>{r.name}</div>
+              <div className="muted">{PLATFORM[r.platform ?? ""]} · {fmt(r.spend, "money")} spend</div>
+              <div>ROAS <b>{r.spend ? fmt(rate(r.revenue, r.spend), "ratio") : "–"}</b> · CTR {fmt(rate(r.clicks, r.impressions), "pct")}</div>
+              <div className={toneClass(verdicts[i].tone)}>{verdicts[i].text}</div>
+            </div>
+          </div>
+        ))}
+      </section>
+
+      <section className="card overflow-x-auto p-4">
+        <h2 className="section mb-2">All ads</h2>
+        <table className="data">
+          <thead>
+            <tr><th>Ad</th><th>Platform</th><th className="num">Spend</th><th className="num">CPM</th><th className="num">CTR</th><th className="num">Hook rate</th><th className="num">Watched to end</th>
+              <th className="num">Orders</th><th className="num">Revenue</th><th className="num">ROAS</th><th className="num">NC ROAS</th><th className="num">Platform ROAS</th><th>Verdict</th></tr>
+          </thead>
+          <tbody>
+            {rows.map((r, i) => (
+              <tr key={r.platform + r.key}>
+                <td className="max-w-[20rem] truncate" title={r.name}>{r.name}</td>
+                <td>{PLATFORM[r.platform ?? ""]}</td>
+                <td className="num">{fmt(r.spend, "money")}</td>
+                <td className="num">{r.impressions ? fmt((r.spend / r.impressions) * 1000, "money") : "–"}</td>
+                <td className="num">{r.impressions ? fmt(rate(r.clicks, r.impressions), "pct") : "–"}</td>
+                <td className="num">{r.video3s ? fmt(rate(r.video3s, r.impressions), "pct") : "–"}</td>
+                <td className="num">{r.videoP100 ? fmt(rate(r.videoP100, r.video3s), "pct") : "–"}</td>
+                <td className="num">{r.orders.toFixed(1)}</td>
+                <td className="num">{fmt(r.revenue, "money")}</td>
+                <td className="num">{r.spend ? fmt(rate(r.revenue, r.spend), "ratio") : "–"}</td>
+                <td className="num">{r.spend ? fmt(rate(r.newRevenue, r.spend), "ratio") : "–"}</td>
+                <td className="num">{r.spend && r.platValue ? fmt(rate(r.platValue, r.spend), "ratio") : "–"}</td>
+                <td className={`text-xs ${toneClass(verdicts[i].tone)}`}>{verdicts[i].text}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="muted mt-2 text-xs">Hook rate = 3-second video views / impressions. Watched to end = full views / 3-second views. &quot;Tiring&quot; = CTR in its last 7 days is 30%+ below its first 7. Winner / losing = credited ROAS vs the average of these ads ({fmt(avgRoas, "ratio")}).</p>
+      </section>
+    </Shell>
+  );
+}

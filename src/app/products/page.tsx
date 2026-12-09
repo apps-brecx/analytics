@@ -1,0 +1,106 @@
+import Link from "next/link";
+import { Shell } from "@/components/Shell";
+import { Stat } from "@/components/Stat";
+import { getFilters, qs } from "@/lib/filters";
+import { boughtTogether, firstProducts, productTable, type ProductRow } from "@/lib/products";
+import { fmt } from "@/lib/format";
+
+export const dynamic = "force-dynamic";
+type SP = Record<string, string | string[] | undefined>;
+const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? null;
+const rate = (a: number, b: number) => (b ? a / b : 0);
+
+const SORTS: Record<string, [string, (r: ProductRow) => number]> = {
+  revenue: ["Revenue", (r) => r.revenue], profit: ["Gross profit", (r) => r.revenue - r.cogs], units: ["Units", (r) => r.units],
+  margin: ["Margin", (r) => rate(r.revenue - r.cogs, r.revenue)], new: ["New customers", (r) => r.newOrders], repeat: ["Repeat rate", (r) => rate(r.repeatCustomers, r.customers)],
+};
+
+export default async function Products({ searchParams }: { searchParams: SP }) {
+  const f = await getFilters(searchParams);
+  const sort = one(searchParams.sort) ?? "revenue";
+  const [rows, pairs, firsts] = await Promise.all([productTable(f.range, f.channels), boughtTogether(f.range, f.channels), firstProducts(f.range, f.channels)]);
+  const sorted = [...rows].sort((a, b) => (SORTS[sort] ?? SORTS.revenue)[1](b) - (SORTS[sort] ?? SORTS.revenue)[1](a));
+  const tot = rows.reduce((s, r) => ({ revenue: s.revenue + r.revenue, cogs: s.cogs + r.cogs, units: s.units + r.units, uncosted: s.uncosted + r.uncosted }), { revenue: 0, cogs: 0, units: 0, uncosted: 0 });
+  const top3 = rows.slice(0, 3).reduce((s, r) => s + r.revenue, 0);
+
+  return (
+    <Shell path="/products" sp={searchParams}>
+      <div className="flex items-baseline justify-between">
+        <h1 className="page">Products</h1>
+        <span className="muted text-sm">Selected sales channels · {f.range.from} to {f.range.to}</span>
+      </div>
+
+      <section className="grid grid-cols-2 gap-3 md:grid-cols-5">
+        <Stat label="Products sold" v={fmt(rows.length, "int")} />
+        <Stat label="Units" v={fmt(tot.units, "int")} />
+        <Stat label="Product revenue" v={fmt(tot.revenue, "money")} hint="after line discounts" />
+        <Stat label="Gross margin" v={fmt(rate(tot.revenue - tot.cogs, tot.revenue), "pct")} hint={tot.uncosted ? `${tot.uncosted} lines have no cost yet` : undefined} />
+        <Stat label="Top 3 products share" v={fmt(rate(top3, tot.revenue), "pct")} />
+      </section>
+
+      <section className="card overflow-x-auto p-4">
+        <div className="mb-2 flex flex-wrap items-center gap-2">
+          <h2 className="section mr-2">Sort by</h2>
+          {Object.entries(SORTS).map(([k, [label]]) => (
+            <Link key={k} href={`/products${qs(f, { sort: k })}`} className={`rounded-md border px-2.5 py-0.5 text-sm ${k === sort ? "bg-[var(--grid)] font-medium" : ""}`}>{label}</Link>
+          ))}
+        </div>
+        <table className="data">
+          <thead>
+            <tr><th>Product</th><th className="num">Orders</th><th className="num">Units</th><th className="num">Revenue</th><th className="num">Discounts</th><th className="num">COGS</th><th className="num">Gross profit</th><th className="num">Margin</th>
+              <th className="num">New-customer orders</th><th className="num">Buyers who reordered</th><th className="num">Views</th><th className="num">Add to cart</th><th className="num">Stock</th></tr>
+          </thead>
+          <tbody>
+            {sorted.map((r) => {
+              const gp = r.revenue - r.cogs, m = rate(gp, r.revenue);
+              return (
+                <tr key={r.key}>
+                  <td className="max-w-[20rem] truncate" title={`${r.title}${r.sku ? ` (${r.sku})` : ""}`}>{r.title}</td>
+                  <td className="num">{fmt(r.orders, "int")}</td>
+                  <td className="num">{fmt(r.units, "int")}</td>
+                  <td className="num">{fmt(r.revenue, "money")}</td>
+                  <td className="num">{r.discounts ? fmt(r.discounts, "money") : "–"}</td>
+                  <td className="num">{r.uncosted && !r.cogs ? <span className="text-[var(--bad-text)]">missing</span> : fmt(r.cogs, "money")}</td>
+                  <td className="num">{r.uncosted && !r.cogs ? "–" : fmt(gp, "money")}</td>
+                  <td className={`num ${r.cogs && m < 0.4 ? "text-[var(--bad-text)]" : ""}`}>{r.cogs ? fmt(m, "pct") : "–"}</td>
+                  <td className="num">{fmt(rate(r.newOrders, r.orders), "pct")}</td>
+                  <td className="num">{r.customers ? fmt(rate(r.repeatCustomers, r.customers), "pct") : "–"}</td>
+                  <td className="num">{r.views ? fmt(r.views, "int") : "–"}</td>
+                  <td className="num">{r.views ? fmt(rate(r.atc, r.views), "pct") : "–"}</td>
+                  <td className="num">{r.inventory == null ? "–" : fmt(r.inventory, "int")}</td>
+                </tr>
+              );
+            })}
+            {!rows.length && <tr><td colSpan={13} className="muted">No product sales for these dates.</td></tr>}
+          </tbody>
+        </table>
+        <p className="muted mt-2 text-xs">Costs come from Inventory Hub (or what you entered on Costs). &quot;Missing&quot; means a product sold with no cost; add it on the Costs page so profit is right.</p>
+      </section>
+
+      <div className="grid gap-6 2xl:grid-cols-2">
+        <section className="card overflow-x-auto p-4">
+          <h2 className="section mb-2">First product a new customer buys</h2>
+          <table className="data">
+            <thead><tr><th>Product</th><th className="num">New customers</th><th className="num">Came back</th><th className="num">Lifetime sales</th></tr></thead>
+            <tbody>
+              {firsts.map((r) => (
+                <tr key={r.title}><td className="max-w-[18rem] truncate">{r.title}</td><td className="num">{fmt(r.customers, "int")}</td><td className="num">{fmt(rate(r.returned, r.customers), "pct")}</td><td className="num">{fmt(r.ltv, "money")}</td></tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="muted mt-2 text-xs">Products that bring customers back are the best ones to advertise to new people.</p>
+        </section>
+        <section className="card overflow-x-auto p-4">
+          <h2 className="section mb-2">Bought together</h2>
+          <table className="data">
+            <thead><tr><th>Product</th><th>With</th><th className="num">Orders</th></tr></thead>
+            <tbody>
+              {pairs.map((p) => <tr key={p.a + p.b}><td className="max-w-[14rem] truncate">{p.a}</td><td className="max-w-[14rem] truncate">{p.b}</td><td className="num">{fmt(p.orders, "int")}</td></tr>)}
+              {!pairs.length && <tr><td colSpan={3} className="muted">No multi-product orders yet.</td></tr>}
+            </tbody>
+          </table>
+        </section>
+      </div>
+    </Shell>
+  );
+}

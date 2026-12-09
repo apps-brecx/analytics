@@ -1,0 +1,140 @@
+import Link from "next/link";
+import { Shell } from "@/components/Shell";
+import { Stat } from "@/components/Stat";
+import { BarChart } from "@/components/BarChart";
+import { getFilters, qs } from "@/lib/filters";
+import { RFM_SEGMENTS, cohorts, customerSummary, ltvByChannel, ltvCurve, rfm } from "@/lib/customers";
+import { adAgg } from "@/lib/metrics";
+import { channelLabel } from "@/lib/channels";
+import { MODEL_LABELS } from "@/lib/attribution";
+import { fmt } from "@/lib/format";
+
+export const dynamic = "force-dynamic";
+type SP = Record<string, string | string[] | undefined>;
+const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? null;
+const rate = (a: number, b: number) => (b ? a / b : 0);
+
+export default async function Customers({ searchParams }: { searchParams: SP }) {
+  const f = await getFilters(searchParams);
+  const view = one(searchParams.cohort) === "retention" ? "retention" : "value";
+  const [s, curve, gpCurve, coh, seg, byCh, ads] = await Promise.all([
+    customerSummary(f.range, f.channels), ltvCurve(f.channels), ltvCurve(f.channels, true), cohorts(f.channels), rfm(f.channels),
+    ltvByChannel(f.channels, f.model, f.window), adAgg(f.range),
+  ]);
+  const spend = ads.reduce((a, x) => a + x.spend, 0);
+  const cac = rate(spend, s.newCustomers);
+  // Expected 1-year value: where cohorts are not a year old yet, scale 90-day value by the 365/90 ratio seen in older ones (or a 1.6x default).
+  const oneYear = curve.n365 >= 50 ? curve.d365 : curve.d90 * 1.6;
+  const oneYearGp = gpCurve.n365 >= 50 ? gpCurve.d365 : gpCurve.d90 * 1.6;
+  const maxM = Math.max(0, ...coh.map((c) => c.net.length - 1));
+  const segTotal = seg.reduce((a, x) => a + x.customers, 0);
+
+  return (
+    <Shell path="/customers" sp={searchParams}>
+      <div className="flex items-baseline justify-between">
+        <h1 className="page">Customers & lifetime value</h1>
+        <span className="muted text-sm">Selected sales channels · {f.range.from} to {f.range.to}</span>
+      </div>
+
+      <section className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-8">
+        <Stat label="Customers who ordered" v={fmt(s.customers, "int")} />
+        <Stat label="New customers" v={fmt(s.newCustomers, "int")} />
+        <Stat label="Returning customers" v={fmt(s.returning, "int")} hint={`${fmt(rate(s.returningSales, s.sales), "pct")} of sales`} />
+        <Stat label="Repeat rate (all time)" v={fmt(rate(s.repeatCustomers, s.allCustomers), "pct")} hint="customers with 2+ orders" />
+        <Stat label="Days to 2nd order" v={s.daysTo2nd ? s.daysTo2nd.toFixed(0) : "–"} hint="median" />
+        <Stat label="New customer cost (CAC)" v={cac ? fmt(cac, "money") : "–"} hint="all ad spend / new customers" />
+        <Stat label="Expected 1-year value" v={fmt(oneYear, "money")} hint={curve.n365 >= 50 ? "from customers over a year old" : "estimate from 90-day value"} />
+        <Stat label="1-year profit : CAC" v={cac ? fmt(oneYearGp / cac, "ratio") : "–"} hint="profit after COGS, shipping and fees" />
+      </section>
+
+      <section className="card p-4">
+        <h2 className="section mb-2">Average sales per customer since their first order</h2>
+        <BarChart fmt="money" data={[
+          { at: "First order", v: Math.round(curve.d0) }, { at: "30 days", v: Math.round(curve.d30) }, { at: "60 days", v: Math.round(curve.d60) },
+          { at: "90 days", v: Math.round(curve.d90) }, { at: "180 days", v: Math.round(curve.d180) }, { at: "1 year", v: Math.round(curve.d365) },
+        ]} x="at" y="v" label="Net sales per customer" />
+        <p className="muted mt-1 text-xs">Each point only counts customers whose first order is at least that long ago. Gross profit per customer at 90 days: {fmt(gpCurve.d90, "money")}.</p>
+      </section>
+
+      <section className="card overflow-x-auto p-4">
+        <div className="mb-2 flex flex-wrap items-center gap-2">
+          <h2 className="section mr-2">Monthly cohorts</h2>
+          <Link href={`/customers${qs(f, { cohort: null })}`} className={`rounded-md border px-2.5 py-0.5 text-sm ${view === "value" ? "bg-[var(--grid)] font-medium" : ""}`}>Sales per customer (running total)</Link>
+          <Link href={`/customers${qs(f, { cohort: "retention" })}`} className={`rounded-md border px-2.5 py-0.5 text-sm ${view === "retention" ? "bg-[var(--grid)] font-medium" : ""}`}>% who bought that month</Link>
+        </div>
+        <table className="data">
+          <thead><tr><th>First order</th><th className="num">Customers</th>{Array.from({ length: maxM + 1 }, (_, m) => <th key={m} className="num">M{m}</th>)}</tr></thead>
+          <tbody>
+            {coh.map((c) => {
+              let run = 0;
+              return (
+                <tr key={c.cohort}>
+                  <td>{c.cohort}</td>
+                  <td className="num">{fmt(c.size, "int")}</td>
+                  {Array.from({ length: maxM + 1 }, (_, m) => {
+                    const months = monthsSince(c.cohort);
+                    if (m > months) return <td key={m} />;
+                    run += c.net[m] ?? 0;
+                    const v = view === "value" ? rate(run, c.size) : rate(c.buyers[m] ?? 0, c.size);
+                    const shade = view === "value" ? rate(v, oneYear * 1.2) : m === 0 ? 0 : v * 4;
+                    return <td key={m} className="num" style={{ background: `color-mix(in srgb, var(--series-1) ${Math.round(Math.min(1, shade) * 45)}%, transparent)` }}>{view === "value" ? fmt(v, "money") : m === 0 ? "100%" : fmt(v, "pct")}</td>;
+                  })}
+                </tr>
+              );
+            })}
+            {!coh.length && <tr><td colSpan={3} className="muted">No customers yet.</td></tr>}
+          </tbody>
+        </table>
+      </section>
+
+      <div className="grid gap-6 2xl:grid-cols-2">
+        <section className="card overflow-x-auto p-4">
+          <h2 className="section mb-2">Customer groups</h2>
+          <table className="data">
+            <thead><tr><th>Group</th><th>Who</th><th className="num">Customers</th><th className="num">Share</th><th className="num">Lifetime sales</th><th className="num">Avg orders</th><th className="num">Days since last</th></tr></thead>
+            <tbody>
+              {seg.map((r) => (
+                <tr key={r.seg}>
+                  <td className="font-medium">{r.seg}</td>
+                  <td className="muted text-xs">{RFM_SEGMENTS[r.seg]}</td>
+                  <td className="num">{fmt(r.customers, "int")}</td>
+                  <td className="num">{fmt(rate(r.customers, segTotal), "pct")}</td>
+                  <td className="num">{fmt(r.spent, "money")}</td>
+                  <td className="num">{r.orders.toFixed(1)}</td>
+                  <td className="num">{r.days.toFixed(0)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="muted mt-2 text-xs">&quot;At risk&quot; and &quot;Needs a nudge&quot; are the best win-back audiences for Klaviyo.</p>
+        </section>
+
+        <section className="card overflow-x-auto p-4">
+          <h2 className="section mb-2">Which channels bring customers worth the most</h2>
+          <table className="data">
+            <thead><tr><th>Channel that won them</th><th className="num">New customers</th><th className="num">First order</th><th className="num">90-day sales</th><th className="num">Ordered again in 90 days</th></tr></thead>
+            <tbody>
+              {byCh.map((r) => (
+                <tr key={r.channel}>
+                  <td>{channelLabel(r.channel)}</td>
+                  <td className="num">{r.customers.toFixed(0)}</td>
+                  <td className="num">{fmt(rate(r.first, r.customers), "money")}</td>
+                  <td className="num">{fmt(rate(r.d90, r.customers), "money")}</td>
+                  <td className="num">{fmt(rate(r.repeat, r.customers), "pct")}</td>
+                </tr>
+              ))}
+              {!byCh.length && <tr><td colSpan={5} className="muted">Needs customers whose first order is at least 90 days old, with attribution.</td></tr>}
+            </tbody>
+          </table>
+          <p className="muted mt-2 text-xs">Credit by the {MODEL_LABELS[f.model]} model. Customers whose first order was 90 days to 15 months ago.</p>
+        </section>
+      </div>
+    </Shell>
+  );
+}
+
+function monthsSince(cohort: string) {
+  const [y, m] = cohort.split("-").map(Number);
+  const now = new Date();
+  return (now.getUTCFullYear() - y) * 12 + now.getUTCMonth() + 1 - m;
+}

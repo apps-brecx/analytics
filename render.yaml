@@ -1,0 +1,123 @@
+# Syruvia Analytics on Render. Times are UTC (store is America/New_York).
+# One web service serves the dashboard (analytics.syruvia.com) and the pixel
+# collector (t.syruvia.com). Four cron services run the syncs in src/lib/jobs.
+
+envVarGroups:
+  - name: syruvia-analytics-secrets
+    envVars:
+      - key: SHOPIFY_STORE_DOMAIN
+        value: syruvia.myshopify.com
+      - key: SHOPIFY_ADMIN_TOKEN
+        sync: false
+      - key: INVENTORY_HUB_URL
+        sync: false
+      - key: INVENTORY_HUB_API_KEY
+        sync: false
+      - key: META_ACCESS_TOKEN
+        sync: false
+      - key: META_AD_ACCOUNTS
+        sync: false
+      - key: GOOGLE_ADS_DEVELOPER_TOKEN
+        sync: false
+      - key: GOOGLE_ADS_CLIENT_ID
+        sync: false
+      - key: GOOGLE_ADS_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_ADS_REFRESH_TOKEN
+        sync: false
+      - key: GOOGLE_ADS_CUSTOMER_IDS
+        sync: false
+      - key: GOOGLE_ADS_LOGIN_CUSTOMER_ID
+        sync: false
+      - key: TIKTOK_ACCESS_TOKEN
+        sync: false
+      - key: TIKTOK_ADVERTISER_IDS
+        sync: false
+      - key: KLAVIYO_API_KEY
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: STORE_TZ
+        value: America/New_York
+      - key: NODE_VERSION
+        value: "22"
+
+databases:
+  - name: syruvia-analytics-db
+    plan: basic-1gb
+    region: ohio
+    postgresMajorVersion: "17"
+
+services:
+  - type: web
+    name: syruvia-analytics
+    runtime: node
+    region: ohio
+    plan: starter
+    buildCommand: npm ci && npm run build
+    preDeployCommand: npx prisma migrate deploy
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeployTrigger: commit
+    domains:
+      - analytics.syruvia.com
+      - t.syruvia.com
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase: { name: syruvia-analytics-db, property: connectionString }
+      - key: PIXEL_COOKIE_DOMAIN
+        value: .syruvia.com
+      - fromGroup: syruvia-analytics-secrets
+
+  - type: cron
+    name: sa-orders
+    runtime: node
+    region: ohio
+    plan: starter
+    schedule: "*/15 * * * *"
+    buildCommand: npm ci && npx prisma generate
+    startCommand: npm run job -- shopify-orders
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase: { name: syruvia-analytics-db, property: connectionString }
+      - fromGroup: syruvia-analytics-secrets
+
+  - type: cron
+    name: sa-hourly
+    runtime: node
+    region: ohio
+    plan: starter
+    schedule: "20 * * * *"
+    buildCommand: npm ci && npx prisma generate
+    startCommand: npm run job -- shopify-products; npm run job -- costs-hub; npm run job -- ads
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase: { name: syruvia-analytics-db, property: connectionString }
+      - fromGroup: syruvia-analytics-secrets
+
+  - type: cron
+    name: sa-klaviyo
+    runtime: node
+    region: ohio
+    plan: starter
+    schedule: "45 */3 * * *"
+    buildCommand: npm ci && npx prisma generate
+    startCommand: npm run job -- klaviyo
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase: { name: syruvia-analytics-db, property: connectionString }
+      - fromGroup: syruvia-analytics-secrets
+
+  # 08:30 UTC = 3:30 AM ET (4:30 AM in summer): costs, sessions, attribution, then the AI digest.
+  - type: cron
+    name: sa-nightly
+    runtime: node
+    region: ohio
+    plan: starter
+    schedule: "30 8 * * *"
+    buildCommand: npm ci && npx prisma generate
+    startCommand: npm run job -- costs-apply; npm run job -- shopify-sessions; npm run job -- attribution && npm run job -- insights
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase: { name: syruvia-analytics-db, property: connectionString }
+      - fromGroup: syruvia-analytics-secrets
