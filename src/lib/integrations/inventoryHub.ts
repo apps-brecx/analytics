@@ -75,14 +75,22 @@ export async function syncShippingCosts(from: string, to: string) {
   for (let a = from; a <= to; a = addDayKey(a, 7)) {
     const b = addDayKey(a, 6) < to ? addDayKey(a, 6) : to;
     const orders = await orderCogs(a, b, "Shopify");
+    if (!orders.some((h) => h.shipping != null)) continue;
+    // Match in memory against our orders around the week and write only what differs:
+    // one lookup per order by name was far too slow for two years of history.
+    const ours = await prisma.order.findMany({
+      where: { processedAt: { gte: new Date(new Date(a).getTime() - 14 * 86_400_000), lt: new Date(new Date(b).getTime() + 15 * 86_400_000) } },
+      select: { id: true, name: true, shippingCost: true, shippingSource: true },
+    });
+    const byKey = new Map<string, (typeof ours)[number]>();
+    for (const o of ours) { byKey.set(o.id, o); byKey.set(o.name, o); byKey.set(o.name.replace(/^#/, ""), o); }
     for (const h of orders) {
       if (h.shipping == null) continue;
-      const id = h.orderId.replace(/^#/, "");
-      const r = await prisma.order.updateMany({
-        where: { OR: [{ id }, { name: h.orderId }, { name: `#${id}` }] },
-        data: { shippingCost: h.shipping, shippingSource: h.shippingSource },
-      });
-      n += r.count;
+      const o = byKey.get(h.orderId) ?? byKey.get(h.orderId.replace(/^#/, ""));
+      if (!o) continue;
+      if (o.shippingCost != null && Math.abs(Number(o.shippingCost) - h.shipping) < 0.005 && o.shippingSource === h.shippingSource) continue;
+      await prisma.order.update({ where: { id: o.id }, data: { shippingCost: h.shipping, shippingSource: h.shippingSource } });
+      n++;
     }
   }
   return n;
