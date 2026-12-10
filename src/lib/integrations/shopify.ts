@@ -52,6 +52,7 @@ const money = (s?: { shopMoney?: { amount?: string } } | null) => Number(s?.shop
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const num = (gid?: string | null) => (gid ? gid.split("/").pop()! : null);
 
+export const ORDER_MAP_VERSION = 2;
 export const ORDER_FIELDS = `
   id legacyResourceId name createdAt processedAt updatedAt cancelledAt test sourceName tags discountCodes
   displayFinancialStatus displayFulfillmentStatus email
@@ -72,6 +73,7 @@ export const ORDER_FIELDS = `
     refundLineItems(first: 50) { nodes { quantity restockType subtotalSet { shopMoney { amount } } } } }
   lineItems(first: 100) { nodes { id sku title variantTitle quantity
     originalUnitPriceSet { shopMoney { amount } } totalDiscountSet { shopMoney { amount } }
+    discountAllocations { allocatedAmountSet { shopMoney { amount } } }
     product { legacyResourceId } variant { legacyResourceId } } }
 `;
 
@@ -90,7 +92,7 @@ export type ShopifyOrder = {
   totalDiscountsSet: MoneySet; totalShippingPriceSet: MoneySet; totalTaxSet: MoneySet; totalPriceSet: MoneySet;
   transactions: { gateway: string; kind: string; status: string; fees: { amount: { amount: string } }[] }[];
   refunds: { id: string; createdAt: string; totalRefundedSet: MoneySet; refundLineItems: { nodes: { quantity: number; restockType: string; subtotalSet: MoneySet }[] } }[];
-  lineItems: { nodes: { id: string; sku: string | null; title: string; variantTitle: string | null; quantity: number; originalUnitPriceSet: MoneySet; totalDiscountSet: MoneySet; product?: { legacyResourceId: string } | null; variant?: { legacyResourceId: string } | null }[] };
+  lineItems: { nodes: { id: string; sku: string | null; title: string; variantTitle: string | null; quantity: number; originalUnitPriceSet: MoneySet; totalDiscountSet: MoneySet; discountAllocations?: { allocatedAmountSet: MoneySet }[]; product?: { legacyResourceId: string } | null; variant?: { legacyResourceId: string } | null }[] };
 };
 
 /** The pixel writes this cart attribute; it rides onto the order. */
@@ -100,7 +102,9 @@ export const VISITOR_ATTR = "_sa_vid";
 export function mapOrder(o: ShopifyOrder) {
   const lines = o.lineItems.nodes.map((l) => ({
     id: num(l.id)!, sku: l.sku, title: l.title, variant: l.variantTitle, quantity: l.quantity,
-    price: money(l.originalUnitPriceSet), discount: money(l.totalDiscountSet),
+    price: money(l.originalUnitPriceSet),
+    // Allocations include order-level codes (e.g. BFCM26); totalDiscountSet alone misses them.
+    discount: l.discountAllocations?.length ? r2(l.discountAllocations.reduce((a, d) => a + money(d.allocatedAmountSet), 0)) : money(l.totalDiscountSet),
     productId: l.product?.legacyResourceId ?? null, variantId: l.variant?.legacyResourceId ?? null,
   }));
   const grossSales = r2(lines.reduce((a, l) => a + l.price * l.quantity, 0));
@@ -168,7 +172,10 @@ export async function upsertOrder(o: ShopifyOrder) {
 /** Pull every order updated since the cursor. Used hourly and for backfill. */
 export async function syncOrders(opts: { since?: string; max?: number; onJourney?: (orderId: string, j: NonNullable<ReturnType<typeof mapOrder>["journey"]>) => Promise<void> } = {}) {
   const status = await prisma.syncStatus.findUnique({ where: { source: "shopify-orders" } });
-  const since = opts.since ?? status?.cursor ?? "2024-01-01T00:00:00Z";
+  // Bump ORDER_MAP_VERSION when mapOrder changes money fields: the next run reloads every order.
+  const mv = await prisma.setting.findUnique({ where: { key: "orders_map_version" } });
+  const remap = mv?.value !== ORDER_MAP_VERSION;
+  const since = opts.since ?? (remap ? undefined : status?.cursor) ?? "2024-01-01T00:00:00Z";
   let after: string | null = null, n = 0, last = since;
   const q = `query($after:String,$q:String){ orders(first:50, after:$after, query:$q, sortKey:UPDATED_AT){ pageInfo{hasNextPage endCursor} nodes{ updatedAt ${ORDER_FIELDS} } } }`;
   try {
@@ -183,9 +190,10 @@ export async function syncOrders(opts: { since?: string; max?: number; onJourney
       if (!d.orders.pageInfo.hasNextPage || (opts.max && n >= opts.max)) break;
       after = d.orders.pageInfo.endCursor;
       // Checkpoint during a long history load, so a restart resumes instead of starting over.
-      if (n % 1000 === 0) await prisma.syncStatus.upsert({ where: { source: "shopify-orders" }, create: { source: "shopify-orders", ranAt: new Date(), ok: true, cursor: last, rows: n, message: "loading history" }, update: { ranAt: new Date(), cursor: last, rows: n, message: "loading history" } });
+      if (n % 1000 === 0 && !remap) await prisma.syncStatus.upsert({ where: { source: "shopify-orders" }, create: { source: "shopify-orders", ranAt: new Date(), ok: true, cursor: last, rows: n, message: "loading history" }, update: { ranAt: new Date(), cursor: last, rows: n, message: "loading history" } });
     }
     await refreshChannelCounts();
+    if (remap && !opts.max) await prisma.setting.upsert({ where: { key: "orders_map_version" }, create: { key: "orders_map_version", value: ORDER_MAP_VERSION }, update: { value: ORDER_MAP_VERSION } });
     await prisma.syncStatus.upsert({ where: { source: "shopify-orders" }, create: { source: "shopify-orders", ranAt: new Date(), ok: true, cursor: last, rows: n }, update: { ranAt: new Date(), ok: true, cursor: last, rows: n, message: null } });
   } catch (e) {
     await prisma.syncStatus.upsert({ where: { source: "shopify-orders" }, create: { source: "shopify-orders", ranAt: new Date(), ok: false, message: String(e) }, update: { ranAt: new Date(), ok: false, message: String(e) } });
