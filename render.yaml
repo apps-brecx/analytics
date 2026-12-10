@@ -65,7 +65,7 @@ services:
     plan: starter
     schedule: "20 * * * *"
     buildCommand: npm ci && npx prisma generate
-    startCommand: npm run job -- shopify-products; npm run job -- costs-hub; npm run job -- ads
+    startCommand: npm run job -- shopify-products; npm run job -- costs-hub; npm run job -- ads; npm run job -- costs-apply; npm run job -- attribution 30
     envVars:
       - key: DATABASE_URL
         fromDatabase: { name: syruvia-analytics-db, property: connectionString }

@@ -2,7 +2,7 @@
 // selected sales channels; ad spend, website and email metrics are store-wide.
 import { Prisma } from "@prisma/client";
 import { prisma } from "./db";
-import { daysBetween, eachDay, STORE_TZ, utcBounds, type Range } from "./tz";
+import { dayKey, daysBetween, eachDay, STORE_TZ, utcBounds, type Range } from "./tz";
 
 export type Fmt = "money" | "int" | "pct" | "ratio" | "num" | "duration";
 export type CardDef = { key: string; label: string; fmt: Fmt; good: "up" | "down" | "neutral"; formula: string; section: string };
@@ -183,6 +183,10 @@ export async function computeTotals(r: Range, channels: string[]): Promise<Total
   const cmBeforeAds = grossProfit - s.shippingCost - s.paymentFees;
   const contribution = cmBeforeAds - spend;
   const netProfit = contribution - exp.total;
+  const first = await prisma.webSession.aggregate({ _min: { startedAt: true } });
+  const trackedFrom = first._min.startedAt ? dayKey(first._min.startedAt) : null;
+  const tracked: Range | null = trackedFrom && trackedFrom <= r.to ? { ...r, from: trackedFrom > r.from ? trackedFrom : r.from } : null;
+  const [ownAttr, ownAds] = tracked ? await Promise.all([attributedByChannel(tracked, channels, "house", 30), adAgg(tracked)]) : [[], []];
   const t: Totals = {
     ...s, adSpend: spend, expenses: exp.total,
     aov: div(s.netSales, s.paidOrders), unitsPerOrder: div(s.units, s.orders),
@@ -204,6 +208,11 @@ export async function computeTotals(r: Range, channels: string[]): Promise<Total
     const a = byP(p);
     t[`${p}Spend`] = a.spend; t[`${p}Impressions`] = a.impressions; t[`${p}Clicks`] = a.clicks;
     t[`${p}Cpm`] = div(a.spend, a.impressions / 1000); t[`${p}Ctr`] = div(a.clicks, a.impressions); t[`${p}Cpc`] = div(a.spend, a.clicks);
+    // Our own model (House, 30-day window), counted only over the days our pixel was already tracking,
+    // so days with no journey data don't drag the number down.
+    const own = Number(ownAttr.find((x) => x.channel === `${p}_paid`)?.revenue ?? 0);
+    const ownSpend = ownAds.find((x) => x.platform === p)?.spend ?? 0;
+    t[`${p}Revenue`] = own; t[`${p}Roas`] = div(own, ownSpend);
     t[`${p}PlatPurchases`] = a.platPurchases; t[`${p}PlatRevenue`] = a.platValue; t[`${p}PlatRoas`] = div(a.platValue, a.spend);
   }
   return t;
@@ -251,6 +260,8 @@ export const CARDS: CardDef[] = [
     const L = { meta: "Meta", google: "Google Ads", tiktok: "TikTok" }[p];
     return [
       { section: L, key: `${p}Spend`, label: `${L} spend`, fmt: "money" as Fmt, good: "neutral" as const, formula: `Spend reported by ${L}` },
+      { section: L, key: `${p}Roas`, label: `${L} ROAS (our model)`, fmt: "ratio" as Fmt, good: "up" as const, formula: `Revenue our House model credits to ${L} ads / ${L} spend, over the days in the period that our own pixel was tracking (it started Dec 9, 2026). Refreshed every hour.` },
+      { section: L, key: `${p}Revenue`, label: `${L} revenue (our model)`, fmt: "money" as Fmt, good: "up" as const, formula: `Revenue our House model credits to ${L} ads, from real orders matched to tracked visits` },
       { section: L, key: `${p}PlatRoas`, label: `${L} ROAS (their claim)`, fmt: "ratio" as Fmt, good: "up" as const, formula: `${L}'s own purchase value / spend. Platforms double count; compare with House on the Attribution page.` },
       { section: L, key: `${p}PlatRevenue`, label: `${L} revenue (their claim)`, fmt: "money" as Fmt, good: "up" as const, formula: `Purchase value ${L} reports for its ads` },
       { section: L, key: `${p}Cpm`, label: `${L} CPM`, fmt: "money" as Fmt, good: "down" as const, formula: "Spend / impressions x 1,000" },
