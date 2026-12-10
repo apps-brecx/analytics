@@ -34,7 +34,19 @@ export const JOBS = {
     const to = todayKey(); const from = a[0] || addDayKey(to, -6);
     const out: Record<string, unknown> = {};
     for (const [name, fn] of [["meta", syncMeta], ["google", syncGoogle], ["tiktok", syncTikTok]] as const) {
-      try { out[name] = await fn(from, to); } catch (e) { out[name] = (e as Error).message; }
+      try {
+        out[name] = await fn(from, to);
+        // First successful sync after connecting: load 13 months of history once.
+        const key = `ads_backfilled_${name}`;
+        if (!a[0] && !(await prisma.setting.findUnique({ where: { key } }))) {
+          for (let start = addDayKey(to, -13 * 30); start < from; start = addDayKey(start, 30)) {
+            const end = addDayKey(start, 29) < to ? addDayKey(start, 29) : to;
+            await fn(start, end);
+          }
+          await prisma.setting.create({ data: { key, value: true } });
+          out[`${name}_history`] = "13 months loaded";
+        }
+      } catch (e) { out[name] = (e as Error).message; }
     }
     return out;
   } },
