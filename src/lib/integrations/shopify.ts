@@ -182,6 +182,8 @@ export async function syncOrders(opts: { since?: string; max?: number; onJourney
       }
       if (!d.orders.pageInfo.hasNextPage || (opts.max && n >= opts.max)) break;
       after = d.orders.pageInfo.endCursor;
+      // Checkpoint during a long history load, so a restart resumes instead of starting over.
+      if (n % 1000 === 0) await prisma.syncStatus.upsert({ where: { source: "shopify-orders" }, create: { source: "shopify-orders", ranAt: new Date(), ok: true, cursor: last, rows: n, message: "loading history" }, update: { ranAt: new Date(), cursor: last, rows: n, message: "loading history" } });
     }
     await refreshChannelCounts();
     await prisma.syncStatus.upsert({ where: { source: "shopify-orders" }, create: { source: "shopify-orders", ranAt: new Date(), ok: true, cursor: last, rows: n }, update: { ranAt: new Date(), ok: true, cursor: last, rows: n, message: null } });
