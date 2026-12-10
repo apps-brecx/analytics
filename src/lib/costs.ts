@@ -32,6 +32,17 @@ export class CostBook {
   }
 }
 
+/**
+ * Wholesale orders (Faire) sell a case SKU such as "BB-5719-Case-12" by the single unit: quantity 48 at $3.73
+ * each, while Inventory Hub's cost for that SKU is for the whole case. When the cost of a "-Case-N" SKU is
+ * higher than the price charged per unit, the line is counted in units, so the unit cost is the case cost / N.
+ */
+export function lineUnitCost(sku: string | null | undefined, price: number, cost: number): number {
+  const m = sku?.match(/-case-(\d+)$/i);
+  const n = m ? Number(m[1]) : 0;
+  return n > 1 && price > 0 && cost > price ? Math.round((cost / n) * 10000) / 10000 : cost;
+}
+
 export type FeeRule = { gateway: string | null; pct: number; fixed: number };
 
 export async function applyCosts(where: Prisma.OrderWhereInput = {}, opts: { book?: CostBook } = {}) {
@@ -47,8 +58,9 @@ export async function applyCosts(where: Prisma.OrderWhereInput = {}, opts: { boo
     for (const o of orders) {
       let cogs = 0, uncosted = 0;
       for (const l of o.lines) {
-        const c = book.costOn(l.sku, o.processedAt);
-        if (c == null) { if (Number(l.price) > 0) uncosted++; continue; }
+        const raw = book.costOn(l.sku, o.processedAt);
+        if (raw == null) { if (Number(l.price) > 0) uncosted++; continue; }
+        const c = lineUnitCost(l.sku, Number(l.price), raw);
         cogs += c * l.quantity;
         if (l.unitCost == null || Number(l.unitCost) !== c) await prisma.orderLine.update({ where: { id: l.id }, data: { unitCost: c } });
       }
