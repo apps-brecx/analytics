@@ -13,7 +13,7 @@ export default async function Health({ searchParams }: { searchParams: SP }) {
   const since7 = new Date(Date.now() - 7 * 86_400_000);
   const [statuses, hourly, types, coverage, devices, sessCompare, botShare] = await Promise.all([
     prisma.syncStatus.findMany({ orderBy: { source: "asc" } }),
-    prisma.$queryRaw<{ hour: string; n: number }[]>`SELECT to_char(date_trunc('hour', ts AT TIME ZONE 'America/New_York'), 'MM-DD HH24:00') AS hour, COUNT(*)::int n FROM "Event" WHERE ts >= ${since48} GROUP BY 1 ORDER BY 1`,
+    prisma.$queryRaw<{ hour: string; n: number }[]>`SELECT to_char(date_trunc('hour', (ts AT TIME ZONE 'UTC') AT TIME ZONE 'America/New_York'), 'MM-DD HH24:00') AS hour, COUNT(*)::int n FROM "Event" WHERE ts >= ${since48} GROUP BY 1 ORDER BY 1`,
     prisma.$queryRaw<{ type: string; n: number }[]>`SELECT type, COUNT(*)::int n FROM "Event" WHERE ts >= ${since7} GROUP BY 1 ORDER BY 2 DESC`,
     prisma.$queryRaw<{ total: number; matched: number }[]>`SELECT COUNT(*)::int total, COUNT(*) FILTER (WHERE "visitorId" IS NOT NULL)::int matched FROM "Order" WHERE "channelKey" = 'online_store' AND NOT test AND "processedAt" >= ${since7}`,
     prisma.$queryRaw<{ device: string; browser: string; n: number }[]>`SELECT device, browser, COUNT(*)::int n FROM "WebSession" WHERE "startedAt" >= ${since7} AND NOT "isBot" GROUP BY 1,2 ORDER BY 3 DESC LIMIT 12`,
@@ -22,7 +22,7 @@ export default async function Health({ searchParams }: { searchParams: SP }) {
   ]);
   const cov = coverage[0]?.total ? coverage[0].matched / coverage[0].total : null;
   const shop = (sessCompare?.value ?? []) as { day: string; sessions: number }[];
-  const ours = await prisma.$queryRaw<{ day: string; n: number }[]>`SELECT to_char("startedAt" AT TIME ZONE 'America/New_York', 'YYYY-MM-DD') AS day, COUNT(*)::int n FROM "WebSession" WHERE "startedAt" >= ${since7} AND NOT "isBot" GROUP BY 1 ORDER BY 1`;
+  const ours = await prisma.$queryRaw<{ day: string; n: number }[]>`SELECT to_char(("startedAt" AT TIME ZONE 'UTC') AT TIME ZONE 'America/New_York', 'YYYY-MM-DD') AS day, COUNT(*)::int n FROM "WebSession" WHERE "startedAt" >= ${since7} AND NOT "isBot" GROUP BY 1 ORDER BY 1`;
   const origin = process.env.PIXEL_PUBLIC_ORIGIN || "https://t.syruvia.com";
 
   return (

@@ -55,9 +55,9 @@ export async function ltvCurve(channels: string[], profit = false) {
 export async function cohorts(channels: string[], months = 13) {
   const rows = await prisma.$queryRaw<{ cohort: string; m: number; customers: unknown; buyers: unknown; net: unknown; size: unknown }[]>`
     WITH co AS (${custOrders(channels)}), x AS (
-      SELECT cid, to_char(first AT TIME ZONE ${STORE_TZ}, 'YYYY-MM') cohort,
-             ((EXTRACT(YEAR FROM ts AT TIME ZONE ${STORE_TZ}) - EXTRACT(YEAR FROM first AT TIME ZONE ${STORE_TZ})) * 12
-               + EXTRACT(MONTH FROM ts AT TIME ZONE ${STORE_TZ}) - EXTRACT(MONTH FROM first AT TIME ZONE ${STORE_TZ}))::int m, net
+      SELECT cid, to_char((first AT TIME ZONE 'UTC') AT TIME ZONE ${STORE_TZ}, 'YYYY-MM') cohort,
+             ((EXTRACT(YEAR FROM (ts AT TIME ZONE 'UTC') AT TIME ZONE ${STORE_TZ}) - EXTRACT(YEAR FROM (first AT TIME ZONE 'UTC') AT TIME ZONE ${STORE_TZ})) * 12
+               + EXTRACT(MONTH FROM (ts AT TIME ZONE 'UTC') AT TIME ZONE ${STORE_TZ}) - EXTRACT(MONTH FROM (first AT TIME ZONE 'UTC') AT TIME ZONE ${STORE_TZ}))::int m, net
         FROM co WHERE first >= now() - make_interval(months => ${months}::int)
     ), size AS (SELECT cohort, COUNT(DISTINCT cid) size FROM x GROUP BY 1)
     SELECT x.cohort, x.m, COUNT(DISTINCT x.cid) buyers, SUM(x.net) net, MAX(size.size) size, 0 customers

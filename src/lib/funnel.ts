@@ -72,7 +72,7 @@ export async function visitorsVsBuyers(range: Range) {
 export async function dailyConversion(range: Range) {
   const b = utcBounds(range);
   const rows = await prisma.$queryRaw<{ day: string; sessions: unknown; atc: unknown; checkout: unknown; purchases: unknown }[]>`
-    SELECT to_char(s."startedAt" AT TIME ZONE ${STORE_TZ}, 'YYYY-MM-DD') AS day, COUNT(*) sessions,
+    SELECT to_char((s."startedAt" AT TIME ZONE 'UTC') AT TIME ZONE ${STORE_TZ}, 'YYYY-MM-DD') AS day, COUNT(*) sessions,
            COUNT(*) FILTER (WHERE s."maxStep" >= 4) atc, COUNT(*) FILTER (WHERE s."maxStep" >= 6) checkout, COUNT(*) FILTER (WHERE s."maxStep" >= 10) purchases
       FROM "WebSession" s WHERE s."startedAt" >= ${b.gte} AND s."startedAt" < ${b.lt} AND NOT s."isBot" GROUP BY 1 ORDER BY 1`;
   return rows.map((r) => ({ day: r.day, sessions: n(r.sessions), atcRate: n(r.sessions) ? n(r.atc) / n(r.sessions) : 0, checkoutRate: n(r.sessions) ? n(r.checkout) / n(r.sessions) : 0, cvr: n(r.sessions) ? n(r.purchases) / n(r.sessions) : 0 }));
