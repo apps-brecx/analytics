@@ -1,5 +1,5 @@
 // What each sync needs, from the Connections page first and env vars second.
-import { env, getConn, list } from "./store";
+import { env, getConn, list, saveConn } from "./store";
 
 const pick = (a?: string, b?: string) => a || b || "";
 
@@ -44,6 +44,25 @@ export async function tiktokCreds() {
 
 export async function klaviyoKey() {
   return pick((await getConn("klaviyo")).secrets.apiKey, env("KLAVIYO_API_KEY"));
+}
+
+/** Authorization header for Klaviyo: the Connect sign-in (OAuth, refreshed hourly) or a private key. */
+export async function klaviyoAuth(): Promise<string> {
+  const c = await getConn("klaviyo");
+  if (c.secrets.refreshToken) {
+    if (c.secrets.accessToken && Number(c.secrets.accessExpires || 0) > Date.now() + 120_000) return `Bearer ${c.secrets.accessToken}`;
+    const id = env("KLAVIYO_CLIENT_ID") || c.secrets.clientId, secret = env("KLAVIYO_CLIENT_SECRET") || c.secrets.clientSecret;
+    const r = await fetch("https://a.klaviyo.com/oauth/token", { method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded", authorization: `Basic ${Buffer.from(`${id}:${secret}`).toString("base64")}` },
+      body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: c.secrets.refreshToken }) });
+    const j = await r.json().catch(() => ({}));
+    if (!j.access_token) throw new Error(j.error === "invalid_grant" ? "Klaviyo sign-in ended: press Reconnect on the Connections page" : `Klaviyo token: ${j.error ?? r.status}`);
+    await saveConn("klaviyo", { secrets: { accessToken: j.access_token, accessExpires: String(Date.now() + (j.expires_in ?? 3600) * 1000), ...(j.refresh_token ? { refreshToken: j.refresh_token } : {}) } });
+    return `Bearer ${j.access_token}`;
+  }
+  const key = await klaviyoKey();
+  if (!key) throw new Error("Klaviyo is not connected: press Connect Klaviyo on the Connections page");
+  return `Klaviyo-API-Key ${key}`;
 }
 
 export async function hubCreds() {

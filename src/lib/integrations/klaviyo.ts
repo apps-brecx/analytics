@@ -5,19 +5,18 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "../db";
 import { markSync, num } from "./ads-common";
-import { klaviyoKey } from "../connect/creds";
+import { klaviyoAuth } from "../connect/creds";
 import { addDayKey, eachDay, startOfDayUtc, dayKey } from "../tz";
 
 const BASE = "https://a.klaviyo.com/api";
 const REV = process.env.KLAVIYO_REVISION || "2025-10-15";
 
 async function k<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {
-  const key = await klaviyoKey();
-  if (!key) throw new Error("Klaviyo is not connected: add the key on the Connections page");
+  const auth = await klaviyoAuth();
   for (let a = 0; a < 5; a++) {
     const r = await fetch(path.startsWith("http") ? path : BASE + path, {
       method: init?.method || "GET",
-      headers: { Authorization: `Klaviyo-API-Key ${key}`, revision: REV, accept: "application/vnd.api+json", "content-type": "application/vnd.api+json" },
+      headers: { Authorization: auth, revision: REV, accept: "application/vnd.api+json", "content-type": "application/vnd.api+json" },
       body: init?.body ? JSON.stringify(init.body) : undefined,
     });
     if (r.status === 429) { await new Promise((s) => setTimeout(s, 1000 * Number(r.headers.get("retry-after") || 30))); continue; }

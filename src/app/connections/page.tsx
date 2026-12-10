@@ -2,7 +2,7 @@ import { Shell, ago } from "@/components/Shell";
 import { SubmitButton } from "@/components/SubmitButton";
 import { origin } from "@/lib/connect/origin";
 import { ownerState } from "@/lib/connect/owner";
-import { PROVIDERS, redirectUrl, type Provider } from "@/lib/connect/providers";
+import { PROVIDERS, USER_FACING, appCreds, check, redirectUrl, type Provider } from "@/lib/connect/providers";
 import { status, type Status } from "@/lib/connect/status";
 import { chooseAccounts, disconnectProvider, joinOwner, runCheck, saveSetup } from "../actions/connections";
 
@@ -19,16 +19,22 @@ const PILL: Record<Status["state"], string> = {
 
 export default async function Connections({ searchParams }: { searchParams: SP }) {
   const base = origin();
-  const [owner, statuses] = await Promise.all([ownerState(), Promise.all(PROVIDERS.map((p) => status(p.id)))]);
+  const setupMode = one(searchParams.setup) === "1";
+  // Shopify: our app is already installed on the store, so it connects as soon as its credentials exist.
+  const shop = await status("shopify");
+  if (shop.state === "ready" && !shop.conn.meta.check) await check("shopify");
+  const [owner, statuses, apps] = await Promise.all([ownerState(), Promise.all(PROVIDERS.map((p) => status(p.id))), Promise.all(PROVIDERS.map((p) => appCreds(p.id)))]);
   const err = one(searchParams.err);
   const ok = one(searchParams.ok);
-  const connected = statuses.filter((s) => s.state === "connected").length;
+  const facing = PROVIDERS.map((p, i) => ({ p, s: statuses[i], appReady: Boolean(apps[i].clientId && apps[i].clientSecret) })).filter((x) => USER_FACING.includes(x.p.id));
+  const internal = PROVIDERS.map((p, i) => ({ p, s: statuses[i], appReady: false })).filter((x) => !USER_FACING.includes(x.p.id));
+  const connected = facing.filter((x) => x.s.state === "connected").length;
 
   return (
     <Shell path="/connections" sp={searchParams}>
       <div>
         <h1 className="page">Connections</h1>
-        <p className="muted mt-1 text-sm">{connected} of {PROVIDERS.length} connected. Press Connect and sign in; the dashboard keeps the sign-in (encrypted) and the syncs use it.</p>
+        <p className="muted mt-1 text-sm">{connected} of {facing.length} connected. Press Connect, sign in on the platform&apos;s own page and approve. That&apos;s it.</p>
       </div>
 
       {err && <div role="alert" className="card border-[var(--bad-text)] p-3 text-sm text-[var(--bad-text)]">{err}</div>}
@@ -46,8 +52,20 @@ export default async function Connections({ searchParams }: { searchParams: SP }
       )}
 
       <div className="grid gap-4 xl:grid-cols-2">
-        {PROVIDERS.map((p, i) => <ProviderCard key={p.id} p={p} s={statuses[i]} base={base} canEdit={owner.isOwner} />)}
+        {facing.map(({ p, s, appReady }) => <ProviderCard key={p.id} p={p} s={s} base={base} canEdit={owner.isOwner} appReady={appReady} setupMode={setupMode} />)}
       </div>
+
+      <section className="card p-4">
+        <h2 className="section mb-2">Run by Claude behind the scenes</h2>
+        <table className="data">
+          <tbody>
+            {internal.map(({ p, s }) => (
+              <tr key={p.id}><td>{p.name}</td><td className="muted text-xs">{p.brings}</td><td className={`text-xs ${s.state === "connected" ? "text-[var(--good-text)]" : "muted"}`}>{s.state === "connected" ? "Working" : "Claude is setting this up"}</td></tr>
+            ))}
+          </tbody>
+        </table>
+        {setupMode && owner.isOwner && <div className="mt-3 grid gap-4 xl:grid-cols-2">{internal.map(({ p, s }) => <ProviderCard key={p.id} p={p} s={s} base={base} canEdit appReady={false} setupMode />)}</div>}
+      </section>
 
       {owner.isOwner && owner.claimed && owner.code && (
         <details className="card p-4 text-sm">
@@ -60,11 +78,10 @@ export default async function Connections({ searchParams }: { searchParams: SP }
   );
 }
 
-function ProviderCard({ p, s, base, canEdit }: { p: Provider; s: Status; base: string; canEdit: boolean }) {
+function ProviderCard({ p, s, base, canEdit, appReady, setupMode }: { p: Provider; s: Status; base: string; canEdit: boolean; appReady: boolean; setupMode: boolean }) {
   const c = s.conn;
   const redirect = redirectUrl(base, p.id);
-  const signedIn = p.oauth && Boolean(c.secrets.accessToken || c.secrets.refreshToken);
-  const appReady = Boolean(c.secrets.clientId && c.secrets.clientSecret);
+  const signedIn = p.oauth && (Boolean(c.secrets.accessToken || c.secrets.refreshToken) || (p.id === "shopify" && s.state === "connected"));
   const accounts = c.meta.accounts ?? [];
   const selected = new Set(c.meta.selected ?? []);
   const fill = (t: string) => t.replaceAll("{redirect}", redirect).replaceAll("{origin}", base);
@@ -89,16 +106,16 @@ function ProviderCard({ p, s, base, canEdit }: { p: Provider; s: Status; base: s
 
       {p.oauth && (
         <div className="flex flex-wrap items-center gap-2">
-          {canEdit && appReady && (
+          {canEdit && appReady && !(p.id === "shopify" && signedIn) && (
             <a href={`/api/connect/${p.id}/start`} className="btn btn-primary">{signedIn ? "Reconnect" : `Connect ${p.name.replace(" Ads", "")}`}</a>
           )}
           {canEdit && signedIn && (
             <form action={runCheck}><input type="hidden" name="provider" value={p.id} /><SubmitButton className="btn">Refresh accounts</SubmitButton></form>
           )}
-          {canEdit && signedIn && (
+          {canEdit && signedIn && p.id !== "shopify" && (
             <form action={disconnectProvider}><input type="hidden" name="provider" value={p.id} /><SubmitButton className="btn">Disconnect</SubmitButton></form>
           )}
-          {!appReady && <span className="muted text-xs">Do the one-time setup below first, then the Connect button shows up.</span>}
+          {!appReady && <span className="muted text-xs">The Connect button appears here as soon as Claude finishes registering Syruvia&apos;s app with {p.name.replace(" Ads", "")}.</span>}
         </div>
       )}
 
@@ -118,11 +135,10 @@ function ProviderCard({ p, s, base, canEdit }: { p: Provider; s: Status; base: s
         </form>
       )}
 
-      {!p.oauth && s.state !== "connected" && canEdit && <SetupForm p={p} s={s} fill={fill} />}
-      {(p.oauth || s.state === "connected") && (
-        <details open={p.oauth && !appReady && s.state !== "connected"}>
-          <summary className="muted cursor-pointer text-xs">{p.oauth ? (appReady ? "App setup (done)" : "One-time app setup") : "Change key"}</summary>
-          <div className="mt-2">{canEdit ? <SetupForm p={p} s={s} fill={fill} /> : <Steps p={p} fill={fill} />}</div>
+      {setupMode && canEdit && (
+        <details open={!appReady && s.state !== "connected"}>
+          <summary className="muted cursor-pointer text-xs">Setup (Claude only)</summary>
+          <div className="mt-2"><SetupForm p={p} s={s} fill={fill} /></div>
         </details>
       )}
     </section>

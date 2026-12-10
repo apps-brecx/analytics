@@ -1,9 +1,9 @@
 // The platforms on the Connections page: how to sign in (OAuth) or which key to
 // paste, and a quick check that the connection works.
 import Anthropic from "@anthropic-ai/sdk";
-import { createHmac, timingSafeEqual } from "node:crypto";
-import { getConn, saveConn, type Meta, type Secrets } from "./store";
-import { hubCreds, klaviyoKey, shopifyCreds, googleCreds, metaCreds, tiktokCreds, anthropicKey } from "./creds";
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { env, getConn, saveConn, type Meta, type Secrets } from "./store";
+import { hubCreds, klaviyoAuth, shopifyCreds, googleCreds, metaCreds, tiktokCreds, anthropicKey } from "./creds";
 import { GOOGLE_ADS_BASE, googleAccessToken, googleHeaders } from "../integrations/google";
 
 export type ProviderId = "shopify" | "meta" | "google" | "tiktok" | "klaviyo" | "anthropic" | "inventory_hub";
@@ -92,11 +92,13 @@ export const PROVIDERS: Provider[] = [
     keep: ["clientId", "clientSecret"],
   },
   {
-    id: "klaviyo", name: "Klaviyo", brings: "Email and SMS campaigns and flows", oauth: false,
-    fields: [{ key: "apiKey", label: "Private API key", secret: true, placeholder: "pk_..." }],
-    setup: ["In Klaviyo: Settings, API keys, Create Private API Key, Read-only access. Paste it here."],
-    setupLink: { href: "https://www.klaviyo.com/settings/account/api-keys", label: "Open Klaviyo API keys" },
-    keep: [],
+    id: "klaviyo", name: "Klaviyo", brings: "Email and SMS campaigns and flows", oauth: true,
+    fields: [
+      { key: "clientId", label: "Client ID" },
+      { key: "clientSecret", label: "Client secret", secret: true },
+    ],
+    setup: ["Klaviyo: Settings, Manage apps, create an OAuth app with redirect URL {redirect} and read scopes for accounts, campaigns, flows, metrics and events."],
+    keep: ["clientId", "clientSecret"],
   },
   {
     id: "anthropic", name: "AI analyst (Claude)", brings: "Daily digest and questions", oauth: false,
@@ -117,14 +119,36 @@ export const PROVIDERS: Provider[] = [
 ];
 
 export const provider = (id: string) => PROVIDERS.find((p) => p.id === id);
+/** Platforms Meilech connects with a button. The rest are run by us behind the scenes. */
+export const USER_FACING: ProviderId[] = ["shopify", "meta", "google", "tiktok", "klaviyo"];
+
+const APP_ENV: Record<string, [string, string]> = {
+  shopify: ["SHOPIFY_CLIENT_ID", "SHOPIFY_CLIENT_SECRET"],
+  meta: ["META_APP_ID", "META_APP_SECRET"],
+  google: ["GOOGLE_ADS_CLIENT_ID", "GOOGLE_ADS_CLIENT_SECRET"],
+  tiktok: ["TIKTOK_APP_ID", "TIKTOK_APP_SECRET"],
+  klaviyo: ["KLAVIYO_CLIENT_ID", "KLAVIYO_CLIENT_SECRET"],
+};
+/** Our registered app on the platform: from Render env (set by us), else saved on the page. */
+export async function appCreds(id: string) {
+  const c = await getConn(id);
+  const [ie, se] = APP_ENV[id] ?? ["", ""];
+  return { clientId: (ie && env(ie)) || c.secrets.clientId || "", clientSecret: (se && env(se)) || c.secrets.clientSecret || "", configId: env("META_LOGIN_CONFIG_ID") || c.secrets.configId || "" };
+}
+export const KLAVIYO_SCOPES = "accounts:read campaigns:read flows:read metrics:read events:read";
+const b64url = (b: Buffer) => b.toString("base64url");
+export function pkcePair() {
+  const verifier = b64url(randomBytes(48));
+  return { verifier, challenge: b64url(createHash("sha256").update(verifier).digest()) };
+}
 export const redirectUrl = (origin: string, id: string) => `${origin}/api/connect/${id}/callback`;
 
 // ---------- OAuth: where to send the user ----------
 
-export async function authorizeUrl(id: ProviderId, origin: string, state: string): Promise<string> {
-  const c = await getConn(id);
-  const clientId = c.secrets.clientId;
-  if (!clientId || !c.secrets.clientSecret) throw new Error("Fill in the app setup first.");
+export async function authorizeUrl(id: ProviderId, origin: string, state: string, challenge = ""): Promise<string> {
+  const a = await appCreds(id);
+  const clientId = a.clientId;
+  if (!clientId || !a.clientSecret) throw new Error("This connection isn't ready yet. Claude is still registering the app with the platform.");
   const redirect = redirectUrl(origin, id);
   switch (id) {
     case "shopify": {
@@ -133,7 +157,7 @@ export async function authorizeUrl(id: ProviderId, origin: string, state: string
     }
     case "meta": {
       // Business-type apps use a Facebook Login for Business configuration (config_id) instead of scope.
-      const how: Record<string, string> = c.secrets.configId ? { config_id: c.secrets.configId } : { scope: "ads_read,business_management" };
+      const how: Record<string, string> = a.configId ? { config_id: a.configId } : { scope: "ads_read,business_management" };
       return `https://www.facebook.com/${META_V}/dialog/oauth?${new URLSearchParams({ client_id: clientId, redirect_uri: redirect, state, response_type: "code", ...how })}`;
     }
     case "google":
@@ -141,6 +165,8 @@ export async function authorizeUrl(id: ProviderId, origin: string, state: string
         scope: "https://www.googleapis.com/auth/adwords", access_type: "offline", prompt: "consent", include_granted_scopes: "true" })}`;
     case "tiktok":
       return `https://business-api.tiktok.com/portal/auth?${new URLSearchParams({ app_id: clientId, state, redirect_uri: redirect })}`;
+    case "klaviyo":
+      return `https://www.klaviyo.com/oauth/authorize?${new URLSearchParams({ response_type: "code", client_id: clientId, redirect_uri: redirect, scope: KLAVIYO_SCOPES, state, code_challenge_method: "S256", code_challenge: challenge })}`;
     default:
       throw new Error("This platform uses a key, not a sign-in.");
   }
@@ -161,9 +187,8 @@ async function json(r: Response) {
   try { return JSON.parse(t); } catch { throw new Error(`${r.status} ${t.slice(0, 200)}`); }
 }
 
-export async function finishOAuth(id: ProviderId, params: URLSearchParams, origin: string) {
-  const c = await getConn(id);
-  const { clientId, clientSecret } = c.secrets;
+export async function finishOAuth(id: ProviderId, params: URLSearchParams, origin: string, verifier = "") {
+  const { clientId, clientSecret } = await appCreds(id);
   const redirect = redirectUrl(origin, id);
   const now = new Date().toISOString();
   const code = params.get("code") || params.get("auth_code") || "";
@@ -209,6 +234,15 @@ export async function finishOAuth(id: ProviderId, params: URLSearchParams, origi
     if (j.code !== 0 || !j.data?.access_token) throw new Error(`TikTok: ${j.message ?? "no token"}`);
     await saveConn(id, { secrets: { accessToken: j.data.access_token }, meta: { connectedAt: now, expiresAt: null } });
     await refreshAccounts(id);
+    return;
+  }
+  if (id === "klaviyo") {
+    const j = await json(await fetch("https://a.klaviyo.com/oauth/token", { method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded", authorization: `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString("base64")}` },
+      body: new URLSearchParams({ grant_type: "authorization_code", code, code_verifier: verifier, redirect_uri: redirect }) }));
+    if (!j.refresh_token) throw new Error(`Klaviyo: ${j.error_description || j.error || "no token"}`);
+    await saveConn(id, { secrets: { refreshToken: j.refresh_token, accessToken: j.access_token, accessExpires: String(Date.now() + (j.expires_in ?? 3600) * 1000) }, meta: { connectedAt: now, expiresAt: null } });
+    await check(id);
     return;
   }
   throw new Error("Unknown platform");
@@ -290,7 +324,7 @@ export async function check(id: ProviderId): Promise<void> {
       const d = await shopifyGql<{ shop: { name: string } }>("{ shop { name } }");
       who = `${d.shop.name} (${c.shop})`;
     } else if (id === "klaviyo") {
-      const r = await fetch("https://a.klaviyo.com/api/accounts/", { headers: { Authorization: `Klaviyo-API-Key ${await klaviyoKey()}`, revision: "2025-10-15", accept: "application/vnd.api+json" } });
+      const r = await fetch("https://a.klaviyo.com/api/accounts/", { headers: { Authorization: await klaviyoAuth(), revision: "2025-10-15", accept: "application/vnd.api+json" } });
       if (!r.ok) throw new Error(`Klaviyo said ${r.status}. Check the key.`);
       const j = await r.json();
       who = j.data?.[0]?.attributes?.contact_information?.organization_name;
