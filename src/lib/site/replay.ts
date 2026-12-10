@@ -5,7 +5,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "../db";
 
 export type ReplayConfig = { enabled: boolean; retentionDays: number; maxGb: number };
-export const REPLAY_DEFAULTS: ReplayConfig = { enabled: true, retentionDays: 14, maxGb: 6 };
+export const REPLAY_DEFAULTS: ReplayConfig = { enabled: false, retentionDays: 14, maxGb: 6 };
 const KEY = "replay_config";
 const SESSION_CAP = 20_000_000; // compressed bytes kept per session
 export const CHUNK_MAX = 1_500_000;

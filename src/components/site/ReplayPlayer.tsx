@@ -56,7 +56,7 @@ export function ReplayPlayer({ sessionId, items, sessionStart }: { sessionId: st
       <div>
         <div ref={box} className={status === "ready" || status === "loading" ? "" : "hidden"} />
         {status === "loading" && <div className="card muted p-10 text-center text-sm">Loading the recording…</div>}
-        {status === "none" && <div className="card p-8 text-center text-sm"><div className="font-medium">No recording for this visit</div><div className="muted mt-1">Recording started when the update went live. Visits before that, visits that only touched account or checkout pages, and visitors who declined tracking have the step list on the right but no video.</div></div>}
+        {status === "none" && <div className="card p-8 text-center text-sm"><div className="font-medium">No recording for this visit</div><div className="muted mt-1">Video is only saved while recording is turned on (Recordings page). Visits outside that, visits that only touched account or checkout pages, and visitors who declined tracking have the step list on the right but no video.</div></div>}
         {status === "locked" && <div className="card p-8 text-center text-sm"><div className="font-medium">Recordings are locked on this device</div><div className="muted mt-1">Only the owner&apos;s browser can watch visitors. Open <a className="underline" href="/connections">Connections</a> on this device and enter the owner code once.</div></div>}
         {status === "error" && <div className="card p-8 text-center text-sm text-[var(--bad-text)]">The recording could not be loaded. Reload the page to try again.</div>}
       </div>
