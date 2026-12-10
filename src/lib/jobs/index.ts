@@ -26,13 +26,27 @@ export const JOBS = {
   "shopify-products": { every: "hourly", run: async () => ({ products: await syncProducts() }) },
   "costs-hub": { every: "hourly", run: async () => {
     const c = await syncUnitCosts();
-    // First successful run after Inventory Hub connects: load 24 months of cost and label-cost history, once.
-    if (!(await prisma.setting.findUnique({ where: { key: "costs_history_loaded" } }))) {
-      await backfillUnitCosts(24);
-      const hist = await syncShippingCosts(addDayKey(todayKey(), -730), todayKey());
+    // First successful runs after Inventory Hub connects: load 24 months of history once, in steps
+    // that each save their progress, so a run that is cut short picks up where it stopped.
+    const has = async (key: string) => !!(await prisma.setting.findUnique({ where: { key } }));
+    const mark = (key: string, value: string | boolean = true) => prisma.setting.upsert({ where: { key }, create: { key, value }, update: { value } });
+    if (!(await has("costs_history_loaded"))) {
+      if (!(await has("costs_unit_history"))) { await backfillUnitCosts(24); await mark("costs_unit_history"); }
       const applied = await applyCosts();
-      await prisma.setting.create({ data: { key: "costs_history_loaded", value: true } });
-      return { ...c, history: { shippingMatched: hist, ordersCosted: applied } };
+      await mark("costs_history_loaded");
+      return { ...c, history: { ordersCosted: applied } };
+    }
+    if (!(await has("ship_history_loaded"))) {
+      const to = todayKey();
+      const cur = await prisma.setting.findUnique({ where: { key: "ship_history_cursor" } });
+      let matched = 0;
+      for (let a = typeof cur?.value === "string" ? cur.value : addDayKey(to, -730); a <= to; a = addDayKey(a, 7)) {
+        matched += await syncShippingCosts(a, addDayKey(a, 6) < to ? addDayKey(a, 6) : to);
+        await mark("ship_history_cursor", addDayKey(a, 7));
+      }
+      await applyCosts();
+      await mark("ship_history_loaded");
+      return { ...c, history: { shippingMatched: matched } };
     }
     const s = await syncShippingCosts(addDayKey(todayKey(), -30), todayKey());
     return { ...c, shippingMatched: s };

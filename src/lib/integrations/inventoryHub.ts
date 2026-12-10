@@ -71,8 +71,9 @@ export async function backfillUnitCosts(months = 24) {
  */
 export async function syncShippingCosts(from: string, to: string) {
   let n = 0;
-  for (let a = from; a <= to; a = addDayKey(a, 92)) {
-    const b = addDayKey(a, 91) < to ? addDayKey(a, 91) : to;
+  // One week per call: a quarter of orders with their lines is too big for a 512 MB job.
+  for (let a = from; a <= to; a = addDayKey(a, 7)) {
+    const b = addDayKey(a, 6) < to ? addDayKey(a, 6) : to;
     const orders = await orderCogs(a, b, "Shopify");
     for (const h of orders) {
       if (h.shipping == null) continue;
