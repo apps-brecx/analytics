@@ -22,7 +22,7 @@ export default async function Email({ searchParams }: { searchParams: SP }) {
     prisma.emailStatDaily.groupBy({ by: ["kind", "externalId", "name", "channel"], where: { date: dateWhere }, _sum: { recipients: true, opens: true, clicks: true, unsubscribes: true, platOrders: true, platRevenue: true }, _min: { date: true } }),
     prisma.emailStatDaily.groupBy({ by: ["date"], where: { date: dateWhere }, _sum: { platRevenue: true } }),
     prisma.$queryRaw<{ day: string; revenue: unknown }[]>`
-      SELECT to_char(o."processedAt" AT TIME ZONE ${STORE_TZ}, 'YYYY-MM-DD') AS day, SUM(c.revenue) revenue
+      SELECT to_char((o."processedAt" AT TIME ZONE 'UTC') AT TIME ZONE ${STORE_TZ}, 'YYYY-MM-DD') AS day, SUM(c.revenue) revenue
         FROM "AttributionCredit" c JOIN "Order" o ON o.id = c."orderId"
        WHERE c.model = ${f.model} AND c.window = ${f.window} AND c.channel IN ('email','sms') AND o."processedAt" >= ${b.gte} AND o."processedAt" < ${b.lt} AND o."cancelledAt" IS NULL ${ch}
        GROUP BY 1`,

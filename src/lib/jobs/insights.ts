@@ -22,7 +22,7 @@ async function webDaily(from: string, to: string, by: "device" | "channel" | nul
   const b = utcBounds({ from, to });
   const key = by === "device" ? Prisma.sql`COALESCE(device,'unknown')` : by === "channel" ? Prisma.sql`channel` : Prisma.sql`'all'`;
   const rows = await prisma.$queryRaw<Record<string, unknown>[]>`
-    SELECT to_char("startedAt" AT TIME ZONE ${STORE_TZ}, 'YYYY-MM-DD') AS day, ${key} AS seg, COUNT(*) s,
+    SELECT to_char(("startedAt" AT TIME ZONE 'UTC') AT TIME ZONE ${STORE_TZ}, 'YYYY-MM-DD') AS day, ${key} AS seg, COUNT(*) s,
            COUNT(*) FILTER (WHERE "maxStep" >= 3) pv, COUNT(*) FILTER (WHERE "maxStep" >= 4) atc,
            COUNT(*) FILTER (WHERE "maxStep" >= 6) co, COUNT(*) FILTER (WHERE "maxStep" >= 10) buy
       FROM "WebSession" WHERE "startedAt" >= ${b.gte} AND "startedAt" < ${b.lt} AND NOT "isBot" GROUP BY 1, 2`;
@@ -32,7 +32,7 @@ async function webDaily(from: string, to: string, by: "device" | "channel" | nul
 async function salesByChannelDaily(from: string, to: string) {
   const b = utcBounds({ from, to });
   const rows = await prisma.$queryRaw<{ day: string; ch: string; net: unknown }[]>`
-    SELECT to_char("processedAt" AT TIME ZONE ${STORE_TZ}, 'YYYY-MM-DD') AS day, "channelName" ch, SUM("netSales") net
+    SELECT to_char(("processedAt" AT TIME ZONE 'UTC') AT TIME ZONE ${STORE_TZ}, 'YYYY-MM-DD') AS day, "channelName" ch, SUM("netSales") net
       FROM "Order" WHERE NOT test AND "cancelledAt" IS NULL AND "processedAt" >= ${b.gte} AND "processedAt" < ${b.lt} GROUP BY 1, 2`;
   return rows.map((r) => ({ day: r.day, ch: r.ch, net: n(r.net) }));
 }
