@@ -1,0 +1,29 @@
+import { NextResponse } from "next/server";
+import { parseUa } from "@/lib/collector";
+import { CHUNK_MAX, parseChunkMeta, pruneSometimes, replayConfig, saveChunk } from "@/lib/site/replay";
+
+export const dynamic = "force-dynamic";
+
+const ALLOWED = (process.env.PIXEL_ORIGINS || "https://syruvia.com,https://www.syruvia.com,https://syruvia.myshopify.com,https://1afd15-57.myshopify.com").split(",");
+const okOrigin = (o: string | null) => !o || ALLOWED.includes(o) || /^https:\/\/[a-z0-9-]+\.syruvia\.com$/.test(o) || /\.shopifypreview\.com$/.test(o) || (process.env.NODE_ENV !== "production" && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o));
+
+/** Recorder chunks: gzip (or plain JSON when the page was closing) in the body, the rest in the query string. */
+export async function POST(req: Request) {
+  const origin = req.headers.get("origin");
+  const headers = { "access-control-allow-origin": origin ?? "*", vary: "origin" };
+  if (!okOrigin(origin)) return new NextResponse(null, { status: 403, headers });
+  const meta = parseChunkMeta(new URL(req.url).searchParams);
+  if (!meta) return new NextResponse(null, { status: 400, headers });
+  if (parseUa(req.headers.get("user-agent") ?? "").isBot || !(await replayConfig()).enabled) return new NextResponse(null, { status: 204, headers });
+  const len = Number(req.headers.get("content-length") ?? 0);
+  if (len > CHUNK_MAX) return new NextResponse(null, { status: 413, headers });
+  try {
+    const body = Buffer.from(await req.arrayBuffer());
+    const saved = await saveChunk(meta, body);
+    pruneSometimes();
+    return new NextResponse(null, { status: saved ? 204 : 202, headers });
+  } catch (e) {
+    console.error("rec", e);
+    return new NextResponse(null, { status: 500, headers });
+  }
+}

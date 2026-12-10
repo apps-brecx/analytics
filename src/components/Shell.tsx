@@ -6,7 +6,7 @@ import { AutoRefresh } from "./AutoRefresh";
 import { freshness, type Fresh } from "@/lib/live/freshness";
 
 export const NAV: [string, string][] = [
-  ["/", "Summary"], ["/live", "Live"], ["/attribution", "Attribution"], ["/journeys", "Journeys"], ["/funnel", "Funnel & drop-off"],
+  ["/", "Summary"], ["/live", "Live"], ["/attribution", "Attribution"], ["/journeys", "Journeys"], ["/site", "Website health"],
   ["/insights", "AI insights"], ["/products", "Products"], ["/customers", "Customers & LTV"], ["/creative", "Creative"], ["/email", "Email & SMS"],
   ["/costs", "Costs"], ["/health", "Data health"], ["/connections", "Connections"], ["/settings", "Settings"],
 ];
@@ -45,7 +45,7 @@ export async function Shell({ path, sp, children }: { path: string; sp: SP; chil
       <nav className="sticky top-0 hidden h-screen w-52 shrink-0 flex-col gap-0.5 border-r border-[var(--border)] bg-[var(--surface-1)] p-3 md:flex" aria-label="Pages">
         <div className="mb-4 px-2 pt-1 text-sm font-semibold tracking-tight">Syruvia Analytics</div>
         {NAV.map(([href, label]) => (
-          <Link key={href} href={href} className={`rounded-md px-2 py-1.5 text-sm ${path === href ? "bg-[var(--grid)] font-medium" : "muted hover:bg-[var(--grid)]"}`}>{label}</Link>
+          <Link key={href} href={href} className={`rounded-md px-2 py-1.5 text-sm ${path === href || (href === "/site" && path === "/funnel") ? "bg-[var(--grid)] font-medium" : "muted hover:bg-[var(--grid)]"}`}>{label}</Link>
         ))}
       </nav>
       <div className="min-w-0 flex-1">

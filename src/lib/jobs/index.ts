@@ -11,6 +11,7 @@ import { syncKlaviyo } from "../integrations/klaviyo";
 import { prisma } from "../db";
 import { backfillUnitCosts, syncShippingCosts, syncUnitCosts } from "../integrations/inventoryHub";
 import { addDayKey, todayKey } from "../tz";
+import { pruneReplays } from "../site/replay";
 
 export const JOBS = {
   "shopify-orders": { every: "every 15 min, safety net behind the webhooks", run: async (a: string[]) => { const n = await syncOrders({ since: a[0] }); await rebuildCustomers(); await applyCosts({ syncedAt: { gte: new Date(Date.now() - 3_600_000) } });
@@ -86,6 +87,8 @@ export const JOBS = {
     }
     return out;
   } },
+  // Also runs by itself about once an hour inside the web service while recordings arrive.
+  "replay-prune": { every: "hourly (automatic)", run: async () => pruneReplays() },
   klaviyo: { every: "every 3 hours", run: async (a: string[]) => syncKlaviyo(a[0] || addDayKey(todayKey(), -30), todayKey()) },
   "shopify-sessions": { every: "nightly", run: async () => {
     const rows = await shopifySessionsByDay(90);

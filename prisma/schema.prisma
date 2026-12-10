@@ -351,10 +351,46 @@ model WebSession {
   isBot        Boolean   @default(false)
   orderId      String?
   revenue      Decimal?  @db.Decimal(12, 2)
+  rageClicks   Int       @default(0) // friction counters, kept by the collector for fast session lists
+  deadClicks   Int       @default(0)
+  errors       Int       @default(0)
+  exitPath     String?   // last page seen
 
   @@index([startedAt])
   @@index([visitorId, startedAt])
   @@index([channel, startedAt])
+}
+
+// Session recordings (rrweb). One Replay row per recorded session; the events
+// live in ReplayChunk as gzip-compressed JSON arrays, in page and sequence order.
+model Replay {
+  sessionId String   @id
+  visitorId String
+  startedAt DateTime
+  lastAt    DateTime
+  bytes     Int      @default(0)
+  chunks    Int      @default(0)
+  pages     Int      @default(0)
+
+  @@index([startedAt])
+  @@index([visitorId])
+}
+
+model ReplayChunk {
+  id        BigInt   @id @default(autoincrement())
+  sessionId String
+  page      Int      // page-view number within the session
+  seq       Int      // chunk number within the page; 0 holds the full page snapshot
+  ts        DateTime
+  path      String?
+  vw        Int?     // viewport width and height when the chunk started
+  vh        Int?
+  bytes     Int
+  data      Bytes
+
+  @@unique([sessionId, page, seq])
+  @@index([ts])
+  @@index([path, seq, ts])
 }
 
 model Event {
@@ -371,6 +407,7 @@ model Event {
   @@index([ts])
   @@index([sessionId, ts])
   @@index([type, ts])
+  @@index([path, ts])
 }
 
 // Touchpoints that can earn attribution credit: sessions plus email/SMS clicks.

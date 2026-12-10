@@ -1,0 +1,67 @@
+import Link from "next/link";
+import { Shell } from "@/components/Shell";
+import { Empty, Pager, SiteTabs } from "@/components/site/Bits";
+import { RecordingSettings } from "@/components/site/RecordingSettings";
+import { SessionRow } from "@/components/site/SessionRow";
+import { StripLegend } from "@/components/site/SessionStrip";
+import { getFilters, qs } from "@/lib/filters";
+import { deviceOf, elementLabel } from "@/lib/site/common";
+import { FUNNEL_STAGES, sessionList } from "@/lib/site/queries";
+
+export const dynamic = "force-dynamic";
+type SP = Record<string, string | string[] | undefined>;
+const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? null;
+const PER = 40;
+const SHOW: [string | null, string][] = [[null, "All visits"], ["recorded", "With recording"], ["rage", "Rage clicks"], ["dead", "Dead clicks"], ["cart", "Left with a cart"], ["checkout", "Left at checkout"], ["purchased", "Purchased"], ["bounced", "Bounced"], ["long", "2+ minutes"]];
+const SORT: [string | null, string][] = [[null, "Newest"], ["frustrated", "Most frustrated"], ["longest", "Longest"]];
+
+export default async function Sessions({ searchParams }: { searchParams: SP }) {
+  const f = await getFilters(searchParams);
+  const device = deviceOf(one(searchParams.dev));
+  const show = one(searchParams.show), sort = one(searchParams.sort), page = one(searchParams.page), type = one(searchParams.type), el = one(searchParams.el), text = one(searchParams.text), msg = one(searchParams.msg), exit = one(searchParams.exit);
+  const stage = one(searchParams.stage) != null && /^\d$/.test(one(searchParams.stage)!) ? Number(one(searchParams.stage)) : null;
+  const p = Math.max(0, (Number(one(searchParams.p)) || 1) - 1);
+  const keep = { dev: device === "all" ? null : device, show, sort, page, type, el, text, msg, exit, stage: stage == null ? null : String(stage) };
+  const { sessions, strips, total, recorded } = await sessionList({ range: f.range, device, show: show ?? undefined, sort, page, type, el, text, msg, exit, stage, limit: PER, offset: p * PER });
+
+  const narrowed: string[] = [];
+  if (type === "rage_click") narrowed.push(`rage-clicked ${elementLabel(text, el)}`);
+  else if (type === "dead_click") narrowed.push(`dead-clicked ${elementLabel(text, el)}`);
+  else if (type === "js_error") narrowed.push(`hit the error “${(msg ?? "").slice(0, 60)}”`);
+  if (page) narrowed.push(`${type ? "on" : "visited"} ${page}`);
+  if (stage != null && stage < FUNNEL_STAGES.length - 1) narrowed.push(`stopped after “${FUNNEL_STAGES[stage]}”`);
+  if (stage === FUNNEL_STAGES.length - 1) narrowed.push("purchased");
+  if (exit) narrowed.push(`last seen on ${exit}`);
+
+  return (
+    <Shell path="/site" sp={searchParams}>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h1 className="page">Recordings</h1>
+        <span className="muted text-sm">{total.toLocaleString()} visits · {recorded.toLocaleString()} with a recording · {f.range.from} to {f.range.to}</span>
+      </div>
+      <SiteTabs f={f} active="/site/sessions" device={device} keep={keep} />
+
+      <div className="flex flex-wrap items-center gap-1.5">
+        {SHOW.map(([k, label]) => <Link key={label} href={`/site/sessions${qs(f, { ...keep, show: k, p: null })}`} className={`chip !px-3 !py-1 !text-[13px] ${show === k ? "!border-[var(--accent)] bg-[var(--surface-1)] font-semibold" : "bg-[var(--surface-1)]"}`}>{label}</Link>)}
+        <span className="muted ml-auto text-xs">Sort</span>
+        {SORT.map(([k, label]) => <Link key={label} href={`/site/sessions${qs(f, { ...keep, sort: k, p: null })}`} className={`text-xs ${sort === k ? "font-semibold underline" : "muted hover:underline"}`}>{label}</Link>)}
+      </div>
+
+      {narrowed.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[var(--accent)] bg-[var(--surface-1)] px-3 py-2 text-sm">
+          <span>Showing visits that {narrowed.join(" and ")}.</span>
+          <Link className="underline" href={`/site/sessions${qs(f, { dev: keep.dev, show, sort })}`}>Clear</Link>
+        </div>
+      )}
+
+      {sessions.length ? (
+        <section className="card">
+          <div className="border-b border-[var(--border)] px-3 py-2"><StripLegend /></div>
+          {sessions.map((s) => <SessionRow key={s.id} s={s} strip={strips.get(s.id) ?? []} href={`/site/sessions/${s.id}${qs(f, {})}`} />)}
+        </section>
+      ) : <Empty title="No visits match">Try a wider date range or clear the filters.</Empty>}
+      <Pager base="/site/sessions" f={f} keep={keep} page={p} total={total} per={PER} />
+      <RecordingSettings />
+    </Shell>
+  );
+}

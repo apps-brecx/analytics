@@ -15,6 +15,7 @@
   --good-text: #006c10; --bad-text: #c0292a;
   --tooltip-bg: #191919; --tooltip-text: #efefef;
   --accent: #1b64be;
+  --st-good: #0aac23; --st-warn: #fbb315; --st-serious: #f18a59; --st-critical: #dc3c3d;
 }
 @media (prefers-color-scheme: dark) {
   :root:where(:not([data-theme="light"])) {
@@ -49,3 +50,16 @@ table.data tr:hover td { background: color-mix(in srgb, var(--series-1) 5%, tran
 .input { border: 1px solid var(--border); background: var(--surface-1); border-radius: 8px; padding: 6px 8px; font-size: 13px; }
 h1.page { font-size: 20px; font-weight: 600; }
 h2.section { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--text-secondary); }
+
+/* website health */
+.chip { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; font-size: 11.5px; line-height: 18px; white-space: nowrap; }
+.chip .dot { width: 8px; height: 8px; border-radius: 999px; flex: none; }
+.tab { border-radius: 8px; padding: 6px 12px; font-size: 13px; color: var(--text-secondary); white-space: nowrap; }
+.tab:hover { background: var(--grid); }
+.tab.on { background: var(--surface-1); color: var(--text-primary); font-weight: 600; box-shadow: 0 0 0 1px var(--border); }
+.rowlink { display: block; border-bottom: 1px solid var(--grid); }
+.rowlink:hover { background: color-mix(in srgb, var(--series-1) 5%, transparent); }
+.rr-player { box-shadow: none !important; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--surface-1) !important; }
+.heat-stage .replayer-wrapper { position: relative; transform-origin: 0 0; }
+.heat-stage .replayer-mouse, .heat-stage .replayer-mouse-tail { display: none !important; }
+.heat-stage iframe { border: 0; display: block; pointer-events: none; background: #fff; }

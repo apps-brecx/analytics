@@ -1,0 +1,77 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Shell } from "@/components/Shell";
+import { Chip, DeviceIcon, SiteTabs } from "@/components/site/Bits";
+import { ReplayPlayer, type TimelineItem } from "@/components/site/ReplayPlayer";
+import { channelLabel } from "@/lib/channels";
+import { getFilters, qs } from "@/lib/filters";
+import { OUTCOME, clock, dur, elementLabel, flag, outcomeOf, visitorName } from "@/lib/site/common";
+import { sessionDetail } from "@/lib/site/queries";
+
+export const dynamic = "force-dynamic";
+type SP = Record<string, string | string[] | undefined>;
+type P = Record<string, unknown>;
+const str = (v: unknown) => (typeof v === "string" ? v : "");
+
+const CHECKOUT: Record<string, string> = {
+  checkout_started: "Started checkout", checkout_contact_info_submitted: "Entered contact details", checkout_address_info_submitted: "Entered address",
+  checkout_shipping_info_submitted: "Chose shipping", payment_info_submitted: "Entered payment",
+};
+
+function toItems(events: { ts: Date; type: string; path: string | null; props: unknown }[]): TimelineItem[] {
+  const out: TimelineItem[] = [];
+  const seenErr = new Set<string>();
+  for (const e of events) {
+    const p = (e.props ?? {}) as P, t = e.ts.getTime();
+    switch (e.type) {
+      case "page_view": out.push({ t, kind: "page", label: `Opened ${e.path ?? "a page"}`, sub: str(p.title) || undefined }); break;
+      case "click": out.push({ t, kind: "click", label: `Clicked ${elementLabel(str(p.text), str(p.el))}`, sub: str(p.href) ? `→ ${str(p.href)}` : undefined }); break;
+      case "rage_click": out.push({ t, kind: "rage", label: `Rage clicked ${elementLabel(str(p.text), str(p.el))}`, sub: p.resp === 0 ? "Clicked repeatedly and the page did not react" : "Clicked the same spot many times in a row" }); break;
+      case "dead_click": out.push({ t, kind: "dead", label: `Clicked ${elementLabel(str(p.text), str(p.el))}`, sub: "Looks clickable, nothing happened" }); break;
+      case "add_to_cart": out.push({ t, kind: "cart", label: "Added to cart" }); break;
+      case "remove_from_cart": out.push({ t, kind: "cart", label: "Removed an item from the cart" }); break;
+      case "search_submitted": out.push({ t, kind: "search", label: `Searched “${str(p.q)}”`, sub: typeof p.results === "number" ? `${p.results} results shown` : undefined }); break;
+      case "discount_tried": out.push({ t, kind: "other", label: `Tried discount code ${str(p.code)}` }); break;
+      case "checkout_completed": out.push({ t, kind: "buy", label: `Purchased${typeof p.value === "number" ? ` $${p.value.toFixed(2)}` : ""}` }); break;
+      case "js_error": {
+        if (str(p.src) === "checkout_alert") { out.push({ t, kind: "rage", label: `Checkout showed: ${str(p.msg)}` }); break; }
+        const k = `${e.path}|${str(p.msg)}`;
+        if (seenErr.has(k)) break;
+        seenErr.add(k);
+        out.push({ t, kind: "error", label: `Page error: ${str(p.msg).replace(/^Uncaught /, "")}`, sub: str(p.afterClick) ? `Right after clicking ${elementLabel("", str(p.afterClick))}` : undefined });
+        break;
+      }
+      case "page_hidden": if (typeof p.engagedMs === "number" && p.engagedMs > 1000) out.push({ t, kind: "other", label: `Left the page or switched tabs`, sub: `${dur(p.engagedMs)} on the page${typeof p.maxY === "number" && typeof p.dh === "number" && p.dh > 0 ? ` · scrolled ${Math.round(Math.min(1, (p.maxY as number) / (p.dh as number)) * 100)}% down` : ""}` }); break;
+      default: if (CHECKOUT[e.type]) out.push({ t, kind: "checkout", label: CHECKOUT[e.type] });
+    }
+  }
+  return out;
+}
+
+export default async function SessionPage({ params, searchParams }: { params: { id: string }; searchParams: SP }) {
+  const f = await getFilters(searchParams);
+  const d = /^[A-Za-z0-9_-]{8,64}$/.test(params.id) ? await sessionDetail(params.id) : null;
+  if (!d) notFound();
+  const s = d.session, out = outcomeOf(s);
+  const items = toItems(d.events);
+  return (
+    <Shell path="/site" sp={searchParams}>
+      <SiteTabs f={f} active="/site/sessions" device="all" showDevice={false} />
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <Link href={`/site/sessions${qs(f, {})}`} className="muted text-sm hover:underline">← All recordings</Link>
+        <h1 className="page"><Link href={`/site/visitors/${s.visitorId}${qs(f, {})}`} className="hover:underline">{visitorName(s.visitorId)}</Link></h1>
+        <span title={s.country ?? ""}>{flag(s.country)}</span>
+        <span className="muted inline-flex items-center gap-1 text-sm"><DeviceIcon device={s.device} />{s.browser}{s.os ? ` · ${s.os}` : ""}</span>
+        <span className="muted text-sm">{clock(new Date(s.startedAt))} · {dur(s.engagedMs)} active · {s.pageviews} pages</span>
+        <span className="ml-auto flex flex-wrap gap-1.5">
+          <Chip>{channelLabel(s.channel)}{s.campaign ? ` · ${s.campaign}` : ""}</Chip>
+          {s.rageClicks > 0 && <Chip color="var(--st-critical)">{s.rageClicks} rage</Chip>}
+          {s.deadClicks > 0 && <Chip color="var(--st-warn)">{s.deadClicks} dead</Chip>}
+          <Chip color={OUTCOME[out].color}>{OUTCOME[out].label}{d.order ? ` · order ${d.order.name}` : ""}</Chip>
+        </span>
+      </div>
+      <ReplayPlayer sessionId={s.id} items={items} sessionStart={new Date(s.startedAt).getTime()} />
+      <p className="muted text-xs">Typed text, emails and long numbers are hidden before they leave the visitor&apos;s browser. Checkout and account pages are never recorded, so a visit that goes to checkout pauses there and shows the checkout steps in the list only.</p>
+    </Shell>
+  );
+}
