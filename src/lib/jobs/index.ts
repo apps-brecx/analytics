@@ -24,7 +24,19 @@ export const JOBS = {
     }
     return { orders: n, scopes: sc, ...(history !== undefined ? { history } : {}) }; } },
   "shopify-products": { every: "hourly", run: async () => ({ products: await syncProducts() }) },
-  "costs-hub": { every: "hourly", run: async () => { const c = await syncUnitCosts(); const s = await syncShippingCosts(addDayKey(todayKey(), -30), todayKey()); return { ...c, shippingMatched: s }; } },
+  "costs-hub": { every: "hourly", run: async () => {
+    const c = await syncUnitCosts();
+    // First successful run after Inventory Hub connects: load 24 months of cost and label-cost history, once.
+    if (!(await prisma.setting.findUnique({ where: { key: "costs_history_loaded" } }))) {
+      await backfillUnitCosts(24);
+      const hist = await syncShippingCosts(addDayKey(todayKey(), -730), todayKey());
+      const applied = await applyCosts();
+      await prisma.setting.create({ data: { key: "costs_history_loaded", value: true } });
+      return { ...c, history: { shippingMatched: hist, ordersCosted: applied } };
+    }
+    const s = await syncShippingCosts(addDayKey(todayKey(), -30), todayKey());
+    return { ...c, shippingMatched: s };
+  } },
   "costs-backfill": { every: "manual", run: async (a: string[]) => { await backfillUnitCosts(Number(a[0]) || 24); return { ok: true }; } },
   "costs-apply": { every: "nightly", run: async () => ({ orders: await applyCosts() }) },
   insights: { every: "nightly 05:00 ET", run: async (a: string[]) => runInsights({ day: a[0] || undefined, ai: a[1] !== "no-ai" }) },
