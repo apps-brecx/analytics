@@ -16,6 +16,8 @@
     "@anthropic-ai/sdk": "^1.18.0",
     "@date-fns/tz": "^1.5.0",
     "@prisma/client": "^5.22.0",
+    "@rrweb/record": "^2.4.0",
+    "@rrweb/replay": "^2.4.0",
     "clsx": "^2.1.1",
     "date-fns": "^4.4.0",
     "next": "14.2.35",
@@ -23,8 +25,9 @@
     "react": "^18",
     "react-dom": "^18",
     "recharts": "^3.11.3",
-    "zod": "^4.6.7",
-    "tsx": "^4.23.15"
+    "rrweb-player": "^2.4.0",
+    "tsx": "^4.23.15",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^20",

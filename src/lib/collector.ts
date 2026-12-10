@@ -57,16 +57,20 @@ export async function ingest(b: IncomingBatch, meta: { ua: string; country?: str
   }
 
   let maxStep = session.maxStep || 1, pageviews = session.pageviews, engagedMs = session.engagedMs, orderId = session.orderId, revenue = session.revenue;
+  let rage = 0, dead = 0, errors = 0, exitPath = session.exitPath;
   for (const e of events) {
     maxStep = Math.max(maxStep, STEP_OF[e.t] ?? 0);
-    if (e.t === "page_view") pageviews++;
+    if (e.t === "page_view") { pageviews++; exitPath = pathOf(e.url) ?? exitPath; }
+    if (e.t === "rage_click") rage++;
+    if (e.t === "dead_click") dead++;
+    if (e.t === "js_error") errors++;
     if (e.t === "page_hidden" && typeof e.p?.engagedMs === "number") engagedMs += Math.min(1_800_000, Math.max(0, e.p.engagedMs));
     if (e.t === "checkout_completed" && e.p?.orderId) { orderId = String(e.p.orderId).replace(/\D/g, "").slice(0, 30) || null; revenue = (Number(e.p.value) || null) as never; }
     if (e.t === "identify" && typeof e.p?.emailHash === "string" && /^[a-f0-9]{64}$/.test(e.p.emailHash)) await identify(b.v, e.p.emailHash);
   }
   await prisma.event.createMany({ data: events.map((e) => ({ ts: e.ts, visitorId: b.v, sessionId: b.s, type: e.t, path: pathOf(e.url), url: clip(e.url, 1000), props: (e.p ?? undefined) as object | undefined })) });
   const last = events[events.length - 1].ts;
-  await prisma.webSession.update({ where: { id: b.s }, data: { endedAt: last > session.endedAt ? last : session.endedAt, maxStep, pageviews, engagedMs, events: { increment: events.length }, orderId, revenue } });
+  await prisma.webSession.update({ where: { id: b.s }, data: { endedAt: last > session.endedAt ? last : session.endedAt, maxStep, pageviews, engagedMs, events: { increment: events.length }, orderId, revenue, exitPath, rageClicks: { increment: rage }, deadClicks: { increment: dead }, errors: { increment: errors } } });
   if (orderId) await prisma.order.updateMany({ where: { id: orderId, visitorId: null }, data: { visitorId: b.v } });
   return { accepted: events.length };
 }

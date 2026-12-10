@@ -1,0 +1,132 @@
+// Session recordings: storing the chunks the recorder sends, reading them back
+// for the player, and keeping storage inside a fixed budget.
+import { gunzipSync, gzipSync } from "node:zlib";
+import { Prisma } from "@prisma/client";
+import { prisma } from "../db";
+
+export type ReplayConfig = { enabled: boolean; retentionDays: number; maxGb: number };
+export const REPLAY_DEFAULTS: ReplayConfig = { enabled: true, retentionDays: 14, maxGb: 6 };
+const KEY = "replay_config";
+const SESSION_CAP = 20_000_000; // compressed bytes kept per session
+export const CHUNK_MAX = 1_500_000;
+
+let cached: { at: number; cfg: ReplayConfig } | null = null;
+export async function replayConfig(): Promise<ReplayConfig> {
+  if (cached && Date.now() - cached.at < 60_000) return cached.cfg;
+  let cfg = REPLAY_DEFAULTS;
+  try {
+    const s = await prisma.setting.findUnique({ where: { key: KEY } });
+    if (s?.value && typeof s.value === "object") cfg = { ...REPLAY_DEFAULTS, ...(s.value as Partial<ReplayConfig>) };
+  } catch { /* keep defaults */ }
+  cached = { at: Date.now(), cfg };
+  return cfg;
+}
+export async function saveReplayConfig(patch: Partial<ReplayConfig>) {
+  const cfg = { ...(await replayConfig()), ...patch };
+  await prisma.setting.upsert({ where: { key: KEY }, create: { key: KEY, value: cfg }, update: { value: cfg } });
+  cached = { at: Date.now(), cfg };
+  return cfg;
+}
+
+const ID = /^[A-Za-z0-9_-]{8,64}$/;
+export type ChunkMeta = { s: string; v: string; page: number; seq: number; gz: boolean; ts: number; vw: number | null; vh: number | null; path: string | null };
+
+export function parseChunkMeta(q: URLSearchParams): ChunkMeta | null {
+  const s = q.get("s") ?? "", v = q.get("v") ?? "";
+  const page = Number(q.get("p")), seq = Number(q.get("n")), ts = Number(q.get("t"));
+  if (!ID.test(s) || !ID.test(v) || !Number.isInteger(page) || page < 1 || page > 500 || !Number.isInteger(seq) || seq < 0 || seq > 2000) return null;
+  const dim = (k: string) => { const n = Number(q.get(k)); return Number.isFinite(n) && n > 0 && n < 20000 ? Math.round(n) : null; };
+  const path = q.get("path");
+  return { s, v, page, seq, gz: q.get("gz") === "1", ts: Number.isFinite(ts) ? ts : 0, vw: dim("w"), vh: dim("h"), path: path && path.startsWith("/") ? path.slice(0, 300) : null };
+}
+
+/** Store one chunk. Returns false when it was refused (bad data, or the session is over its cap). */
+export async function saveChunk(m: ChunkMeta, body: Buffer): Promise<boolean> {
+  if (!body.length || body.length > CHUNK_MAX) return false;
+  let data: Buffer;
+  if (m.gz) {
+    if (body[0] !== 0x1f || body[1] !== 0x8b) return false;
+    data = body;
+  } else {
+    if (body[0] !== 0x5b) return false; // must be a JSON array
+    data = gzipSync(body);
+  }
+  const now = Date.now();
+  const ts = new Date(Math.abs(m.ts - now) < 600_000 ? m.ts : now);
+  const ok = await prisma.$queryRaw<{ bytes: number }[]>`
+    INSERT INTO "Replay" ("sessionId", "visitorId", "startedAt", "lastAt", bytes, chunks, pages)
+    VALUES (${m.s}, ${m.v}, ${ts}, ${ts}, ${data.length}, 1, ${m.page})
+    ON CONFLICT ("sessionId") DO UPDATE SET bytes = "Replay".bytes + EXCLUDED.bytes, chunks = "Replay".chunks + 1,
+      "lastAt" = GREATEST("Replay"."lastAt", EXCLUDED."lastAt"), "startedAt" = LEAST("Replay"."startedAt", EXCLUDED."startedAt"), pages = GREATEST("Replay".pages, EXCLUDED.pages)
+    WHERE "Replay".bytes < ${SESSION_CAP}
+    RETURNING bytes`;
+  if (!ok.length) return false;
+  await prisma.$executeRaw`
+    INSERT INTO "ReplayChunk" ("sessionId", page, seq, ts, path, vw, vh, bytes, data)
+    VALUES (${m.s}, ${m.page}, ${m.seq}, ${ts}, ${m.path}, ${m.vw}, ${m.vh}, ${data.length}, ${data})
+    ON CONFLICT ("sessionId", page, seq) DO NOTHING`;
+  return true;
+}
+
+/** Text of a JSON array holding every recorded event of a session, in order. */
+export async function sessionEventsJson(sessionId: string): Promise<string | null> {
+  const chunks = await prisma.replayChunk.findMany({ where: { sessionId }, orderBy: [{ page: "asc" }, { seq: "asc" }], select: { data: true } });
+  if (!chunks.length) return null;
+  return joinChunks(chunks.map((c) => c.data));
+}
+
+function joinChunks(datas: (Buffer | Uint8Array)[]): string {
+  const parts: string[] = [];
+  for (const d of datas) {
+    try {
+      const t = gunzipSync(d).toString("utf8").trim();
+      if (t.length > 2 && t[0] === "[") parts.push(t.slice(1, -1));
+    } catch { /* skip a damaged chunk */ }
+  }
+  return `[${parts.join(",")}]`;
+}
+
+/** The most recent saved copy of a page (its first seconds), used as the heat map background. */
+export async function pageSnapshot(path: string, device: "desktop" | "mobile") {
+  const width = device === "mobile" ? Prisma.sql`c.vw < 768` : Prisma.sql`c.vw >= 768`;
+  const first = await prisma.$queryRaw<{ sessionId: string; page: number; vw: number; vh: number; ts: Date }[]>`
+    SELECT c."sessionId", c.page, c.vw, c.vh, c.ts FROM "ReplayChunk" c
+     WHERE c.path = ${path} AND c.seq = 0 AND ${width} AND c.bytes > 1000
+       AND EXISTS (SELECT 1 FROM "ReplayChunk" n WHERE n."sessionId" = c."sessionId" AND n.page = c.page AND n.seq = 1)
+     ORDER BY c.ts DESC LIMIT 1`;
+  const f = first[0] ?? (await prisma.$queryRaw<{ sessionId: string; page: number; vw: number; vh: number; ts: Date }[]>`
+    SELECT c."sessionId", c.page, c.vw, c.vh, c.ts FROM "ReplayChunk" c WHERE c.path = ${path} AND c.seq = 0 AND ${width} AND c.bytes > 1000 ORDER BY c.ts DESC LIMIT 1`)[0];
+  if (!f) return null;
+  const chunks = await prisma.replayChunk.findMany({ where: { sessionId: f.sessionId, page: f.page, seq: { lte: 1 } }, orderBy: { seq: "asc" }, select: { data: true } });
+  return { vw: f.vw, vh: f.vh, takenAt: f.ts, eventsJson: joinChunks(chunks.map((c) => c.data)) };
+}
+
+export async function replayStorage() {
+  const [r] = await prisma.$queryRaw<{ bytes: unknown; sessions: unknown; oldest: Date | null }[]>`SELECT COALESCE(SUM(bytes), 0) bytes, COUNT(*) sessions, MIN("startedAt") oldest FROM "Replay"`;
+  return { bytes: Number(r.bytes), sessions: Number(r.sessions), oldest: r.oldest };
+}
+
+/** Delete recordings past the retention window, then the oldest ones until storage is under the cap. */
+export async function pruneReplays() {
+  const cfg = await replayConfig();
+  const cutoff = new Date(Date.now() - cfg.retentionDays * 86_400_000);
+  const cap = BigInt(Math.round(cfg.maxGb * 1e9));
+  const over = await prisma.$queryRaw<{ sessionId: string }[]>`
+    SELECT "sessionId" FROM (SELECT "sessionId", "lastAt", SUM(bytes::bigint) OVER (ORDER BY "startedAt" DESC, "sessionId") run FROM "Replay") r
+     WHERE r."lastAt" < ${cutoff} OR r.run > ${cap}`;
+  let removed = 0;
+  for (let i = 0; i < over.length; i += 500) {
+    const ids = over.slice(i, i + 500).map((o) => o.sessionId);
+    await prisma.replayChunk.deleteMany({ where: { sessionId: { in: ids } } });
+    removed += (await prisma.replay.deleteMany({ where: { sessionId: { in: ids } } })).count;
+  }
+  return { removed, ...(await replayStorage()) };
+}
+
+let lastPrune = 0;
+/** Called from the ingest path: prunes at most once an hour per server process, in the background. */
+export function pruneSometimes() {
+  if (Date.now() - lastPrune < 3_600_000) return;
+  lastPrune = Date.now();
+  pruneReplays().catch((e) => console.error("replay prune", e));
+}

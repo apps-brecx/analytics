@@ -7,6 +7,7 @@ import { HOPS, SEGMENTS, dailyConversion, findLeaks, friction, funnel, landingPa
 import { FUNNEL } from "@/lib/events";
 import { channelLabel } from "@/lib/channels";
 import { fmt } from "@/lib/format";
+import { SiteTabs } from "@/components/site/Bits";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -39,9 +40,10 @@ export default async function Funnel({ searchParams }: { searchParams: SP }) {
   return (
     <Shell path="/funnel" sp={searchParams}>
       <div className="flex items-baseline justify-between">
-        <h1 className="page">Funnel & drop-off</h1>
+        <h1 className="page">Breakdown tables</h1>
         <span className="muted text-sm">Online store visits (bots removed) · {f.range.from} to {f.range.to}</span>
       </div>
+      <SiteTabs f={f} active="/funnel" device="all" showDevice={false} />
 
       <section className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-8">
         <Stat label="Visitors" v={fmt(vb.visitors, "int")} />

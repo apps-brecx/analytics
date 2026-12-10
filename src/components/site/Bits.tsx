@@ -1,0 +1,96 @@
+import Link from "next/link";
+import { qs, type Filters } from "@/lib/filters";
+import type { Device } from "@/lib/site/common";
+
+export const SITE_TABS: [string, string][] = [
+  ["/site", "Overview"], ["/site/sessions", "Recordings"], ["/site/visitors", "Visitors"], ["/site/heatmaps", "Heat maps"],
+  ["/site/friction", "Rage clicks & errors"], ["/site/speed", "Speed"], ["/funnel", "Breakdown tables"],
+];
+
+/** Sub-navigation for the website health section, with the device switch every page shares. */
+export function SiteTabs({ f, active, device, keep = {}, showDevice = true }: { f: Filters; active: string; device: Device; keep?: Record<string, string | null>; showDevice?: boolean }) {
+  const dev = device === "all" ? null : device;
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap gap-1 rounded-[10px] bg-[var(--grid)] p-1">
+        {SITE_TABS.map(([href, label]) => <Link key={href} href={`${href}${qs(f, href === "/funnel" ? {} : { dev })}`} className={`tab ${href === active ? "on" : ""}`}>{label}</Link>)}
+      </div>
+      {showDevice && (
+        <div className="flex gap-1 rounded-[10px] bg-[var(--grid)] p-1" role="group" aria-label="Device">
+          {(["all", "mobile", "desktop"] as Device[]).map((d) => (
+            <Link key={d} href={`${active}${qs(f, { ...keep, dev: d === "all" ? null : d })}`} className={`tab ${d === device ? "on" : ""}`}>{d === "all" ? "All devices" : d === "mobile" ? "Phone & tablet" : "Desktop"}</Link>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export type Status = "good" | "warn" | "bad" | null;
+const STATUS = { good: { c: "var(--st-good)", i: "●", l: "Healthy" }, warn: { c: "var(--st-warn)", i: "▲", l: "Watch" }, bad: { c: "var(--st-critical)", i: "■", l: "Problem" } };
+
+/** A headline number with a status badge (icon + word, never colour alone) and a day-by-day sparkline. */
+export function Tile({ label, value, sub, status, series, href, statusLabel }: { label: string; value: string; sub?: string; status?: Status; series?: number[]; href?: string; statusLabel?: string }) {
+  const st = status ? STATUS[status] : null;
+  const body = (
+    <div className="card flex h-full flex-col gap-1 p-4">
+      <div className="flex items-center justify-between gap-2">
+        <span className="muted text-xs">{label}</span>
+        {st && <span className="chip"><span style={{ color: st.c, fontSize: 9 }} aria-hidden>{st.i}</span>{statusLabel ?? st.l}</span>}
+      </div>
+      <div className="text-2xl font-semibold tabular-nums">{value}</div>
+      <div className="mt-auto flex items-end justify-between gap-2">
+        <span className="muted text-xs">{sub}</span>
+        {series && series.length > 1 && <Spark values={series} />}
+      </div>
+    </div>
+  );
+  return href ? <Link href={href} className="block hover:opacity-90">{body}</Link> : body;
+}
+
+export function Spark({ values, w = 84, h = 26, color = "var(--series-1)" }: { values: number[]; w?: number; h?: number; color?: string }) {
+  const max = Math.max(...values, 1e-9), min = Math.min(...values, 0);
+  const span = max - min || 1;
+  const pts = values.map((v, i) => `${(i / (values.length - 1)) * w},${h - 2 - ((v - min) / span) * (h - 4)}`).join(" ");
+  return <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden className="shrink-0"><polyline points={pts} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" /></svg>;
+}
+
+export function MiniBar({ v, color = "var(--series-1)", w = 64, title }: { v: number; color?: string; w?: number; title?: string }) {
+  return <span className="inline-block h-2 rounded bg-[var(--grid)] align-middle" style={{ width: w }} title={title}><span className="block h-2 rounded" style={{ width: `${Math.max(0, Math.min(1, v)) * 100}%`, background: color }} /></span>;
+}
+
+export function DeviceIcon({ device }: { device: string | null }) {
+  const phone = device === "mobile" || device === "tablet";
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-label={device ?? "device"} className="inline-block shrink-0 text-[var(--text-secondary)]">
+      {phone ? <><rect x="4.5" y="1.5" width="7" height="13" rx="1.5" /><path d="M7 12.5h2" /></> : <><rect x="1.5" y="2.5" width="13" height="9" rx="1.2" /><path d="M5.5 14h5M8 11.5V14" /></>}
+    </svg>
+  );
+}
+
+export function Chip({ color, children, title }: { color?: string; children: React.ReactNode; title?: string }) {
+  return <span className="chip" title={title}>{color && <span className="dot" style={{ background: color }} />}{children}</span>;
+}
+
+/** What this page can and cannot show yet, in one calm line. */
+export function Note({ children }: { children: React.ReactNode }) {
+  return <div className="rounded-lg border border-[var(--border)] bg-[var(--surface-1)] px-3 py-2 text-xs text-[var(--text-secondary)]">{children}</div>;
+}
+
+export function Empty({ title, children }: { title: string; children?: React.ReactNode }) {
+  return <div className="card p-8 text-center"><div className="text-sm font-medium">{title}</div>{children && <div className="muted mx-auto mt-1 max-w-xl text-sm">{children}</div>}</div>;
+}
+
+export function Pager({ base, f, keep, page, total, per }: { base: string; f: Filters; keep: Record<string, string | null>; page: number; total: number; per: number }) {
+  const pages = Math.ceil(total / per);
+  if (pages <= 1) return null;
+  return (
+    <div className="flex items-center justify-between pt-2 text-sm">
+      <span className="muted">{(page * per + 1).toLocaleString()} to {Math.min(total, (page + 1) * per).toLocaleString()} of {total.toLocaleString()}</span>
+      <span className="flex gap-2">
+        {page > 0 && <Link className="btn" href={`${base}${qs(f, { ...keep, p: page > 1 ? String(page) : null })}`}>← Newer</Link>}
+        {page + 1 < pages && <Link className="btn" href={`${base}${qs(f, { ...keep, p: String(page + 2) })}`}>Older →</Link>}
+      </span>
+    </div>
+  );
+}

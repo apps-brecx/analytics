@@ -1,0 +1,35 @@
+import Link from "next/link";
+import { channelLabel } from "@/lib/channels";
+import { OUTCOME, clock, dur, flag, outcomeOf, visitorName } from "@/lib/site/common";
+import type { SessionRow as Row, StripEvent } from "@/lib/site/queries";
+import { Chip, DeviceIcon } from "./Bits";
+import { SessionStrip } from "./SessionStrip";
+
+/** One visit as a row: who, when, what happened, and a timeline you can read at a glance. */
+export function SessionRow({ s, strip, href, showVisitor = true }: { s: Row; strip: StripEvent[]; href: string; showVisitor?: boolean }) {
+  const out = outcomeOf(s);
+  const start = new Date(s.startedAt).getTime(), end = new Date(s.endedAt).getTime();
+  return (
+    <Link href={href} className="rowlink px-3 py-2.5">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+        <span className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs ${s.recorded ? "bg-[var(--accent)] text-white" : "border border-[var(--border)] text-[var(--text-secondary)]"}`} title={s.recorded ? "Recording available" : "No recording, steps only"}>{s.recorded ? "▶" : "≡"}</span>
+        {showVisitor && <span className="font-medium">{visitorName(s.visitorId)}</span>}
+        <span title={s.country ?? "Unknown country"}>{flag(s.country)}</span>
+        <span className="inline-flex items-center gap-1 text-[var(--text-secondary)]"><DeviceIcon device={s.device} /><span className="text-xs">{s.browser}{s.os ? ` · ${s.os}` : ""}</span></span>
+        <span className="muted text-xs">{clock(new Date(s.startedAt))} · {dur(Math.max(s.engagedMs, 0))} active · {s.pageviews} page{s.pageviews === 1 ? "" : "s"}</span>
+        <span className="ml-auto flex flex-wrap items-center gap-1.5">
+          {s.rageClicks > 0 && <Chip color="var(--st-critical)">{s.rageClicks} rage</Chip>}
+          {s.deadClicks > 0 && <Chip color="var(--st-warn)">{s.deadClicks} dead</Chip>}
+          <Chip color={OUTCOME[out].color}>{OUTCOME[out].label}{out === "purchased" && s.revenue ? ` $${Math.round(s.revenue)}` : ""}</Chip>
+        </span>
+      </div>
+      <div className="mt-1.5 pl-10">
+        <SessionStrip events={strip} start={start} end={Math.max(end, start + 1000)} />
+        <div className="muted mt-0.5 flex justify-between gap-3 text-xs">
+          <span className="truncate">{channelLabel(s.channel)}{s.campaign ? ` · ${s.campaign}` : ""} → landed on {s.landingPage ?? "/"}</span>
+          <span className="shrink-0 truncate">{s.exitPath && s.exitPath !== s.landingPage ? `last page ${s.exitPath}` : ""}</span>
+        </div>
+      </div>
+    </Link>
+  );
+}
