@@ -34,8 +34,8 @@ export class CostBook {
 
 export type FeeRule = { gateway: string | null; pct: number; fixed: number };
 
-export async function applyCosts(where: Prisma.OrderWhereInput = {}) {
-  const book = await CostBook.load();
+export async function applyCosts(where: Prisma.OrderWhereInput = {}, opts: { book?: CostBook } = {}) {
+  const book = opts.book ?? (await CostBook.load());
   const rules = await prisma.expenseRule.findMany({ where: { kind: { in: ["payment_pct", "shipping_per_order"] } } });
   const feeRules: FeeRule[] = rules.filter((r) => r.kind === "payment_pct").map((r) => ({ gateway: r.gateway, pct: Number(r.amount), fixed: Number(r.fixedAdd) }));
   const shipRule = rules.find((r) => r.kind === "shipping_per_order");

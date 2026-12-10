@@ -7,7 +7,7 @@ type Ch = { key: string; name: string; included: boolean; orderCount: number };
 const PRESETS: [string, string][] = [["today", "Today"], ["yesterday", "Yesterday"], ["7d", "Last 7 days"], ["14d", "Last 14 days"], ["30d", "Last 30 days"], ["90d", "Last 90 days"], ["mtd", "Month to date"], ["qtd", "Quarter to date"], ["ytd", "Year to date"], ["custom", "Custom"]];
 const MODELS: [string, string][] = [["house", "House"], ["markov", "Data-driven"], ["first_click", "First click"], ["last_click", "Last click"], ["last_non_direct", "Last non-direct"], ["linear", "Linear"], ["time_decay", "Time decay"], ["position", "Position based"]];
 
-export function FilterBar(props: { preset: string; from: string; to: string; compare: string; model: string; window: number; channels: Ch[]; sets: { id: string; name: string; keys: string[] }[]; showAttribution: boolean; synced: string }) {
+export function FilterBar(props: { preset: string; from: string; to: string; compare: string; model: string; window: number; channels: Ch[]; sets: { id: string; name: string; keys: string[] }[]; showAttribution: boolean; synced: React.ReactNode }) {
   const router = useRouter();
   const path = usePathname();
   const sp = useSearchParams();

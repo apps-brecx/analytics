@@ -1,0 +1,107 @@
+// The live sync. Runs inside the always-on web service (no extra Render
+// service): Shopify pushes orders to the webhook; everything that has no push
+// is asked for on a short timer here. The Render cron jobs stay as the safety
+// net and do the heavy work (history loads, the full re-cost, refitting the
+// attribution model).
+import { prisma } from "../db";
+import { googleCreds, hubCreds, metaCreds, tiktokCreds } from "../connect/creds";
+import { getConn } from "../connect/store";
+import { syncGoogle } from "../integrations/google";
+import { syncKlaviyo } from "../integrations/klaviyo";
+import { metaUsagePct, syncMeta } from "../integrations/meta";
+import { ORDER_MAP_VERSION, syncOrders, syncProducts } from "../integrations/shopify";
+import { syncTikTok } from "../integrations/tiktok";
+import { addDayKey, todayKey } from "../tz";
+import { liveCosts } from "./costs";
+import { finishOrder } from "./order";
+import { live } from "./state";
+import { ensureWebhooks } from "./webhooks";
+
+const MIN = 60_000;
+const every = (name: string, fallbackMin: number) => (Number(process.env[`LIVE_${name}_MIN`]) || fallbackMin) * MIN;
+
+type Task = { name: string; everyMs: number; firstMs: number; run: () => Promise<unknown> };
+
+async function reconcileOrders() {
+  // Leave long loads (first history, a re-map of every order) to the cron job.
+  const [st, mv] = await Promise.all([prisma.syncStatus.findUnique({ where: { source: "shopify-orders" } }), prisma.setting.findUnique({ where: { key: "orders_map_version" } })]);
+  if (!st?.cursor || mv?.value !== ORDER_MAP_VERSION || Date.now() - new Date(st.cursor).getTime() > 86_400_000) return { skipped: "left to the scheduled job" };
+  const got = new Map<string, string>();
+  const n = await syncOrders({ max: 500, onOrder: (id, updatedAt) => { got.set(id, updatedAt); } });
+  let finished = 0;
+  for (const [id, updatedAt] of got) {
+    // Skip an order the webhook did moments ago, and the newest order, which every check
+    // reads again (the query is "updated at or after the last one seen") without it having changed.
+    if (live.seen.get(id) !== updatedAt && Date.now() - (live.recent.get(id) ?? 0) > 180_000) { await finishOrder(id); finished++; }
+    live.seen.set(id, updatedAt);
+  }
+  if (live.seen.size > 5000) live.seen.clear();
+  return { orders: n, finished };
+}
+
+async function adsToday() {
+  const to = todayKey(), from = addDayKey(to, -1); // yesterday too: ad accounts can sit in another time zone
+  const out: Record<string, unknown> = {};
+  const m = await metaCreds();
+  if (m.token && m.accounts.length) {
+    if (metaUsagePct() >= 75) out.meta = `held off: ${metaUsagePct()}% of Meta's rate limit used`;
+    else out.meta = await syncMeta(from, to, { light: true }).catch((e) => (e as Error).message);
+  }
+  const g = await googleCreds();
+  if (g.refreshToken && g.developerToken && g.customerIds.length) out.google = await syncGoogle(from, to).catch((e) => (e as Error).message);
+  const t = await tiktokCreds();
+  if (t.token && t.advertiserIds.length) out.tiktok = await syncTikTok(from, to).catch((e) => (e as Error).message);
+  return out;
+}
+
+async function klaviyo() {
+  const c = await getConn("klaviyo");
+  if (!c.secrets.refreshToken && !c.secrets.apiKey && !process.env.KLAVIYO_API_KEY) return { skipped: "Klaviyo is not connected" };
+  return syncKlaviyo(addDayKey(todayKey(), -30), todayKey());
+}
+
+let productsSince = new Date(Date.now() - 60 * MIN).toISOString();
+async function products() {
+  const started = new Date(Date.now() - MIN).toISOString();
+  const n = await syncProducts({ since: productsSince });
+  productsSince = started;
+  return { products: n };
+}
+
+async function costs() {
+  const h = await hubCreds();
+  if (!h.url || !h.apiKey) return { skipped: "Inventory Hub is not connected" };
+  return liveCosts();
+}
+
+const TASKS: Task[] = [
+  { name: "webhooks", everyMs: 360 * MIN, firstMs: 15_000, run: ensureWebhooks },
+  { name: "costs", everyMs: every("COSTS", 5), firstMs: 30_000, run: costs },
+  { name: "orders", everyMs: every("ORDERS", 2), firstMs: 45_000, run: reconcileOrders },
+  { name: "ads", everyMs: every("ADS", 5), firstMs: 75_000, run: adsToday },
+  { name: "products", everyMs: every("PRODUCTS", 5), firstMs: 105_000, run: products },
+  { name: "klaviyo", everyMs: every("KLAVIYO", 15), firstMs: 135_000, run: klaviyo },
+];
+
+async function runTask(t: Task) {
+  if (live.running.has(t.name)) return; // the last run is still going
+  live.running.add(t.name);
+  const t0 = Date.now();
+  try {
+    const r = await t.run();
+    console.log(`[live] ${t.name} ${Date.now() - t0}ms ${JSON.stringify(r)?.slice(0, 300)}`);
+  } catch (e) {
+    console.error(`[live] ${t.name} failed after ${Date.now() - t0}ms: ${(e as Error).message}`);
+  } finally { live.running.delete(t.name); }
+}
+
+/** Start the timers once per process. LIVE_SYNC=off turns it all off; outside production it is off unless LIVE_SYNC=on. */
+export function startLiveSync() {
+  const flag = (process.env.LIVE_SYNC || "").toLowerCase();
+  const on = flag === "on" || (flag !== "off" && process.env.NODE_ENV === "production");
+  if (!on || live.started) return false;
+  live.started = true;
+  for (const t of TASKS) setTimeout(() => { void runTask(t); setInterval(() => void runTask(t), t.everyMs); }, t.firstMs);
+  console.log(`[live] started: ${TASKS.map((t) => `${t.name} every ${Math.round(t.everyMs / MIN)} min`).join(", ")}`);
+  return true;
+}

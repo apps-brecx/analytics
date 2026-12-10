@@ -1,14 +1,34 @@
 // Meta Marketing API: ad-level daily insights and creatives.
 // Auth: Connect Meta on the Connections page (or META_ACCESS_TOKEN + META_AD_ACCOUNTS).
 import { metaCreds } from "../connect/creds";
+import { prisma } from "../db";
 import { markSync, num, replaceStats, upsertEntity, type StatRow } from "./ads-common";
 
 const V = process.env.META_API_VERSION || "v26.0";
 const G = `https://graph.facebook.com/${V}`;
 
+// Meta reports how much of the rate limit is used on every answer; the frequent
+// refresh reads it and holds off before Meta starts refusing calls.
+const usage = ((globalThis as unknown as { __saMetaUsage?: { pct: number; at: number } }).__saMetaUsage ??= { pct: 0, at: 0 });
+function noteUsage(h: Headers) {
+  let pct = 0;
+  const walk = (v: unknown) => {
+    if (Array.isArray(v)) v.forEach(walk);
+    else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) { if (typeof x === "number" && /util_pct|call_count|total_time|total_cputime/.test(k)) pct = Math.max(pct, x); else walk(x); }
+  };
+  for (const name of ["x-fb-ads-insights-throttle", "x-business-use-case-usage", "x-ad-account-usage", "x-app-usage"]) {
+    const raw = h.get(name);
+    if (raw) { try { walk(JSON.parse(raw)); } catch { /* not JSON */ } }
+  }
+  usage.pct = pct; usage.at = Date.now();
+}
+/** Share of Meta's rate limit used, 0-100, as of the last call in the past 15 minutes. */
+export const metaUsagePct = () => (Date.now() - usage.at < 900_000 ? usage.pct : 0);
+
 async function get<T>(url: string): Promise<T> {
   for (let a = 0; a < 5; a++) {
     const r = await fetch(url);
+    noteUsage(r.headers);
     const j = await r.json();
     if (j.error) {
       if ([4, 17, 32, 613, 80000, 80004].includes(j.error.code)) { await new Promise((s) => setTimeout(s, 5000 * (a + 1))); continue; }
@@ -34,7 +54,11 @@ const pick = (acts: Action[] | undefined, key?: "1d_view" | "7d_click") => {
   return 0;
 };
 
-export async function syncMeta(from: string, to: string) {
+/**
+ * `light` is for the every-few-minutes refresh: spend and results only, and
+ * names/creatives are fetched just for campaigns and ads we haven't seen before.
+ */
+export async function syncMeta(from: string, to: string, opts: { light?: boolean } = {}) {
   const { token, accounts } = await metaCreds();
   if (!token || !accounts.length) throw new Error("Meta is not connected: press Connect Meta on the Connections page and tick the ad accounts");
   let total = 0;
@@ -58,13 +82,16 @@ export async function syncMeta(from: string, to: string) {
       await replaceStats("meta", acct, from, to, stats);
       const seen = new Map<string, Row>();
       for (const r of rows) seen.set(r.ad_id, r);
+      const known = opts.light ? new Set((await prisma.adEntity.findMany({ where: { platform: "meta", accountId: acct }, select: { id: true } })).map((e) => e.id)) : new Set<string>();
+      const newAds = [...seen.keys()].filter((id) => !known.has(`meta:ad:${id}`));
       for (const r of seen.values()) {
+        if (known.has(`meta:campaign:${r.campaign_id}`) && known.has(`meta:adset:${r.adset_id}`)) continue;
         await upsertEntity({ platform: "meta", level: "campaign", externalId: r.campaign_id, accountId: acct, name: r.campaign_name });
         await upsertEntity({ platform: "meta", level: "adset", externalId: r.adset_id, accountId: acct, campaignId: r.campaign_id, name: r.adset_name });
       }
       // ads with creative thumbnails and landing URLs
-      const ads = await all<{ id: string; name: string; status: string; adset_id: string; campaign_id: string; created_time: string; creative?: { id: string; thumbnail_url?: string; object_type?: string; video_id?: string; object_story_spec?: { link_data?: { link?: string } } } }>(
-        `${G}/act_${acct}/ads?${new URLSearchParams({ access_token: token, limit: "200", fields: "id,name,status,adset_id,campaign_id,created_time,creative{id,thumbnail_url,object_type,video_id,object_story_spec}", filtering: JSON.stringify([{ field: "ad.id", operator: "IN", value: [...seen.keys()].slice(0, 500) }]) })}`);
+      const ads = !newAds.length ? [] : await all<{ id: string; name: string; status: string; adset_id: string; campaign_id: string; created_time: string; creative?: { id: string; thumbnail_url?: string; object_type?: string; video_id?: string; object_story_spec?: { link_data?: { link?: string } } } }>(
+        `${G}/act_${acct}/ads?${new URLSearchParams({ access_token: token, limit: "200", fields: "id,name,status,adset_id,campaign_id,created_time,creative{id,thumbnail_url,object_type,video_id,object_story_spec}", filtering: JSON.stringify([{ field: "ad.id", operator: "IN", value: newAds.slice(0, 500) }]) })}`);
       for (const a of ads) {
         await upsertEntity({ platform: "meta", level: "ad", externalId: a.id, accountId: acct, campaignId: a.campaign_id, adsetId: a.adset_id, name: a.name, status: a.status,
           thumbnail: a.creative?.thumbnail_url ?? null, creativeId: a.creative?.id ?? null, landingUrl: a.creative?.object_story_spec?.link_data?.link ?? null,

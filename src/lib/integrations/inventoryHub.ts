@@ -86,3 +86,57 @@ export async function syncShippingCosts(from: string, to: string) {
   }
   return n;
 }
+
+/**
+ * The frequent version of syncUnitCosts: one read of our latest cost per SKU
+ * instead of one query per SKU, so it can run every few minutes. Returns the
+ * SKUs whose cost changed, and which of them had no cost before (those reach
+ * back over every past order, not just today's).
+ */
+export async function syncUnitCostsFast(asOf = todayKey()) {
+  const j = await productCogs(asOf);
+  const rows = new Map<string, { cost: number; parts: unknown }>();
+  for (const p of j.products) rows.set(p.sku.toLowerCase(), { cost: p.unitCost, parts: p.cogs ?? null });
+  for (const l of j.listings) rows.set(l.sku.toLowerCase(), { cost: l.unitCost, parts: { listing: l.parts } });
+  const latest = await prisma.$queryRaw<{ sku: string; cost: number }[]>`
+    SELECT DISTINCT ON (lower(sku)) lower(sku) AS sku, cost::float8 AS cost FROM "UnitCost"
+     WHERE source = 'inventory-hub' AND "effectiveFrom" <= ${new Date(asOf)} ORDER BY lower(sku), "effectiveFrom" DESC`;
+  const known = new Map(latest.map((r) => [r.sku, r.cost]));
+  const changed: string[] = [], firstCost: string[] = [];
+  for (const [sku, v] of rows) {
+    if (!(v.cost > 0)) continue;
+    const last = known.get(sku);
+    // Costs are stored to 4 decimals; compare at that precision so a rounding tail never reads as a change.
+    if (last != null && Math.round(last * 1e4) === Math.round(v.cost * 1e4)) continue;
+    await prisma.unitCost.upsert({
+      where: { sku_effectiveFrom_source: { sku, effectiveFrom: new Date(asOf), source: "inventory-hub" } },
+      create: { sku, effectiveFrom: new Date(asOf), cost: v.cost, parts: v.parts as object, source: "inventory-hub" },
+      update: { cost: v.cost, parts: v.parts as object },
+    });
+    changed.push(sku);
+    if (last == null) firstCost.push(sku);
+  }
+  return { skus: rows.size, changed, firstCost };
+}
+
+/**
+ * Label costs for recent orders, matched in memory and written only where the
+ * amount differs. Returns the ids of the orders that changed.
+ */
+export async function syncShippingCostsRecent(days = 3) {
+  const to = todayKey(), from = addDayKey(to, -days);
+  const hubOrders = await orderCogs(from, to, "Shopify");
+  const ours = await prisma.order.findMany({ where: { processedAt: { gte: new Date(new Date(from).getTime() - 2 * 86_400_000) } }, select: { id: true, name: true, shippingCost: true, shippingSource: true } });
+  const byKey = new Map<string, (typeof ours)[number]>();
+  for (const o of ours) { byKey.set(o.id, o); byKey.set(o.name, o); byKey.set(o.name.replace(/^#/, ""), o); }
+  const changed: string[] = [];
+  for (const h of hubOrders) {
+    if (h.shipping == null) continue;
+    const o = byKey.get(h.orderId) ?? byKey.get(h.orderId.replace(/^#/, ""));
+    if (!o) continue;
+    if (o.shippingCost != null && Math.abs(Number(o.shippingCost) - h.shipping) < 0.005 && o.shippingSource === h.shippingSource) continue;
+    await prisma.order.update({ where: { id: o.id }, data: { shippingCost: h.shipping, shippingSource: h.shippingSource } });
+    changed.push(o.id);
+  }
+  return changed;
+}
