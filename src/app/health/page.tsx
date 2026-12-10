@@ -3,6 +3,7 @@ import { BarChart } from "@/components/BarChart";
 import { prisma } from "@/lib/db";
 import { fmt } from "@/lib/format";
 import { JOBS } from "@/lib/jobs";
+import { CADENCE } from "@/lib/live/cadence";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -52,7 +53,13 @@ export default async function Health({ searchParams }: { searchParams: SP }) {
               {!statuses.length && <tr><td colSpan={4} className="muted">Nothing has run yet.</td></tr>}
             </tbody>
           </table>
-          <p className="muted mt-2 text-xs">Schedules: {Object.entries(JOBS).map(([k, v]) => `${k} (${v.every})`).join(" · ")}</p>
+          <h3 className="mt-4 mb-1 text-sm font-medium">How live each source is</h3>
+          <table className="data">
+            <tbody>
+              {CADENCE.map((c) => <tr key={c.source}><td className="whitespace-nowrap align-top">{c.label}</td><td className="muted">{c.how}</td></tr>)}
+            </tbody>
+          </table>
+          <p className="muted mt-2 text-xs">Scheduled jobs behind the live sync: {Object.entries(JOBS).map(([k, v]) => `${k} (${v.every})`).join(" · ")}</p>
         </section>
         <section className="card overflow-x-auto p-4">
           <h2 className="section mb-2">Our sessions vs Shopify&apos;s</h2>

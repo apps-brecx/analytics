@@ -13,7 +13,7 @@ import { backfillUnitCosts, syncShippingCosts, syncUnitCosts } from "../integrat
 import { addDayKey, todayKey } from "../tz";
 
 export const JOBS = {
-  "shopify-orders": { every: "every 15 min", run: async (a: string[]) => { const n = await syncOrders({ since: a[0] }); await rebuildCustomers(); await applyCosts({ syncedAt: { gte: new Date(Date.now() - 3_600_000) } });
+  "shopify-orders": { every: "every 15 min, safety net behind the webhooks", run: async (a: string[]) => { const n = await syncOrders({ since: a[0] }); await rebuildCustomers(); await applyCosts({ syncedAt: { gte: new Date(Date.now() - 3_600_000) } });
     const sc = await shopifyGql<{ currentAppInstallation: { accessScopes: { handle: string }[] } }>("{ currentAppInstallation { accessScopes { handle } } }").then((d) => d.currentAppInstallation.accessScopes.map((x) => x.handle).join(",")).catch((e) => `scopes? ${(e as Error).message}`);
     // Once Shopify grants full order history, load everything older than the 60-day window, once.
     let history: number | undefined;

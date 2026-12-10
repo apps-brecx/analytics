@@ -153,6 +153,18 @@ export function mapOrder(o: ShopifyOrder) {
 
 export async function upsertOrder(o: ShopifyOrder) {
   const m = mapOrder(o);
+  // The webhook, the 2-minute check and the scheduled job can reach the same order at once; the loser retries.
+  for (let attempt = 0; ; attempt++) {
+    try { await writeOrder(m); break; } catch (e) {
+      const code = (e as { code?: string }).code;
+      if (attempt >= 2 || !(code === "P2002" || code === "P2034" || code === "P2028")) throw e;
+      await new Promise((r) => setTimeout(r, 200 * (attempt + 1)));
+    }
+  }
+  return m;
+}
+
+async function writeOrder(m: ReturnType<typeof mapOrder>) {
   const { order } = m;
   await prisma.$transaction(async (tx) => {
     if (m.customer) {
@@ -160,17 +172,35 @@ export async function upsertOrder(o: ShopifyOrder) {
     }
     await tx.salesChannel.upsert({ where: { key: order.channelKey }, create: { key: order.channelKey, name: order.channelName }, update: {} });
     const data = { ...order };
-    await tx.order.upsert({ where: { id: order.id }, create: data, update: { ...data, cogs: undefined } });
+    // An update never clears the visitor the pixel linked to this order.
+    await tx.order.upsert({ where: { id: order.id }, create: data, update: { ...data, visitorId: data.visitorId ?? undefined } });
+    // Lines are rewritten on every update; carry each line's unit cost over so an update doesn't blank it.
+    const cost = new Map((await tx.orderLine.findMany({ where: { orderId: order.id }, select: { id: true, unitCost: true } })).map((l) => [l.id, l.unitCost]));
     await tx.orderLine.deleteMany({ where: { orderId: order.id } });
-    if (m.lines.length) await tx.orderLine.createMany({ data: m.lines.map((l) => ({ ...l, orderId: order.id })) });
+    if (m.lines.length) await tx.orderLine.createMany({ data: m.lines.map((l) => ({ ...l, orderId: order.id, unitCost: cost.get(l.id) ?? undefined })) });
     await tx.refund.deleteMany({ where: { orderId: order.id } });
     if (m.refunds.length) await tx.refund.createMany({ data: m.refunds.map((r) => ({ ...r, orderId: order.id })) });
   });
-  return m;
+}
+
+/** Read one order by its Shopify id and store it. Returns null when Shopify no longer has it. */
+export async function syncOrderById(id: string) {
+  const d = await shopifyGql<{ order: ShopifyOrder | null }>(`query($id:ID!){ order(id:$id){ ${ORDER_FIELDS} } }`, { id: `gid://shopify/Order/${id}` });
+  return d.order ? upsertOrder(d.order) : null;
+}
+
+/** One customer's first/last order, count and spend (the per-order version of rebuildCustomers). */
+export async function rebuildCustomer(customerId: string) {
+  await prisma.$executeRaw`
+    UPDATE "Customer" c SET
+      "firstOrderAt" = s.first, "lastOrderAt" = s.last, "ordersCount" = s.n, "totalSpent" = s.spent
+    FROM (SELECT MIN("processedAt") first, MAX("processedAt") last, COUNT(*)::int n, COALESCE(SUM("netSales"), 0) spent
+            FROM "Order" WHERE "customerId" = ${customerId} AND NOT test AND "cancelledAt" IS NULL) s
+    WHERE c.id = ${customerId}`;
 }
 
 /** Pull every order updated since the cursor. Used hourly and for backfill. */
-export async function syncOrders(opts: { since?: string; max?: number; onJourney?: (orderId: string, j: NonNullable<ReturnType<typeof mapOrder>["journey"]>) => Promise<void> } = {}) {
+export async function syncOrders(opts: { since?: string; max?: number; onOrder?: (orderId: string, updatedAt: string) => Promise<void> | void; onJourney?: (orderId: string, j: NonNullable<ReturnType<typeof mapOrder>["journey"]>) => Promise<void> } = {}) {
   const status = await prisma.syncStatus.findUnique({ where: { source: "shopify-orders" } });
   // Bump ORDER_MAP_VERSION when mapOrder changes money fields: the next run reloads every order.
   const mv = await prisma.setting.findUnique({ where: { key: "orders_map_version" } });
@@ -185,6 +215,7 @@ export async function syncOrders(opts: { since?: string; max?: number; onJourney
       for (const o of d.orders.nodes) {
         const m = await upsertOrder(o);
         if (m.journey && opts.onJourney) await opts.onJourney(m.order.id, m.journey);
+        if (opts.onOrder) await opts.onOrder(m.order.id, o.updatedAt);
         n++; if (o.updatedAt > last) last = o.updatedAt;
       }
       if (!d.orders.pageInfo.hasNextPage || (opts.max && n >= opts.max)) break;
@@ -192,7 +223,7 @@ export async function syncOrders(opts: { since?: string; max?: number; onJourney
       // Checkpoint during a long history load, so a restart resumes instead of starting over.
       if (n % 1000 === 0 && !remap) await prisma.syncStatus.upsert({ where: { source: "shopify-orders" }, create: { source: "shopify-orders", ranAt: new Date(), ok: true, cursor: last, rows: n, message: "loading history" }, update: { ranAt: new Date(), cursor: last, rows: n, message: "loading history" } });
     }
-    await refreshChannelCounts();
+    if (n) await refreshChannelCounts();
     if (remap && !opts.max) await prisma.setting.upsert({ where: { key: "orders_map_version" }, create: { key: "orders_map_version", value: ORDER_MAP_VERSION }, update: { value: ORDER_MAP_VERSION } });
     await prisma.syncStatus.upsert({ where: { source: "shopify-orders" }, create: { source: "shopify-orders", ranAt: new Date(), ok: true, cursor: last, rows: n }, update: { ranAt: new Date(), ok: true, cursor: last, rows: n, message: null } });
   } catch (e) {
@@ -217,13 +248,14 @@ export async function rebuildCustomers() {
     WHERE c.id = s."customerId"`);
 }
 
-export async function syncProducts() {
+/** All products, or only those changed since a time (stock changes count as a change). */
+export async function syncProducts(opts: { since?: string } = {}) {
   let after: string | null = null, n = 0;
-  const q = `query($after:String){ products(first:100, after:$after){ pageInfo{hasNextPage endCursor} nodes{ legacyResourceId title handle productType vendor status createdAt featuredMedia{ preview{ image{ url } } }
+  const q = `query($after:String,$q:String){ products(first:100, after:$after, query:$q){ pageInfo{hasNextPage endCursor} nodes{ legacyResourceId title handle productType vendor status createdAt featuredMedia{ preview{ image{ url } } }
     variants(first:100){ nodes{ legacyResourceId sku title price inventoryQuantity } } } } }`;
   for (;;) {
     type P = { legacyResourceId: string; title: string; handle: string; productType: string; vendor: string; status: string; createdAt: string; featuredMedia?: { preview?: { image?: { url?: string } } } | null; variants: { nodes: { legacyResourceId: string; sku: string | null; title: string; price: string; inventoryQuantity: number | null }[] } };
-    const d: { products: { pageInfo: { hasNextPage: boolean; endCursor: string }; nodes: P[] } } = await shopifyGql(q, { after });
+    const d: { products: { pageInfo: { hasNextPage: boolean; endCursor: string }; nodes: P[] } } = await shopifyGql(q, { after, q: opts.since ? `updated_at:>='${opts.since}'` : null });
     for (const p of d.products.nodes) {
       const data = { title: p.title, handle: p.handle, productType: p.productType, vendor: p.vendor, status: p.status, createdAt: new Date(p.createdAt), imageUrl: p.featuredMedia?.preview?.image?.url ?? null };
       await prisma.product.upsert({ where: { id: p.legacyResourceId }, create: { id: p.legacyResourceId, ...data }, update: data });
@@ -236,7 +268,7 @@ export async function syncProducts() {
     if (!d.products.pageInfo.hasNextPage) break;
     after = d.products.pageInfo.endCursor;
   }
-  await prisma.syncStatus.upsert({ where: { source: "shopify-products" }, create: { source: "shopify-products", ranAt: new Date(), rows: n }, update: { ranAt: new Date(), ok: true, rows: n } });
+  await prisma.syncStatus.upsert({ where: { source: "shopify-products" }, create: { source: "shopify-products", ranAt: new Date(), rows: n }, update: { ranAt: new Date(), ok: true, message: null, ...(opts.since ? {} : { rows: n }) } });
   return n;
 }
 

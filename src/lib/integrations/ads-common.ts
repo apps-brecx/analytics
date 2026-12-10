@@ -9,6 +9,8 @@ export type StatRow = {
 /** Replace a platform's stats for a date range (platforms restate recent days). */
 export async function replaceStats(platform: string, accountId: string, from: string, to: string, rows: StatRow[]) {
   await prisma.$transaction(async (tx) => {
+    // The frequent refresh and the hourly job can overlap; one at a time per account, or a day could be written twice.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`adstats:${platform}:${accountId}`}))`;
     await tx.adStatDaily.deleteMany({ where: { platform, accountId, date: { gte: new Date(from), lte: new Date(to) } } });
     for (let i = 0; i < rows.length; i += 1000) {
       await tx.adStatDaily.createMany({ data: rows.slice(i, i + 1000).map((r) => ({ ...r, date: new Date(r.date) })) });
