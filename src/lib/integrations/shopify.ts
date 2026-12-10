@@ -6,7 +6,7 @@ import { shopifyCreds } from "../connect/creds";
 import { prisma } from "../db";
 import { salesChannelKey } from "../channels";
 
-export const API_VERSION = process.env.SHOPIFY_API_VERSION || "2026-01";
+export const API_VERSION = process.env.SHOPIFY_API_VERSION || "2026-10";
 
 let cached: { token: string; exp: number } | null = null;
 async function token(): Promise<{ shop: string; token: string }> {
