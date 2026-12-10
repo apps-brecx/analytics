@@ -29,8 +29,18 @@ async function k<T>(path: string, init?: { method?: string; body?: unknown }): P
 async function placedOrderMetricId(): Promise<string> {
   const s = await prisma.setting.findUnique({ where: { key: "klaviyo_placed_order_metric" } });
   if (s) return s.value as string;
-  const j = await k<{ data: { id: string; attributes: { name: string; integration?: { key?: string } } }[] }>(`/metrics/?filter=${encodeURIComponent('equals(name,"Placed Order")')}`);
-  const m = j.data.find((x) => x.attributes.integration?.key === "shopify") ?? j.data[0];
+  // The metrics list can only be filtered by integration, so read it all and match the name here.
+  type M = { id: string; attributes: { name: string; integration?: { key?: string; name?: string } } };
+  const all: M[] = [];
+  let next: string | null = "/metrics/";
+  for (let p = 0; next && p < 20; p++) {
+    const j: { data: M[]; links?: { next?: string | null } } = await k(next);
+    all.push(...j.data);
+    next = j.links?.next || null;
+  }
+  const placed = all.filter((x) => x.attributes.name === "Placed Order");
+  const isShopify = (x: M) => x.attributes.integration?.key === "shopify" || x.attributes.integration?.name === "Shopify";
+  const m = placed.find(isShopify) ?? placed[0];
   if (!m) throw new Error("Klaviyo: no Placed Order metric");
   await prisma.setting.upsert({ where: { key: "klaviyo_placed_order_metric" }, create: { key: "klaviyo_placed_order_metric", value: m.id }, update: { value: m.id } });
   return m.id;
