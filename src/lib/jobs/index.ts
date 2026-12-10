@@ -15,7 +15,14 @@ import { addDayKey, todayKey } from "../tz";
 export const JOBS = {
   "shopify-orders": { every: "every 15 min", run: async (a: string[]) => { const n = await syncOrders({ since: a[0] }); await rebuildCustomers(); await applyCosts({ syncedAt: { gte: new Date(Date.now() - 3_600_000) } });
     const sc = await shopifyGql<{ currentAppInstallation: { accessScopes: { handle: string }[] } }>("{ currentAppInstallation { accessScopes { handle } } }").then((d) => d.currentAppInstallation.accessScopes.map((x) => x.handle).join(",")).catch((e) => `scopes? ${(e as Error).message}`);
-    return { orders: n, scopes: sc }; } },
+    // Once Shopify grants full order history, load everything older than the 60-day window, once.
+    let history: number | undefined;
+    if (sc.includes("read_all_orders") && !(await prisma.setting.findUnique({ where: { key: "orders_history_loaded" } }))) {
+      history = await syncOrders({ since: "2019-01-01T00:00:00Z" });
+      await rebuildCustomers(); await applyCosts();
+      await prisma.setting.create({ data: { key: "orders_history_loaded", value: true } });
+    }
+    return { orders: n, scopes: sc, ...(history !== undefined ? { history } : {}) }; } },
   "shopify-products": { every: "hourly", run: async () => ({ products: await syncProducts() }) },
   "costs-hub": { every: "hourly", run: async () => { const c = await syncUnitCosts(); const s = await syncShippingCosts(addDayKey(todayKey(), -30), todayKey()); return { ...c, shippingMatched: s }; } },
   "costs-backfill": { every: "manual", run: async (a: string[]) => { await backfillUnitCosts(Number(a[0]) || 24); return { ok: true }; } },
