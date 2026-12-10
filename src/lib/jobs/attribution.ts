@@ -87,3 +87,58 @@ export async function runAttribution(opts: { days?: number } = {}) {
   await prisma.syncStatus.upsert({ where: { source: "attribution" }, create: { source: "attribution", ranAt: new Date(), rows: orders.length }, update: { ranAt: new Date(), ok: true, rows: orders.length, message: null } });
   return { orders: orders.length, paths: pathCounts.size, markov, house };
 }
+
+/**
+ * Attribution for single orders the moment they land (or change), using the
+ * model weights from the last full run. The full run still refits the model
+ * and rewrites every order; this keeps new orders from waiting for it.
+ */
+export async function attributeOrders(ids: string[]) {
+  if (!ids.length) return 0;
+  const orders = await prisma.order.findMany({
+    where: { id: { in: ids } },
+    select: { id: true, processedAt: true, netSales: true, shippingCharged: true, cogs: true, shippingCost: true, paymentFees: true, isFirstOrder: true, visitorId: true, landingSite: true, referringSite: true, test: true, cancelledAt: true },
+  });
+  const saved = ((await prisma.setting.findUnique({ where: { key: "attribution_model" } }))?.value ?? {}) as { markov?: Record<string, number>; house?: Record<string, number> };
+  const weights = { markov: saved.markov ?? {}, house: saved.house ?? saved.markov ?? {} };
+  let n = 0;
+  for (const o of orders) {
+    const rows: Prisma.AttributionCreditCreateManyInput[] = [];
+    if (!o.test && !o.cancelledAt) {
+      const touches = await touchesForOrder(o);
+      const rev = Number(o.netSales);
+      const profit = rev + Number(o.shippingCharged) - Number(o.cogs ?? 0) - Number(o.shippingCost ?? 0) - Number(o.paymentFees ?? 0);
+      for (const model of ALL_MODELS) for (const window of WINDOWS) {
+        for (const c of creditsFor(model, touches, o.processedAt.getTime(), window, weights)) {
+          rows.push({ orderId: o.id, model, window, channel: c.channel, platform: c.platform ?? null, campaignId: c.campaignId ?? null, adsetId: c.adsetId ?? null, adId: c.adId ?? null, weight: c.weight, revenue: Math.round(rev * c.weight * 100) / 100, profit: Math.round(profit * c.weight * 100) / 100, isNewCustomer: o.isFirstOrder });
+        }
+      }
+    }
+    await prisma.$transaction([
+      prisma.attributionCredit.deleteMany({ where: { orderId: o.id } }),
+      ...(rows.length ? [prisma.attributionCredit.createMany({ data: rows })] : []),
+    ]);
+    n++;
+  }
+  if (n) await prisma.syncStatus.upsert({ where: { source: "attribution-live" }, create: { source: "attribution-live", ranAt: new Date(), rows: n }, update: { ranAt: new Date(), ok: true, rows: n, message: null } });
+  return n;
+}
+
+/** One order's touchpoints: every visit by the same person (all their devices) in the 90 days before it. */
+async function touchesForOrder(o: { id: string; processedAt: Date; visitorId: string | null; landingSite: string | null; referringSite: string | null }): Promise<Touch[]> {
+  let touches: Touch[] = [];
+  if (o.visitorId) {
+    const v = await prisma.visitor.findUnique({ where: { id: o.visitorId }, select: { personId: true } });
+    const vids = v?.personId ? (await prisma.visitor.findMany({ where: { personId: v.personId }, select: { id: true } })).map((x) => x.id) : [];
+    if (!vids.includes(o.visitorId)) vids.push(o.visitorId);
+    const keys = v?.personId ? [...vids, v.personId] : vids;
+    const tps = await prisma.touchpoint.findMany({ where: { ts: { gte: new Date(o.processedAt.getTime() - 90 * DAY), lte: o.processedAt }, personKey: { in: keys } } });
+    touches = tps.map((t) => ({ ts: t.ts.getTime(), channel: t.channel, platform: t.platform, campaignId: t.campaignId, adsetId: t.adsetId, adId: t.adId, isClick: t.isClick }));
+  }
+  // The pixel never saw this order: fall back to Shopify's own first-visit data.
+  if (!touches.length && o.landingSite) {
+    const c = classifyLanding({ url: o.landingSite, referrer: o.referringSite });
+    touches = [{ ts: o.processedAt.getTime() - 60_000, channel: c.channel, platform: c.channel.split("_")[0], campaignId: c.campaign }];
+  }
+  return touches;
+}

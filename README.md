@@ -11,6 +11,7 @@ customers and LTV, creative, email/SMS, and AI insights.
 - Thank-you page survey: `shopify-app/` (Shopify checkout UI extension) posts to `/api/survey`.
 - Connections: `/connections` signs in to Shopify, Meta, Google Ads and TikTok (OAuth) and takes the Klaviyo, Claude and Inventory Hub keys. Stored encrypted in the `Connection` table (`CONNECTIONS_SECRET`); env vars are only a fallback. The first browser to save a connection becomes the owner; other browsers join with the owner code (`src/lib/connect/`).
 - Deploy: `render.yaml` (web service for analytics.syruvia.com and t.syruvia.com, four crons, Postgres).
+- Live sync (`src/lib/live`, started by `src/instrumentation.ts` inside the web service): Shopify pushes orders, refunds, edits and deletes to `/api/webhooks/shopify` (signature checked with the app's client secret; subscriptions are created automatically), and each order is stored, costed and attributed as it lands. Sources with no push are polled on a timer: Inventory Hub costs, ad spend and changed products every 5 minutes, Klaviyo every 15, plus an order check every 2 minutes. The crons stay as the safety net and do the heavy work (history loads, full re-cost, refitting the attribution model). `LIVE_SYNC=off` turns it off; `LIVE_COSTS_MIN`, `LIVE_ADS_MIN`, `LIVE_KLAVIYO_MIN`, `LIVE_PRODUCTS_MIN`, `LIVE_ORDERS_MIN` change the timers.
 
 ## Local
 
