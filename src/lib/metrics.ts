@@ -3,6 +3,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "./db";
 import { dayKey, daysBetween, eachDay, STORE_TZ, utcBounds, type Range } from "./tz";
+import { HUMAN } from "./site/common";
 
 export type Fmt = "money" | "int" | "pct" | "ratio" | "num" | "duration";
 export type CardDef = { key: string; label: string; fmt: Fmt; good: "up" | "down" | "neutral"; formula: string; section: string };
@@ -19,52 +20,68 @@ export type StoreAgg = {
   newRevenue: number; returningRevenue: number; refundedOrders: number; cancelled: number; customers: number;
 };
 
+/**
+ * Sales figures come from Shopify's sales ledger (SaleEntry), summed by the day each sale, edit or refund
+ * happened, for every order that is not a test: the same rule as Shopify's own sales reports, so they match.
+ * (A cancelled order shows as a sale on its day and a return on the day it was refunded.)
+ * Costs and customer counts come from the orders placed in the period; a cancelled order carries no cost.
+ */
 export async function storeAgg(r: Range, channels: string[]): Promise<StoreAgg> {
   const b = utcBounds(r);
-  const ch = channels.length ? Prisma.sql`AND "channelKey" IN (${Prisma.join(channels)})` : Prisma.sql`AND false`;
-  const [row] = await prisma.$queryRaw<Record<string, unknown>[]>`
-    SELECT COUNT(*) FILTER (WHERE "cancelledAt" IS NULL)::int orders,
-           COUNT(*) FILTER (WHERE "cancelledAt" IS NULL AND "totalSales" > 0)::int "paidOrders",
-           COALESCE(SUM(units) FILTER (WHERE "cancelledAt" IS NULL),0)::int units,
-           COALESCE(SUM("grossSales") FILTER (WHERE "cancelledAt" IS NULL),0) "grossSales",
-           COALESCE(SUM(discounts) FILTER (WHERE "cancelledAt" IS NULL),0) discounts,
-           COALESCE(SUM(returns) FILTER (WHERE "cancelledAt" IS NULL),0) returns,
-           COALESCE(SUM("netSales") FILTER (WHERE "cancelledAt" IS NULL),0) "netSales",
-           COALESCE(SUM("shippingCharged") FILTER (WHERE "cancelledAt" IS NULL),0) "shippingCharged",
-           COALESCE(SUM(taxes) FILTER (WHERE "cancelledAt" IS NULL),0) taxes,
-           COALESCE(SUM("totalSales") FILTER (WHERE "cancelledAt" IS NULL),0) "totalSales",
-           COALESCE(SUM(cogs) FILTER (WHERE "cancelledAt" IS NULL),0) cogs,
-           COUNT(*) FILTER (WHERE "cancelledAt" IS NULL AND (cogs IS NULL OR "uncostedLines" > 0) AND "netSales" > 0)::int "uncostedOrders",
-           COALESCE(SUM("netSales") FILTER (WHERE "cancelledAt" IS NULL AND (cogs IS NULL OR "uncostedLines" > 0)),0) "uncostedSales",
-           COALESCE(SUM("shippingCost") FILTER (WHERE "cancelledAt" IS NULL),0) "shippingCost",
-           COALESCE(SUM("paymentFees") FILTER (WHERE "cancelledAt" IS NULL),0) "paymentFees",
-           COUNT(DISTINCT "customerId") FILTER (WHERE "cancelledAt" IS NULL AND "isFirstOrder")::int "newCustomers",
-           COUNT(DISTINCT "customerId") FILTER (WHERE "cancelledAt" IS NULL AND NOT "isFirstOrder")::int "returningCustomers",
-           COUNT(DISTINCT "customerId") FILTER (WHERE "cancelledAt" IS NULL)::int customers,
-           COALESCE(SUM("netSales") FILTER (WHERE "cancelledAt" IS NULL AND "isFirstOrder"),0) "newRevenue",
-           COALESCE(SUM("netSales") FILTER (WHERE "cancelledAt" IS NULL AND NOT "isFirstOrder"),0) "returningRevenue",
-           COUNT(*) FILTER (WHERE returns > 0)::int "refundedOrders",
-           COUNT(*) FILTER (WHERE "cancelledAt" IS NOT NULL)::int cancelled
-      FROM "Order" WHERE NOT test AND "processedAt" >= ${b.gte} AND "processedAt" < ${b.lt} ${ch}`;
+  const ch = channels.length ? Prisma.sql`AND o."channelKey" IN (${Prisma.join(channels)})` : Prisma.sql`AND false`;
+  const net = Prisma.sql`(e.gross - e.discounts - e.returns)`;
+  const [[sales], [orders]] = await Promise.all([
+    prisma.$queryRaw<Record<string, unknown>[]>`
+      SELECT COUNT(*) FILTER (WHERE e.counted)::int orders,
+             COALESCE(SUM(e.units),0)::int units,
+             COALESCE(SUM(e.gross),0) "grossSales", COALESCE(SUM(e.discounts),0) discounts, COALESCE(SUM(e.returns),0) returns,
+             COALESCE(SUM(${net}),0) "netSales", COALESCE(SUM(e.shipping),0) "shippingCharged", COALESCE(SUM(e.taxes),0) taxes,
+             COALESCE(SUM(${net} + e.shipping + e.taxes + e.other),0) "totalSales",
+             COALESCE(SUM(${net}) FILTER (WHERE o."isFirstOrder"),0) "newRevenue",
+             COALESCE(SUM(${net}) FILTER (WHERE NOT o."isFirstOrder"),0) "returningRevenue",
+             COUNT(DISTINCT e."orderId") FILTER (WHERE e.returns > 0)::int "refundedOrders"
+        FROM "SaleEntry" e JOIN "Order" o ON o.id = e."orderId"
+       WHERE NOT o.test AND e."happenedAt" >= ${b.gte} AND e."happenedAt" < ${b.lt} ${ch}`,
+    prisma.$queryRaw<Record<string, unknown>[]>`
+      SELECT COUNT(*) FILTER (WHERE "totalSales" > 0)::int "paidOrders",
+             COALESCE(SUM(cogs) FILTER (WHERE "cancelledAt" IS NULL),0) cogs,
+             COUNT(*) FILTER (WHERE "cancelledAt" IS NULL AND (cogs IS NULL OR "uncostedLines" > 0) AND "netSales" > 0)::int "uncostedOrders",
+             COALESCE(SUM("netSales") FILTER (WHERE "cancelledAt" IS NULL AND (cogs IS NULL OR "uncostedLines" > 0)),0) "uncostedSales",
+             COALESCE(SUM("shippingCost") FILTER (WHERE "cancelledAt" IS NULL),0) "shippingCost",
+             COALESCE(SUM("paymentFees") FILTER (WHERE "cancelledAt" IS NULL),0) "paymentFees",
+             COUNT(DISTINCT "customerId") FILTER (WHERE "isFirstOrder")::int "newCustomers",
+             COUNT(DISTINCT "customerId") FILTER (WHERE NOT "isFirstOrder")::int "returningCustomers",
+             COUNT(DISTINCT "customerId")::int customers,
+             COUNT(*) FILTER (WHERE "cancelledAt" IS NOT NULL)::int cancelled
+        FROM "Order" o WHERE NOT test AND "processedAt" >= ${b.gte} AND "processedAt" < ${b.lt} ${ch}`,
+  ]);
   const o = {} as StoreAgg;
-  for (const [k, v] of Object.entries(row)) (o as Record<string, number>)[k] = n(v);
+  for (const [k, v] of Object.entries({ ...sales, ...orders })) (o as Record<string, number>)[k] = n(v);
   return o;
 }
 
 export async function dailyStore(r: Range, channels: string[]) {
   const b = utcBounds(r);
-  const ch = channels.length ? Prisma.sql`AND "channelKey" IN (${Prisma.join(channels)})` : Prisma.sql`AND false`;
-  const rows = await prisma.$queryRaw<{ day: string; orders: number; net: unknown; total: unknown; cogs: unknown; ship: unknown; fees: unknown; newc: number }[]>`
-    SELECT to_char(("processedAt" AT TIME ZONE 'UTC') AT TIME ZONE ${STORE_TZ}, 'YYYY-MM-DD') AS day,
-           COUNT(*)::int orders, SUM("netSales") net, SUM("totalSales") total, SUM(COALESCE(cogs,0)) cogs,
-           SUM(COALESCE("shippingCost",0)) ship, SUM(COALESCE("paymentFees",0)) fees,
-           COUNT(*) FILTER (WHERE "isFirstOrder")::int newc
-      FROM "Order" WHERE NOT test AND "cancelledAt" IS NULL AND "processedAt" >= ${b.gte} AND "processedAt" < ${b.lt} ${ch}
-     GROUP BY 1`;
-  const m = new Map(rows.map((x) => [x.day, x]));
-  return eachDay(r.from, r.to).map((day) => {
-    const x = m.get(day);
-    return { day, orders: x?.orders ?? 0, netSales: n(x?.net), totalSales: n(x?.total), cogs: n(x?.cogs), shippingCost: n(x?.ship), paymentFees: n(x?.fees), newCustomers: x?.newc ?? 0 };
+  const ch = channels.length ? Prisma.sql`AND o."channelKey" IN (${Prisma.join(channels)})` : Prisma.sql`AND false`;
+  const day = (col: Prisma.Sql) => Prisma.sql`to_char((${col} AT TIME ZONE 'UTC') AT TIME ZONE ${STORE_TZ}, 'YYYY-MM-DD')`;
+  const [sales, costs] = await Promise.all([
+    prisma.$queryRaw<{ day: string; orders: number; net: unknown; total: unknown }[]>`
+      SELECT ${day(Prisma.sql`e."happenedAt"`)} AS day, COUNT(*) FILTER (WHERE e.counted)::int orders,
+             SUM(e.gross - e.discounts - e.returns) net, SUM(e.gross - e.discounts - e.returns + e.shipping + e.taxes + e.other) total
+        FROM "SaleEntry" e JOIN "Order" o ON o.id = e."orderId"
+       WHERE NOT o.test AND e."happenedAt" >= ${b.gte} AND e."happenedAt" < ${b.lt} ${ch}
+       GROUP BY 1`,
+    prisma.$queryRaw<{ day: string; cogs: unknown; ship: unknown; fees: unknown; newc: number }[]>`
+      SELECT ${day(Prisma.sql`o."processedAt"`)} AS day, SUM(COALESCE(cogs,0)) FILTER (WHERE "cancelledAt" IS NULL) cogs,
+             SUM(COALESCE("shippingCost",0)) FILTER (WHERE "cancelledAt" IS NULL) ship, SUM(COALESCE("paymentFees",0)) FILTER (WHERE "cancelledAt" IS NULL) fees,
+             COUNT(*) FILTER (WHERE "isFirstOrder")::int newc
+        FROM "Order" o WHERE NOT test AND "processedAt" >= ${b.gte} AND "processedAt" < ${b.lt} ${ch}
+       GROUP BY 1`,
+  ]);
+  const s = new Map(sales.map((x) => [x.day, x])), c = new Map(costs.map((x) => [x.day, x]));
+  return eachDay(r.from, r.to).map((d) => {
+    const x = s.get(d), y = c.get(d);
+    return { day: d, orders: x?.orders ?? 0, netSales: n(x?.net), totalSales: n(x?.total), cogs: n(y?.cogs), shippingCost: n(y?.ship), paymentFees: n(y?.fees), newCustomers: y?.newc ?? 0 };
   });
 }
 
@@ -140,7 +157,7 @@ export async function webAgg(r: Range): Promise<WebAgg> {
            COUNT(*) FILTER (WHERE s."maxStep" >= 4)::int "atcSessions",
            COUNT(*) FILTER (WHERE s."maxStep" >= 6)::int "checkoutSessions"
       FROM "WebSession" s JOIN "Visitor" v ON v.id = s."visitorId"
-     WHERE NOT s."isBot" AND s."startedAt" >= ${b.gte} AND s."startedAt" < ${b.lt}`;
+     WHERE ${HUMAN} AND s."startedAt" >= ${b.gte} AND s."startedAt" < ${b.lt}`;
   const o = {} as WebAgg;
   for (const [k, v] of Object.entries(row)) (o as Record<string, number>)[k] = n(v);
   return o;
@@ -220,10 +237,10 @@ export async function computeTotals(r: Range, channels: string[]): Promise<Total
 
 export const CARDS: CardDef[] = [
   // Store
-  { section: "Store", key: "totalSales", label: "Total sales", fmt: "money", good: "up", formula: "Net sales + shipping charged + taxes, non-cancelled orders in the selected channels" },
-  { section: "Store", key: "netSales", label: "Net sales", fmt: "money", good: "up", formula: "Gross sales - discounts - returns" },
+  { section: "Store", key: "totalSales", label: "Total sales", fmt: "money", good: "up", formula: "Net sales + shipping charged + taxes in the selected channels, counted on the day each sale or refund happened: the same figure as Shopify's sales reports" },
+  { section: "Store", key: "netSales", label: "Net sales", fmt: "money", good: "up", formula: "Gross sales - discounts - returns, from Shopify's own sales ledger (gift cards are not sales)" },
   { section: "Store", key: "grossSales", label: "Gross sales", fmt: "money", good: "up", formula: "Line price x quantity, before discounts" },
-  { section: "Store", key: "orders", label: "Orders", fmt: "int", good: "up", formula: "Non-cancelled orders" },
+  { section: "Store", key: "orders", label: "Orders", fmt: "int", good: "up", formula: "Orders placed in the period that sold at least one product, as Shopify counts them (a later cancellation shows under Returns)" },
   { section: "Store", key: "aov", label: "AOV", fmt: "money", good: "up", formula: "Net sales / orders with a value above $0" },
   { section: "Store", key: "units", label: "Units sold", fmt: "int", good: "up", formula: "Sum of line quantities" },
   { section: "Store", key: "newCustomers", label: "New customers", fmt: "int", good: "up", formula: "Customers whose first order is in the period" },
@@ -231,12 +248,12 @@ export const CARDS: CardDef[] = [
   { section: "Store", key: "newRevenue", label: "New-customer revenue", fmt: "money", good: "up", formula: "Net sales from first orders" },
   { section: "Store", key: "returningRevenue", label: "Returning revenue", fmt: "money", good: "up", formula: "Net sales from repeat orders" },
   { section: "Store", key: "discounts", label: "Discounts", fmt: "money", good: "down", formula: "Product discounts on lines (free-shipping discounts are taken off shipping charged)" },
-  { section: "Store", key: "returns", label: "Returns", fmt: "money", good: "down", formula: "Refunded line value" },
+  { section: "Store", key: "returns", label: "Returns", fmt: "money", good: "down", formula: "Returned products and refund adjustments, on the day of the refund" },
   { section: "Store", key: "refundRate", label: "Refund rate", fmt: "pct", good: "down", formula: "Returns / gross sales" },
-  { section: "Store", key: "shippingCharged", label: "Shipping charged", fmt: "money", good: "neutral", formula: "Shipping paid by customers, after free-shipping discounts" },
+  { section: "Store", key: "shippingCharged", label: "Shipping charged", fmt: "money", good: "neutral", formula: "Shipping paid by customers, after free-shipping discounts and shipping refunds" },
   { section: "Store", key: "taxes", label: "Taxes", fmt: "money", good: "neutral", formula: "Collected taxes (not counted in profit)" },
   // Profit
-  { section: "Profit", key: "cogs", label: "COGS", fmt: "money", good: "down", formula: "Unit cost x quantity, cost in effect on the order date (Inventory Hub)" },
+  { section: "Profit", key: "cogs", label: "COGS", fmt: "money", good: "down", formula: "Unit cost x quantity, cost in effect on the order date (Inventory Hub); cancelled orders carry no cost" },
   { section: "Profit", key: "grossProfit", label: "Gross profit", fmt: "money", good: "up", formula: "Net sales + shipping charged - COGS" },
   { section: "Profit", key: "grossMargin", label: "Gross margin", fmt: "pct", good: "up", formula: "Gross profit / (net sales + shipping charged)" },
   { section: "Profit", key: "shippingCost", label: "Shipping cost", fmt: "money", good: "down", formula: "Price paid for each label, read from Veeqo. Where Veeqo has none, Inventory Hub's figure, else the shipping rule" },
@@ -270,7 +287,7 @@ export const CARDS: CardDef[] = [
     ];
   }),
   // Website
-  { section: "Website", key: "visitors", label: "Visitors", fmt: "int", good: "up", formula: "Unique visitors seen by our pixel (bots removed)" },
+  { section: "Website", key: "visitors", label: "Visitors", fmt: "int", good: "up", formula: "Unique visitors seen by our pixel, real people only (known bots and one-page scraper visits removed)" },
   { section: "Website", key: "newVisitors", label: "New visitors", fmt: "int", good: "up", formula: "Visitors first seen in the period" },
   { section: "Website", key: "sessions", label: "Sessions", fmt: "int", good: "up", formula: "Visits; a new session starts after 30 minutes idle or a new campaign" },
   { section: "Website", key: "buyers", label: "Buyers", fmt: "int", good: "up", formula: "Visitors with a purchase" },

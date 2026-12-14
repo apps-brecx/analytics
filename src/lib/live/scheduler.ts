@@ -9,7 +9,7 @@ import { getConn } from "../connect/store";
 import { syncGoogle } from "../integrations/google";
 import { syncKlaviyo } from "../integrations/klaviyo";
 import { metaUsagePct, syncMeta } from "../integrations/meta";
-import { ORDER_MAP_VERSION, syncOrders, syncProducts } from "../integrations/shopify";
+import { syncOrders, syncProducts } from "../integrations/shopify";
 import { syncTikTok } from "../integrations/tiktok";
 import { veeqoHistory, veeqoRecent, veeqoSince } from "../integrations/veeqo";
 import { attributeOrders } from "../jobs/attribution";
@@ -25,9 +25,9 @@ const every = (name: string, fallbackMin: number) => (Number(process.env[`LIVE_$
 type Task = { name: string; everyMs: number; firstMs: number; run: () => Promise<unknown> };
 
 async function reconcileOrders() {
-  // Leave long loads (first history, a re-map of every order) to the cron job.
-  const [st, mv] = await Promise.all([prisma.syncStatus.findUnique({ where: { source: "shopify-orders" } }), prisma.setting.findUnique({ where: { key: "orders_map_version" } })]);
-  if (!st?.cursor || mv?.value !== ORDER_MAP_VERSION || Date.now() - new Date(st.cursor).getTime() > 86_400_000) return { skipped: "left to the scheduled job" };
+  // Leave the first history load to the cron job. (A re-read of every order runs there too, with its own place marker.)
+  const st = await prisma.syncStatus.findUnique({ where: { source: "shopify-orders" } });
+  if (!st?.cursor || Date.now() - new Date(st.cursor).getTime() > 86_400_000) return { skipped: "left to the scheduled job" };
   const got = new Map<string, string>();
   const n = await syncOrders({ max: 500, onOrder: (id, updatedAt) => { got.set(id, updatedAt); } });
   let finished = 0;

@@ -163,6 +163,11 @@ async function main() {
       units: lines.reduce((a, l) => a + l.qty, 0), paymentFees: gross > 0 ? Math.round((net + ship) * 0.029 * 100 + 30) / 100 : null, gateway: "shopify_payments",
       shippingCost: key === "online_store" || key === "shop" ? Math.round((5 + rnd() * 2) * 100) / 100 : null, shippingSource: "veeqo", visitorId, tags: ["demo"],
       lines: { create: lines.map((l, i) => ({ id: `${orderId}-${i}`, productId: `p${PRODUCTS.findIndex((p) => p[0] === l.sku)}`, sku: l.sku, title: l.title, quantity: l.qty, price: l.price, discount: 0 })) },
+      // The sales ledger the cards read: the order on its day, a return a few days later.
+      sales: { create: [
+        { id: `${orderId}-o`, happenedAt: ts, kind: "order", gross, discounts: disc, shipping: ship, units: lines.reduce((a, l) => a + l.qty, 0), counted: true },
+        ...(ret ? [{ id: `${orderId}-r`, happenedAt: new Date(Math.min(Date.now(), ts.getTime() + 5 * 86_400_000)), kind: "refund", returns: ret }] : []),
+      ] },
     } });
   }
   await prisma.setting.upsert({ where: { key: "demo_data" }, create: { key: "demo_data", value: true }, update: { value: true } });
