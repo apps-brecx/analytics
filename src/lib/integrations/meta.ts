@@ -146,9 +146,31 @@ export async function syncMeta(from: string, to: string, opts: { light?: boolean
           thumbnail: a.creative?.thumbnail_url ?? null, creativeId: a.creative?.id ?? null, landingUrl: a.creative?.object_story_spec?.link_data?.link ?? null,
           format: a.creative?.video_id || a.creative?.object_type === "VIDEO" ? "video" : a.creative?.object_type?.toLowerCase() ?? null, createdTime: a.created_time ? new Date(a.created_time) : null });
       }
+      if (!opts.light) await refreshMetaStatus(acct, token).catch((e) => console.error("[meta status]", (e as Error).message));
       total += stats.length;
     }
     await markSync("meta", true, total);
   } catch (e) { await markSync("meta", false, total, String(e)); throw e; }
   return total;
+}
+
+/**
+ * What is switched on right now: Meta's effective status (ACTIVE only when the ad, its ad set and its
+ * campaign all run) for every campaign, ad set and ad in the account, so the channel page can list
+ * what is live. Campaigns and ad sets are added if new; ads only get their status updated (new ads
+ * are read with their thumbnails by syncMeta once they spend).
+ */
+async function refreshMetaStatus(acct: string, token: string) {
+  type E = { id: string; name: string; effective_status: string; campaign_id?: string };
+  const q = (fields: string) => new URLSearchParams({ access_token: token, limit: "500", fields });
+  const camps = await all<E>(`${G}/act_${acct}/campaigns?${q("id,name,effective_status")}`);
+  for (const c of camps) await upsertEntity({ platform: "meta", level: "campaign", externalId: c.id, accountId: acct, name: c.name, status: c.effective_status });
+  const sets = await all<E>(`${G}/act_${acct}/adsets?${q("id,name,effective_status,campaign_id")}`);
+  for (const a of sets) await upsertEntity({ platform: "meta", level: "adset", externalId: a.id, accountId: acct, campaignId: a.campaign_id ?? null, name: a.name, status: a.effective_status });
+  const ads = await all<{ id: string; effective_status: string }>(`${G}/act_${acct}/ads?${q("id,effective_status")}`);
+  const byStatus = new Map<string, string[]>();
+  for (const a of ads) byStatus.set(a.effective_status, [...(byStatus.get(a.effective_status) ?? []), a.id]);
+  for (const [status, ids] of byStatus) for (let i = 0; i < ids.length; i += 500) {
+    await prisma.adEntity.updateMany({ where: { platform: "meta", level: "ad", externalId: { in: ids.slice(i, i + 500) } }, data: { status } });
+  }
 }

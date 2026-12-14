@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ChannelLink } from "@/components/marketing/ChannelLink";
 import { Shell } from "@/components/Shell";
 import { Stat } from "@/components/Stat";
 import { BarChart } from "@/components/BarChart";
@@ -86,7 +87,7 @@ export default async function Journeys({ searchParams }: { searchParams: SP }) {
                 const max = Math.max(...[...s.firstLast.values()].flatMap((m) => [...m.values()]));
                 return (
                   <tr key={fc}>
-                    <td>{channelLabel(fc)}</td>
+                    <td><ChannelLink channel={fc} keep={qs(f)} /></td>
                     {lastChannels.map((l) => {
                       const v = row.get(l) ?? 0;
                       return <td key={l} className="num" style={{ background: v ? `color-mix(in srgb, var(--series-1) ${Math.round((v / max) * 45)}%, transparent)` : undefined }}>{v || ""}</td>;
@@ -143,7 +144,7 @@ async function Timeline({ sp, orderId, visitorId, back }: { sp: SP; orderId: str
           </div>
           <div className="card p-3 text-sm">
             <div className="muted text-xs">House model credit (30 days)</div>
-            <ul className="mt-1 space-y-0.5">{o.credits.sort((a, b) => b.weight - a.weight).map((c) => <li key={c.id}>{channelLabel(c.channel)}: {fmt(c.weight, "pct")}</li>)}</ul>
+            <ul className="mt-1 space-y-0.5">{o.credits.sort((a, b) => b.weight - a.weight).map((c) => <li key={c.id}><ChannelLink channel={c.channel} />: {fmt(c.weight, "pct")}</li>)}</ul>
             {!o.credits.length && <div className="muted">Not credited yet (runs nightly).</div>}
           </div>
           <div className="card p-3 text-sm">
@@ -163,9 +164,9 @@ async function Timeline({ sp, orderId, visitorId, back }: { sp: SP; orderId: str
               <span className={`absolute -left-[5px] mt-1.5 h-2.5 w-2.5 rounded-full ${s.orderId ? "bg-[var(--series-3)]" : "bg-[var(--series-1)]"}`} aria-hidden />
               <div className="flex flex-wrap items-baseline gap-x-3 text-sm">
                 <span className="font-medium">{when(s.startedAt)}</span>
-                <span>{channelLabel(s.channel)}{s.campaign ? ` · ${s.campaign}` : ""}</span>
+                <span><ChannelLink channel={s.channel} />{s.campaign ? ` · ${s.campaign}` : ""}</span>
                 <span className="muted text-xs">{s.device ?? ""} · {s.pageviews} pages · {fmt(s.engagedMs / 1000, "duration")} engaged · reached &quot;{STEP[s.maxStep] ?? "Visited"}&quot;</span>
-                {s.orderId && <span className="rounded bg-[var(--series-3)]/20 px-1.5 text-xs">Purchased</span>}
+                {s.orderId && <Link href={`/orders/${s.orderId}`} className="rounded bg-[var(--series-3)]/20 px-1.5 text-xs hover:underline">Purchased: open order</Link>}
               </div>
               {s.landingPage && <div className="muted truncate text-xs">Landed on {s.landingPage}</div>}
               {s.events.length > 0 && (

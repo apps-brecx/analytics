@@ -1,0 +1,273 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Shell } from "@/components/Shell";
+import { Panel } from "@/components/Panel";
+import { TrendChart } from "@/components/TrendChart";
+import { Crumbs, Tag } from "@/components/search/Bits";
+import { Tile } from "@/components/site/Bits";
+import { NameSource } from "@/components/marketing/NameSource";
+import { MODEL_LABELS } from "@/lib/attribution";
+import { ownerState } from "@/lib/connect/owner";
+import { status as connStatus } from "@/lib/connect/status";
+import type { ProviderId } from "@/lib/connect/providers";
+import { getFilters, qs } from "@/lib/filters";
+import { fmt } from "@/lib/format";
+import { ACTIVE, ROW_CAP, adTable, channelCredits, channelOverview, orderRows, sourceTable, type AdLevel, type AdRow, type OrderRow, type SourceRow } from "@/lib/marketing";
+import { pageBySlug, pathOf, sourceHref, type ChannelPage } from "@/lib/marketing-links";
+import { adHref, customerHref, dateShort, orderHref, usd } from "@/lib/search";
+
+export const dynamic = "force-dynamic";
+type SP = Record<string, string | string[] | undefined>;
+const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? null;
+const rate = (a: number, b: number) => (b ? a / b : 0);
+const PER = 50;
+const statusWord = (s: string | null) => (s ? s.charAt(0).toUpperCase() + s.slice(1).toLowerCase().replace(/_/g, " ") : null);
+const PROVIDER: Record<string, ProviderId> = { meta: "meta", google: "google", tiktok: "tiktok" };
+const LEVEL_WORDS = (platform?: string): Record<AdLevel, [string, string]> => ({
+  campaign: ["Campaigns", "Campaign"], adset: platform === "google" ? ["Ad groups", "Ad group"] : ["Ad sets", "Ad set"], ad: ["Ads", "Ad"],
+});
+const SOURCE_WORDS: Record<string, [string, string]> = {
+  affiliate: ["Partners and creators", "Partner"], email: ["Campaigns and senders", "Campaign"], referral: ["Sites that sent people", "Site"],
+  social: ["Where on social", "Site"], search: ["Search engines", "Engine"], ai: ["Assistants", "Assistant"], other_paid: ["Campaigns", "Campaign"],
+  shop: ["Source", "Source"], direct: ["Landing pages", "Landing page"],
+};
+
+export default async function ChannelPageView({ params, searchParams }: { params: { slug: string }; searchParams: SP }) {
+  const page = pageBySlug(params.slug);
+  if (!page) notFound();
+  const f = await getFilters(searchParams);
+  const opts = { range: f.range, channels: f.channels, model: f.model, window: f.window };
+  const isAds = page.kind === "ads";
+  const level: AdLevel = (["campaign", "adset", "ad"] as AdLevel[]).includes(one(searchParams.level) as AdLevel) ? (one(searchParams.level) as AdLevel) : "campaign";
+  const show = one(searchParams.show) === "active" ? "active" : "ran";
+  const src = one(searchParams.src), row = one(searchParams.row), rowLevel = (["campaign", "adset", "ad"] as AdLevel[]).includes(one(searchParams.rl) as AdLevel) ? (one(searchParams.rl) as AdLevel) : null;
+  const pg = Math.max(1, Number(one(searchParams.page)) || 1);
+
+  const [{ totals: t, series, platformReports }, data, { isOwner }, conn] = await Promise.all([
+    channelOverview(page, opts), channelCredits(page, opts), ownerState(),
+    page.platform && PROVIDER[page.platform] ? connStatus(PROVIDER[page.platform]).then((s) => s.state).catch(() => "off") : Promise.resolve(null),
+  ]);
+  const [ads, sources] = await Promise.all([
+    isAds ? adTable(page, level, opts, data, show) : Promise.resolve([] as AdRow[]),
+    !isAds ? sourceTable(page, opts, data) : Promise.resolve([] as SourceRow[]),
+  ]);
+  const hasAdLevel = data.ents.some((e) => e.level === "ad");
+  const orders = orderRows(data, { src, level: rowLevel, id: rowLevel ? row : undefined });
+  const shown = orders.slice((pg - 1) * PER, pg * PER);
+  const keep = qs(f, {});
+  const here = (over: Record<string, string | null>) => `/marketing/${page.slug}${qs(f, { level: level === "campaign" ? null : level, show: show === "ran" ? null : show, src, rl: rowLevel, row, ...over })}`;
+  const entName = new Map(data.ents.map((e) => [`${e.level}:${e.externalId}`, e]));
+  const filterLabel = src ? sources.find((s) => s.key === src)?.label ?? src : rowLevel && row ? (row.startsWith("text:") ? row.slice(5) : entName.get(`${rowLevel}:${row}`)?.name ?? row) : null;
+  const roas = rate(t.revenue, t.spend);
+  const words = LEVEL_WORDS(page.platform);
+  const noAdIds = isAds ? data.credits.filter((c) => !c.adId).reduce((a, c) => a + c.weight, 0) : 0;
+  const creditedOrders = data.credits.reduce((a, c) => a + c.weight, 0);
+
+  return (
+    <Shell path="/marketing" sp={searchParams}>
+      <Crumbs items={[["Channels", `/marketing${keep}`], [page.label, null]]} />
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <h1 className="page">{page.label}</h1>
+        {conn && <Tag tone={conn === "connected" ? "good" : conn === "problem" ? "bad" : undefined}>{conn === "connected" ? "Connected" : conn === "problem" ? "Connection problem" : "Not connected"}</Tag>}
+        <span className="muted ml-auto text-sm">{f.range.from} to {f.range.to} · {MODEL_LABELS[f.model]}, {f.window}-day window</span>
+      </div>
+
+      {isAds || t.spend > 0 ? (
+        <section className="kpis grid-cols-2 md:grid-cols-4 xl:grid-cols-7">
+          <Tile label="Spend" value={fmt(t.spend, "money")} sub={t.clicks ? `${fmt(t.clicks, "int")} clicks, ${usd(rate(t.spend, t.clicks))} each` : t.manualSpend ? "typed in on the Costs page" : undefined} />
+          <Tile label="Sales (our model)" value={fmt(t.revenue, "money")} sub={`${t.orders.toFixed(1)} orders credited`} />
+          <Tile label="ROAS (our model)" value={t.spend ? fmt(roas, "ratio") : "–"} sub="sales credited ÷ spend" />
+          <Tile label={`${page.label.replace(/ Ads$/, "")} says`} value={platformReports ? fmt(t.platValue, "money") : "–"} sub={platformReports ? `${t.spend ? fmt(rate(t.platValue, t.spend), "ratio") + " ROAS, " : ""}${t.platPurchases.toFixed(0)} purchases${t.platViewValue ? `, ${fmt(t.platViewValue, "money")} from views` : ""}` : "nothing reported for these dates"} />
+          <Tile label="New customers" value={t.newOrders.toFixed(1)} sub={`${fmt(t.newRevenue, "money")} of the sales`} />
+          <Tile label="Cost per new customer" value={t.newOrders >= 0.5 ? usd(t.spend / t.newOrders) : "–"} sub={t.orders ? `${usd(t.spend / t.orders)} per order` : undefined} />
+          <Tile label="Profit after spend" value={fmt(t.profit - t.spend, "money")} sub="credited profit − spend" status={t.spend && t.profit - t.spend < 0 ? "bad" : null} statusLabel="Losing money" />
+        </section>
+      ) : (
+        <section className="kpis grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
+          <Tile label="Visits" value={fmt(t.visits, "int")} sub="our tracking, people only" />
+          <Tile label="Sales (our model)" value={fmt(t.revenue, "money")} sub={`${t.orders.toFixed(1)} orders credited`} />
+          <Tile label="New customers" value={t.newOrders.toFixed(1)} sub={`${fmt(t.newRevenue, "money")} of the sales`} />
+          <Tile label="Orders per visit" value={t.visits ? fmt(rate(t.orders, t.visits), "pct") : "–"} />
+          <Tile label="Average order credited" value={t.orders ? usd(t.revenue / t.orders) : "–"} />
+          {page.kind === "email" ? <Tile label="Klaviyo says" value={platformReports ? fmt(t.platValue, "money") : "–"} sub={platformReports ? `${fmt(t.emailRecipients, "int")} sent, ${t.platPurchases.toFixed(0)} orders` : "Klaviyo sent nothing in these dates"} />
+            : <Tile label="Profit credited" value={fmt(t.profit, "money")} sub="after COGS, shipping, fees" />}
+        </section>
+      )}
+
+      <Panel title="By day" pad>
+        <TrendChart data={series} series={isAds || t.spend ? [{ key: "spend", label: "Spend", color: "var(--series-2)" }, { key: "revenue", label: "Sales (our model)", color: "var(--series-1)" }] : [{ key: "revenue", label: "Sales (our model)", color: "var(--series-1)" }]} height={220} />
+      </Panel>
+
+      {isAds ? (
+        <Panel title={words[level][0]} right={<>
+          <div className="seg" role="tablist">{(["campaign", "adset", ...(hasAdLevel ? ["ad"] : [])] as AdLevel[]).map((l) => <Link key={l} href={here({ level: l === "campaign" ? null : l, page: null })} className={l === level ? "on" : ""}>{words[l][0]}</Link>)}</div>
+          <div className="seg">{(["ran", "active"] as const).map((s) => <Link key={s} href={here({ show: s === "ran" ? null : s, page: null })} className={s === show ? "on" : ""}>{s === "ran" ? "Ran in these dates" : "Active now"}</Link>)}</div>
+        </>}>
+          <AdTableView rows={ads} level={level} words={words} keep={keep} rowHref={(r) => here({ rl: level, row: r.key, src: null, page: null }) + "#orders"} showParent={level !== "campaign"} platform={page.label.replace(/ Ads$/, "")} />
+        </Panel>
+      ) : (
+        <Panel title={SOURCE_WORDS[page.kind]?.[0] ?? "Sources"} right={page.kind === "affiliate" ? <span>Impact only puts a partner number in its links. Name a partner once and it shows everywhere.</span> : undefined}>
+          <SourceTableView rows={sources} kind={page.kind} channel={page.channel} keep={keep} on={src} isOwner={isOwner} />
+        </Panel>
+      )}
+
+      <Panel id="orders" title={<>Orders credited to {page.label}{filterLabel && <> from <b>{filterLabel}</b></>}</>} right={<>
+        {filterLabel && <Link href={here({ src: null, rl: null, row: null, page: null }) + "#orders"} className="rec-link">Show all</Link>}
+        <span>{fmt(orders.length, "int")} orders</span>
+      </>}>
+        {isOwner ? <OrdersView rows={shown} page={page} keep={keep} entName={entName} /> : <p className="panel-body muted text-sm"><Link href="/signin" className="rec-link">Sign in</Link> to see single orders and customers.</p>}
+        {isOwner && orders.length > PER && (
+          <div className="panel-body flex items-center gap-3 text-sm">
+            {pg > 1 && <Link className="rec-link" href={here({ page: String(pg - 1) }) + "#orders"}>Newer</Link>}
+            <span className="muted">{(pg - 1) * PER + 1}–{Math.min(pg * PER, orders.length)} of {fmt(orders.length, "int")}</span>
+            {pg * PER < orders.length && <Link className="rec-link" href={here({ page: String(pg + 1) }) + "#orders"}>Older</Link>}
+          </div>
+        )}
+      </Panel>
+
+      <section className="card p-4 text-xs muted space-y-1">
+        <p>Sales (our model) = the share of each order the {MODEL_LABELS[f.model]} model gives {page.label}, so every order counts once across all channels. Change the model at the top. &quot;{page.label.replace(/ Ads$/, "")} says&quot; is the platform&apos;s own count, which includes people who only saw an ad and overlaps with other platforms.</p>
+        <p>Each order shows the latest {page.label} visit before it (our tracking first, Shopify&apos;s visit record when our tracking missed it).{isAds && creditedOrders > 0 && noAdIds / creditedOrders > 0.3 ? ` ${fmt(noAdIds / creditedOrders, "pct")} of these orders came through links that don't say which ad was clicked; adding the ad id to the ads' link tags (for Meta: ad_id={{ad.id}}&adset_id={{adset.id}}) would fix that from now on.` : ""}</p>
+        {data.capped && <p>Very many orders in these dates: the tables use the first {fmt(ROW_CAP, "int")} credits. The headline numbers above cover all of them.</p>}
+      </section>
+    </Shell>
+  );
+}
+
+function AdTableView({ rows, level, words, keep, rowHref, showParent, platform }: { rows: AdRow[]; level: AdLevel; words: Record<AdLevel, [string, string]>; keep: string; rowHref: (r: AdRow) => string; showParent: boolean; platform: string }) {
+  if (!rows.length) return <p className="panel-body muted text-sm">Nothing for these dates.</p>;
+  const tot = rows.reduce((s, r) => ({ spend: s.spend + r.spend, revenue: s.revenue + r.revenue, orders: s.orders + r.orders, newOrders: s.newOrders + r.newOrders, platValue: s.platValue + r.platValue, clicks: s.clicks + r.clicks, impressions: s.impressions + r.impressions }), { spend: 0, revenue: 0, orders: 0, newOrders: 0, platValue: 0, clicks: 0, impressions: 0 });
+  return (
+    <table className="data">
+      <thead><tr>
+        <th>{words[level][1]}</th>{showParent && <th>Campaign</th>}<th>Status</th>
+        <th className="num">Spend</th><th className="num">Impressions</th><th className="num">Clicks</th><th className="num">CTR</th><th className="num">CPC</th>
+        <th className="num">Orders</th><th className="num">New cust.</th><th className="num" title="Spend ÷ new customers credited">Cost / new cust.</th>
+        <th className="num">Sales (ours)</th><th className="num">ROAS (ours)</th><th className="num" title={`What ${platform} says it drove`}>{platform} says</th><th className="num">{platform} ROAS</th>
+      </tr></thead>
+      <tbody>
+        {rows.map((r) => (
+          <tr key={r.key}>
+            <td className="max-w-[22rem]">
+              <div className="flex items-center gap-2">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                {r.thumbnail && <img src={r.thumbnail} alt="" width={24} height={24} className="h-6 w-6 shrink-0 rounded border border-[var(--border)] object-cover" />}
+                <span className="truncate">{r.id ? <Link className="rec-link" href={`${adHref(r.id)}${keep}`}>{r.name}</Link> : <span title={r.note}>{r.name}</span>}</span>
+              </div>
+            </td>
+            {showParent && <td className="max-w-[14rem] truncate">{r.parentId ? <Link className="rec-link" href={`${adHref(r.parentId)}${keep}`}>{r.parent}</Link> : <span className="muted">–</span>}</td>}
+            <td>{r.status ? <span className={ACTIVE.test(r.status) ? "" : "muted"}>{statusWord(r.status)}</span> : <span className="muted">–</span>}</td>
+            <td className="num">{fmt(r.spend, "money")}</td>
+            <td className="num">{fmt(r.impressions, "int")}</td>
+            <td className="num">{fmt(r.clicks, "int")}</td>
+            <td className="num">{r.impressions ? fmt(rate(r.clicks, r.impressions), "pct") : "–"}</td>
+            <td className="num">{r.clicks ? usd(r.spend / r.clicks) : "–"}</td>
+            <td className="num">{r.orders ? <Link className="rec-link" href={rowHref(r)}>{r.orders.toFixed(1)}</Link> : "0"}</td>
+            <td className="num">{r.newOrders.toFixed(1)}</td>
+            <td className="num">{r.newOrders >= 0.5 && r.spend ? usd(r.spend / r.newOrders) : "–"}</td>
+            <td className="num">{fmt(r.revenue, "money")}</td>
+            <td className="num">{r.spend ? fmt(rate(r.revenue, r.spend), "ratio") : "–"}</td>
+            <td className="num">{fmt(r.platValue, "money")}</td>
+            <td className="num">{r.spend ? fmt(rate(r.platValue, r.spend), "ratio") : "–"}</td>
+          </tr>
+        ))}
+        <tr className="font-medium">
+          <td>Total</td>{showParent && <td />}<td />
+          <td className="num">{fmt(tot.spend, "money")}</td><td className="num">{fmt(tot.impressions, "int")}</td><td className="num">{fmt(tot.clicks, "int")}</td>
+          <td className="num">{tot.impressions ? fmt(rate(tot.clicks, tot.impressions), "pct") : "–"}</td><td className="num">{tot.clicks ? usd(tot.spend / tot.clicks) : "–"}</td>
+          <td className="num">{tot.orders.toFixed(1)}</td><td className="num">{tot.newOrders.toFixed(1)}</td><td className="num">{tot.newOrders && tot.spend ? usd(tot.spend / tot.newOrders) : "–"}</td>
+          <td className="num">{fmt(tot.revenue, "money")}</td><td className="num">{tot.spend ? fmt(rate(tot.revenue, tot.spend), "ratio") : "–"}</td>
+          <td className="num">{fmt(tot.platValue, "money")}</td><td className="num">{tot.spend ? fmt(rate(tot.platValue, tot.spend), "ratio") : "–"}</td>
+        </tr>
+      </tbody>
+    </table>
+  );
+}
+
+function SourceTableView({ rows, kind, channel, keep, on, isOwner }: { rows: SourceRow[]; kind: string; channel: string; keep: string; on: string | null; isOwner: boolean }) {
+  if (!rows.length) return <p className="panel-body muted text-sm">Nothing for these dates.</p>;
+  const grouped = rows.some((r) => r.group);
+  return (
+    <table className="data">
+      <thead><tr>
+        <th>{SOURCE_WORDS[kind]?.[1] ?? "Source"}</th>{grouped && <th>{kind === "email" ? "Sent with" : "Network"}</th>}
+        {kind !== "direct" && <th className="num">Visits</th>}<th className="num">Orders</th><th className="num">New cust.</th><th className="num">Sales (ours)</th>
+        {kind !== "direct" && <th className="num">Orders per visit</th>}<th className="num">Profit credited</th><th>Discount codes used</th>
+      </tr></thead>
+      <tbody>
+        {rows.map((r) => (
+          <tr key={r.key} className={r.key === on ? "bg-[var(--surface-2)]" : undefined}>
+            <td className="max-w-[22rem]">
+              <div className="flex flex-wrap items-center gap-x-2">
+                {r.orders > 0 ? <Link className="rec-link truncate" href={`${sourceHref(channel, r.key, keep)}#orders`}>{r.label}</Link> : <span className="truncate">{r.label}</span>}
+                {kind === "affiliate" && /^impact:\d+$/.test(r.key) && isOwner && <NameSource k={r.key} current={r.label} />}
+              </div>
+              {r.note && <div className="muted text-xs">{r.note}</div>}
+            </td>
+            {grouped && <td>{r.group ?? ""}</td>}
+            {kind !== "direct" && <td className="num">{fmt(r.visits, "int")}</td>}
+            <td className="num">{r.orders.toFixed(1)}</td>
+            <td className="num">{r.newOrders.toFixed(1)}</td>
+            <td className="num">{fmt(r.revenue, "money")}</td>
+            {kind !== "direct" && <td className="num">{r.visits ? fmt(rate(r.orders, r.visits), "pct") : "–"}</td>}
+            <td className="num">{fmt(r.profit, "money")}</td>
+            <td className="text-xs">{r.codes.map(([c, k]) => `${c}${k > 1 ? ` ×${k}` : ""}`).join(", ") || <span className="muted">none</span>}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function OrdersView({ rows, page, keep, entName }: { rows: OrderRow[]; page: ChannelPage; keep: string; entName: Map<string, { id: string; name: string; thumbnail: string | null }> }) {
+  if (!rows.length) return <p className="panel-body muted text-sm">No orders credited for these dates.</p>;
+  const ent = (level: string, id: string | null) => (id ? entName.get(`${level}:${id}`) : undefined);
+  return (
+    <table className="data">
+      <thead><tr>
+        <th>Order</th><th>Date</th><th>Customer</th><th className="num">Order net sales</th><th className="num" title="The share of this order the model gives this channel">Credit</th>
+        <th>{page.kind === "ads" ? "Campaign › ad set › ad" : "Came from"}</th><th>Visit before the order</th><th>Codes</th>
+      </tr></thead>
+      <tbody>
+        {rows.map((o) => {
+          const c = ent("campaign", o.campaignId), s = ent("adset", o.adsetId), a = ent("ad", o.adId);
+          const lag = o.visit ? (+o.processedAt - +o.visit.at) / 3_600_000 : null;
+          return (
+            <tr key={o.id}>
+              <td><Link className="rec-link" href={orderHref(o.id)}>{o.name}</Link></td>
+              <td className="whitespace-nowrap">{dateShort(o.processedAt)}</td>
+              <td className="max-w-[12rem] truncate">
+                {o.customerId ? <Link className="rec-link" href={customerHref(o.customerId)}>{o.customerName || "Customer"}</Link> : <span className="muted">Guest</span>}
+                <span className="muted ml-1.5 text-xs">{o.isFirstOrder ? "New" : "Returning"}</span>
+              </td>
+              <td className="num">{usd(o.net)}</td>
+              <td className="num" title={`${fmt(o.weight, "pct")} of the order${o.touches > 1 ? `, from ${o.touches} clicks` : ""}`}>{usd(o.revenue)}{o.weight < 0.999 && <span className="muted block text-xs">{fmt(o.weight, "pct")}</span>}</td>
+              <td className="max-w-[24rem]">
+                {page.kind === "ads" ? (
+                  <span className="flex flex-wrap items-center gap-x-1 text-xs">
+                    {c ? <Link className="rec-link" href={`${adHref(c.id)}${keep}`}>{c.name}</Link> : <span className="muted">{o.campaignText?.replace(/\+/g, " ") ?? "campaign not in link"}</span>}
+                    {(s || o.adsetId) && <><span className="muted">›</span>{s ? <Link className="rec-link" href={`${adHref(s.id)}${keep}`}>{s.name}</Link> : <span className="muted">{o.adsetId}</span>}</>}
+                    {(a || o.adId) && <><span className="muted">›</span>{a ? <Link className="rec-link" href={`${adHref(a.id)}${keep}`}>{a.name}</Link> : <span className="muted">ad {o.adId}</span>}</>}
+                  </span>
+                ) : (
+                  <span className="text-xs">
+                    <Link className="rec-link" href={`${sourceHref(page.channel, o.source.key, keep)}#orders`}>{o.source.label}</Link>
+                    {o.source.group && page.kind !== "affiliate" && <span className="muted"> · {o.source.group}</span>}
+                    {o.source.note && page.kind === "affiliate" && <span className="muted block">{o.source.note}</span>}
+                  </span>
+                )}
+              </td>
+              <td className="text-xs">
+                {o.visit ? <>
+                  <span className="whitespace-nowrap">{lag != null && lag < 1 ? `${Math.max(1, Math.round(lag * 60))} min before` : lag != null && lag < 48 ? `${Math.round(lag)} h before` : `${Math.round((lag ?? 0) / 24)} days before`}</span>
+                  <span className="muted block max-w-[14rem] truncate" title={o.visit.url ?? undefined}>{pathOf(o.visit.url) ?? "/"}{o.visit.from === "shopify" ? " (Shopify's record)" : ""}</span>
+                </> : <span className="muted">not found</span>}
+              </td>
+              <td className="text-xs">{o.codes.join(", ") || <span className="muted">–</span>}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}

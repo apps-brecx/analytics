@@ -1,11 +1,12 @@
 import Link from "next/link";
+import { productHref } from "@/lib/search";
+import { ChannelLink } from "@/components/marketing/ChannelLink";
 import { Shell } from "@/components/Shell";
 import { Stat } from "@/components/Stat";
 import { TrendChart } from "@/components/TrendChart";
 import { getFilters, qs } from "@/lib/filters";
 import { HOPS, SEGMENTS, dailyConversion, findLeaks, friction, funnel, landingPages, productFunnel, searches, visitorsVsBuyers, worstDrop, type Segment } from "@/lib/funnel";
 import { FUNNEL } from "@/lib/events";
-import { channelLabel } from "@/lib/channels";
 import { fmt } from "@/lib/format";
 import { SiteTabs } from "@/components/site/Bits";
 
@@ -106,7 +107,7 @@ export default async function Funnel({ searchParams }: { searchParams: SP }) {
               const w = worstDrop(r.steps);
               return (
                 <tr key={r.key}>
-                  <td className="max-w-[18rem] truncate" title={r.key}>{by === "channel" ? channelLabel(r.key) : r.key}</td>
+                  <td className="max-w-[18rem] truncate" title={r.key}>{by === "channel" ? <ChannelLink channel={r.key} keep={qs(f)} /> : r.key}</td>
                   <td className="num">{fmt(r.steps[0], "int")}</td>
                   {HOPS.map(([a, b], j) => {
                     const v = rate(r.steps[b], r.steps[a]);
@@ -140,7 +141,7 @@ export default async function Funnel({ searchParams }: { searchParams: SP }) {
                 const atc = rate(p.atc, p.views), avg = rate(products.reduce((s, x) => s + x.atc, 0), products.reduce((s, x) => s + x.views, 0));
                 return (
                   <tr key={p.productId}>
-                    <td className="max-w-[18rem] truncate" title={p.title}>{p.title}</td>
+                    <td className="max-w-[18rem] truncate" title={p.title}><Link className="rec-link" href={productHref({ productId: p.productId, title: p.title })}>{p.title}</Link></td>
                     <td className="num">{fmt(p.views, "int")}</td>
                     <td className={`num ${p.views >= 30 && atc < avg * 0.6 ? "font-semibold text-[var(--bad-text)]" : ""}`}>{fmt(atc, "pct")}</td>
                     <td className="num">{fmt(rate(p.purchases, p.views), "pct")}</td>

@@ -56,7 +56,7 @@ export async function syncGoogle(from: string, to: string) {
   try {
     for (const cid of ids) {
       // ad_group level covers Search/Shopping; Performance Max has no ad groups, so campaigns are added separately.
-      const ag = await search(c, cid, token, `SELECT segments.date, campaign.id, campaign.name, campaign.status, campaign.advertising_channel_type, ad_group.id, ad_group.name,
+      const ag = await search(c, cid, token, `SELECT segments.date, campaign.id, campaign.name, campaign.status, campaign.advertising_channel_type, ad_group.id, ad_group.name, ad_group.status,
         metrics.cost_micros, metrics.impressions, metrics.clicks, metrics.conversions, metrics.conversions_value, metrics.view_through_conversions
         FROM ad_group WHERE segments.date BETWEEN '${from}' AND '${to}' AND metrics.impressions > 0`);
       const pmax = await search(c, cid, token, `SELECT segments.date, campaign.id, campaign.name, campaign.status, campaign.advertising_channel_type,
@@ -104,7 +104,7 @@ export async function syncGoogle(from: string, to: string) {
       for (const r of [...ag, ...pmax]) {
         const c = String(r.campaign.id);
         if (!seen.has(c)) { seen.add(c); await upsertEntity({ platform: "google", level: "campaign", externalId: c, accountId: cid, name: String(r.campaign.name), status: String(r.campaign.status), objective: String(r.campaign.advertisingChannelType) }); }
-        if (r.adGroup && !seen.has(`ag${r.adGroup.id}`)) { seen.add(`ag${r.adGroup.id}`); await upsertEntity({ platform: "google", level: "adset", externalId: String(r.adGroup.id), accountId: cid, campaignId: c, name: String(r.adGroup.name) }); }
+        if (r.adGroup && !seen.has(`ag${r.adGroup.id}`)) { seen.add(`ag${r.adGroup.id}`); await upsertEntity({ platform: "google", level: "adset", externalId: String(r.adGroup.id), accountId: cid, campaignId: c, name: String(r.adGroup.name), status: r.adGroup.status ? String(r.adGroup.status) : null }); }
       }
       total += rows.length;
     }

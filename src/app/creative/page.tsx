@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { ChannelLink } from "@/components/marketing/ChannelLink";
+import { adHref } from "@/lib/search";
 import { Shell } from "@/components/Shell";
 import { Stat } from "@/components/Stat";
 import { getFilters, qs } from "@/lib/filters";
@@ -100,8 +102,8 @@ export default async function Creative({ searchParams }: { searchParams: SP }) {
           <tbody>
             {rows.map((r, i) => (
               <tr key={r.platform + r.key}>
-                <td className="max-w-[20rem] truncate" title={r.name}>{r.name}</td>
-                <td>{PLATFORM[r.platform ?? ""]}</td>
+                <td className="max-w-[20rem] truncate" title={r.name}>{r.platform && r.key !== "(unknown)" ? <Link className="rec-link" href={`${adHref(`${r.platform}:ad:${r.key}`)}${qs(f)}`}>{r.name}</Link> : r.name}</td>
+                <td>{r.platform ? <ChannelLink channel={r.platform} keep={qs(f)} label={PLATFORM[r.platform]} /> : ""}</td>
                 <td className="num">{fmt(r.spend, "money")}</td>
                 <td className="num">{r.impressions ? fmt((r.spend / r.impressions) * 1000, "money") : "–"}</td>
                 <td className="num">{r.impressions ? fmt(rate(r.clicks, r.impressions), "pct") : "–"}</td>

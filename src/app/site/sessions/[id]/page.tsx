@@ -1,9 +1,9 @@
 import Link from "next/link";
+import { ChannelLink } from "@/components/marketing/ChannelLink";
 import { notFound } from "next/navigation";
 import { Shell } from "@/components/Shell";
 import { Chip, DeviceIcon, SiteTabs, CountryTag } from "@/components/site/Bits";
 import { ReplayPlayer, type TimelineItem } from "@/components/site/ReplayPlayer";
-import { channelLabel } from "@/lib/channels";
 import { getFilters, qs } from "@/lib/filters";
 import { OUTCOME, clock, dur, elementLabel, outcomeOf, visitorName } from "@/lib/site/common";
 import { sessionDetail } from "@/lib/site/queries";
@@ -64,7 +64,7 @@ export default async function SessionPage({ params, searchParams }: { params: { 
         <span className="muted inline-flex items-center gap-1 text-sm"><DeviceIcon device={s.device} />{s.browser}{s.os ? ` · ${s.os}` : ""}</span>
         <span className="muted text-sm">{clock(new Date(s.startedAt))} · {dur(s.engagedMs)} active · {s.pageviews} pages</span>
         <span className="ml-auto flex flex-wrap gap-1.5">
-          <Chip>{channelLabel(s.channel)}{s.campaign ? ` · ${s.campaign}` : ""}</Chip>
+          <Chip><ChannelLink channel={s.channel} className="hover:underline" />{s.campaign ? ` · ${s.campaign}` : ""}</Chip>
           {s.rageClicks > 0 && <Chip color="var(--st-critical)">{s.rageClicks} rage</Chip>}
           {s.deadClicks > 0 && <Chip color="var(--st-warn)">{s.deadClicks} dead</Chip>}
           <Chip color={OUTCOME[out].color}>{OUTCOME[out].label}{d.order ? ` · order ${d.order.name}` : ""}</Chip>

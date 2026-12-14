@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ChannelLink } from "@/components/marketing/ChannelLink";
 import { notFound } from "next/navigation";
 import { Shell } from "@/components/Shell";
 import { Crumbs, Facts, Ledger, Locked, ShareBar, Tag } from "@/components/search/Bits";
@@ -149,7 +150,7 @@ export default async function OrderPage({ params, searchParams }: { params: { id
                 <tbody>
                   {credits.map((c, i) => (
                     <tr key={i}>
-                      <td>{channelLabel(c.channel)}</td>
+                      <td><ChannelLink channel={c.channel} /></td>
                       <td>{c.campaign ? (c.campaign.id ? <Link className="rec-link" href={`${adHref(c.campaign.id)}${qs(f, {})}`}>{c.campaign.name}</Link> : c.campaign.name) : "–"}</td>
                       <td>{c.ad ? <Link className="rec-link" href={`${adHref(c.ad.id)}${qs(f, {})}`}>{c.ad.name}</Link> : "–"}</td>
                       <td><ShareBar v={c.weight} /></td>
@@ -244,7 +245,7 @@ export default async function OrderPage({ params, searchParams }: { params: { id
             <Facts rows={[
               ["Order number", <span key="n" className="rec-id">{o.name}</span>],
               ["Shopify order id", <span key="i" className="rec-id">{o.id}</span>],
-              ["Shopify customer id", o.customerId ? <span className="rec-id">{o.customerId}</span> : "none"],
+              ["Shopify customer id", o.customerId ? <Link className="rec-link rec-id" href={customerHref(o.customerId)}>{o.customerId}</Link> : "none"],
               ["Visitor (pixel)", o.visitorId ? <Link className="rec-link" href={`/site/visitors/${o.visitorId}`}>{visitorName(o.visitorId)}</Link> : "not seen by the pixel"],
               ["Browsers joined to this shopper", d.shopper.visitorIds.length > 1 ? String(d.shopper.visitorIds.length) : null],
               ["Checkout id", o.checkoutToken ? <span className="rec-id">{o.checkoutToken.slice(0, 16)}</span> : null],

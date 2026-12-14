@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { channelLabel } from "@/lib/channels";
+import { ChannelLink } from "@/components/marketing/ChannelLink";
 import { qs, type Filters } from "@/lib/filters";
 import type { JourneyItem } from "@/lib/records";
 import { SessionStrip } from "@/components/site/SessionStrip";
@@ -96,7 +96,7 @@ function Body({ i, label, f, multiBrowser }: { i: JourneyItem; label: string; f:
         <Link href={`/site/sessions/${v.id}${qs(f, {})}`} className="block rounded-[var(--radius)] hover:bg-[color-mix(in_srgb,var(--accent)_5%,transparent)]">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
             <span className="font-medium">{label}</span>
-            <span>{channelLabel(v.channel)}</span>
+            <span><ChannelLink channel={v.channel} /></span>
             {i.campaign && <span className="muted">campaign <span className="text-[var(--text-primary)]">{i.campaign.name}</span></span>}
             {i.ad && <span className="muted">ad <span className="text-[var(--text-primary)]">{i.ad.name}</span></span>}
             <span className="ml-auto flex items-center gap-1.5">
@@ -119,7 +119,7 @@ function Body({ i, label, f, multiBrowser }: { i: JourneyItem; label: string; f:
         <div>
           <div className="flex flex-wrap items-center gap-x-2">
             <span className="font-medium">{label === "Visit" ? "Visit" : label}</span>
-            <span>{channelLabel(i.channel)}</span>
+            <span><ChannelLink channel={i.channel} /></span>
             {i.campaign && <span className="muted">campaign {i.campaign.href ? <Link className="rec-link" href={`${i.campaign.href}${qs(f, {})}`}>{i.campaign.name}</Link> : i.campaign.name}</span>}
           </div>
           <div className="muted mt-0.5 truncate text-xs">

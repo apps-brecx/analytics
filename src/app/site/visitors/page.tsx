@@ -1,7 +1,7 @@
 import Link from "next/link";
+import { ChannelLink } from "@/components/marketing/ChannelLink";
 import { Shell } from "@/components/Shell";
 import { Chip, DeviceIcon, Empty, Pager, SiteTabs, Tile, CountryTag } from "@/components/site/Bits";
-import { channelLabel } from "@/lib/channels";
 import { getFilters, qs } from "@/lib/filters";
 import { clock, deviceOf, dur, rate, visitorName } from "@/lib/site/common";
 import { visitorList, visitorMix } from "@/lib/site/queries";
@@ -89,7 +89,7 @@ export default async function Visitors({ searchParams }: { searchParams: SP }) {
                       <div className="muted flex items-center gap-1.5 text-xs"><CountryTag c={v.country} /><DeviceIcon device={v.device} />{v.browser}{v.os ? ` · ${v.os}` : ""}{v.isNew ? "" : " · returning"}</div>
                     </td>
                     <td className="whitespace-nowrap">{clock(v.lastSeen)}</td>
-                    <td className="max-w-[10rem] truncate">{channelLabel(v.channel)}</td>
+                    <td className="max-w-[10rem] truncate"><ChannelLink channel={v.channel} /></td>
                     <td>
                       <span className="inline-flex items-center gap-1" title={`${v.sessions} visits, coloured by how far each one got`}>
                         {v.steps.slice(-12).map((st, i) => <span key={i} className="inline-block h-3 w-3 rounded-sm" style={{ background: STEP_COLOR(st) }} />)}

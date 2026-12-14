@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { channelHref } from "@/lib/marketing-links";
 import { notFound } from "next/navigation";
 import { Shell } from "@/components/Shell";
 import { Crumbs, Facts, Locked, Tag } from "@/components/search/Bits";
@@ -59,7 +60,7 @@ export default async function CustomerPage({ params, searchParams }: { params: {
         <Tile label="Lifetime profit" value={usd(t.profit)} sub="before ad spend and overheads" />
         <Tile label="Items bought" value={fmt(t.units, "int")} sub={t.discounts ? `${usd(t.discounts)} in discounts` : "never used a discount"} />
         <Tile label="Last order" value={sinceLast == null ? "–" : sinceLast === 0 ? "Today" : `${sinceLast} days ago`} sub={avgGap ? `orders every ${Math.round(avgGap)} days on average` : undefined} />
-        <Tile label="First came from" value={d.firstChannel ? channelLabel(d.firstChannel) : "Unknown"} sub="credit on their first order" />
+        <Tile label="First came from" value={d.firstChannel ? channelLabel(d.firstChannel) : "Unknown"} sub="credit on their first order" href={d.firstChannel ? channelHref(d.firstChannel) ?? undefined : undefined} />
       </section>
 
       <div className="grid gap-6 xl:grid-cols-3">

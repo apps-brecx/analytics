@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ChannelLink } from "@/components/marketing/ChannelLink";
 import { Shell } from "@/components/Shell";
 import { Stat } from "@/components/Stat";
 import { BarChart } from "@/components/BarChart";
@@ -67,7 +68,7 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
 
       <section className="card overflow-x-auto p-4">
         <h2 className="section mb-2">{level === "channel" ? "By channel" : `${channelLabel(channel!)} by ${level === "adset" ? "ad set" : level}`}</h2>
-        <AttrTable rows={rows} level={level} drill={(r) => (level === "channel" && r.platform ? link({ channel: r.channel, level: "campaign" }) : null)} />
+        <AttrTable rows={rows} level={level} keep={qs(f)} drill={(r) => (level === "channel" && r.platform ? link({ channel: r.channel, level: "campaign" }) : null)} />
         <p className="muted mt-2 text-xs">
           {OVERLAPPING_MODELS.includes(f.model)
             ? <><b>{MODEL_LABELS[f.model]}</b> gives the whole order to every channel the customer clicked, like the ad platforms do, so one order can count for several channels and the totals are more than real sales. Pick another model for numbers that add up to real sales. </>
@@ -94,7 +95,7 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
                 const split = vals.filter((_, i) => !OVERLAPPING_MODELS.includes(ALL_MODELS[i]) && !pending.includes(ALL_MODELS[i])), max = Math.max(...split), min = Math.min(...split);
                 return (
                   <tr key={ch}>
-                    <td>{channelLabel(ch)}</td>
+                    <td><ChannelLink channel={ch} keep={qs(f)} /></td>
                     <td className="num" style={CLAIM_COL}><Claim cell={claimCell(ch, claims, conn)} /></td>
                     {ALL_MODELS.map((m, i) => (
                       OVERLAPPING_MODELS.includes(m)
@@ -132,7 +133,7 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
                 const read = said > last * 1.5 && said > 0.03 ? "Clicks under-count it (views, word of mouth)" : last > said * 1.5 && last > 0.03 ? "Gets click credit people don't remember" : "";
                 return (
                   <tr key={c}>
-                    <td>{c === "other" ? "Other" : channelLabel(c)}</td>
+                    <td>{c === "other" ? "Other" : <ChannelLink channel={c} keep={qs(f)} />}</td>
                     <td className="muted max-w-[16rem] truncate text-xs">{r.answers.join(", ")}</td>
                     <td className="num">{fmt(said, "pct")}</td>
                     <td className="num">{fmt(last, "pct")}</td>
@@ -189,7 +190,7 @@ function Claim({ cell }: { cell: ClaimCell }) {
   );
 }
 
-function AttrTable({ rows, level, drill }: { rows: AttrRow[]; level: Level; drill: (r: AttrRow) => string | null }) {
+function AttrTable({ rows, level, drill, keep }: { rows: AttrRow[]; level: Level; drill: (r: AttrRow) => string | null; keep: string }) {
   if (!rows.length) return <p className="muted text-sm">Nothing yet for these dates. Attribution runs nightly once orders, pixel and ad data exist.</p>;
   return (
     <table className="data">
@@ -208,7 +209,8 @@ function AttrTable({ rows, level, drill }: { rows: AttrRow[]; level: Level; dril
           return (
             <tr key={r.key}>
               <td className="max-w-[22rem] truncate" title={name}>
-                {href ? <Link href={href} className="underline">{name}</Link> : name}
+                {level === "channel" ? <ChannelLink channel={r.channel} keep={keep} /> : r.platform && r.key !== "(unknown)" && !r.name.startsWith(`${level} `) ? <Link href={`/ads/${encodeURIComponent(`${r.platform}:${level}:${r.key}`)}${keep}`} className="rec-link">{name}</Link> : name}
+                {href && <Link href={href} className="muted ml-2 text-xs underline">campaigns</Link>}
                 {r.status && r.status !== "ACTIVE" && r.status !== "ENABLED" && <span className="muted ml-1 text-xs">({r.status.toLowerCase()})</span>}
               </td>
               <td className="num">{r.spend ? fmt(r.spend, "money") : "–"}</td>

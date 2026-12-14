@@ -1,10 +1,13 @@
 import { Shell } from "@/components/Shell";
+import Link from "next/link";
+import { productHref } from "@/lib/search";
+import { ChannelLink } from "@/components/marketing/ChannelLink";
 import { prisma } from "@/lib/db";
 import { getFilters } from "@/lib/filters";
 import { utcBounds } from "@/lib/tz";
 import { fmt } from "@/lib/format";
 import { addExpense, addManualSpend, deleteExpense, deleteManualSpend, setManualCost } from "@/app/actions/costs";
-import { channelLabel, MARKETING_CHANNELS } from "@/lib/channels";
+import { MARKETING_CHANNELS } from "@/lib/channels";
 import { Prisma } from "@prisma/client";
 import { DateField } from "@/components/ui/DatePickers";
 import { Select } from "@/components/ui/Select";
@@ -74,7 +77,7 @@ export default async function Costs({ searchParams }: { searchParams: SP }) {
               return (
                 <tr key={s.sku ?? s.title}>
                   <td className="font-mono text-xs">{s.sku ?? "–"}</td>
-                  <td className="max-w-[260px] truncate">{s.title}</td>
+                  <td className="max-w-[260px] truncate">{s.sku ? <Link className="rec-link" href={productHref({ sku: s.sku })}>{s.title}</Link> : s.title}</td>
                   <td className="num">{s.units}</td>
                   <td className="num">{fmt(rev, "money")}</td>
                   <td className="num">{c ? fmt(Number(c.cost), "money") : <span className="text-[var(--bad-text)]">missing</span>}</td>
@@ -188,7 +191,7 @@ export default async function Costs({ searchParams }: { searchParams: SP }) {
           <thead><tr><th>Date</th><th>Channel</th><th>What</th><th className="num">Amount</th><th></th></tr></thead>
           <tbody>
             {spends.map((s) => (
-              <tr key={s.id}><td>{s.date.toISOString().slice(0, 10)}</td><td>{channelLabel(s.channel)}</td><td>{s.label}</td><td className="num">{fmt(Number(s.amount), "money")}</td>
+              <tr key={s.id}><td>{s.date.toISOString().slice(0, 10)}</td><td><ChannelLink channel={s.channel} /></td><td>{s.label}</td><td className="num">{fmt(Number(s.amount), "money")}</td>
                 <td><form action={deleteManualSpend}><input type="hidden" name="id" value={s.id} /><button className="text-xs underline">Delete</button></form></td></tr>
             ))}
             {!spends.length && <tr><td colSpan={5} className="muted">None yet.</td></tr>}
