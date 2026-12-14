@@ -20,6 +20,7 @@ import { klaviyoVisits } from "../integrations/klaviyo-visits";
 import { live } from "./state";
 import { ensureWebhooks } from "./webhooks";
 import { searchIndexPass } from "../search-index";
+import { runAdSignals } from "../adsignals/run";
 
 const MIN = 60_000;
 const every = (name: string, fallbackMin: number) => (Number(process.env[`LIVE_${name}_MIN`]) || fallbackMin) * MIN;
@@ -117,6 +118,8 @@ const TASKS: Task[] = [
   { name: "identity-backfill", everyMs: 30 * MIN, firstMs: 195_000, run: () => backfillOrderLinks() },
   { name: "klaviyo-visits", everyMs: every("KLAVIYO_VISITS", 15), firstMs: 225_000, run: klaviyoVisits },
   { name: "search-index", everyMs: every("SEARCH", 5), firstMs: 20_000, run: () => searchIndexPass() },
+  // Checks the platforms and works out the audiences every hour; sends only what AD_SIGNALS switches on.
+  { name: "ad-signals", everyMs: every("AD_SIGNALS", 60), firstMs: 10 * MIN, run: () => runAdSignals() },
 ];
 
 async function runTask(t: Task) {

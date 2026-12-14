@@ -170,12 +170,12 @@ export async function authorizeUrl(id: ProviderId, origin: string, state: string
     }
     case "meta": {
       // Business-type apps use a Facebook Login for Business configuration (config_id) instead of scope.
-      const how: Record<string, string> = a.configId ? { config_id: a.configId } : { scope: "ads_read,business_management" };
+      const how: Record<string, string> = a.configId ? { config_id: a.configId } : { scope: "ads_read,ads_management,business_management" };
       return `https://www.facebook.com/${META_V}/dialog/oauth?${new URLSearchParams({ client_id: clientId, redirect_uri: redirect, state, response_type: "code", ...how })}`;
     }
     case "google":
       return `https://accounts.google.com/o/oauth2/v2/auth?${new URLSearchParams({ client_id: clientId, redirect_uri: redirect, state, response_type: "code",
-        scope: "https://www.googleapis.com/auth/adwords", access_type: "offline", prompt: "consent", include_granted_scopes: "true" })}`;
+        scope: "https://www.googleapis.com/auth/adwords https://www.googleapis.com/auth/datamanager", access_type: "offline", prompt: "consent", include_granted_scopes: "true" })}`;
     case "tiktok":
       return `https://business-api.tiktok.com/portal/auth?${new URLSearchParams({ app_id: clientId, state, redirect_uri: redirect })}`;
     case "klaviyo":
