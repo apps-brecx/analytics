@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lineUnitCost, CostBook } from "./costs";
+import { lineUnitCost, CostBook, channelFeeFor } from "./costs";
 
 describe("CostBook", () => {
   const d = (s: string) => new Date(s + "T00:00:00Z");
@@ -27,5 +27,25 @@ describe("case SKUs sold by the unit", () => {
     expect(lineUnitCost("BB-5719-Case-12", 44.76, 22.59)).toBe(22.59);
     expect(lineUnitCost("SY-SF-Custom-6-Pack", 5, 9.6)).toBe(9.6);
     expect(lineUnitCost("BB-5719-Case-12", 0, 22.59)).toBe(22.59);
+  });
+});
+
+describe("channelFeeFor", () => {
+  const d = (s: string) => new Date(s + "T12:00:00Z");
+  const rules = [
+    { channelKeys: ["target"], pct: 15, fixed: 0, startDate: d("2025-01-01"), endDate: null },
+    { channelKeys: ["temu", "etsy"], pct: 10, fixed: 0.25, startDate: d("2026-06-01"), endDate: d("2026-11-30") },
+  ];
+  it("takes the rule's % of products + shipping, plus the fixed amount", () => {
+    expect(channelFeeFor({ channelKey: "target", processedAt: d("2026-12-01"), netSales: 19.99, shippingCharged: 0 }, rules)).toBe(3);
+    expect(channelFeeFor({ channelKey: "etsy", processedAt: d("2026-07-01"), netSales: 25, shippingCharged: 5 }, rules)).toBe(3.25);
+  });
+  it("only applies while the rule is in effect, and only to its channels", () => {
+    expect(channelFeeFor({ channelKey: "temu", processedAt: d("2026-12-10"), netSales: 30, shippingCharged: 0 }, rules)).toBeNull();
+    expect(channelFeeFor({ channelKey: "temu", processedAt: d("2026-11-30"), netSales: 30, shippingCharged: 0 }, rules)).toBe(3.25);
+    expect(channelFeeFor({ channelKey: "online_store", processedAt: d("2026-12-01"), netSales: 30, shippingCharged: 0 }, rules)).toBeNull();
+  });
+  it("charges nothing on a $0 order", () => {
+    expect(channelFeeFor({ channelKey: "target", processedAt: d("2026-12-01"), netSales: 0, shippingCharged: 0 }, rules)).toBe(0);
   });
 });

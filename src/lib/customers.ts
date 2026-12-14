@@ -9,7 +9,7 @@ const ch = (channels: string[]) => (channels.length ? Prisma.sql`AND o."channelK
 /** Each customer's orders in the selected channels, numbered 1..n by time. */
 const custOrders = (channels: string[]) => Prisma.sql`
   SELECT o."customerId" cid, o.id, o."processedAt" ts, o."netSales" net, o."isFirstOrder" f,
-         COALESCE(o."netSales",0) - COALESCE(o.cogs,0) - COALESCE(o."shippingCost",0) - COALESCE(o."paymentFees",0) gp,
+         COALESCE(o."netSales",0) - COALESCE(o.cogs,0) - COALESCE(o."shippingCost",0) - COALESCE(o."paymentFees",0) - COALESCE(o."channelFees",0) gp,
          ROW_NUMBER() OVER (PARTITION BY o."customerId" ORDER BY o."processedAt") k,
          MIN(o."processedAt") OVER (PARTITION BY o."customerId") first
     FROM "Order" o WHERE o."customerId" IS NOT NULL AND o."cancelledAt" IS NULL AND NOT o.test ${ch(channels)}`;
