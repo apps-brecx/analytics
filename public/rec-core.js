@@ -11,6 +11,12 @@
   var MAX_BYTES = 4000000, MAX_MS = 30 * 60000, BEACON_MAX = 60000;
 
   // Emails and long numbers (phones, cards, order numbers) are starred out wherever they appear in page text.
+  // Elements that show a shopper's name (the theme's account initial, greetings) are starred out completely.
+  var NAMES = ".customer-initial,[class*=customer-name],[class*=customerName],[class*=greeting],[data-sa-mask],.sa-mask";
+  function maskText(t, el) {
+    try { if (el && el.closest && el.closest(NAMES)) return String(t).replace(/\S/g, "*"); } catch (e) {}
+    return mask(t);
+  }
   function mask(t) {
     return String(t).replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, function (m) { return m.replace(/[^@.]/g, "*"); })
       .replace(/\d[\d\s().-]{6,}\d/g, function (m) { return m.replace(/\d/g, "*"); });
@@ -54,7 +60,7 @@
       maskAllInputs: false,
       maskInputOptions: { password: true, email: true, tel: true, text: true, textarea: true, number: true, url: true, date: true, "datetime-local": true, month: true, week: true, time: true, color: true, search: false, range: false, select: false },
       maskTextSelector: "*",
-      maskTextFn: mask,
+      maskTextFn: maskText,
       blockSelector: "[data-sa-block],.sa-block",
       slimDOMOptions: "all",
       inlineStylesheet: false,
@@ -71,7 +77,7 @@
     if (done) { clearInterval(timer); return; }
     send(false);
     if (sent > MAX_BYTES || Date.now() - started > MAX_MS) stop();
-  }, 4000);
+  }, 10000); // every 10 seconds; leaving the page sends the rest at once
   document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") send(true); });
   window.addEventListener("pagehide", function () { send(true); });
 })();
