@@ -4,6 +4,7 @@ import { prisma } from "../db";
 import { CostBook, applyCosts } from "../costs";
 import { rebuildCustomer, syncOrderById } from "../integrations/shopify";
 import { attributeOrders } from "../jobs/attribution";
+import { indexOrders } from "../search-index";
 import { live } from "./state";
 
 /** Unit costs are read once a minute, not once per order. */
@@ -27,6 +28,7 @@ export async function finishOrder(id: string) {
   if (o.customerId) await rebuildCustomer(o.customerId);
   await applyCosts({ id }, { book: await costBook() });
   await attributeOrders([id]);
+  await indexOrders([id]).catch((e) => console.error("[search] index order", id, (e as Error).message));
   return true;
 }
 
@@ -42,6 +44,7 @@ export async function removeOrder(id: string) {
   const o = await prisma.order.findUnique({ where: { id }, select: { customerId: true } });
   if (!o) return false;
   await prisma.order.delete({ where: { id } });
+  await prisma.searchDoc.deleteMany({ where: { kind: "order", key: id } });
   if (o.customerId) await rebuildCustomer(o.customerId);
   return true;
 }

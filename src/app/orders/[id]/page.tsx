@@ -35,6 +35,7 @@ export default async function OrderPage({ params, searchParams }: { params: { id
   const costs = N(o.cogs) + N(o.shippingCost) + N(o.paymentFees);
   const shopify = o.landingSite ? classifyLanding({ url: o.landingSite, referrer: o.referringSite }) : null;
   const labelTotal = labels.reduce((a, l) => a + N(l.cost), 0);
+  const refunded = o.refunds.reduce((a, r) => a + N(r.amount), 0); // money actually sent back, not the sales-report "returns" figure
 
   return (
     <Shell path="/search" sp={searchParams}>
@@ -43,14 +44,14 @@ export default async function OrderPage({ params, searchParams }: { params: { id
         <h1 className="page">Order {o.name}</h1>
         <Tag>{o.channelName}</Tag>
         {o.cancelledAt ? <Tag tone="bad">Cancelled {dateShort(o.cancelledAt)}</Tag> : <>{o.financialStatus && <Tag tone={/paid/i.test(o.financialStatus) && !/partially|un/i.test(o.financialStatus) ? "good" : undefined}>{words(o.financialStatus)}</Tag>}{o.fulfillmentStatus && <Tag>{words(o.fulfillmentStatus)}</Tag>}</>}
-        {N(o.returns) > 0 && <Tag tone="warn">Refunded {usd(o.returns)}</Tag>}
+        {refunded > 0 ? <Tag tone="warn">Refunded {usd(refunded)}</Tag> : o.refunds.length > 0 ? <Tag tone="warn">Refund, no money returned yet</Tag> : null}
         {o.test && <Tag>Test order</Tag>}
         <Tag>{o.isFirstOrder ? "New customer" : `Returning customer, ${ordinal(o.customerOrderIndex)} order`}</Tag>
         <span className="muted ml-auto text-sm">{clock(o.processedAt)}, {o.processedAt.getUTCFullYear()}</span>
       </div>
 
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <Tile label="Customer paid" value={usd(o.totalSales)} sub={`${o.units} item${o.units === 1 ? "" : "s"}${N(o.taxes) ? `, incl. ${usd(o.taxes)} tax` : ""}`} />
+        <Tile label="Total sales" value={usd(o.totalSales)} sub={`${o.units} item${o.units === 1 ? "" : "s"}${N(o.taxes) ? `, incl. ${usd(o.taxes)} tax` : ""}`} />
         <Tile label="Net sales" value={usd(o.netSales)} sub={N(o.discounts) ? `after ${usd(o.discounts)} discount` : "no discount"} />
         <Tile label="Costs on this order" value={usd(costs)} sub="product, shipping label, payment fee" />
         <Tile label="Profit" value={usd(profit)} sub={costed ? "before ad spend and overheads" : "product cost missing"} status={!costed || o.uncostedLines > 0 ? "warn" : profit < 0 ? "bad" : null} statusLabel={!costed || o.uncostedLines > 0 ? "Cost missing" : "Loss"} />
@@ -90,15 +91,15 @@ export default async function OrderPage({ params, searchParams }: { params: { id
             <h2 className="section mb-3">Money in and out</h2>
             <div className="grid gap-x-10 gap-y-6 md:grid-cols-2">
               <div>
-                <div className="mb-1 text-sm font-medium">What the customer paid</div>
+                <div className="mb-1 text-sm font-medium">Sales <span className="muted text-xs font-normal">counted the way Shopify&apos;s sales report counts them</span></div>
                 <Ledger rows={[
                   { label: "Items at full price", value: N(o.grossSales), kind: "plain" },
                   { label: "Discounts", value: N(o.discounts), kind: "minus", hint: o.discountCodes.length ? o.discountCodes.join(", ") : undefined },
-                  { label: "Refunds", value: N(o.returns), kind: "minus" },
+                  { label: "Returns", value: N(o.returns), kind: "minus", hint: N(o.returns) < 0 ? "includes Shopify's refund adjustment" : undefined },
                   { label: "Net sales", value: N(o.netSales), kind: "total" },
                   { label: "Shipping charged", value: N(o.shippingCharged), kind: "plain" },
                   { label: "Taxes", value: N(o.taxes), kind: "plain", hint: "passed on, not income" },
-                  { label: "Total paid", value: N(o.totalSales), kind: "total" },
+                  { label: "Total sales", value: N(o.totalSales), kind: "total" },
                 ]} />
               </div>
               <div>
@@ -209,7 +210,7 @@ export default async function OrderPage({ params, searchParams }: { params: { id
           {o.refunds.length > 0 && (
             <section className="card p-4">
               <h2 className="section mb-2">Refunds</h2>
-              {o.refunds.map((r) => <div key={r.id} className="flex justify-between border-b border-[var(--grid)] py-1.5 text-sm last:border-0"><span>{dateShort(r.createdAt)}{r.restocked ? <span className="muted ml-2 text-xs">restocked</span> : null}</span><span className="tabular-nums">{usd(r.amount)}</span></div>)}
+              {o.refunds.map((r) => <div key={r.id} className="flex justify-between border-b border-[var(--grid)] py-1.5 text-sm last:border-0"><span>{dateShort(r.createdAt)}{r.restocked ? <span className="muted ml-2 text-xs">restocked</span> : null}</span><span className="tabular-nums">{N(r.amount) > 0 ? usd(r.amount) : <span className="muted">$0.00, no money returned yet</span>}</span></div>)}
             </section>
           )}
 

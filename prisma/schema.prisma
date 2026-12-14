@@ -506,6 +506,33 @@ model SurveyResponse {
   createdAt DateTime @default(now())
 }
 
+// ---------------------------------------------------------------- search
+
+// The search box's index: one small row per order, product (or SKU sold outside the catalogue),
+// ad, email send and discount code. `words` is lower-case text matched on any part (trigram index);
+// `keys` are lower-case values matched whole (order number, ids, tracking numbers, email fingerprint).
+// Kept fresh by lib/search-index.ts; the records themselves stay in their own tables.
+model SearchDoc {
+  kind      String
+  key       String
+  title     String
+  sub       String?
+  extra     String?
+  flag      String?
+  at        DateTime?
+  amount    Decimal?  @db.Decimal(14, 2)
+  n         Int?
+  words     String
+  keys      String[]
+  sort      Float     @default(0)
+  private   Boolean   @default(false)
+  updatedAt DateTime  @default(now())
+
+  @@id([kind, key])
+  @@index([words(ops: raw("gin_trgm_ops"))], type: Gin, map: "SearchDoc_words_trgm")
+  @@index([keys], type: Gin, map: "SearchDoc_keys_gin")
+}
+
 // ---------------------------------------------------------------- AI
 
 model Anomaly {

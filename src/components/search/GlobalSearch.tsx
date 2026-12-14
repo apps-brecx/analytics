@@ -3,7 +3,7 @@
 // (an order number, a product, a SKU, a customer's email, a campaign, a discount code)
 // and pick a result with the mouse or the arrow keys.
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import type { Group, Hit, SearchResult } from "@/lib/search";
 import { KindIcon, Tag } from "./Bits";
@@ -31,6 +31,8 @@ export function GlobalSearch({ pages, fetcher = defaultFetch, go, compact = fals
   const [active, setActive] = useState(0);
   const [mounted, setMounted] = useState(false);
   const [past, setPast] = useState<string[]>([]);
+  const [going, setGoing] = useState<string | null>(null); // the page being opened; the panel stays up with a spinner until it has loaded
+  const [pending, startNav] = useTransition();
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -66,7 +68,7 @@ export function GlobalSearch({ pages, fetcher = defaultFetch, go, compact = fals
     setBusy(true);
     const t = setTimeout(() => {
       fetcher(term, ctl.signal).then((r) => { setRes(r); setFailed(false); setBusy(false); setActive(0); }).catch((e) => { if ((e as Error).name !== "AbortError") { setFailed(true); setBusy(false); } });
-    }, 160);
+    }, 60);
     return () => { clearTimeout(t); ctl.abort(); };
   }, [q, open, fetcher]);
 
@@ -74,9 +76,12 @@ export function GlobalSearch({ pages, fetcher = defaultFetch, go, compact = fals
   const visit = useCallback((href: string) => {
     const term = q.trim();
     if (term.length >= 2) remember(term);
-    close();
-    if (go) go(href); else router.push(href);
+    if (go) { close(); go(href); return; }
+    setGoing(href);
+    startNav(() => router.push(href));
   }, [q, close, go, router]);
+  // Close once the page that was picked has loaded, so the box never vanishes into a blank wait.
+  useEffect(() => { if (going && !pending) { setGoing(null); close(); } }, [going, pending, close]);
 
   const term = q.trim();
   const pageHits = useMemo(() => (term.length < 2 ? [] : pages.filter(([, label]) => label.toLowerCase().includes(term.toLowerCase())).slice(0, 3)), [pages, term]);
@@ -125,9 +130,9 @@ export function GlobalSearch({ pages, fetcher = defaultFetch, go, compact = fals
           <div className="srch-panel" role="dialog" aria-modal="true" aria-label="Search" onKeyDown={onKeyDown}>
             <div className="srch-head">
               <SearchIcon />
-              <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} className="srch-input" placeholder="Order number, product, SKU, customer email, campaign, discount code…"
+              <input ref={input} autoFocus value={q} onChange={(e) => setQ(e.target.value)} className="srch-input" placeholder="Order number, product, SKU, customer email, campaign, discount code…"
                 autoComplete="off" autoCorrect="off" spellCheck={false} maxLength={80} role="combobox" aria-expanded="true" aria-controls="srch-list" aria-activedescendant={items[active] ? `srch-${active}` : undefined} aria-label="Search" />
-              {busy && <span className="srch-spin" aria-hidden />}
+              {(busy || going) && <span className="srch-spin" aria-hidden />}
               <button type="button" className="srch-esc" onClick={close}>Esc</button>
             </div>
             <div ref={list} id="srch-list" role="listbox" className="srch-list">
@@ -150,6 +155,7 @@ export function GlobalSearch({ pages, fetcher = defaultFetch, go, compact = fals
                   {g.hits.map((h) => { const idx = i++; return <Opt key={`${h.kind}:${h.id}`} it={items[idx]} idx={idx} active={active} setActive={setActive} visit={visit} />; })}
                 </div>
               ))}
+              {showGroups && busy && !groups.length && !failed && <div className="srch-empty">Searching&hellip;</div>}
               {showGroups && pageHits.length > 0 && <div className="srch-group">Go to</div>}
               {showGroups && pageHits.map(() => { const idx = i++; return <Opt key={items[idx].key} it={items[idx]} idx={idx} active={active} setActive={setActive} visit={visit} />; })}
               {showGroups && groups.length > 0 && items[i] && (() => { const idx = i++; return <Opt key="all" it={items[idx]} idx={idx} active={active} setActive={setActive} visit={visit} />; })()}
@@ -164,6 +170,7 @@ export function GlobalSearch({ pages, fetcher = defaultFetch, go, compact = fals
                 <div className="srch-note">Orders, customers and visitors are only searchable from the owner&apos;s browser. <a href="/connections" className="underline">Enter the owner code</a> to search them here.</div>
               )}
             </div>
+            {going && <div className="srch-going" role="status">Opening&hellip;</div>}
             <div className="srch-foot" aria-hidden>
               <span><kbd className="srch-kbd">↑</kbd><kbd className="srch-kbd">↓</kbd> move</span>
               <span><kbd className="srch-kbd">Enter</kbd> open</span>
