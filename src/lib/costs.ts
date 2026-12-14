@@ -1,5 +1,6 @@
 // Apply costs to orders: COGS per line (unit cost as of the order date),
-// payment fees (actual Shopify Payments fee, else the gateway rule) and
+// payment fees (actual Shopify Payments fee, else the gateway rule),
+// marketplace commission (Faire's figure on the order, else the channel's fee rule) and
 // shipping (actual label cost, else the shipping rule).
 import { Prisma } from "@prisma/client";
 import { prisma } from "./db";
@@ -44,10 +45,28 @@ export function lineUnitCost(sku: string | null | undefined, price: number, cost
 }
 
 export type FeeRule = { gateway: string | null; pct: number; fixed: number };
+export type ChannelFeeRule = { channelKeys: string[]; pct: number; fixed: number; startDate: Date; endDate: Date | null };
+
+/**
+ * A marketplace's commission for one order from its fee rule ("channel_pct": % of what the buyer paid
+ * for products and shipping, plus a fixed amount per order), for the rule in effect on the order date.
+ * Null when no rule covers the order's channel.
+ */
+export function channelFeeFor(o: { channelKey: string; processedAt: Date; netSales: number; shippingCharged: number }, rules: ChannelFeeRule[]): number | null {
+  const t = o.processedAt.getTime();
+  const rule = rules
+    .filter((r) => r.channelKeys.includes(o.channelKey) && r.startDate.getTime() <= t && (!r.endDate || r.endDate.getTime() + 86_400_000 > t))
+    .sort((a, b) => b.startDate.getTime() - a.startDate.getTime())[0];
+  if (!rule) return null;
+  const base = o.netSales + o.shippingCharged;
+  return base > 0 ? Math.round((base * rule.pct / 100 + rule.fixed) * 100) / 100 : 0;
+}
 
 export async function applyCosts(where: Prisma.OrderWhereInput = {}, opts: { book?: CostBook } = {}) {
   const book = opts.book ?? (await CostBook.load());
-  const rules = await prisma.expenseRule.findMany({ where: { kind: { in: ["payment_pct", "shipping_per_order"] } } });
+  const rules = await prisma.expenseRule.findMany({ where: { kind: { in: ["payment_pct", "shipping_per_order", "channel_pct"] } } });
+  const channelRules: ChannelFeeRule[] = rules.filter((r) => r.kind === "channel_pct")
+    .map((r) => ({ channelKeys: r.channelKeys, pct: Number(r.amount), fixed: Number(r.fixedAdd), startDate: r.startDate, endDate: r.endDate }));
   const feeRules: FeeRule[] = rules.filter((r) => r.kind === "payment_pct").map((r) => ({ gateway: r.gateway, pct: Number(r.amount), fixed: Number(r.fixedAdd) }));
   const shipRule = rules.find((r) => r.kind === "shipping_per_order");
   let cursor: string | undefined;
@@ -69,6 +88,12 @@ export async function applyCosts(where: Prisma.OrderWhereInput = {}, opts: { boo
         const rule = feeRules.find((r) => r.gateway && o.gateway?.includes(r.gateway)) ?? feeRules.find((r) => !r.gateway);
         const total = Number(o.totalSales);
         if (rule && total > 0) data.paymentFees = Math.round((total * rule.pct / 100 + rule.fixed) * 100) / 100;
+      }
+      // Marketplace commission: Faire's own figure stays; every other order follows its channel's fee rule (re-applied, so a changed rule reaches old orders).
+      if (o.channelFeesSource !== "faire") {
+        const fee = channelFeeFor({ channelKey: o.channelKey, processedAt: o.processedAt, netSales: Number(o.netSales), shippingCharged: Number(o.shippingCharged) }, channelRules);
+        const now = o.channelFees == null ? null : Number(o.channelFees);
+        if (fee !== now) { data.channelFees = fee; data.channelFeesSource = fee == null ? null : "rule"; }
       }
       if (o.shippingCost == null && shipRule && o.units > 0) { data.shippingCost = Number(shipRule.amount); data.shippingSource = "rule"; }
       await prisma.order.update({ where: { id: o.id }, data });

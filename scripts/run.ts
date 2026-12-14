@@ -11,7 +11,7 @@ const mark = (ok: boolean, message: string | null) =>
 // Each ran as one transaction, so nothing was half-applied: mark it rolled back (what
 // `prisma migrate resolve --rolled-back <name>` does) so the next deploy applies it again.
 const healMigration = () =>
-  prisma.$executeRaw`UPDATE "_prisma_migrations" SET rolled_back_at = now() WHERE migration_name IN ('3_veeqo', '5_sale_lines', '7_ad_signals', '6_identity', '7_contacts_payments') AND finished_at IS NULL AND rolled_back_at IS NULL`
+  prisma.$executeRaw`UPDATE "_prisma_migrations" SET rolled_back_at = now() WHERE migration_name IN ('3_veeqo', '5_sale_lines', '7_ad_signals', '6_identity', '7_contacts_payments', '9_channel_fees') AND finished_at IS NULL AND rolled_back_at IS NULL`
     .then((n) => { if (n) console.log(`marked ${n} unfinished migration(s) as rolled back`); })
     .catch((e) => console.error("migration repair skipped:", (e as Error).message));
 

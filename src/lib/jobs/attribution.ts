@@ -21,7 +21,7 @@ export async function runAttribution(opts: { days?: number } = {}) {
 
   const orders = await prisma.order.findMany({
     where: { processedAt: { gte: since }, test: false, cancelledAt: null },
-    select: { id: true, processedAt: true, netSales: true, shippingCharged: true, cogs: true, shippingCost: true, paymentFees: true, isFirstOrder: true, visitorId: true, customerId: true, emailHash: true, landingSite: true, referringSite: true, visits: true, discountCodes: true },
+    select: { id: true, processedAt: true, netSales: true, shippingCharged: true, cogs: true, shippingCost: true, paymentFees: true, channelFees: true, isFirstOrder: true, visitorId: true, customerId: true, emailHash: true, landingSite: true, referringSite: true, visits: true, discountCodes: true },
   });
 
   // person keys: visitor -> person, so all devices of one person count together
@@ -81,7 +81,7 @@ export async function runAttribution(opts: { days?: number } = {}) {
   for (const o of orders) {
     const touches = byKey.get(keyFor(o)) ?? [];
     const rev = Number(o.netSales);
-    const profit = rev + Number(o.shippingCharged) - Number(o.cogs ?? 0) - Number(o.shippingCost ?? 0) - Number(o.paymentFees ?? 0);
+    const profit = rev + Number(o.shippingCharged) - Number(o.cogs ?? 0) - Number(o.shippingCost ?? 0) - Number(o.paymentFees ?? 0) - Number(o.channelFees ?? 0);
     for (const model of ALL_MODELS) for (const window of WINDOWS) {
       for (const c of creditsFor(model, touches, o.processedAt.getTime(), window, { markov, house })) {
         buf.push({ orderId: o.id, model, window, channel: c.channel, platform: c.platform ?? null, campaignId: c.campaignId ?? null, adsetId: c.adsetId ?? null, adId: c.adId ?? null, weight: c.weight, revenue: Math.round(rev * c.weight * 100) / 100, profit: Math.round(profit * c.weight * 100) / 100, isNewCustomer: o.isFirstOrder });
@@ -103,7 +103,7 @@ export async function attributeOrders(ids: string[]) {
   if (!ids.length) return 0;
   const orders = await prisma.order.findMany({
     where: { id: { in: ids } },
-    select: { id: true, processedAt: true, netSales: true, shippingCharged: true, cogs: true, shippingCost: true, paymentFees: true, isFirstOrder: true, visitorId: true, landingSite: true, referringSite: true, visits: true, test: true, cancelledAt: true },
+    select: { id: true, processedAt: true, netSales: true, shippingCharged: true, cogs: true, shippingCost: true, paymentFees: true, channelFees: true, isFirstOrder: true, visitorId: true, landingSite: true, referringSite: true, visits: true, test: true, cancelledAt: true },
   });
   const saved = ((await prisma.setting.findUnique({ where: { key: "attribution_model" } }))?.value ?? {}) as { markov?: Record<string, number>; house?: Record<string, number> };
   const weights = { markov: saved.markov ?? {}, house: saved.house ?? saved.markov ?? {} };
@@ -113,7 +113,7 @@ export async function attributeOrders(ids: string[]) {
     if (!o.test && !o.cancelledAt) {
       const touches = await touchesForOrder(o);
       const rev = Number(o.netSales);
-      const profit = rev + Number(o.shippingCharged) - Number(o.cogs ?? 0) - Number(o.shippingCost ?? 0) - Number(o.paymentFees ?? 0);
+      const profit = rev + Number(o.shippingCharged) - Number(o.cogs ?? 0) - Number(o.shippingCost ?? 0) - Number(o.paymentFees ?? 0) - Number(o.channelFees ?? 0);
       for (const model of ALL_MODELS) for (const window of WINDOWS) {
         for (const c of creditsFor(model, touches, o.processedAt.getTime(), window, weights)) {
           rows.push({ orderId: o.id, model, window, channel: c.channel, platform: c.platform ?? null, campaignId: c.campaignId ?? null, adsetId: c.adsetId ?? null, adId: c.adId ?? null, weight: c.weight, revenue: Math.round(rev * c.weight * 100) / 100, profit: Math.round(profit * c.weight * 100) / 100, isNewCustomer: o.isFirstOrder });

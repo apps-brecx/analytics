@@ -16,7 +16,7 @@ const div = (a: number, b: number) => (b ? a / b : 0);
 export type StoreAgg = {
   orders: number; paidOrders: number; units: number; grossSales: number; discounts: number; returns: number; netSales: number;
   shippingCharged: number; taxes: number; totalSales: number; cogs: number; uncostedOrders: number; uncostedSales: number;
-  shippingCost: number; carrierAdjustment: number; paymentFees: number; newCustomers: number; returningCustomers: number;
+  shippingCost: number; carrierAdjustment: number; paymentFees: number; channelFees: number; newCustomers: number; returningCustomers: number;
   newRevenue: number; returningRevenue: number; refundedOrders: number; cancelled: number; customers: number;
 };
 
@@ -50,6 +50,7 @@ export async function storeAgg(r: Range, channels: string[]): Promise<StoreAgg> 
              COALESCE(SUM(COALESCE("shippingCost",0) + COALESCE(a.amount,0)) FILTER (WHERE "cancelledAt" IS NULL),0) "shippingCost",
              COALESCE(SUM(a.amount) FILTER (WHERE "cancelledAt" IS NULL),0) "carrierAdjustment",
              COALESCE(SUM("paymentFees") FILTER (WHERE "cancelledAt" IS NULL),0) "paymentFees",
+             COALESCE(SUM("channelFees") FILTER (WHERE "cancelledAt" IS NULL),0) "channelFees",
              COUNT(DISTINCT "customerId") FILTER (WHERE "isFirstOrder")::int "newCustomers",
              COUNT(DISTINCT "customerId") FILTER (WHERE NOT "isFirstOrder")::int "returningCustomers",
              COUNT(DISTINCT "customerId")::int customers,
@@ -73,9 +74,10 @@ export async function dailyStore(r: Range, channels: string[]) {
         FROM "SaleEntry" e JOIN "Order" o ON o.id = e."orderId"
        WHERE NOT o.test AND e."happenedAt" >= ${b.gte} AND e."happenedAt" < ${b.lt} ${ch}
        GROUP BY 1`,
-    prisma.$queryRaw<{ day: string; cogs: unknown; ship: unknown; fees: unknown; newc: number }[]>`
+    prisma.$queryRaw<{ day: string; cogs: unknown; ship: unknown; fees: unknown; mfees: unknown; newc: number }[]>`
       SELECT ${day(Prisma.sql`o."processedAt"`)} AS day, SUM(COALESCE(cogs,0)) FILTER (WHERE "cancelledAt" IS NULL) cogs,
              SUM(COALESCE("shippingCost",0) + COALESCE(a.amount,0)) FILTER (WHERE "cancelledAt" IS NULL) ship, SUM(COALESCE("paymentFees",0)) FILTER (WHERE "cancelledAt" IS NULL) fees,
+             SUM(COALESCE("channelFees",0)) FILTER (WHERE "cancelledAt" IS NULL) mfees,
              COUNT(*) FILTER (WHERE "isFirstOrder")::int newc
         FROM "Order" o LEFT JOIN "ShippingAdjustment" a ON a."orderId" = o.id
        WHERE NOT test AND "processedAt" >= ${b.gte} AND "processedAt" < ${b.lt} ${ch}
@@ -84,7 +86,7 @@ export async function dailyStore(r: Range, channels: string[]) {
   const s = new Map(sales.map((x) => [x.day, x])), c = new Map(costs.map((x) => [x.day, x]));
   return eachDay(r.from, r.to).map((d) => {
     const x = s.get(d), y = c.get(d);
-    return { day: d, orders: x?.orders ?? 0, netSales: n(x?.net), totalSales: n(x?.total), cogs: n(y?.cogs), shippingCost: n(y?.ship), paymentFees: n(y?.fees), newCustomers: y?.newc ?? 0 };
+    return { day: d, orders: x?.orders ?? 0, netSales: n(x?.net), totalSales: n(x?.total), cogs: n(y?.cogs), shippingCost: n(y?.ship), paymentFees: n(y?.fees), channelFees: n(y?.mfees), newCustomers: y?.newc ?? 0 };
   });
 }
 
@@ -200,7 +202,7 @@ export async function computeTotals(r: Range, channels: string[]): Promise<Total
   const spend = ads.reduce((a, x) => a + x.spend, 0);
   const byP = (p: string) => ads.find((x) => x.platform === p) ?? { spend: 0, impressions: 0, clicks: 0, platPurchases: 0, platValue: 0 };
   const grossProfit = s.netSales + s.shippingCharged - s.cogs;
-  const cmBeforeAds = grossProfit - s.shippingCost - s.paymentFees;
+  const cmBeforeAds = grossProfit - s.shippingCost - s.paymentFees - s.channelFees;
   const contribution = cmBeforeAds - spend;
   const netProfit = contribution - exp.total;
   // Every order has credits (our pixel's visits, else Shopify's record of the visit), so our model
@@ -214,7 +216,7 @@ export async function computeTotals(r: Range, channels: string[]): Promise<Total
     profitPerOrder: div(netProfit, s.orders),
     mer: div(s.netSales, spend), cac: div(spend, s.customers), ncac: div(spend, s.newCustomers), ncroas: div(s.newRevenue, spend),
     breakEvenRoas: cmBeforeAds > 0 ? div(s.netSales, cmBeforeAds) : 0,
-    poas: div(grossProfit - s.shippingCost - s.paymentFees, spend),
+    poas: div(cmBeforeAds, spend),
     refundRate: div(s.returns, s.grossSales), costCoverage: 1 - div(s.uncostedSales, s.netSales),
     returningRate: div(s.returningCustomers, s.customers),
     ...web,
@@ -257,9 +259,10 @@ export const CARDS: CardDef[] = [
   { section: "Profit", key: "grossProfit", label: "Gross profit", fmt: "money", good: "up", formula: "Net sales + shipping charged - COGS" },
   { section: "Profit", key: "grossMargin", label: "Gross margin", fmt: "pct", good: "up", formula: "Gross profit / (net sales + shipping charged)" },
   { section: "Profit", key: "shippingCost", label: "Shipping cost", fmt: "money", good: "down", formula: "Price paid for each label, read from Veeqo (where Veeqo has none, Inventory Hub's figure, else the shipping rule), plus each order's share of what UPS, Amazon Shipping and USPS billed above or below those label prices that month, from the carrier invoices in FBM" },
-  { section: "Profit", key: "paymentFees", label: "Payment fees", fmt: "money", good: "down", formula: "Shopify Payments fees, else the gateway rule" },
+  { section: "Profit", key: "paymentFees", label: "Payment fees", fmt: "money", good: "down", formula: "Shopify Payments fees, Faire's payment processing fee from each Faire order, else the gateway rule" },
+  { section: "Profit", key: "channelFees", label: "Marketplace fees", fmt: "money", good: "down", formula: "What marketplaces keep from each sale: Faire's commission from each Faire order, else the channel's marketplace fee rule on the Costs page" },
   { section: "Profit", key: "adSpend", label: "Ad spend", fmt: "money", good: "neutral", formula: "Meta + Google Ads + TikTok + manual spend" },
-  { section: "Profit", key: "contribution", label: "Contribution margin", fmt: "money", good: "up", formula: "Gross profit - shipping cost - payment fees - ad spend" },
+  { section: "Profit", key: "contribution", label: "Contribution margin", fmt: "money", good: "up", formula: "Gross profit - shipping cost - payment fees - marketplace fees - ad spend" },
   { section: "Profit", key: "expenses", label: "Custom expenses", fmt: "money", good: "down", formula: "Fixed monthly costs spread by day, one-time costs, % of revenue, per order and per item" },
   { section: "Profit", key: "netProfit", label: "Net profit", fmt: "money", good: "up", formula: "Contribution margin - custom expenses" },
   { section: "Profit", key: "netMargin", label: "Net margin", fmt: "pct", good: "up", formula: "Net profit / net sales" },

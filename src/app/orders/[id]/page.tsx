@@ -33,7 +33,7 @@ export default async function OrderPage({ params, searchParams }: { params: { id
   const costed = o.cogs != null;
   const profit = orderProfit(o);
   const income = N(o.netSales) + N(o.shippingCharged);
-  const costs = N(o.cogs) + N(o.shippingCost) + N(o.paymentFees);
+  const costs = N(o.cogs) + N(o.shippingCost) + N(o.paymentFees) + N(o.channelFees);
   const shopify = o.landingSite ? classifyLanding({ url: o.landingSite, referrer: o.referringSite }) : null;
   const labelTotal = labels.reduce((a, l) => a + N(l.cost), 0);
   // Payments as Shopify records them (stored on each read; read live for rows stored before that).
@@ -74,7 +74,7 @@ export default async function OrderPage({ params, searchParams }: { params: { id
             <Tile label="Refunded" value={usd(refunded)} sub="as stored" />
           </>
         )}
-        <Tile label="Costs on this order" value={usd(costs)} sub="product, shipping label, payment fee" />
+        <Tile label="Costs on this order" value={usd(costs)} sub={o.channelFees != null ? "product, shipping label, payment and marketplace fees" : "product, shipping label, payment fee"} />
         <Tile label="Profit" value={usd(profit)} sub={costed ? `${income > 0 ? `${fmt(profit / income, "pct")} margin, ` : ""}before ad spend and overheads` : "product cost missing"} status={!costed || o.uncostedLines > 0 ? "warn" : profit < 0 ? "bad" : null} statusLabel={!costed || o.uncostedLines > 0 ? "Cost missing" : "Loss"} />
       </section>
 
@@ -131,7 +131,10 @@ export default async function OrderPage({ params, searchParams }: { params: { id
                   { label: "Net sales plus shipping charged", value: income, kind: "plain" },
                   { label: "Product cost", value: costed ? N(o.cogs) : null, kind: "minus", hint: "Inventory Hub cost on the order date", missing: "not costed yet" },
                   { label: "Shipping label", value: o.shippingCost == null ? null : N(o.shippingCost), kind: "minus", hint: o.shippingSource ? SHIP_SOURCE[o.shippingSource] ?? "as reported by Inventory Hub" : undefined, missing: "no label on record" },
-                  { label: "Payment fee", value: o.paymentFees == null ? null : N(o.paymentFees), kind: "minus", hint: words(o.gateway) ?? undefined, missing: "unknown" },
+                  { label: "Payment fee", value: o.paymentFees == null ? null : N(o.paymentFees), kind: "minus", hint: (o.channelFeesSource === "faire" ? "Faire's payment processing fee" : words(o.gateway)) ?? undefined, missing: "unknown" },
+                  ...(o.channelFees != null || !["online_store", "shop", "facebook_and_instagram", "meta_ai_and_muse", "draft_orders"].includes(o.channelKey)
+                    ? [{ label: "Marketplace fee", value: o.channelFees == null ? null : N(o.channelFees), kind: "minus" as const, hint: o.channelFeesSource === "faire" ? "Faire's commission, from the order" : o.channelFeesSource === "rule" ? "marketplace fee rule on the Costs page" : undefined, missing: "no fee rule yet" }]
+                    : []),
                   { label: "Profit on this order", value: profit, kind: "total" },
                 ]} />
                 <p className="muted mt-2 text-xs">Ad spend and fixed costs are not tied to single orders, so they are not taken off here. They are on the Summary page.</p>

@@ -22,7 +22,9 @@ const CATEGORIES = ["payroll", "software", "rent", "fees", "shipping", "packagin
 const KIND_LABEL: Record<string, string> = {
   fixed_monthly: "Fixed per month", one_time: "One-time", pct_revenue: "% of net sales", per_order: "Per order", per_item: "Per item",
   payment_pct: "Payment fee % (+ fixed)", shipping_per_order: "Shipping per order (when no label cost)",
+  channel_pct: "Marketplace fee % of sales (+ fixed per order)",
 };
+const FEE_SOURCE = (v: string | null) => (v === "faire" ? "Faire, read from each order" : v === "rule" ? "Fee rule (below)" : "No fee known");
 
 export default async function Costs({ searchParams }: { searchParams: SP }) {
   const f = await getFilters(searchParams);
@@ -43,6 +45,14 @@ export default async function Costs({ searchParams }: { searchParams: SP }) {
     invoiceMonths(),
     prisma.syncStatus.findUnique({ where: { source: "fbm-invoices" } }),
   ]);
+  // Marketplace commission by sales channel and where each figure comes from.
+  const mkt = await prisma.$queryRaw<{ channel: string; source: string | null; orders: number; sales: number; fees: number; pay: number }[]>`
+    SELECT o."channelKey" channel, o."channelFeesSource" source, COUNT(*)::int orders,
+           COALESCE(SUM(o."netSales" + o."shippingCharged"), 0)::float8 sales, COALESCE(SUM(o."channelFees"), 0)::float8 fees,
+           COALESCE(SUM(o."paymentFees"), 0)::float8 pay
+      FROM "Order" o WHERE NOT o.test AND o."cancelledAt" IS NULL AND o."processedAt" >= ${b.gte} AND o."processedAt" < ${b.lt} ${ch}
+       AND o."channelKey" NOT IN ('online_store', 'shop', 'facebook_and_instagram', 'meta_ai_and_muse', 'draft_orders', 'point_of_sale')
+     GROUP BY 1, 2 ORDER BY 4 DESC`;
   const shipOrders = ship.reduce((a, r) => a + r.orders, 0), shipCost = ship.reduce((a, r) => a + r.cost, 0), shipNet = ship.reduce((a, r) => a + r.net, 0);
   const SHIP_SOURCE = (v: string | null) => (v === DIRECT ? "Veeqo (read directly)" : v === "rule" ? "Shipping rule (estimate)" : v == null ? "No label cost" : `Inventory Hub (${v})`);
   const [skus, rules, spends, hub] = await Promise.all([
@@ -182,6 +192,25 @@ export default async function Costs({ searchParams }: { searchParams: SP }) {
             )}
           </div>
         )}
+      </section>
+
+      <section className="card p-4">
+        <h2 className="section mb-2">Marketplace fees</h2>
+        <p className="muted mb-2 text-xs">What each marketplace keeps from a sale. Faire writes its commission and payment fee on every order, so those are exact. For the others, add a &quot;Marketplace fee %&quot; rule below with the channel key.</p>
+        <table className="data">
+          <thead><tr><th>Sales channel</th><th>Where the fee comes from</th><th className="num">Orders</th><th className="num">Sales + shipping</th><th className="num">Commission</th><th className="num">Payment fees</th><th className="num">% of sales</th></tr></thead>
+          <tbody>
+            {mkt.map((r) => (
+              <tr key={`${r.channel}-${r.source}`}>
+                <td>{r.channel}</td><td className={r.source ? "" : "muted"}>{FEE_SOURCE(r.source)}</td>
+                <td className="num">{r.orders.toLocaleString()}</td><td className="num">{fmt(r.sales, "money")}</td>
+                <td className="num">{r.source ? fmt(r.fees, "money") : "–"}</td><td className="num">{r.pay ? fmt(r.pay, "money") : "–"}</td>
+                <td className="num">{r.sales && (r.fees || r.pay) ? `${(((r.fees + r.pay) / r.sales) * 100).toFixed(1)}%` : "–"}</td>
+              </tr>
+            ))}
+            {!mkt.length && <tr><td colSpan={7} className="muted">No marketplace orders in this range.</td></tr>}
+          </tbody>
+        </table>
       </section>
 
       <section className="card p-4">

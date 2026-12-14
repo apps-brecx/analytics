@@ -33,8 +33,8 @@ async function build(f: Filters): Promise<string> {
   if (store && spend) {
     // Columns once, then one array per day: about a third of the size of an object per day.
     out.daily = {
-      columns: ["day", "orders", "netSales", "totalSales", "cogs", "shippingCost", "paymentFees", "newCustomers", "adSpend"],
-      rows: store.map((d, i) => [d.day, d.orders, r4(d.netSales), r4(d.totalSales), r4(d.cogs), r4(d.shippingCost), r4(d.paymentFees), d.newCustomers, r4(spend[i]?.spend ?? 0)]),
+      columns: ["day", "orders", "netSales", "totalSales", "cogs", "shippingCost", "paymentFees", "marketplaceFees", "newCustomers", "adSpend"],
+      rows: store.map((d, i) => [d.day, d.orders, r4(d.netSales), r4(d.totalSales), r4(d.cogs), r4(d.shippingCost), r4(d.paymentFees), r4(d.channelFees), d.newCustomers, r4(spend[i]?.spend ?? 0)]),
     };
   }
   out.data = {
