@@ -1,6 +1,6 @@
 import { Shell, ago } from "@/components/Shell";
 import { prisma } from "@/lib/db";
-import { CARDS, SECTIONS } from "@/lib/metrics";
+import { CARDS } from "@/lib/metrics";
 import { JOBS } from "@/lib/jobs";
 import { SURVEY_OPTIONS } from "@/lib/survey";
 import { PROVIDERS } from "@/lib/connect/providers";
@@ -8,14 +8,14 @@ import { status } from "@/lib/connect/status";
 import { PeopleSettings } from "@/components/shell/PeopleSettings";
 import { currentUser, signinRequired } from "@/lib/users";
 import { googleSigninScope, mailerState } from "@/lib/signin";
-import { saveBoard, saveIncrementality, saveSurvey, saveTargets } from "../actions/settings";
+import { saveIncrementality, saveSurvey, saveTargets } from "../actions/settings";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
 
 export default async function Settings({ searchParams }: { searchParams: SP }) {
   const [settings, syncs, conns, people, me, required, mailer, googleOk] = await Promise.all([
-    prisma.setting.findMany({ where: { key: { in: ["targets", "board_cards", "incrementality_factors", "survey_question", "attribution_model"] } } }),
+    prisma.setting.findMany({ where: { key: { in: ["targets", "incrementality_factors", "survey_question", "attribution_model"] } } }),
     prisma.syncStatus.findMany(),
     Promise.all(PROVIDERS.map((p) => status(p.id))),
     prisma.teamMember.findMany({ orderBy: { name: "asc" } }),
@@ -27,7 +27,6 @@ export default async function Settings({ searchParams }: { searchParams: SP }) {
   const mailerErr = typeof searchParams.mailer_err === "string" ? searchParams.mailer_err : null;
   const get = <T,>(k: string, d: T) => (settings.find((s) => s.key === k)?.value as T) ?? d;
   const targets = get<Record<string, number>>("targets", {});
-  const board = new Set(get<string[]>("board_cards", []));
   const inc = get<Record<string, number>>("incrementality_factors", {});
   const model = get<{ house?: Record<string, number>; surveyN?: number; ranAt?: string } | null>("attribution_model", null);
   const sync = new Map(syncs.map((s) => [s.source, s]));
@@ -81,22 +80,13 @@ export default async function Settings({ searchParams }: { searchParams: SP }) {
         </table>
       </section>
 
-      <form action={saveBoard} className="card p-4">
-        <div className="mb-2 flex items-center justify-between">
-          <h2 className="section">My board: cards pinned to the top of Summary</h2>
-          <button className="btn btn-primary">Save board</button>
+      <section className="card p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="section">Summary page layout</h2>
+          <a href="/?edit=1" className="btn btn-primary">Customize Summary</a>
         </div>
-        <div className="grid gap-x-6 gap-y-1 text-sm md:grid-cols-2 xl:grid-cols-4">
-          {SECTIONS.map((sec) => (
-            <fieldset key={sec} className="mb-2">
-              <legend className="muted mb-1 text-xs font-medium uppercase">{sec}</legend>
-              {CARDS.filter((c) => c.section === sec).map((c) => (
-                <label key={c.key} className="flex items-center gap-2"><input type="checkbox" name="card" value={c.key} defaultChecked={board.has(c.key)} />{c.label}</label>
-              ))}
-            </fieldset>
-          ))}
-        </div>
-      </form>
+        <p className="muted text-sm">Choose the number tiles, charts and tables on the Summary page, their order and their size, right on the page.</p>
+      </section>
 
       <form action={saveTargets} className="card p-4">
         <div className="mb-2 flex items-center justify-between">

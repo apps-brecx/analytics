@@ -14,12 +14,6 @@ export async function saveTargets(fd: FormData) {
   revalidatePath("/", "layout");
 }
 
-export async function saveBoard(fd: FormData) {
-  const keys = fd.getAll("card").map(String).filter((k) => CARDS.some((c) => c.key === k)).slice(0, 20);
-  await put("board_cards", keys);
-  revalidatePath("/", "layout");
-}
-
 export async function saveIncrementality(fd: FormData) {
   const out: Record<string, number> = {};
   for (const [k, v] of fd.entries()) {

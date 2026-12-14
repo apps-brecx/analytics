@@ -13,7 +13,7 @@ export async function RecordingSettings() {
   return (
     <section className="card flex flex-wrap items-center gap-x-6 gap-y-3 p-4 text-sm">
       <div>
-        <div className="font-medium">{cfg.enabled ? "● Recording is on for every visitor" : "■ Recording is paused"}</div>
+        <div className="font-medium">{cfg.enabled ? "● Recording every visitor who scrolls or taps" : "■ Recording is paused"}</div>
         <div className="muted text-xs">{st.sessions.toLocaleString()} recorded visits stored · kept {cfg.retentionDays} days · account and checkout pages never recorded</div>
       </div>
       <div className="min-w-[14rem] flex-1">

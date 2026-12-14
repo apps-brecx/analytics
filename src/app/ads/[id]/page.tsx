@@ -11,6 +11,7 @@ import { getFilters, qs } from "@/lib/filters";
 import { fmt } from "@/lib/format";
 import { adDetail } from "@/lib/records";
 import { adHref, dateShort, orderHref, usd } from "@/lib/search";
+import { InfoTip } from "@/components/ui/InfoTip";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -44,16 +45,16 @@ export default async function AdPage({ params, searchParams }: { params: { id: s
       </div>
 
       <section className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        <Tile label="Spend" value={fmt(t.spend, "money")} sub={t.clicks ? `${fmt(t.clicks, "int")} clicks, ${usd(rate(t.spend, t.clicks))} each` : undefined} />
-        <Tile label="Sales credited (our model)" value={fmt(t.revenue, "money")} sub={`${t.orders.toFixed(1)} orders, ${t.newOrders.toFixed(1)} from new customers`} />
-        <Tile label="ROAS (our model)" value={t.spend ? fmt(roas, "ratio") : "–"} sub="sales credited ÷ spend" />
-        <Tile label="Profit after ads" value={fmt(t.profit - t.spend, "money")} sub={`${fmt(t.profit, "money")} credited profit − spend`} status={t.spend && t.profit - t.spend < 0 ? "bad" : null} statusLabel="Losing money" />
-        <Tile label="Cost per order" value={t.orders ? usd(t.spend / t.orders) : "–"} sub={t.newOrders ? `${usd(t.spend / t.newOrders)} per new customer` : undefined} />
-        <Tile label={`${PLATFORM[e.platform] ?? "Platform"} claims`} value={fmt(t.platValue, "money")} sub={t.spend ? `${fmt(platRoas, "ratio")} ROAS, ${t.platPurchases.toFixed(0)} purchases` : undefined} />
+        <Tile label="Spend" info="spend" value={fmt(t.spend, "money")} sub={t.clicks ? `${fmt(t.clicks, "int")} clicks, ${usd(rate(t.spend, t.clicks))} each` : undefined} />
+        <Tile label="Sales credited (our model)" info="creditedRevenue" value={fmt(t.revenue, "money")} sub={`${t.orders.toFixed(1)} orders, ${t.newOrders.toFixed(1)} from new customers`} />
+        <Tile label="ROAS (our model)" info="roas" value={t.spend ? fmt(roas, "ratio") : "–"} sub="sales credited ÷ spend" />
+        <Tile label="Profit after ads" info="profitAfterAds" value={fmt(t.profit - t.spend, "money")} sub={`${fmt(t.profit, "money")} credited profit − spend`} status={t.spend && t.profit - t.spend < 0 ? "bad" : null} statusLabel="Losing money" />
+        <Tile label="Cost per order" info="cpa" value={t.orders ? usd(t.spend / t.orders) : "–"} sub={t.newOrders ? `${usd(t.spend / t.newOrders)} per new customer` : undefined} />
+        <Tile label={`${PLATFORM[e.platform] ?? "Platform"} claims`} info="platformClaim" value={fmt(t.platValue, "money")} sub={t.spend ? `${fmt(platRoas, "ratio")} ROAS, ${t.platPurchases.toFixed(0)} purchases` : undefined} />
       </section>
 
       <section className="card p-4">
-        <h2 className="section mb-2">Spend and credited sales by day</h2>
+        <h2 className="section mb-2">Spend and credited sales by day<InfoTip term="byDay" /></h2>
         <TrendChart data={d.series} series={[{ key: "spend", label: "Spend", color: "var(--series-2)" }, { key: "revenue", label: "Sales credited", color: "var(--series-1)" }]} height={230} />
       </section>
 
@@ -63,7 +64,7 @@ export default async function AdPage({ params, searchParams }: { params: { id: s
             <section className="card overflow-x-auto p-4">
               <h2 className="section mb-2">{CHILD[d.childLevel]} in this {LEVEL[e.level].toLowerCase()}</h2>
               <table className="data">
-                <thead><tr><th>Name</th><th className="num">Spend</th><th className="num">Clicks</th><th className="num">Orders credited</th><th className="num">Sales credited</th><th className="num">ROAS (ours)</th><th className="num">Platform ROAS</th></tr></thead>
+                <thead><tr><th>Name</th><th className="num">Spend<InfoTip term="spend" /></th><th className="num">Clicks<InfoTip term="clicks" /></th><th className="num">Orders credited<InfoTip term="creditedOrders" /></th><th className="num">Sales credited<InfoTip term="creditedRevenue" /></th><th className="num">ROAS (ours)<InfoTip term="roas" /></th><th className="num">Platform ROAS<InfoTip term="platformRoas" /></th></tr></thead>
                 <tbody>
                   {d.children.map((c) => (
                     <tr key={c.name + (c.id ?? "")}>

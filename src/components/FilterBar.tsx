@@ -12,7 +12,15 @@ const DATE_KEYS = ["range", "from", "to", "compare", "cfrom", "cto"];
 
 type Ch = { key: string; name: string; included: boolean; orderCount: number };
 const MODELS = [["house", "House"], ["markov", "Data-driven"], ["first_click", "First click"], ["last_click", "Last click"], ["last_non_direct", "Last non-direct"], ["linear", "Linear"], ["linear_paid", "Linear paid"], ["time_decay", "Time decay"], ["position", "Position based"], ["triple", "Triple Attribution"]].map(([value, label]) => ({ value, label, tip: MODEL_HELP[value as Model] }));
-const WINDOWS = [1, 7, 30, 90].map((w) => ({ value: String(w), label: `${w}-day` }));
+// How far back clicks count for an order. Separate from the model: the model splits credit,
+// the lookback window decides which clicks count at all. Applies to every model.
+const WINDOW_TIP: Record<number, string> = {
+  1: "Only clicks in the day before an order count.",
+  7: "Clicks in the 7 days before an order count. Same as Meta's default click window, for comparing with Meta.",
+  30: "Clicks in the 30 days before an order count. The default, and the same as Google Ads' default.",
+  90: "Clicks in the 90 days before an order count. Shows ads that started longer buying journeys.",
+};
+const WINDOWS = [1, 7, 30, 90].map((w) => ({ value: String(w), label: w === 1 ? "1 day" : `${w} days`, tip: `${WINDOW_TIP[w]} Applies to every model; the platform columns keep each platform's own window.` }));
 
 export function FilterBar(props: { preset: Preset; range: Range; compare: "previous_period" | "previous_year" | "custom" | "none"; compareRange: Range | null; today: string; model: string; window: number; channels: Ch[]; sets: { id: string; name: string; keys: string[] }[]; showAttribution: boolean; lead?: React.ReactNode; trail?: React.ReactNode; userId?: string | null }) {
   const router = useRouter();
@@ -88,7 +96,7 @@ export function FilterBar(props: { preset: Preset; range: Range; compare: "previ
       {props.showAttribution && (
         <>
           <Select ariaLabel="Attribution model" prefix="Model" options={MODELS} value={props.model} onChange={(v) => go({ model: v === "house" ? null : v })} />
-          <Select ariaLabel="Attribution window" prefix="Window" options={WINDOWS} value={String(props.window)} onChange={(v) => go({ window: v === "30" ? null : v })} />
+          <Select ariaLabel="Lookback window" prefix="Lookback window" options={WINDOWS} value={String(props.window)} onChange={(v) => go({ window: v === "30" ? null : v })} />
         </>
       )}
       <span className="ml-auto flex items-center gap-2">

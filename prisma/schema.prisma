@@ -122,6 +122,8 @@ model Order {
   shippingSource     String?   // veeqo_api (read from Veeqo directly) | veeqo, fbm... (as Inventory Hub reports it) | rule
   hubShippingCost    Decimal?  @db.Decimal(12, 2) // what Inventory Hub reports, kept beside the Veeqo figure as a cross-check
   paymentFees        Decimal?  @db.Decimal(12, 2)
+  channelFees        Decimal?  @db.Decimal(12, 2) // marketplace commission: Faire's own figure on the order, else the channel's fee rule
+  channelFeesSource  String?   // faire (read from the order) | rule
   gateway            String?
 
   discountCodes      String[]
@@ -312,6 +314,29 @@ model ManualSpend {
   date      DateTime @db.Date
   amount    Decimal  @db.Decimal(12, 2)
   createdAt DateTime @default(now())
+}
+
+// One affiliate conversion as the network records it (Impact "actions"): which partner, the commission
+// (payout) and the order it was for. Daily totals also go into AdStatDaily as platform "impact", so
+// commissions count as marketing spend everywhere.
+model AffiliateAction {
+  id          String    @id // "impact:<action id>"
+  source      String    // impact
+  orderRef    String?   // the order id the network has (Impact Oid)
+  orderId     String?   // our Order.id, when the reference matches one
+  partnerId   String?
+  partnerName String?
+  campaignId  String?
+  state       String    // PENDING | APPROVED | REVERSED
+  amount      Decimal   @default(0) @db.Decimal(12, 2) // sale amount the network saw
+  payout      Decimal   @default(0) @db.Decimal(12, 2) // commission to the partner
+  currency    String    @default("USD")
+  eventDate   DateTime
+  lockingDate DateTime?
+  syncedAt    DateTime  @default(now()) @updatedAt
+
+  @@index([orderId])
+  @@index([eventDate])
 }
 
 // ---------------------------------------------------------------- ads

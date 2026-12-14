@@ -14,6 +14,7 @@ import { Select } from "@/components/ui/Select";
 import { DIRECT, shippingCheck } from "@/lib/integrations/veeqo";
 import { veeqoKey } from "@/lib/connect/creds";
 import { invoiceMonths, STORE_CHANNELS } from "@/lib/integrations/fbmInvoices";
+import { InfoTip } from "@/components/ui/InfoTip";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -22,7 +23,9 @@ const CATEGORIES = ["payroll", "software", "rent", "fees", "shipping", "packagin
 const KIND_LABEL: Record<string, string> = {
   fixed_monthly: "Fixed per month", one_time: "One-time", pct_revenue: "% of net sales", per_order: "Per order", per_item: "Per item",
   payment_pct: "Payment fee % (+ fixed)", shipping_per_order: "Shipping per order (when no label cost)",
+  channel_pct: "Marketplace fee % of sales (+ fixed per order)",
 };
+const FEE_SOURCE = (v: string | null) => (v === "faire" ? "Faire, read from each order" : v === "rule" ? "Fee rule (below)" : "No fee known");
 
 export default async function Costs({ searchParams }: { searchParams: SP }) {
   const f = await getFilters(searchParams);
@@ -43,6 +46,14 @@ export default async function Costs({ searchParams }: { searchParams: SP }) {
     invoiceMonths(),
     prisma.syncStatus.findUnique({ where: { source: "fbm-invoices" } }),
   ]);
+  // Marketplace commission by sales channel and where each figure comes from.
+  const mkt = await prisma.$queryRaw<{ channel: string; source: string | null; orders: number; sales: number; fees: number; pay: number }[]>`
+    SELECT o."channelKey" channel, o."channelFeesSource" source, COUNT(*)::int orders,
+           COALESCE(SUM(o."netSales" + o."shippingCharged"), 0)::float8 sales, COALESCE(SUM(o."channelFees"), 0)::float8 fees,
+           COALESCE(SUM(o."paymentFees"), 0)::float8 pay
+      FROM "Order" o WHERE NOT o.test AND o."cancelledAt" IS NULL AND o."processedAt" >= ${b.gte} AND o."processedAt" < ${b.lt} ${ch}
+       AND o."channelKey" NOT IN ('online_store', 'shop', 'facebook_and_instagram', 'meta_ai_and_muse', 'draft_orders', 'point_of_sale')
+     GROUP BY 1, 2 ORDER BY 4 DESC`;
   const shipOrders = ship.reduce((a, r) => a + r.orders, 0), shipCost = ship.reduce((a, r) => a + r.cost, 0), shipNet = ship.reduce((a, r) => a + r.net, 0);
   const SHIP_SOURCE = (v: string | null) => (v === DIRECT ? "Veeqo (read directly)" : v === "rule" ? "Shipping rule (estimate)" : v == null ? "No label cost" : `Inventory Hub (${v})`);
   const [skus, rules, spends, hub] = await Promise.all([
@@ -156,10 +167,10 @@ export default async function Costs({ searchParams }: { searchParams: SP }) {
           <div className="space-y-2">
             <h3 className="text-sm font-medium">Cross-check: Veeqo against Inventory Hub (all time)</h3>
             <div className="kpis grid-cols-2 md:grid-cols-4">
-              <div className="card p-3"><div className="muted text-xs">Orders both report</div><div className="text-xl font-semibold">{check.both.toLocaleString()}</div><div className="muted text-xs">{check.same.toLocaleString()} agree to the cent, {check.differ.toLocaleString()} differ</div></div>
-              <div className="card p-3"><div className="muted text-xs">Total on those orders</div><div className="text-xl font-semibold">{fmt(check.veeqoTotal, "money")}</div><div className="muted text-xs">Inventory Hub says {fmt(check.hubTotal, "money")} ({check.hubTotal ? `${check.veeqoTotal >= check.hubTotal ? "+" : ""}${(((check.veeqoTotal - check.hubTotal) / check.hubTotal) * 100).toFixed(2)}%` : "–"})</div></div>
-              <div className="card p-3"><div className="muted text-xs">Only Veeqo has a cost</div><div className="text-xl font-semibold">{check.onlyVeeqo.toLocaleString()}</div><div className="muted text-xs">{fmt(check.onlyVeeqoTotal, "money")} of labels the hub did not report</div></div>
-              <div className="card p-3"><div className="muted text-xs">Only Inventory Hub has a cost</div><div className="text-xl font-semibold">{check.onlyHub.toLocaleString()}</div><div className="muted text-xs">{fmt(check.onlyHubTotal, "money")}{veeqoLoaded ? "" : " (shrinks as the history loads)"}</div></div>
+              <div className="card has-corner p-3"><div className="muted label-row text-xs"><span className="lbl">Orders both report</span><InfoTip corner term="veeqoBoth" /></div><div className="text-xl font-semibold">{check.both.toLocaleString()}</div><div className="muted text-xs">{check.same.toLocaleString()} agree to the cent, {check.differ.toLocaleString()} differ</div></div>
+              <div className="card has-corner p-3"><div className="muted label-row text-xs"><span className="lbl">Total on those orders</span><InfoTip corner term="veeqoTotal" /></div><div className="text-xl font-semibold">{fmt(check.veeqoTotal, "money")}</div><div className="muted text-xs">Inventory Hub says {fmt(check.hubTotal, "money")} ({check.hubTotal ? `${check.veeqoTotal >= check.hubTotal ? "+" : ""}${(((check.veeqoTotal - check.hubTotal) / check.hubTotal) * 100).toFixed(2)}%` : "–"})</div></div>
+              <div className="card has-corner p-3"><div className="muted label-row text-xs"><span className="lbl">Only Veeqo has a cost</span><InfoTip corner term="onlyVeeqo" /></div><div className="text-xl font-semibold">{check.onlyVeeqo.toLocaleString()}</div><div className="muted text-xs">{fmt(check.onlyVeeqoTotal, "money")} of labels the hub did not report</div></div>
+              <div className="card has-corner p-3"><div className="muted label-row text-xs"><span className="lbl">Only Inventory Hub has a cost</span><InfoTip corner term="onlyHub" /></div><div className="text-xl font-semibold">{check.onlyHub.toLocaleString()}</div><div className="muted text-xs">{fmt(check.onlyHubTotal, "money")}{veeqoLoaded ? "" : " (shrinks as the history loads)"}</div></div>
             </div>
             <p className="muted text-xs">
               {check.labels.toLocaleString()} labels read from Veeqo{check.first && check.last ? ` (${check.first.toISOString().slice(0, 10)} to ${check.last.toISOString().slice(0, 10)})` : ""}; {check.matchedLabels.toLocaleString()} belong to a Shopify order here.
@@ -182,6 +193,25 @@ export default async function Costs({ searchParams }: { searchParams: SP }) {
             )}
           </div>
         )}
+      </section>
+
+      <section className="card p-4">
+        <h2 className="section mb-2">Marketplace fees</h2>
+        <p className="muted mb-2 text-xs">What each marketplace keeps from a sale. Faire writes its commission and payment fee on every order, so those are exact. For the others, add a &quot;Marketplace fee %&quot; rule below with the channel key.</p>
+        <table className="data">
+          <thead><tr><th>Sales channel</th><th>Where the fee comes from</th><th className="num">Orders</th><th className="num">Sales + shipping</th><th className="num">Commission</th><th className="num">Payment fees</th><th className="num">% of sales</th></tr></thead>
+          <tbody>
+            {mkt.map((r) => (
+              <tr key={`${r.channel}-${r.source}`}>
+                <td>{r.channel}</td><td className={r.source ? "" : "muted"}>{FEE_SOURCE(r.source)}</td>
+                <td className="num">{r.orders.toLocaleString()}</td><td className="num">{fmt(r.sales, "money")}</td>
+                <td className="num">{r.source ? fmt(r.fees, "money") : "–"}</td><td className="num">{r.pay ? fmt(r.pay, "money") : "–"}</td>
+                <td className="num">{r.sales && (r.fees || r.pay) ? `${(((r.fees + r.pay) / r.sales) * 100).toFixed(1)}%` : "–"}</td>
+              </tr>
+            ))}
+            {!mkt.length && <tr><td colSpan={7} className="muted">No marketplace orders in this range.</td></tr>}
+          </tbody>
+        </table>
       </section>
 
       <section className="card p-4">
@@ -216,7 +246,7 @@ export default async function Costs({ searchParams }: { searchParams: SP }) {
       </section>
 
       <section className="card p-4">
-        <h2 className="section mb-2">Marketing spend without an API (influencer fees, podcasts)</h2>
+        <h2 className="section mb-2">Marketing spend without an API (Shop Campaigns, Shopify Email, influencer fees)</h2>
         <table className="data mb-3">
           <thead><tr><th>Date</th><th>Channel</th><th>What</th><th className="num">Amount</th><th></th></tr></thead>
           <tbody>
@@ -229,7 +259,7 @@ export default async function Costs({ searchParams }: { searchParams: SP }) {
         </table>
         <form action={addManualSpend} className="flex flex-wrap items-end gap-2 text-sm">
           <DateField name="date" today={f.today} required ariaLabel="Date of the spend" />
-          <Select name="channel" ariaLabel="Channel" options={Object.entries(MARKETING_CHANNELS).filter(([, v]) => !v.platform || v.platform === null).map(([k, v]) => ({ value: k, label: v.label }))} />
+          <Select name="channel" ariaLabel="Channel" options={Object.entries(MARKETING_CHANNELS).filter(([k, v]) => !v.platform || k === "email" || k === "sms").map(([k, v]) => ({ value: k, label: v.label }))} />
           <input name="label" placeholder="e.g. @creator flat fee" className="input" />
           <input name="amount" type="number" step="0.01" required placeholder="$" className="input w-28" />
           <button className="btn btn-primary">Add</button>

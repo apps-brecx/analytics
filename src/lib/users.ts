@@ -20,6 +20,7 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { prisma } from "./db";
 import { isDayKey } from "./days";
 import { PRESETS } from "./tz";
+import { personalLayoutKey } from "./home-layout";
 
 // React's per-request memo (exists in Next's server build; plain pass-through elsewhere, e.g. tests).
 const cache: <T extends (...a: never[]) => unknown>(f: T) => T = (React as unknown as { cache?: <T>(f: T) => T }).cache ?? ((f) => f);
@@ -158,8 +159,8 @@ async function adoptBrowserLayout(userId: string) {
   const viewer = cookies().get("sa_viewer")?.value;
   if (!viewer || !/^[\w-]{6,64}$/.test(viewer)) return;
   const [mine, browser] = await Promise.all([
-    prisma.setting.findUnique({ where: { key: `home_layout:${userId}` } }),
-    prisma.setting.findUnique({ where: { key: `home_layout:b_${viewer}` } }),
+    prisma.setting.findUnique({ where: { key: personalLayoutKey(userId) } }),
+    prisma.setting.findUnique({ where: { key: personalLayoutKey(`b_${viewer}`) } }),
   ]);
-  if (!mine && browser) await prisma.setting.create({ data: { key: `home_layout:${userId}`, value: browser.value as object } }).catch(() => {});
+  if (!mine && browser) await prisma.setting.create({ data: { key: personalLayoutKey(userId), value: browser.value as object } }).catch(() => {});
 }

@@ -34,7 +34,7 @@ export default async function Connections({ searchParams }: { searchParams: SP }
     <Shell path="/connections" sp={searchParams}>
       <div>
         <h1 className="page">Connections</h1>
-        <p className="muted mt-1 text-sm">{connected} of {facing.length} connected. Press Connect, sign in on the platform&apos;s own page and approve. That&apos;s it. Veeqo has no sign-in page for this, so it takes a key pasted once.</p>
+        <p className="muted mt-1 text-sm">{connected} of {facing.length} connected. Press Connect, sign in on the platform&apos;s own page and approve. That&apos;s it. Veeqo and Impact have no sign-in page for this, so each takes a key pasted once.</p>
       </div>
 
       {err && <div role="alert" className="card border-[var(--bad-text)] p-3 text-sm text-[var(--bad-text)]">{err}</div>}

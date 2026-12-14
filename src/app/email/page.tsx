@@ -10,6 +10,7 @@ import { MODEL_LABELS } from "@/lib/attribution";
 import { prisma } from "@/lib/db";
 import { eachDay, utcBounds, STORE_TZ } from "@/lib/tz";
 import { fmt } from "@/lib/format";
+import { InfoTip } from "@/components/ui/InfoTip";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -67,21 +68,21 @@ export default async function Email({ searchParams }: { searchParams: SP }) {
           <section key={c} className="space-y-2">
             <h2 className="section">{c === "email" ? "Email" : "SMS"}</h2>
             <div className="kpis grid-cols-2 md:grid-cols-4 xl:grid-cols-8">
-              <Stat label="Sends" v={fmt(rec, "int")} />
-              {c === "email" && <Stat label="Open rate" v={rec ? fmt(sum(c, "opens") / rec, "pct") : "–"} hint="Apple Mail inflates opens" />}
-              <Stat label="Click rate" v={rec ? fmt(sum(c, "clicks") / rec, "pct") : "–"} />
-              <Stat label="Unsubscribe rate" v={rec ? fmt(sum(c, "unsubscribes") / rec, "pct") : "–"} />
-              <Stat label="Klaviyo says it drove" v={fmt(kRev, "money")} />
-              <Stat label="We credit" v={fmt(hRev, "money")} hint={kRev && hRev ? `Klaviyo claims ${fmt(kRev / hRev, "ratio")}` : undefined} />
-              <Stat label="Credited per 1,000 sends" v={rec ? fmt((hRev / rec) * 1000, "money") : "–"} />
-              <Stat label="Share of net sales" v={net ? fmt(hRev / net, "pct") : "–"} />
+              <Stat label="Sends" v={fmt(rec, "int")} info="sends" />
+              {c === "email" && <Stat label="Open rate" v={rec ? fmt(sum(c, "opens") / rec, "pct") : "–"} hint="Apple Mail inflates opens" info="openRate" />}
+              <Stat label="Click rate" v={rec ? fmt(sum(c, "clicks") / rec, "pct") : "–"} info="clickRate" />
+              <Stat label="Unsubscribe rate" v={rec ? fmt(sum(c, "unsubscribes") / rec, "pct") : "–"} info="unsubRate" />
+              <Stat label="Klaviyo says it drove" v={fmt(kRev, "money")} info="klaviyoClaim" />
+              <Stat label="We credit" v={fmt(hRev, "money")} hint={kRev && hRev ? `Klaviyo claims ${fmt(kRev / hRev, "ratio")}` : undefined} info="weCredit" />
+              <Stat label="Credited per 1,000 sends" v={rec ? fmt((hRev / rec) * 1000, "money") : "–"} info="creditedPer1000" />
+              <Stat label="Share of net sales" v={net ? fmt(hRev / net, "pct") : "–"} info="shareOfNetSales" />
             </div>
           </section>
         );
       })}
 
       <section className="card p-4">
-        <h2 className="section mb-2">Klaviyo&apos;s claim vs what we credit, by day</h2>
+        <h2 className="section mb-2">Klaviyo&apos;s claim vs what we credit, by day<InfoTip label="Klaviyo's claim vs what we credit" text="Klaviyo claim = Klaviyo's own revenue for each day (campaigns on their send day, flows on the day each message went out). Credited = email + SMS share of real orders by our model, on the order date." /></h2>
         <TrendChart data={chart} series={[{ key: "claim", label: "Klaviyo claim", color: "var(--series-2)" }, { key: "credited", label: "Credited (email + SMS)", color: "var(--series-1)" }]} />
         <p className="muted mt-1 text-xs">Klaviyo counts any order within 5 days of an open or click, so it claims sales other channels drove too.</p>
       </section>
@@ -90,7 +91,7 @@ export default async function Email({ searchParams }: { searchParams: SP }) {
         <section key={title as string} className="card overflow-x-auto p-4">
           <h2 className="section mb-2">{title as string}</h2>
           <table className="data">
-            <thead><tr><th>Name</th><th>Type</th>{title === "Campaigns" && <th>Sent</th>}<th className="num">Sends</th><th className="num">Open rate</th><th className="num">Click rate</th><th className="num">Unsub rate</th><th className="num">Orders (Klaviyo)</th><th className="num">Revenue (Klaviyo)</th><th className="num">Per 1,000 sends</th></tr></thead>
+            <thead><tr><th>Name</th><th>Type</th>{title === "Campaigns" && <th>Sent</th>}<th className="num">Sends<InfoTip term="sends" /></th><th className="num">Open rate<InfoTip term="openRate" /></th><th className="num">Click rate<InfoTip term="clickRate" /></th><th className="num">Unsub rate<InfoTip term="unsubRate" /></th><th className="num">Orders (Klaviyo)<InfoTip term="klaviyoOrders" /></th><th className="num">Revenue (Klaviyo)<InfoTip term="klaviyoRevenue" /></th><th className="num">Per 1,000 sends<InfoTip term="klaviyoPer1000" /></th></tr></thead>
             <tbody>
               {(list as typeof rows).map((r) => (
                 <tr key={r.kind + r.externalId + r.channel}>

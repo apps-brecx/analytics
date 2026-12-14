@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { requireOwner } from "@/lib/connect/owner";
 import { checkCode, sendCode } from "@/lib/signin";
+import { personalLayoutKey } from "@/lib/home-layout";
 import { SESSION_COOKIE, cleanEmail, cleanName, currentUser, safeNext, signinRequired, startSession } from "@/lib/users";
 
 type Result = { ok: boolean; error?: string };
@@ -42,7 +43,7 @@ export async function removePerson(id: string): Promise<Result> {
   const me = await currentUser();
   if (me?.id === id && (await signinRequired())) return fail("You can't remove yourself while sign-in is required. Turn it off first, or ask someone else.");
   await prisma.$transaction([
-    prisma.setting.deleteMany({ where: { OR: [{ key: { startsWith: `user:${id}:` } }, { key: `home_layout:${id}` }] } }),
+    prisma.setting.deleteMany({ where: { OR: [{ key: { startsWith: `user:${id}:` } }, { key: personalLayoutKey(id) }] } }),
     prisma.teamMember.deleteMany({ where: { id } }),
   ]);
   revalidatePath("/", "layout");

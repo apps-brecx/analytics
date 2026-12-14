@@ -1,0 +1,310 @@
+// What every number in the dashboard means, in one place, so the same number is explained the same way on
+// every page. The info icons (components/ui/InfoTip) read from here, and the Summary cards (CARDS in
+// metrics.ts) take their explanation from here too. Keep this file free of server-only imports: the icons
+// render in the browser.
+//
+// Each entry: label (the name), what (one plain sentence), how (the formula, as the code works it out),
+// from (where the data comes from and which day it is counted on). When a calculation changes in the code,
+// change its words here in the same commit.
+
+export type Term = { label: string; what: string; how?: string; from?: string };
+
+// Shared phrases, so the date rules read the same everywhere.
+const LEDGER = "From Shopify's sales records, counted on the day each sale, edit or refund happened (the same rule as Shopify's own sales reports). Only the sales channels picked at the top.";
+const ORDER_DAY = "Counted on the day each order was placed, from orders in the sales channels picked at the top. Cancelled orders carry no cost.";
+const ADS = "From each ad platform's own reports, by the day the platform shows it in its ad account.";
+const PIXEL = "From our own tracking on syruvia.com (started Dec 9, 2026), real people only: known bots and one-page scraper visits are left out. Counted on the day the visit started (store time).";
+const CREDIT = "From our attribution: each order placed in these dates (not cancelled, picked sales channels) is shared between the channels clicked before it (our tracking's visits, or Shopify's record of the visit when our tracking missed it), using the model picked at the top. Counted on the order date.";
+const KLAVIYO = "From Klaviyo's own reports. Campaigns count on the day they were sent; flows on the day each message went out.";
+const PLAT_CLAIM = "The platform's own count: it includes people who only saw an ad without clicking, and platforms don't know about each other, so the same order can be claimed by several of them.";
+
+const base = {
+  // ------------------------------------------------------------ store (Summary cards)
+  totalSales: { label: "Total sales", what: "Everything customers were charged: net sales plus shipping and taxes.", how: "Net sales + shipping charged + taxes + duties and other fees.", from: LEDGER },
+  netSales: { label: "Net sales", what: "Product sales after discounts and returns, before shipping and tax.", how: "Gross sales − discounts − returns. Gift cards are not sales.", from: LEDGER },
+  grossSales: { label: "Gross sales", what: "Product sales at full price, before discounts and returns.", how: "Each line's price × quantity.", from: LEDGER },
+  orders: { label: "Orders", what: "Orders that sold at least one product, counted the way Shopify counts them.", how: "Orders placed in these dates with a product on them. An order cancelled later still counts here; its refund shows under Returns.", from: LEDGER },
+  aov: { label: "AOV (average order value)", what: "The average net sales per order.", how: "Net sales ÷ orders worth more than $0 placed in these dates.", from: LEDGER },
+  unitsPerOrder: { label: "Units per order", what: "How many items an average order has.", how: "Units sold ÷ orders.", from: LEDGER },
+  units: { label: "Units sold", what: "Items sold, less items returned.", how: "Sum of quantities sold − quantities refunded.", from: LEDGER },
+  newCustomers: { label: "New customers", what: "Customers placing their first order with the store.", how: "Customers whose order in these dates is their first order on any sales channel (Shopify's own count).", from: ORDER_DAY },
+  returningCustomers: { label: "Returning customers", what: "Customers who had ordered before and ordered again.", how: "Customers with an order in these dates that is not their first.", from: ORDER_DAY },
+  newRevenue: { label: "New-customer revenue", what: "Net sales from first orders.", how: "Net sales of orders that are the customer's first order.", from: LEDGER },
+  returningRevenue: { label: "Returning revenue", what: "Net sales from repeat orders.", how: "Net sales of orders that are not the customer's first.", from: LEDGER },
+  discounts: { label: "Discounts", what: "Money taken off products by discount codes and automatic discounts.", how: "Line discounts. Free-shipping discounts are taken off shipping charged instead.", from: LEDGER },
+  returns: { label: "Returns", what: "Money refunded for products, on the day of the refund.", how: "Refunded products and refund adjustments (cancellations show here when refunded).", from: LEDGER },
+  refundRate: { label: "Refund rate", what: "The share of gross sales that was refunded.", how: "Returns ÷ gross sales.", from: LEDGER },
+  shippingCharged: { label: "Shipping charged", what: "What customers paid for shipping.", how: "Shipping on orders, after free-shipping discounts and shipping refunds.", from: LEDGER },
+  taxes: { label: "Taxes", what: "Sales tax collected. It is passed on to the state, so it is not counted in profit.", how: "Taxes on orders, less refunded tax.", from: LEDGER },
+
+  // ------------------------------------------------------------ profit
+  cogs: { label: "COGS (product cost)", what: "What the products sold cost the business.", how: "Each line's unit cost × quantity, using the cost that was in effect on the order date.", from: `Costs from Inventory Hub (or entered on the Costs page). ${ORDER_DAY}` },
+  grossProfit: { label: "Gross profit", what: "What is left of sales after product cost.", how: "Net sales + shipping charged − COGS.", from: "Sales counted on the day they happened, costs on the order date." },
+  grossMargin: { label: "Gross margin", what: "Gross profit as a share of what was charged for products and shipping.", how: "Gross profit ÷ (net sales + shipping charged)." },
+  shippingCost: { label: "Shipping cost", what: "What the store paid for shipping labels.", how: "The price paid for each label in Veeqo (else Inventory Hub's figure, else the shipping rule on the Costs page), plus each order's share of what UPS, Amazon Shipping and USPS billed above or below those prices that month (carrier invoices in FBM).", from: ORDER_DAY },
+  paymentFees: { label: "Payment fees", what: "What the payment processor kept from each order.", how: "Shopify Payments' actual fee; for Faire orders, Faire's payment processing fee written on the order; for other gateways, the fee rule on the Costs page.", from: ORDER_DAY },
+  channelFees: { label: "Marketplace fees", what: "What marketplaces such as Faire, Target+, Temu, Shein and Etsy kept from each sale as their commission.", how: "Faire's commission as written on each Faire order; for other marketplaces, the marketplace fee % rule on the Costs page.", from: ORDER_DAY },
+  adSpend: { label: "Ad spend", what: "Total spent on advertising.", how: "Meta + Google Ads + TikTok spend + Impact affiliate commissions + spend typed in on the Costs page.", from: ADS },
+  cmBeforeAds: { label: "Contribution before ads", what: "Profit from orders before any ad spend.", how: "Gross profit − shipping cost − payment fees − marketplace fees." },
+  contribution: { label: "Contribution margin", what: "Profit after the costs that come with every order and after ads, before overheads.", how: "Gross profit − shipping cost − payment fees − marketplace fees − ad spend." },
+  expenses: { label: "Custom expenses", what: "Overheads and other costs entered on the Costs page.", how: "Monthly costs spread evenly by day, one-time costs on their date, % of revenue, per-order and per-item costs." },
+  netProfit: { label: "Net profit", what: "What the business kept after every cost the dashboard knows about.", how: "Contribution margin − custom expenses." },
+  netMargin: { label: "Net margin", what: "Net profit as a share of net sales.", how: "Net profit ÷ net sales." },
+  profitPerOrder: { label: "Profit per order", what: "Net profit spread over every order.", how: "Net profit ÷ orders." },
+  costCoverage: { label: "COGS coverage", what: "How much of the sales have a product cost on file. Below 100% means profit reads too high.", how: "1 − (net sales of orders with a line that has no cost ÷ net sales)." },
+
+  // ------------------------------------------------------------ marketing efficiency
+  mer: { label: "MER (marketing efficiency)", what: "Sales for every $1 of ad spend, from all sources together.", how: "Net sales (picked sales channels) ÷ total ad spend.", from: "Not attribution: it doesn't matter which ad gets credit." },
+  ncroas: { label: "New-customer ROAS", what: "First-order sales for every $1 of ad spend.", how: "New-customer revenue ÷ ad spend." },
+  cac: { label: "CAC (cost per customer)", what: "Ad spend for every customer who ordered.", how: "Ad spend ÷ customers who ordered in these dates (new and returning)." },
+  ncac: { label: "New-customer CAC", what: "Ad spend for every new customer.", how: "Ad spend ÷ new customers." },
+  poas: { label: "POAS (profit on ad spend)", what: "Order profit for every $1 of ad spend. Above 1 means ads paid for themselves.", how: "(Gross profit − shipping cost − payment fees − marketplace fees) ÷ ad spend." },
+  breakEvenRoas: { label: "Break-even ROAS", what: "The ROAS needed for ads to pay for themselves, given today's margins.", how: "Net sales ÷ contribution before ads (that is, 1 ÷ the margin left after product, shipping and fees)." },
+
+  // ------------------------------------------------------------ website (Summary cards)
+  visitors: { label: "Visitors", what: "Different people who visited the site.", how: "Unique visitors (one per browser) with at least one visit.", from: PIXEL },
+  newVisitors: { label: "New visitors", what: "Visitors seen for the first time in these dates.", how: "Visitors whose first visit is in these dates.", from: PIXEL },
+  sessions: { label: "Sessions (visits)", what: "Visits to the site.", how: "A new visit starts after 30 minutes without activity, or when someone comes back from a new ad or link.", from: PIXEL },
+  buyers: { label: "Buyers", what: "Visitors who placed an order.", how: "Visitors with a visit that ended in a purchase.", from: PIXEL },
+  visitorToBuyer: { label: "Visitor to buyer", what: "The share of visitors who bought.", how: "Buyers ÷ visitors.", from: PIXEL },
+  sessionCvr: { label: "Session conversion", what: "The share of visits that ended in a purchase.", how: "Visits with a purchase ÷ visits.", from: PIXEL },
+  atcRate: { label: "Add-to-cart rate", what: "The share of visits where something went in the cart.", how: "Visits with an add to cart ÷ visits.", from: PIXEL },
+  checkoutRate: { label: "Checkout start rate", what: "The share of visits that reached checkout.", how: "Visits that started checkout ÷ visits.", from: PIXEL },
+  checkoutCompletion: { label: "Checkout completion", what: "How many started checkouts turned into orders.", how: "Visits with a purchase ÷ visits that started checkout.", from: PIXEL },
+  bounceRate: { label: "Bounce rate", what: "Visits that left almost straight away.", how: "Visits with one page and under 10 seconds of activity ÷ visits.", from: PIXEL },
+  pagesPerSession: { label: "Pages per session", what: "How many pages an average visit sees.", how: "Page views ÷ visits.", from: PIXEL },
+  avgEngagedSec: { label: "Avg engaged time", what: "Time an average visit actually spent looking at the site.", how: "Time the tab was open and in front ÷ visits (a hidden tab doesn't count).", from: PIXEL },
+
+  // ------------------------------------------------------------ email & SMS (Summary cards)
+  emailRevenue: { label: "Email revenue (Klaviyo-reported)", what: "Sales Klaviyo says its emails drove.", how: "Klaviyo's conversion value for emails: orders placed within its attribution window after an open or click. Opens count, so it over-claims.", from: KLAVIYO },
+  smsRevenue: { label: "SMS revenue (Klaviyo-reported)", what: "Sales Klaviyo says its texts drove.", how: "Klaviyo's conversion value for SMS: orders placed within its attribution window after a text.", from: KLAVIYO },
+  emailClicks: { label: "Email clicks", what: "People who clicked a link in an email.", how: "Unique clicks on campaigns and flows (one per person per email).", from: KLAVIYO },
+  emailRecipients: { label: "Emails delivered", what: "How many emails were sent out.", how: "Recipients of campaigns and flows.", from: KLAVIYO },
+
+  // ------------------------------------------------------------ attribution and ads (used on many pages)
+  spend: { label: "Spend", what: "What was spent on ads.", how: "Spend from the ad platforms, plus spend typed in on the Costs page for channels with no connection.", from: ADS },
+  creditedRevenue: { label: "Sales credited (our model)", what: "The part of real sales our attribution gives to this channel, campaign or ad.", how: "Each order's net sales × the share of credit it gets. Every order counts once in total, so these add up to real sales (except Triple Attribution).", from: CREDIT },
+  creditedOrders: { label: "Orders credited", what: "Orders credited by our model. Can be a fraction: an order shared by two channels counts 0.5 for each.", how: "Sum of each order's share of credit.", from: CREDIT },
+  newOrdersCredited: { label: "New-customer orders (NC)", what: "Credited orders that were the customer's first order.", how: "Sum of credit on first orders. Can be a fraction.", from: CREDIT },
+  roas: { label: "ROAS (our model)", what: "Sales credited for every $1 spent on ads.", how: "Sales credited by our model ÷ spend.", from: CREDIT },
+  ncRoas: { label: "New-customer ROAS (NC ROAS)", what: "First-order sales credited for every $1 spent.", how: "Credited sales from first orders ÷ spend.", from: CREDIT },
+  cpa: { label: "CPA (cost per order)", what: "Spend for every credited order.", how: "Spend ÷ orders credited.", from: CREDIT },
+  ncCpa: { label: "NC CPA (cost per new customer)", what: "Spend for every credited new customer.", how: "Spend ÷ new-customer orders credited.", from: CREDIT },
+  profitAfterAds: { label: "Profit after ads", what: "Profit from the credited orders, after paying for the ads.", how: "Credited profit − spend. Credited profit = each order's (net sales + shipping charged − product cost − shipping label − payment fee) × its share of credit.", from: CREDIT },
+  creditedProfit: { label: "Profit credited", what: "Profit from the orders credited to this channel, before any ad spend.", how: "Each order's (net sales + shipping charged − product cost − shipping label − payment fee) × its share of credit.", from: CREDIT },
+  platformClaim: { label: "Platform claim", what: "The sales Meta, Google Ads, TikTok or Klaviyo say they drove.", how: "Purchase value from the platform's own reports. Meta: 7-day click + 1-day view. Google: purchase conversions by conversion date. Klaviyo: its own attribution window.", from: PLAT_CLAIM },
+  platformRoas: { label: "Platform ROAS", what: "ROAS as the ad platform reports it.", how: "The platform's own purchase value ÷ spend.", from: PLAT_CLAIM },
+  overClaim: { label: "Over-claim", what: "How many times more the platform claims than our model credits it.", how: "Platform claim ÷ sales credited by our model. 1.0x = they agree." },
+  overReported: { label: "Over-reported", what: "How much more a platform reports for itself than our model credits it.", how: "(Platform claim ÷ sales credited − 1), as a percentage." },
+  ctr: { label: "CTR (click-through rate)", what: "The share of ad views that led to a click.", how: "Clicks ÷ impressions. Meta counts link clicks only; Google and TikTok use their own click count.", from: ADS },
+  cpm: { label: "CPM", what: "The cost of 1,000 ad views.", how: "Spend ÷ impressions × 1,000.", from: ADS },
+  cpc: { label: "CPC (cost per click)", what: "The cost of one click on an ad.", how: "Spend ÷ clicks.", from: ADS },
+  clicks: { label: "Clicks", what: "Clicks on the ad, as the platform counts them.", how: "Meta: link clicks. Google and TikTok: their own click count.", from: ADS },
+  hookRate: { label: "Hook rate", what: "How often a video ad stopped the scroll.", how: "3-second video views ÷ impressions (TikTok reports 2-second views).", from: ADS },
+  watchedToEnd: { label: "Watched to end", what: "How many people who started the video watched all of it.", how: "Full views ÷ 3-second views.", from: ADS },
+  verdict: { label: "Verdict", what: "A quick read on each ad.", how: "Too early = under $50 spend. Tiring = CTR in its last 7 days is 30%+ below its first 7 (needs 14 days with views). Winner = ROAS 30%+ above the average of the ads shown. Losing = under half the average." },
+  modelColumns: { label: "Same sales, every model", what: "The same real orders, credited by each attribution model side by side, so you can see which channels start journeys and which close them.", how: "Each model column adds up to real net sales, except Triple Attribution, which gives every clicked channel the whole order.", from: CREDIT },
+  timeToConvert: { label: "Time from first visit to purchase", what: "How long buyers took from their first tracked visit to ordering.", how: "Orders grouped by days between the first tracked visit and the order.", from: "Only orders our tracking saw. Counted on the order date." },
+
+  // ------------------------------------------------------------ attribution page headline
+  attrSpend: { label: "Spend", what: "Total ad spend on every channel shown below.", how: "Sum of spend across channels (or campaigns/ads when you drill in).", from: ADS },
+  attrRevenue: { label: "Revenue credited", what: "Real sales shared out by the model picked at the top.", how: "Sum of credited sales in the table below. Adds up to net sales of orders placed in these dates, except under Triple Attribution.", from: CREDIT },
+  blendedRoas: { label: "Blended ROAS", what: "All credited sales for every $1 of all ad spend.", how: "Revenue credited ÷ spend, over every row in the table.", from: CREDIT },
+  platformsClaim: { label: "Platforms claim", what: "What the platforms say they drove, added together.", how: "Sum of each platform's own purchase value.", from: PLAT_CLAIM },
+
+  // ------------------------------------------------------------ journeys
+  ordersWithJourney: { label: "Orders with a journey", what: "Orders where our tracking saw at least one visit before the order.", how: "Orders placed in these dates (not cancelled) with a tracked visit in the click window before the order, on any of the shopper's linked browsers.", from: "From our tracking (started Dec 9, 2026). Orders our tracking did not see are shown separately." },
+  touchpointsPerOrder: { label: "Touchpoints per order", what: "How many tracked visits came before an average order.", how: "Tracked visits in the click window ÷ orders with a journey." },
+  daysFromFirstTouch: { label: "Days from first touch", what: "Average time from the first tracked visit to the order.", how: "Days between the first visit in the click window and the order, averaged over orders with a journey." },
+  boughtOnFirstTouch: { label: "Bought on first touch", what: "Orders that came from a single visit.", how: "Orders with exactly one tracked visit ÷ orders with a journey." },
+  distinctPaths: { label: "Distinct paths", what: "How many different channel sequences led to orders.", how: "Count of different paths, with back-to-back repeats of the same channel merged." },
+  paths: { label: "Most common paths to purchase", what: "The order in which channels were visited before buying.", how: "Each order's tracked visits in the click window, by channel, repeats merged. Share = orders with this path ÷ orders with a journey. Avg days = from first visit to the order." },
+  firstLast: { label: "Who starts and who closes", what: "Where journeys begin (rows) and which channel was the last visit before buying (columns).", how: "Count of orders for each first-visit and last-visit channel pair." },
+
+  // ------------------------------------------------------------ customers
+  customersOrdered: { label: "Customers who ordered", what: "Different customers with an order in these dates.", how: "Unique Shopify customers with an order placed in these dates (orders without a customer record are left out).", from: ORDER_DAY },
+  repeatRateAllTime: { label: "Repeat rate (all time)", what: "The share of all customers who ever ordered twice or more.", how: "Customers with a 2nd order ÷ all customers, all time, picked sales channels, cancelled orders left out." },
+  daysTo2nd: { label: "Days to 2nd order", what: "The typical wait between a customer's first and second order.", how: "Median days from first to second order, over every customer who has a second order (all time)." },
+  customerCac: { label: "New customer cost (CAC)", what: "Ad spend for every new customer.", how: "All ad spend in these dates ÷ new customers in these dates.", from: ADS },
+  expectedYearValue: { label: "Expected 1-year value", what: "Average net sales a customer brings in their first year, first order included.", how: "From customers whose first order is over a year old (needs 50). Until there are 50, the 90-day value × 1.6." },
+  yearProfitToCac: { label: "1-year profit : CAC", what: "Whether a new customer earns back what it cost to win them within a year.", how: "1-year profit per customer ÷ CAC. Profit here = net sales − product cost − shipping label − payment fee (shipping charged not added). Same 1-year rule as Expected 1-year value." },
+  salesCurve: { label: "Sales per customer over time", what: "Average net sales a customer has brought by each point after their first order.", how: "Each point only counts customers whose first order is at least that long ago, so young customers don't pull it down." },
+  cohorts: { label: "Monthly cohorts", what: "Customers grouped by the month of their first order, followed month by month.", how: "Sales view: running total of net sales per customer. % view: share of the group that ordered in that month (M0 = the first month)." },
+  customerGroups: { label: "Customer groups", what: "Every customer sorted by how recently and how often they buy and how much they spend.", how: "Lost = nothing in a year. Champions = 3+ orders, last within 60 days, top 40% by spend. Loyal = 2+ orders, last within 90 days. At risk = 2+ orders, nothing in 90 days. Then one-order customers by days since: Promising new (≤30), Needs a nudge (≤90), One and done." },
+  channelValue: { label: "Which channels bring customers worth the most", what: "New customers split by the channel credited with their first order, and what they were worth after 90 days.", how: "Customers whose first order was 90 days to 15 months ago. Credit by the model picked at the top." },
+
+  // ------------------------------------------------------------ lifetime value by source
+  ltvCustomers: { label: "New customers counted", what: "New customers old enough to have the full window after their first order.", how: "Customers whose first order (earliest not cancelled, any sales channel) is on a picked sales channel and at least the chosen number of days old." },
+  ltvFirstOrder: { label: "First order", what: "Average net sales of the first order.", how: "Net sales of first orders ÷ customers." },
+  ltvSales: { label: "Sales by day N", what: "Average net sales per customer within the chosen days, first order included.", how: "All their orders' net sales on the picked sales channels within the window ÷ customers." },
+  ltvProfit: { label: "Profit by day N", what: "Average profit per customer within the chosen days, before ad spend.", how: "Net sales + shipping charged − product cost − shipping labels − payment fees, over the window ÷ customers. Products with no cost count as $0." },
+  ltvRepeat: { label: "Ordered again", what: "The share who placed another order within the window.", how: "Customers with a 2nd order within the window ÷ customers." },
+  ltvMultiple: { label: "Value vs first order", what: "How much more a customer is worth than their first order.", how: "Sales by day N ÷ first order." },
+  ltvOrdersEach: { label: "Orders each", what: "Average orders per customer within the window.", how: "Orders within the window ÷ customers." },
+  ltvCac: { label: "Ad spend per new customer", what: "Platform spend for every new customer whose first visit came from its ads.", how: "Platform spend ÷ new customers it brought in, counting from the first day the dashboard has its spend." },
+
+  // ------------------------------------------------------------ reorder timing
+  reorderProducts: { label: "Products with reorder timing", what: "Products with enough repeat purchases to trust their timing.", how: "Products with at least 20 reorders seen." },
+  typicalReorderDays: { label: "Typical days to reorder", what: "How long products usually last, across the trusted products.", how: "The middle value of each product's median days to reorder." },
+  dueSoon: { label: "Due soon", what: "Customers whose usual reorder time comes up soon.", how: "Last purchase of a product + that product's days to reorder falls in the chosen next days. Each customer shows once." },
+  overdue: { label: "Overdue up to 30 days", what: "Customers past their usual reorder time, by up to 30 days.", how: "Last purchase + days to reorder fell in the last 30 days." },
+  daysToReorder: { label: "Days to reorder", what: "How long a product lasts for customers who come back for it.", how: "Median days from one purchase of the product to the same customer's next purchase of it. Gaps under 2 days are left out as top-ups." },
+  usualRange: { label: "Usual range", what: "Where the middle half of reorders fall.", how: "25th to 75th percentile of days to reorder." },
+  daysPerUnit: { label: "Days per unit", what: "How long one unit lasts.", how: "Days to reorder ÷ how many they bought the time before." },
+  usualQty: { label: "Usual quantity", what: "How many units customers usually buy at once.", how: "Median quantity per purchase." },
+  rebuy180: { label: "Bought again within 180 days", what: "How many buyers come back for it within six months.", how: "Of customers whose first purchase of it is at least 180 days old, the share who bought it again within 180 days." },
+  nextAny: { label: "Next order of anything", what: "How soon buyers place their next order, of any product.", how: "Median days from buying this to the customer's next order." },
+
+  // ------------------------------------------------------------ funnel / site
+  visitorBuyerRate: { label: "Visitor → buyer", what: "The share of visitors who bought.", how: "Visitors with a purchase ÷ visitors.", from: "From our tracking, bots left out. Counted on the day the visit started." },
+  newVisitorsBought: { label: "New visitors who bought", what: "The share of first-time visitors who bought in these dates.", how: "New visitors with a purchase ÷ new visitors (first seen in these dates).", from: "From our tracking, bots left out." },
+  cartsAbandoned: { label: "Carts that never checked out", what: "People who added to cart but never started checkout.", how: "(Visitors who added to cart − visitors who started checkout) ÷ visitors who added to cart.", from: "From our tracking, bots left out." },
+  funnelSteps: { label: "Where visitors drop", what: "How many visits reached each step, and how many continued to the next.", how: "Each bar = visits that reached at least that step. Continue = this step ÷ the step before. Checkout steps come from Shopify's checkout pixel.", from: "From our tracking, bots left out. Counted on the day the visit started." },
+  funnelBy: { label: "Funnel by", what: "The same steps split by device, channel, landing page and more.", how: "Each column = visits that reached the later step ÷ visits that reached the earlier one. Conversion = purchases ÷ visits. Revenue = order value of those visits." },
+  productInterest: { label: "Products: viewed vs added vs bought", what: "Which products people look at but don't buy.", how: "Viewed = visits that opened the product page. Add to cart rate = those visits that added it ÷ viewed. View → purchase = those visits that ended in an order ÷ viewed." },
+  landingPages: { label: "Landing pages", what: "How visits do depending on the first page they saw.", how: "Bounce = one page and under 10 seconds. Add to cart and Conversion = share of visits that did it. Revenue = order value of those visits." },
+  siteSearch: { label: "Site search", what: "What people search for on the store.", how: "No results = searches that found nothing ÷ searches. Then bought = visits with this search that ended in an order ÷ visits with this search." },
+  frictionTable: { label: "Friction", what: "Rage clicks, dead clicks and script errors, and whether those visits still bought.", how: "Visits = visits that hit it. Those visits bought = share of them that ended in an order." },
+
+  siteVisits: { label: "Visits", what: "Visits by real people.", how: "A visit ends after 30 minutes without activity. People = different browsers. Recorded = visits with a screen recording.", from: PIXEL },
+  siteBought: { label: "Visits that bought", what: "The share of visits that ended in an order.", how: "Visits that reached the order confirmation ÷ visits.", from: PIXEL },
+  siteBounce: { label: "Left after one page", what: "Visits that saw one page and left within 10 seconds without doing anything.", how: "Visits with one page and under 10 seconds of activity ÷ visits. Healthy under 55%, problem from 70%.", from: PIXEL },
+  siteTime: { label: "Average time on site", what: "Time an average visit spent looking at the site.", how: "Time the tab was open and in front ÷ visits.", from: PIXEL },
+  siteRage: { label: "Visits with a rage click", what: "Visits where someone clicked the same spot again and again, usually because it didn't work.", how: "Visits with a rage click ÷ visits. Watch from 2%, problem from 6%.", from: PIXEL },
+  siteDead: { label: "Visits with a dead click", what: "Visits where someone clicked something that looked clickable but did nothing.", how: "Visits with a dead click ÷ visits. Watch from 8%, problem from 20%.", from: PIXEL },
+  siteErrors: { label: "Visits that hit a script error", what: "Visits where part of the page failed to run.", how: "Visits with a script error ÷ visits. Watch from 5%, problem from 25%.", from: PIXEL },
+  siteLcp: { label: "Page load (main content)", what: "How long the main content (usually the main picture) takes to show.", how: "75% of page loads are this fast or faster (Largest Contentful Paint). Fast is 2.5 s or less, slow over 4 s.", from: "Measured in visitors' own browsers. Safari on iPhone doesn't report it." },
+  siteFunnel: { label: "Where visitors drop off", what: "How far visits got: engaged, viewed a product, added to cart, started checkout, bought.", how: "Each shape = visits that got at least that far. Under each drop, the pages people were last on before leaving.", from: PIXEL },
+  checkoutSteps: { label: "Inside checkout", what: "How far checkouts got, step by step.", how: "Visits that reached each checkout step, as a share of checkouts started. Express payments (Shop Pay, Apple Pay, PayPal) skip middle steps.", from: "From Shopify's checkout pixel. Counted on the day the visit started." },
+  pageFlow: { label: "How visitors move through the site", what: "The first four pages of every visit and how the visit ended.", how: "Visits grouped by their 1st to 4th page.", from: PIXEL },
+  exitPages: { label: "Last page before leaving", what: "Pages where visits most often ended.", how: "Visits whose last page was this one. The share is of all visits that saw the page. Visits that reached checkout are not counted as leaving.", from: PIXEL },
+  pageByPage: { label: "Page by page", what: "How each page is doing.", how: "Visits = visits that saw it. Left from here = visits that ended on it ÷ visits that saw it. Scroll = how far down people got on average. Rage, Dead = clicks of that kind. Loads in = main content shows in this time for 75% of loads.", from: PIXEL },
+
+  rageClicks: { label: "Rage clicks", what: "Times someone clicked the same spot again and again, usually because it didn't respond.", how: "Count of rage clicks. The share is visits with at least one ÷ visits.", from: PIXEL },
+  deadClicks: { label: "Dead clicks", what: "Clicks on something that looked clickable but did nothing.", how: "Count of dead clicks. The share is visits with at least one ÷ visits.", from: PIXEL },
+  scriptErrors: { label: "Different script errors", what: "How many different errors broke a piece of a page.", how: "Count of distinct error messages. The share is visits that hit at least one ÷ visits.", from: PIXEL },
+  siteAverage: { label: "Site average", what: "The share of all visits that bought, to compare the friction lists with.", how: "Visits with an order ÷ visits.", from: PIXEL },
+
+  vitalLcp: { label: "Main content shows (LCP)", what: "When the biggest thing on the page (usually the main picture) appears.", how: "75% of page loads are this fast or faster. Good is 2.5 s or less, poor over 4 s (Google's limits).", from: "Measured in visitors' own browsers. Safari on iPhone doesn't report these." },
+  vitalInp: { label: "Reaction to taps and clicks (INP)", what: "How long the page takes to react after a tap or click.", how: "75% of page loads are this fast or faster. Good is 200 ms or less, poor over 500 ms.", from: "Measured in visitors' own browsers. Safari on iPhone doesn't report these." },
+  vitalCls: { label: "Page jumping around (CLS)", what: "How much the layout moves while it loads. Lower is steadier.", how: "75% of page loads score this or better. Good is 0.1 or less, poor over 0.25.", from: "Measured in visitors' own browsers. Safari on iPhone doesn't report these." },
+  vitalTtfb: { label: "Server response (TTFB)", what: "How long Shopify takes to start sending the page.", how: "75% of page loads are this fast or faster. Good is 800 ms or less, poor over 1.8 s.", from: "Measured in visitors' own browsers. Safari on iPhone doesn't report these." },
+  slowPageCost: { label: "Does a slow page cost visits?", what: "Whether visits with a slow first page leave more and add to cart less.", how: "Visits grouped by how long their first page took to show its main content." },
+
+  people: { label: "People", what: "Different visitors in these dates.", how: "Unique browsers with a visit, bots left out.", from: PIXEL },
+  firstTimeHere: { label: "First time here", what: "The share of visitors who had never been on the site before.", how: "Visitors first seen in these dates ÷ visitors.", from: PIXEL },
+  peopleCarted: { label: "Put something in the cart", what: "The share of visitors who added to cart.", how: "Visitors who added to cart ÷ visitors.", from: PIXEL },
+  peopleBought: { label: "Bought", what: "The share of visitors who placed an order.", how: "Visitors with an order ÷ visitors.", from: PIXEL },
+  peopleKnown: { label: "We know who they are", what: "Visitors we can link to an email or customer.", how: "Visitors who gave an email or ordered before ÷ visitors.", from: PIXEL },
+
+  // ------------------------------------------------------------ products
+  productsSold: { label: "Products sold", what: "Different products with a sale or refund in these dates.", how: "Count of products in the table (top 200).", from: LEDGER },
+  productMargin: { label: "Gross margin (products)", what: "What is left of product sales after product cost.", how: "(Net sales − COGS) ÷ net sales. Shipping is not included here. Products with no cost count as $0 cost.", from: LEDGER },
+  top3Share: { label: "Top 3 products share", what: "How much of net sales comes from the three biggest products.", how: "Net sales of the top 3 products ÷ net sales of all products.", from: LEDGER },
+  productOrders: { label: "Orders", what: "Orders in these dates that included the product.", how: "Orders where the product was sold (refund-only lines don't count).", from: LEDGER },
+  productNewOrders: { label: "New-customer orders", what: "The share of the product's orders that were a customer's first order.", how: "First orders with the product ÷ orders with the product." },
+  productReorder: { label: "Buyers who reordered", what: "The share of the product's buyers who ordered again (anything, any time).", how: "Buyers in these dates with another order ÷ buyers." },
+  productViews: { label: "Views", what: "Visits that opened the product page.", how: "Visits with a product view.", from: PIXEL },
+  productAtc: { label: "Add to cart", what: "The share of product-page visits that added it to the cart.", how: "Visits that added it ÷ visits that viewed it.", from: PIXEL },
+  stock: { label: "Stock", what: "Units in stock now, all variants together.", how: "Shopify inventory, summed over variants." },
+  firstProducts: { label: "First product a new customer buys", what: "What new customers start with, and whether they come back.", how: "New customers whose first order in these dates had the product. Came back = placed any later order. Lifetime sales = average net sales of all their orders (not cancelled), any sales channel." },
+  boughtTogether: { label: "Bought together", what: "Pairs of products that often end up in the same order.", how: "Orders in these dates (not cancelled) with both products.", from: ORDER_DAY },
+
+  // ------------------------------------------------------------ email & SMS page
+  sends: { label: "Sends", what: "Messages delivered.", how: "Recipients of campaigns and flows.", from: KLAVIYO },
+  openRate: { label: "Open rate", what: "The share of emails opened.", how: "Unique opens ÷ sends. Apple Mail opens emails by itself, so this reads high.", from: KLAVIYO },
+  clickRate: { label: "Click rate", what: "The share of messages where someone clicked a link.", how: "Unique clicks ÷ sends.", from: KLAVIYO },
+  unsubRate: { label: "Unsubscribe rate", what: "The share of messages that led to an unsubscribe.", how: "Unsubscribes ÷ sends.", from: KLAVIYO },
+  klaviyoClaim: { label: "Klaviyo says it drove", what: "Sales Klaviyo gives itself.", how: "Klaviyo's conversion value: orders within its attribution window after an open or click (opens count).", from: `${KLAVIYO} ${PLAT_CLAIM}` },
+  weCredit: { label: "We credit", what: "The part of real sales our model gives to email or SMS.", how: "Each order's net sales × the share of credit email or SMS gets.", from: CREDIT },
+  creditedPer1000: { label: "Credited per 1,000 sends", what: "Sales our model credits for every 1,000 messages.", how: "We credit ÷ sends × 1,000." },
+  shareOfNetSales: { label: "Share of net sales", what: "How much of all net sales our model gives to this channel.", how: "We credit ÷ net sales of the picked sales channels." },
+  klaviyoOrders: { label: "Orders (Klaviyo)", what: "Orders Klaviyo gives to this message.", how: "Klaviyo's conversions on its own attribution rules.", from: KLAVIYO },
+  klaviyoRevenue: { label: "Revenue (Klaviyo)", what: "Sales Klaviyo gives to this message.", how: "Klaviyo's conversion value on its own attribution rules.", from: KLAVIYO },
+  klaviyoPer1000: { label: "Per 1,000 sends", what: "Klaviyo's revenue for every 1,000 messages.", how: "Revenue (Klaviyo) ÷ sends × 1,000." },
+
+  // ------------------------------------------------------------ creative
+  adsWithSpend: { label: "Ads with spend", what: "Ads that spent money in these dates.", from: ADS },
+  creditedRoas: { label: "Credited ROAS", what: "Sales credited to these ads for every $1 spent on them.", how: "Sum of sales credited ÷ sum of spend, over the ads shown.", from: CREDIT },
+  winners: { label: "Winners", what: "Ads with ROAS 30% or more above the average of the ads shown (and $50+ spend)." },
+  tiring: { label: "Tiring or losing", what: "Ads whose CTR fell 30%+ from their first 7 days to their last 7, or whose ROAS is under half the average.", how: "Only ads with $50+ spend. The spend below is what those ads spent." },
+
+  // ------------------------------------------------------------ channel pages
+  visits: { label: "Visits", what: "Visits that came from this channel.", how: "Visits whose source was this channel.", from: PIXEL },
+  costPerNewCustomer: { label: "Cost per new customer", what: "Spend for every credited new customer.", how: "Spend ÷ new-customer orders credited.", from: CREDIT },
+  ordersPerVisit: { label: "Orders per visit", what: "How often a visit from this channel turns into an order.", how: "Credited orders whose visit our tracking saw ÷ visits our tracking saw. Orders known only from Shopify's visit record are left out, so both sides count the same visits." },
+  timeToOrder: { label: "Time to order", what: "How long this channel's customers took from their first visit to ordering.", how: "Days from the first known visit (our tracking, or Shopify's record of the visit) to the order. Median across orders, one count per order; the average is shown below it. Orders with no known visit are left out." },
+  avgOrderCredited: { label: "Average order credited", what: "Average credited sales per credited order.", how: "Sales credited ÷ orders credited." },
+  byDay: { label: "By day", what: "Spend and sales credited for each day.", how: "Spend by the day the platform shows it; sales credited on the order date." },
+
+  // ------------------------------------------------------------ live
+  liveNow: { label: "On site now", what: "Visits with activity in the last 5 minutes.", how: "Visits whose last event was under 5 minutes ago, bots left out.", from: "From our tracking, right now. Refreshes every 15 seconds." },
+  liveCart: { label: "With items in cart", what: "People on the site now who added to cart and haven't bought.", how: "Live visits that added to cart and have no order yet." },
+  liveCheckout: { label: "In checkout", what: "People on the site now who started checkout and haven't bought.", how: "Live visits that started checkout and have no order yet." },
+  liveOrders: { label: "Orders in the last hour", what: "Orders placed in the last 60 minutes, on every sales channel.", how: "Count of orders; below it, their total sales (incl. shipping and tax).", from: "From Shopify, as orders arrive." },
+
+  // ------------------------------------------------------------ data health
+  orderMatch: { label: "Orders matched to a tracked visitor", what: "How many Online Store orders our tracking can tie to a visit. Higher means better attribution.", how: "Online Store orders in the last 7 days with a tracked visitor ÷ all Online Store orders in the last 7 days. Target above 90%." },
+  eventsReceived: { label: "Events received", what: "Everything our tracking received: page views, clicks, cart and checkout steps.", how: "Count of events in the window." },
+  botsRemoved: { label: "Bot and scraper sessions removed", what: "The share of visits left out because they look like bots.", how: "Bot visits ÷ all visits, last 7 days." },
+  lastEvent: { label: "Last event", what: "When our tracking last received anything, so you can tell it's working.", how: "The hour of the newest event (Eastern)." },
+
+  // ------------------------------------------------------------ tracking page
+  trackVisitors: { label: "Visitors, last 30 days", what: "Different browsers our tracking saw in the last 30 days, and their visits.", how: "Unique visitors with a visit in the last 30 days, known bots left out.", from: "From our tracking." },
+  knownByEmail: { label: "Known by email", what: "Visitors we can link to an email address.", how: "Visitors in the last 30 days with an email on file ÷ visitors.", from: "From our tracking." },
+  browsersJoined: { label: "Browsers joined to another", what: "Visitors recognised as the same shopper on another browser or device.", how: "Visitors in the last 30 days whose person has more than one browser.", from: "From our tracking." },
+  onSafari: { label: "On Safari or iPhone", what: "Visitors on Apple's browser, which forgets our ID after 7 days without a visit.", how: "Safari/iPhone visitors ÷ visitors, last 30 days.", from: "From our tracking." },
+  peopleWithEmail: { label: "People with an email, all time", what: "Shoppers our tracking has an email for.", how: "Count of people with an email, all time." },
+
+  // ------------------------------------------------------------ record pages
+  customerPaid: { label: "Customer paid", what: "What the customer was charged, as Shopify shows it.", how: "Total paid, including shipping and tax.", from: "From Shopify's payment record for this order." },
+  refunded: { label: "Refunded", what: "Money paid back to the customer.", how: "Refunds Shopify has recorded on this order.", from: "From Shopify." },
+  netPayment: { label: "Net payment", what: "What the store kept from the customer's payment.", how: "Customer paid − refunded." },
+  orderCosts: { label: "Costs on this order", what: "What this order cost the business.", how: "Product cost + shipping label + payment fee + marketplace fee." },
+  orderProfit: { label: "Profit", what: "What this order earned before ads and overheads.", how: "Net sales + shipping charged − product cost − shipping label − payment fee − marketplace fee." },
+  lifetimeNet: { label: "Lifetime net sales", what: "Everything this customer bought, after discounts and refunds.", how: "Net sales of all their orders (not cancelled), all sales channels." },
+  lifetimeProfit: { label: "Lifetime profit", what: "What this customer earned the business before ads and overheads.", how: "Net sales + shipping charged − product cost − shipping labels − payment fees, over all their orders (not cancelled)." },
+  firstCameFrom: { label: "First came from", what: "The channel credited with this customer's first order.", how: "The channel with the most credit on their first order (not cancelled), by the model picked at the top." },
+  productRevenue: { label: "Revenue", what: "This product's sales after line discounts.", how: "Price × quantity − line discounts, on orders placed in these dates that were not cancelled. Refunds are not taken off here (the Products list does take them off).", from: ORDER_DAY },
+  productGrossProfit: { label: "Gross profit", what: "This product's sales less its cost.", how: "Revenue − unit cost × units. Lines with no cost count as $0.", from: ORDER_DAY },
+  productUnits: { label: "Units sold", what: "Units of this product on orders placed in these dates (not cancelled).", how: "Sum of quantities. Refunds are not taken off.", from: ORDER_DAY },
+  productRecMargin: { label: "Margin", what: "Gross profit as a share of the product's revenue.", how: "Gross profit ÷ revenue." },
+
+  // ------------------------------------------------------------ cost checks
+  veeqoBoth: { label: "Orders both report", what: "Orders where Veeqo and Inventory Hub both have a label cost.", how: "Count, and how many agree to the cent." },
+  veeqoTotal: { label: "Total on those orders", what: "Label cost on the orders both report, Veeqo's figure vs Inventory Hub's.", how: "Sum of Veeqo label prices; the difference is shown as a %." },
+  onlyVeeqo: { label: "Only Veeqo has a cost", what: "Orders with a Veeqo label and no Inventory Hub cost." },
+  onlyHub: { label: "Only Inventory Hub has a cost", what: "Orders with an Inventory Hub cost and no Veeqo label (shrinks while Veeqo's history loads)." },
+} satisfies Record<string, Term>;
+
+// The per-platform Summary cards (Meta, Google Ads, TikTok), worded the same way for each.
+const PLATFORMS = { meta: "Meta", google: "Google Ads", tiktok: "TikTok" } as const;
+type PlatformKey = `${keyof typeof PLATFORMS}${"Spend" | "Roas" | "Revenue" | "PlatRoas" | "PlatRevenue" | "PlatPurchases" | "Cpm" | "Ctr" | "Cpc" | "Impressions" | "Clicks"}`;
+const platform = Object.fromEntries(Object.entries(PLATFORMS).flatMap(([p, L]) => {
+  const own = `Every order placed in these dates, credited from our tracking's visits (or Shopify's record of the visit when our tracking missed it). Counted on the order date; refreshed every hour.`;
+  return [
+    [`${p}Spend`, { label: `${L} spend`, what: `What was spent on ${L} ads.`, how: `Spend reported by ${L}.`, from: ADS }],
+    [`${p}Revenue`, { label: `${L} revenue (our model)`, what: `Real sales our House model credits to ${L} ads.`, how: `Each order's net sales × the share of credit ${L} ads get (House model, 30-day clicks).`, from: own }],
+    [`${p}Roas`, { label: `${L} ROAS (our model)`, what: `Sales our model credits to ${L} for every $1 spent there.`, how: `${L} revenue (our model) ÷ ${L} spend in these dates.`, from: own }],
+    [`${p}PlatRevenue`, { label: `${L} revenue (platform-reported)`, what: `Purchase value ${L} reports for its own ads.`, how: p === "meta" ? "Meta's purchase value, 7-day click + 1-day view." : p === "google" ? "Google's purchase conversion value, by conversion date." : "TikTok's complete-payment value.", from: PLAT_CLAIM }],
+    [`${p}PlatRoas`, { label: `${L} ROAS (platform-reported)`, what: `ROAS as ${L} reports it. Usually higher than ours; compare models on the Attribution page.`, how: `${L}'s own purchase value ÷ ${L} spend.`, from: PLAT_CLAIM }],
+    [`${p}PlatPurchases`, { label: `${L} purchases (platform-reported)`, what: `Purchases ${L} reports for its own ads.`, from: PLAT_CLAIM }],
+    [`${p}Cpm`, { label: `${L} CPM`, what: "The cost of 1,000 ad views.", how: "Spend ÷ impressions × 1,000.", from: ADS }],
+    [`${p}Ctr`, { label: `${L} CTR`, what: "The share of ad views that led to a click.", how: p === "meta" ? "Link clicks ÷ impressions." : "Clicks ÷ impressions.", from: ADS }],
+    [`${p}Cpc`, { label: `${L} CPC`, what: "The cost of one click.", how: p === "meta" ? "Spend ÷ link clicks." : "Spend ÷ clicks.", from: ADS }],
+    [`${p}Impressions`, { label: `${L} impressions`, what: "How many times the ads were shown.", from: ADS }],
+    [`${p}Clicks`, { label: `${L} clicks`, what: "Clicks on the ads.", how: p === "meta" ? "Link clicks." : "Clicks as the platform counts them.", from: ADS }],
+  ];
+})) as Record<PlatformKey, Term>;
+
+export const GLOSSARY = { ...base, ...platform } as Record<keyof typeof base | PlatformKey, Term>;
+export type TermKey = keyof typeof GLOSSARY;
+
+/** True when `k` names a glossary entry (for keys that come from data, like Summary card keys). */
+export const isTerm = (k: string): k is TermKey => k in GLOSSARY;
+
+/** The explanation as one plain line, for places that need text (the question panel's notes on each metric). */
+export function termText(k: TermKey): string {
+  const t = GLOSSARY[k];
+  return [t.what, t.how, t.from].filter(Boolean).join(" ");
+}

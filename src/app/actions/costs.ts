@@ -3,14 +3,14 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { applyCosts } from "@/lib/costs";
 
-const KINDS = ["fixed_monthly", "one_time", "pct_revenue", "per_order", "per_item", "payment_pct", "shipping_per_order"];
+const KINDS = ["fixed_monthly", "one_time", "pct_revenue", "per_order", "per_item", "payment_pct", "shipping_per_order", "channel_pct"];
 
 export async function addExpense(fd: FormData) {
   const kind = String(fd.get("kind"));
   const amount = Number(fd.get("amount"));
   const name = String(fd.get("name") || "").trim().slice(0, 80);
   if (!KINDS.includes(kind) || !Number.isFinite(amount) || !name) return;
-  await prisma.expenseRule.create({ data: {
+  const rule = await prisma.expenseRule.create({ data: {
     name, kind, amount, category: String(fd.get("category") || "other"),
     fixedAdd: Number(fd.get("fixedAdd") || 0) || 0, gateway: (fd.get("gateway") as string) || null,
     channelKeys: String(fd.get("channels") || "").split(",").map((s) => s.trim()).filter(Boolean),
@@ -18,11 +18,13 @@ export async function addExpense(fd: FormData) {
     endDate: fd.get("endDate") ? new Date(String(fd.get("endDate"))) : null,
   } });
   if (kind === "payment_pct" || kind === "shipping_per_order") await applyCosts({ OR: [{ paymentFees: null }, { shippingCost: null }, { shippingSource: "rule" }] });
+  if (kind === "channel_pct" && rule.channelKeys.length) await applyCosts({ channelKey: { in: rule.channelKeys } });
   revalidatePath("/", "layout");
 }
 
 export async function deleteExpense(fd: FormData) {
-  await prisma.expenseRule.delete({ where: { id: String(fd.get("id")) } }).catch(() => {});
+  const rule = await prisma.expenseRule.delete({ where: { id: String(fd.get("id")) } }).catch(() => null);
+  if (rule?.kind === "channel_pct" && rule.channelKeys.length) await applyCosts({ channelKey: { in: rule.channelKeys } });
   revalidatePath("/", "layout");
 }
 

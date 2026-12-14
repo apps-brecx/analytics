@@ -4,7 +4,8 @@
 // net and do the heavy work (history loads, the full re-cost, refitting the
 // attribution model).
 import { prisma } from "../db";
-import { googleCreds, hubCreds, metaCreds, tiktokCreds, veeqoKey } from "../connect/creds";
+import { googleCreds, hubCreds, impactCreds, metaCreds, tiktokCreds, veeqoKey } from "../connect/creds";
+import { syncImpact } from "../integrations/impact";
 import { getConn } from "../connect/store";
 import { syncGoogle } from "../integrations/google";
 import { syncKlaviyo } from "../integrations/klaviyo";
@@ -22,6 +23,7 @@ import { ensureWebhooks } from "./webhooks";
 import { searchIndexPass } from "../search-index";
 import { syncContacts } from "../integrations/shopify-contacts";
 import { runAdSignals } from "../adsignals/run";
+import { refreshLift } from "../lift/platforms";
 
 const MIN = 60_000;
 const every = (name: string, fallbackMin: number) => (Number(process.env[`LIVE_${name}_MIN`]) || fallbackMin) * MIN;
@@ -70,6 +72,13 @@ async function adsToday() {
   return out;
 }
 
+/** Impact commissions for the last 7 days (the hourly job re-reads 60 days and loads the history once). */
+async function impact() {
+  const c = await impactCreds();
+  if (!c.sid || !c.token) return { skipped: "Impact is not connected" };
+  return syncImpact(addDayKey(todayKey(), -6), todayKey());
+}
+
 async function klaviyo() {
   const c = await getConn("klaviyo");
   if (!c.secrets.refreshToken && !c.secrets.apiKey && !process.env.KLAVIYO_API_KEY) return { skipped: "Klaviyo is not connected" };
@@ -114,7 +123,7 @@ async function veeqo() {
  */
 async function firstVisits() {
   if (await prisma.setting.findUnique({ where: { key: "first_visits_filled" } })) return { skipped: "done" };
-  const filled = await fillOrderVisits({ days: 3650, budgetMs: 60_000, firstOnly: true });
+  const filled = await fillOrderVisits({ days: 3650, budgetMs: 60_000, countsBudgetMs: 0, firstOnly: true });
   if (!filled) await prisma.setting.upsert({ where: { key: "first_visits_filled" }, create: { key: "first_visits_filled", value: new Date().toISOString() }, update: {} });
   return { filled };
 }
@@ -127,6 +136,7 @@ const TASKS: Task[] = [
   { name: "products", everyMs: every("PRODUCTS", 5), firstMs: 105_000, run: products },
   { name: "klaviyo", everyMs: every("KLAVIYO", 15), firstMs: 135_000, run: klaviyo },
   { name: "veeqo", everyMs: every("VEEQO", 5), firstMs: 165_000, run: veeqo },
+  { name: "impact", everyMs: every("IMPACT", 30), firstMs: 255_000, run: impact },
   { name: "identity-backfill", everyMs: 30 * MIN, firstMs: 195_000, run: () => backfillOrderLinks() },
   { name: "klaviyo-visits", everyMs: every("KLAVIYO_VISITS", 15), firstMs: 225_000, run: klaviyoVisits },
   { name: "search-index", everyMs: every("SEARCH", 5), firstMs: 20_000, run: () => searchIndexPass() },
@@ -134,6 +144,8 @@ const TASKS: Task[] = [
   { name: "first-visits", everyMs: every("FIRST_VISITS", 5), firstMs: 195_000, run: firstVisits },
   // Checks the platforms and works out the audiences every hour; sends only the feeds switched on (Ad signals page).
   { name: "ad-signals", everyMs: every("AD_SIGNALS", 60), firstMs: 10 * MIN, run: () => runAdSignals() },
+  // Reads back what Meta, Google and Klaviyo report about what we sent (What tracking added page). Read-only.
+  { name: "tracking-lift", everyMs: every("TRACKING_LIFT", 60), firstMs: 20 * MIN, run: async () => { const r = await refreshLift(); return { meta: r.meta.length, google: r.google.length, batches: r.googleBatches.length, errors: r.errors }; } },
 ];
 
 async function runTask(t: Task) {

@@ -6,6 +6,7 @@ import { prisma } from "./db";
 import { eachDay, utcBounds, type Range } from "./tz";
 import { HUMAN, dayOf } from "./site/common";
 import { classifyLanding } from "./channels";
+import { impactPartnerByOrder, impactPartnerNames } from "./integrations/impact";
 import { CHANNEL_PAGES, adIdsFromUrl, nameKey, sourceOf, type ChannelPage, type Source, type Visit } from "./marketing-links";
 import type { ShopifyVisit, ShopifyVisits } from "./integrations/shopify";
 
@@ -39,10 +40,10 @@ export async function channelOverview(page: ChannelPage, o: Opts) {
        WHERE c.model = ${o.model} AND c.window = ${o.window} AND c.channel = ${page.channel}
          AND o."processedAt" >= ${b.gte} AND o."processedAt" < ${b.lt} AND o."cancelledAt" IS NULL ${salesCh(o.channels)}
        GROUP BY 1`,
-    page.platform ? prisma.$queryRaw<Row[]>`
+    (page.platform || page.kind === "affiliate") ? prisma.$queryRaw<Row[]>`
       SELECT to_char(s.date, 'YYYY-MM-DD') AS day, SUM(s.spend)::float8 spend, SUM(s.impressions)::float8 impressions, SUM(s.clicks)::float8 clicks,
              SUM(s."platPurchases")::float8 purchases, SUM(s."platValue")::float8 value, SUM(s."platValueView")::float8 "viewValue", COUNT(s."platValueView")::int "viewRows"
-        FROM "AdStatDaily" s WHERE s.platform = ${page.platform} AND s.date >= ${from} AND s.date <= ${to} GROUP BY 1` : Promise.resolve([] as Row[]),
+        FROM "AdStatDaily" s WHERE s.platform = ${page.platform ?? "impact"} AND s.date >= ${from} AND s.date <= ${to} GROUP BY 1` : Promise.resolve([] as Row[]),
     prisma.manualSpend.groupBy({ by: ["date"], where: { channel: page.channel, date: { gte: from, lte: to } }, _sum: { amount: true } }),
     page.kind === "email" ? prisma.emailStatDaily.groupBy({ by: ["date"], where: { channel: page.channel, date: { gte: from, lte: to } }, _sum: { platRevenue: true, platOrders: true, recipients: true, clicks: true } }) : Promise.resolve([]),
     prisma.$queryRaw<Row[]>`
@@ -84,7 +85,7 @@ export async function allChannels(o: Opts) {
     prisma.$queryRaw<Row[]>`SELECT s.channel, COUNT(*)::int visits FROM "WebSession" s WHERE s."startedAt" >= ${b.gte} AND s."startedAt" < ${b.lt} AND ${HUMAN} GROUP BY 1`,
   ]);
   return CHANNEL_PAGES.map((p) => {
-    const c = credit.find((r) => r.channel === p.channel), a = p.platform ? ads.find((r) => r.platform === p.platform) : undefined;
+    const c = credit.find((r) => r.channel === p.channel), a = p.platform ? ads.find((r) => r.platform === p.platform) : p.kind === "affiliate" ? ads.find((r) => r.platform === "impact") : undefined;
     const m = manual.find((r) => r.channel === p.channel);
     return { page: p, orders: n(c?.orders), newOrders: n(c?.newOrders), revenue: n(c?.revenue), profit: n(c?.profit), spend: n(a?._sum.spend) + n(m?._sum.amount), platValue: n(a?._sum.platValue), visits: n(visits.find((r) => r.channel === p.channel)?.visits) };
   }).filter((r) => r.orders || r.spend || r.visits);
@@ -101,6 +102,10 @@ export type CreditRow = {
 export type OrderInfo = {
   id: string; name: string; processedAt: Date; customerId: string | null; customerName: string | null; isFirstOrder: boolean;
   net: number; codes: string[]; salesChannel: string; visit: Visit | null;
+  /** Which of the customer's orders this is, and how many they have placed in all. */
+  orderIndex: number | null; customerOrders: number | null;
+  /** First known visit before the order (our tracking or Shopify's, whichever is earlier) and visits counted before buying. */
+  firstVisitAt: Date | null; visitsBefore: number | null;
 };
 
 /** One Shopify visit as a Visit, with its UTM tags put back on the link. */
@@ -165,10 +170,36 @@ async function visitsFor(orders: { id: string; processedAt: Date; visitorId: str
   return out;
 }
 
-/** Partner names typed on the page (Impact gives ids only in links). */
+/** Partner names: the ones Impact reports, overridden by names typed on the page (Impact's links carry only the number). */
 export async function sourceNames(): Promise<Record<string, string>> {
-  const s = await prisma.setting.findUnique({ where: { key: "source_names" } });
-  return (s?.value ?? {}) as Record<string, string>;
+  const [s, fromImpact] = await Promise.all([prisma.setting.findUnique({ where: { key: "source_names" } }), impactPartnerNames().catch(() => ({}))]);
+  return { ...fromImpact, ...((s?.value ?? {}) as Record<string, string>) };
+}
+
+/**
+ * Our own tracking's first visit and number of visits before each order (all of the shopper's browsers),
+ * counted from their previous order, or from 90 days before when this is their first.
+ */
+async function pixelJourneys(orderIds: string[]) {
+  const out = new Map<string, { first: Date; visits: number }>();
+  for (const part of chunks(orderIds, 800)) {
+    const rows = await prisma.$queryRaw<Row[]>`
+      WITH o AS (
+        SELECT o.id, o."processedAt" t, o."visitorId" vid, v."personId" pid,
+               GREATEST(o."processedAt" - interval '90 days',
+                        COALESCE((SELECT MAX(p."processedAt") FROM "Order" p WHERE p."customerId" = o."customerId" AND p."processedAt" < o."processedAt"), '-infinity')) since
+          FROM "Order" o LEFT JOIN "Visitor" v ON v.id = o."visitorId" WHERE o.id IN (${Prisma.join(part)})
+      ), vs AS (
+        SELECT o.id, o.t, o.since, o.vid FROM o
+        UNION SELECT o.id, o.t, o.since, x.id FROM o JOIN "Visitor" x ON x."personId" = o.pid WHERE o.pid IS NOT NULL
+      )
+      SELECT vs.id "orderId", MIN(s."startedAt") first, COUNT(DISTINCT s.id)::int visits
+        FROM vs JOIN "WebSession" s ON s."visitorId" = vs.vid
+       WHERE s."startedAt" <= vs.t AND s."startedAt" > vs.since AND ${HUMAN}
+       GROUP BY vs.id`;
+    for (const r of rows) out.set(String(r.orderId), { first: r.first as Date, visits: n(r.visits) });
+  }
+  return out;
 }
 
 /** Every credit for this channel in the dates, with its order and the visit that explains it. */
@@ -186,18 +217,26 @@ export async function channelCredits(page: ChannelPage, o: Opts) {
   for (const part of chunks(ids, 1000)) {
     ordersRaw.push(...await prisma.$queryRaw<Row[]>`
       SELECT o.id, o.name, o."processedAt", o."customerId", o."isFirstOrder", o."netSales"::float8 net, o."discountCodes", o."channelName", o."visitorId", o.visits, o."landingSite", o."referringSite",
-             NULLIF(TRIM(CONCAT(cu."firstName", ' ', cu."lastName")), '') "customerName"
+             o."customerOrderIndex", cu."ordersCount", NULLIF(TRIM(CONCAT(cu."firstName", ' ', cu."lastName")), '') "customerName"
         FROM "Order" o LEFT JOIN "Customer" cu ON cu.id = o."customerId" WHERE o.id IN (${Prisma.join(part)})`);
   }
   // Direct visits have nothing to explain beyond the landing page, and there are many: skip the lookup.
   const visits = page.kind === "direct" ? new Map<string, Visit>() : await visitsFor(ordersRaw.map((r) => ({ id: String(r.id), processedAt: r.processedAt as Date, visitorId: (r.visitorId as string) ?? null, visits: r.visits, landingSite: (r.landingSite as string) ?? null, referringSite: (r.referringSite as string) ?? null })), page.channel, o.window);
+  const journeys = await pixelJourneys(ordersRaw.filter((r) => r.visitorId).map((r) => String(r.id)));
   const orders = new Map<string, OrderInfo>(ordersRaw.map((r) => {
     const id = String(r.id);
+    const sv = r.visits as ShopifyVisits | null, pj = journeys.get(id);
+    const shopFirst = sv?.first?.at ? new Date(sv.first.at) : null;
+    const firstVisitAt = [shopFirst, pj?.first ?? null].filter((d): d is Date => !!d && Number.isFinite(d.getTime()) && d <= (r.processedAt as Date)).sort((a, b) => a.getTime() - b.getTime())[0] ?? null;
+    const counts = [sv?.n, pj?.visits].filter((x): x is number => typeof x === "number" && x > 0);
+    const journey = { orderIndex: r.customerId ? n(r.customerOrderIndex) || null : null, customerOrders: r.customerId ? Math.max(n(r.ordersCount), n(r.customerOrderIndex)) || null : null, firstVisitAt, visitsBefore: counts.length ? Math.max(...counts) : null };
     const v = visits.get(id) ?? (page.kind === "direct" ? { at: r.processedAt as Date, url: r.landingSite ? (String(r.landingSite).startsWith("http") ? String(r.landingSite) : `https://syruvia.com${r.landingSite}`) : null, ref: null, source: null, medium: null, campaign: null, content: null, term: null, from: "shopify" as const } : null);
-    return [id, { id, name: String(r.name), processedAt: r.processedAt as Date, customerId: (r.customerId as string) ?? null, customerName: (r.customerName as string) ?? null, isFirstOrder: Boolean(r.isFirstOrder), net: n(r.net), codes: (r.discountCodes as string[]) ?? [], salesChannel: String(r.channelName), visit: v }];
+    return [id, { id, name: String(r.name), processedAt: r.processedAt as Date, customerId: (r.customerId as string) ?? null, customerName: (r.customerName as string) ?? null, isFirstOrder: Boolean(r.isFirstOrder), net: n(r.net), codes: (r.discountCodes as string[]) ?? [], salesChannel: String(r.channelName), visit: v, ...journey }];
   }));
 
   const names = await sourceNames();
+  // Impact's own record of which partner it paid for an order beats guessing from the link.
+  const impactBy = page.kind === "affiliate" ? await impactPartnerByOrder(ids).catch(() => new Map()) : new Map();
   const ents = page.platform ? await prisma.adEntity.findMany({ where: { platform: page.platform }, select: { id: true, externalId: true, level: true, name: true, status: true, campaignId: true, adsetId: true, thumbnail: true } }) : [];
   const byExt = new Map(ents.map((e) => [`${e.level}:${e.externalId}`, e]));
   const campByName = new Map<string, (typeof ents)[number]>();
@@ -219,7 +258,10 @@ export async function channelCredits(page: ChannelPage, o: Opts) {
       if (!adsetId && ad?.adsetId) adsetId = ad.adsetId;
       if (!campaignId && !campaignText) campaignId = ad?.campaignId ?? set?.campaignId ?? null;
     }
-    return { orderId, weight: n(r.w), revenue: n(r.rev), profit: n(r.profit), isNew: Boolean(r.isNew), campaignId, adsetId, adId, campaignText, source: sourceOf(page.channel, info?.visit ?? null, names) };
+    let source = sourceOf(page.channel, info?.visit ?? null, names);
+    const paid = impactBy.get(orderId);
+    if (paid && source.key.startsWith("impact:")) source = { key: `impact:${paid.partnerId}`, label: names[`impact:${paid.partnerId}`] ?? paid.partnerName ?? `Impact partner ${paid.partnerId}`, group: "Impact", note: source.note };
+    return { orderId, weight: n(r.w), revenue: n(r.rev), profit: n(r.profit), isNew: Boolean(r.isNew), campaignId, adsetId, adId, campaignText, source };
   });
   return { credits, orders, ents, capped };
 }
@@ -280,12 +322,12 @@ export async function adTable(page: ChannelPage, level: AdLevel, o: Opts, data: 
 
 // ---------------------------------------------------------------- partners / senders / sites
 
-export type SourceRow = { key: string; label: string; group?: string; note?: string; visits: number; seenOrders: number; orders: number; newOrders: number; revenue: number; profit: number; codes: [string, number][] };
+export type SourceRow = { key: string; label: string; group?: string; note?: string; visits: number; seenOrders: number; medianDays: number | null; orders: number; newOrders: number; revenue: number; profit: number; codes: [string, number][] };
 
 export async function sourceTable(page: ChannelPage, o: Opts, data: Awaited<ReturnType<typeof channelCredits>>): Promise<SourceRow[]> {
-  const rows = new Map<string, SourceRow & { codeMap: Map<string, number> }>();
+  const rows = new Map<string, SourceRow & { codeMap: Map<string, number>; days: number[] }>();
   const get = (s: Source) => {
-    if (!rows.has(s.key)) rows.set(s.key, { key: s.key, label: s.label, group: s.group, note: s.note, visits: 0, seenOrders: 0, orders: 0, newOrders: 0, revenue: 0, profit: 0, codes: [], codeMap: new Map() });
+    if (!rows.has(s.key)) rows.set(s.key, { key: s.key, label: s.label, group: s.group, note: s.note, visits: 0, seenOrders: 0, medianDays: null, days: [], orders: 0, newOrders: 0, revenue: 0, profit: 0, codes: [], codeMap: new Map() });
     return rows.get(s.key)!;
   };
   const counted = new Set<string>();
@@ -294,7 +336,13 @@ export async function sourceTable(page: ChannelPage, o: Opts, data: Awaited<Retu
     r.orders += c.weight; r.revenue += c.revenue; r.profit += c.profit; if (c.isNew) r.newOrders += c.weight;
     // Orders whose visit our own tracking saw: the only ones comparable with the visits counted below.
     if (data.orders.get(c.orderId)?.visit?.from === "pixel") r.seenOrders += c.weight;
-    if (!counted.has(c.orderId)) { counted.add(c.orderId); for (const code of data.orders.get(c.orderId)?.codes ?? []) r.codeMap.set(code.toUpperCase(), (r.codeMap.get(code.toUpperCase()) ?? 0) + 1); }
+    if (!counted.has(c.orderId)) {
+      counted.add(c.orderId);
+      const info = data.orders.get(c.orderId);
+      for (const code of info?.codes ?? []) r.codeMap.set(code.toUpperCase(), (r.codeMap.get(code.toUpperCase()) ?? 0) + 1);
+      const d = info ? daysToOrder(info) : null;
+      if (d != null) r.days.push(d);
+    }
   }
   // Visits per source, from our pixel (not for direct: one row per landing page says little).
   if (page.kind !== "direct") {
@@ -314,7 +362,7 @@ export async function sourceTable(page: ChannelPage, o: Opts, data: Awaited<Retu
       get(sourceOf(page.channel, v, names)).visits += 1;
     }
   }
-  return [...rows.values()].map(({ codeMap, ...r }) => ({ ...r, codes: [...codeMap].sort((a, b) => b[1] - a[1]).slice(0, 4) }))
+  return [...rows.values()].map(({ codeMap, days, ...r }) => ({ ...r, medianDays: median(days), codes: [...codeMap].sort((a, b) => b[1] - a[1]).slice(0, 4) }))
     .sort((a, b) => b.revenue - a.revenue || b.visits - a.visits);
 }
 
@@ -342,3 +390,29 @@ export function orderRows(data: Awaited<ReturnType<typeof channelCredits>>, filt
   return [...by.values()].sort((a, b) => +b.processedAt - +a.processedAt);
 }
 
+
+// ---------------------------------------------------------------- time to order
+
+const median = (xs: number[]) => {
+  if (!xs.length) return null;
+  const a = [...xs].sort((p, q) => p - q), m = Math.floor(a.length / 2);
+  return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
+};
+const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+
+/** Days from the first known visit to the order (0.25 = six hours). */
+export function daysToOrder(o: OrderInfo): number | null {
+  return o.firstVisitAt ? Math.max(0, (o.processedAt.getTime() - o.firstVisitAt.getTime()) / DAY) : null;
+}
+
+/** How long the channel's orders took, and how many visits came before them. One count per order. */
+export function journeyStats(orders: OrderInfo[]) {
+  const days = orders.map(daysToOrder).filter((d): d is number => d != null);
+  const visits = orders.map((o) => o.visitsBefore).filter((v): v is number => v != null);
+  return {
+    orders: orders.length, known: days.length,
+    medianDays: median(days), avgDays: mean(days), sameDay: days.length ? days.filter((d) => d < 1).length / days.length : null,
+    medianVisits: median(visits), avgVisits: mean(visits), visitsKnown: visits.length,
+    buckets: [["Same day", 0, 1], ["1–3 days", 1, 4], ["4–7 days", 4, 8], ["8–14 days", 8, 15], ["15–30 days", 15, 31], ["Over 30 days", 31, Infinity]].map(([label, lo, hi]) => ({ label: label as string, n: days.filter((d) => d >= (lo as number) && d < (hi as number)).length })),
+  };
+}

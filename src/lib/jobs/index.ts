@@ -3,10 +3,12 @@
 import { runAttribution } from "./attribution";
 import { runInsights } from "./insights";
 import { applyCosts } from "../costs";
-import { rebuildCustomers, shopifyGql, shopifySessionsByDay, syncOrders, syncProducts } from "../integrations/shopify";
+import { fillFaireFees, rebuildCustomers, shopifyGql, shopifySessionsByDay, syncOrders, syncProducts } from "../integrations/shopify";
 import { syncMeta } from "../integrations/meta";
 import { syncGoogle } from "../integrations/google";
 import { syncTikTok } from "../integrations/tiktok";
+import { syncImpact } from "../integrations/impact";
+import { impactCreds } from "../connect/creds";
 import { syncKlaviyo } from "../integrations/klaviyo";
 import { prisma } from "../db";
 import { backfillUnitCosts, syncShippingCosts, syncUnitCosts } from "../integrations/inventoryHub";
@@ -20,6 +22,7 @@ import { searchIndexPass } from "../search-index";
 import { syncContacts } from "../integrations/shopify-contacts";
 import { runChecks } from "../verify";
 import { runAdSignals } from "../adsignals/run";
+import { refreshLift } from "../lift/platforms";
 
 const HISTORY_VERSION: Record<string, number> = { google: 2 };
 
@@ -81,16 +84,19 @@ export const JOBS = {
   // What UPS, Amazon Shipping and USPS actually billed, from the invoices saved in FBM (through Inventory Hub).
   "fbm-invoices": { every: "hourly", run: async () => runFbmInvoices() },
   "costs-backfill": { every: "manual", run: async (a: string[]) => { await backfillUnitCosts(Number(a[0]) || 24); return { ok: true }; } },
-  "costs-apply": { every: "nightly", run: async () => ({ orders: await applyCosts() }) },
+  // Hourly in sa-hourly. Before costing, finish reading Faire's fees for Faire orders stored before they were read (once, then a no-op).
+  "costs-apply": { every: "hourly", run: async () => { const faire = await fillFaireFees({ budgetMs: 5 * 60_000 }).catch((e) => ({ faireFees: `failed: ${(e as Error).message}` })); return { ...faire, orders: await applyCosts() }; } },
   insights: { every: "nightly 05:00 ET", run: async (a: string[]) => runInsights({ day: a[0] || undefined, ai: a[1] !== "no-ai" }) },
   attribution: { every: "nightly 04:00 ET", run: async (a: string[]) => runAttribution({ days: Number(a[0]) || 120 }) },
   // Ad platforms restate the last days (late conversions), so every run re-pulls 7 days.
   ads: { every: "hourly", run: async (a: string[]) => {
     const to = todayKey(); const from = a[0] || addDayKey(to, -6);
     const out: Record<string, unknown> = {};
-    for (const [name, fn] of [["meta", syncMeta], ["google", syncGoogle], ["tiktok", syncTikTok]] as const) {
+    // Impact commissions: actions are approved or reversed for weeks after the sale, so re-read 60 days.
+    const impactOn = await impactCreds().then((c) => Boolean(c.sid && c.token));
+    for (const [name, fn] of [["meta", syncMeta], ["google", syncGoogle], ["tiktok", syncTikTok], ...(impactOn ? [["impact", syncImpact] as const] : [])] as const) {
       try {
-        out[name] = await fn(from, to);
+        out[name] = await fn(name === "impact" && !a[0] ? addDayKey(to, -59) : from, to);
         // First successful sync after connecting: load 13 months of history once.
         // A version suffix reloads a platform's history once when what we store changes
         // (Google v2: purchases only, on the day of purchase).
@@ -126,6 +132,8 @@ export const JOBS = {
   verify: { every: "hourly", run: async () => { const r = await runChecks(); return { checks: r.checks.length, off: r.checks.filter((c) => !c.ok).length, errors: r.errors }; } },
   // Audiences for Meta and Google and purchases for Google. Sends nothing unless switched on (AD_SIGNALS); see the Ad signals page.
   "ad-signals": { every: "hourly inside the web service", run: async (a: string[]) => runAdSignals({ checkOnly: a[0] === "check" }) },
+  // What Meta, Google and Klaviyo report back about what our tracking sent them (read-only).
+  "tracking-lift": { every: "hourly inside the web service", run: async () => refreshLift() },
   "shopify-sessions": { every: "nightly", run: async () => {
     const rows = await shopifySessionsByDay(90);
     await prisma.setting.upsert({ where: { key: "shopify_sessions" }, create: { key: "shopify_sessions", value: rows }, update: { value: rows } });
