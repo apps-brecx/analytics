@@ -6,7 +6,8 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "../db";
 
 export const BLOCKED_TABLES = ["Connection", "Setting", "ReplayChunk", "_prisma_migrations"];
-export const BLOCKED_COLUMNS = ["emailHash", "phoneHash"];
+// Customers' email addresses and phone numbers (and their hashes) never go to Claude. Names do, so it can name top customers.
+export const BLOCKED_COLUMNS = ["emailHash", "phoneHash", "email", "phone"];
 
 export const SQL_TIMEOUT_MS = 15_000;
 export const SQL_MAX_ROWS = 200;
@@ -36,23 +37,27 @@ export function checkSql(input: string): SqlCheck {
   if (sql.includes(";")) return { ok: false, error: "One statement only: remove the semicolon." };
   if (!/^(select|with)\b/i.test(sql)) return { ok: false, error: "Only SELECT queries (optionally starting with WITH) can run." };
   for (const [re, why] of DENY) if (re.test(sql)) return { ok: false, error: `Not allowed: ${why}.` };
+  // Outside quoted strings (so channel = 'email' still works): no email or phone columns.
+  if (/\b(email|phone)\b/i.test(sql.replace(/'(?:[^']|'')*'/g, "''"))) return { ok: false, error: "Not allowed: customers' email addresses and phone numbers are not available. Count or join customers by \"customerId\" instead." };
   return { ok: true, sql };
 }
 
 const HIDDEN = new Set(BLOCKED_COLUMNS.map((c) => c.toLowerCase()));
-const HASH = /\b[a-f0-9]{64}\b/gi; // a SHA-256 in hex: the only form customer emails and phones are kept in
+const HASH = /\b[a-f0-9]{64}\b/gi; // a SHA-256 in hex, as email and phone fingerprints are kept
+const EMAIL = /[\w.+-]+@[\w-]+(\.[\w-]+)+/g;
 
 /**
  * Plain JSON from whatever the driver returned (BigInt, Decimal, Date, bytes).
- * Also the second line of defence for the hashed contact columns: SELECT *,
+ * Also the second line of defence for the contact columns: SELECT *,
  * to_jsonb(row) or a whole-row value can carry them without naming them, so
- * keys with those names are dropped and anything shaped like a hash is masked.
+ * keys with those names are dropped and anything shaped like a hash or an
+ * email address is masked.
  */
 export function jsonSafe(v: unknown): unknown {
   if (v == null) return null;
   if (typeof v === "bigint") return Number.isSafeInteger(Number(v)) ? Number(v) : v.toString();
   if (typeof v === "number") return Number.isFinite(v) ? v : null;
-  if (typeof v === "string") return v.replace(HASH, "[hidden]");
+  if (typeof v === "string") return v.replace(HASH, "[hidden]").replace(EMAIL, "[email hidden]");
   if (typeof v === "boolean") return v;
   if (v instanceof Date) return v.toISOString();
   if (v instanceof Uint8Array) return `[${v.byteLength} bytes]`;

@@ -232,6 +232,7 @@ const base = {
   visits: { label: "Visits", what: "Visits that came from this channel.", how: "Visits whose source was this channel.", from: PIXEL },
   costPerNewCustomer: { label: "Cost per new customer", what: "Spend for every credited new customer.", how: "Spend ÷ new-customer orders credited.", from: CREDIT },
   ordersPerVisit: { label: "Orders per visit", what: "How often a visit from this channel turns into an order.", how: "Credited orders whose visit our tracking saw ÷ visits our tracking saw. Orders known only from Shopify's visit record are left out, so both sides count the same visits." },
+  timeToOrder: { label: "Time to order", what: "How long this channel's customers took from their first visit to ordering.", how: "Days from the first known visit (our tracking, or Shopify's record of the visit) to the order. Median across orders, one count per order; the average is shown below it. Orders with no known visit are left out." },
   avgOrderCredited: { label: "Average order credited", what: "Average credited sales per credited order.", how: "Sales credited ÷ orders credited." },
   byDay: { label: "By day", what: "Spend and sales credited for each day.", how: "Spend by the day the platform shows it; sales credited on the order date." },
 
