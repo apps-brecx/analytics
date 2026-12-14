@@ -17,7 +17,7 @@ type Ev = { type: "text" | "status"; text: string } | { type: "done" } | { type:
 type Prefs = { model: string; effort: string };
 
 const STORE = "sa_chat_v1", OPEN = "sa_chat_open", PREFS = "sa_chat_prefs";
-const WIDE = 1280, WIDTH = 420;
+const WIDE = 1280, WIDTH = 420, GAP = 8; // the panel floats GAP px in from the window's edges
 const STARTERS = ["Explain this page to me", "What changed compared with the previous period, and why?", "What here should I look into first?", "Can I rely on these numbers?"];
 const KIND_NAME: Record<Pick["kind"], string> = { card: "Card", chart: "Chart", table: "Table", row: "Row", section: "Section", text: "Text" };
 
@@ -94,14 +94,17 @@ export function ChatPanel() {
 
   // The "Ask a question" button in the top bar (components/shell/AskButton) opens the panel.
   useEffect(() => {
+    // "ask:pick" opens it straight into pick mode.
     const show = () => setOpen(true);
+    const pick = () => { setOpen(true); setPicking(true); };
     window.addEventListener("ask:open", show);
-    return () => window.removeEventListener("ask:open", show);
+    window.addEventListener("ask:pick", pick);
+    return () => { window.removeEventListener("ask:open", show); window.removeEventListener("ask:pick", pick); };
   }, []);
 
   // On wide screens the page moves over instead of being covered.
   useEffect(() => {
-    const apply = () => { setNarrow(window.innerWidth < WIDE); document.body.style.paddingRight = open && window.innerWidth >= WIDE ? `${WIDTH}px` : ""; };
+    const apply = () => { setNarrow(window.innerWidth < WIDE); document.body.style.paddingRight = open && window.innerWidth >= WIDE ? `${WIDTH + GAP}px` : ""; };
     apply();
     window.addEventListener("resize", apply);
     return () => { window.removeEventListener("resize", apply); document.body.style.paddingRight = ""; };
@@ -205,10 +208,10 @@ export function ChatPanel() {
 
   return (
     <>
-      {picking && <PickMode picked={pickedEls} count={picked.length} onPick={addPick} onUnpick={removePick} onDone={donePicking} />}
+      {picking && <PickMode picked={pickedEls} count={picked.length} onPick={addPick} onUnpick={removePick} onDone={donePicking} bar={narrow} />}
       {/* On narrow screens the panel steps aside while picking, so the page can be clicked. */}
       <aside data-ask-ui role="complementary" aria-label="Ask about this page" style={{ width: `min(100vw, ${WIDTH}px)` }}
-        className={`fixed right-0 top-0 z-50 ${picking && narrow ? "hidden" : "flex"} h-dvh flex-col border-l border-[var(--border-strong)] bg-[var(--surface-1)] shadow-[var(--shadow-pop)]`}>
+        className={`ask-panel fixed z-50 ${picking && narrow ? "hidden" : "flex"} flex-col overflow-hidden border border-[var(--border-strong)] bg-[var(--surface-1)] shadow-[var(--shadow-pop)]`}>
         <header className="flex items-center justify-between gap-2 border-b border-[var(--border)] px-4 py-2.5">
           <h2 className="text-[13px] font-semibold">Ask about this page</h2>
           <div className="flex items-center gap-1">
@@ -226,7 +229,7 @@ export function ChatPanel() {
           {info?.owner && !info.enabled && <KeyForm onSaved={setInfo} />}
           {msgs.length === 0 && !blocked && (
             <div className="space-y-3">
-              <p className="muted">Questions are answered from this page and the data behind it. To dig into one thing, use <span className="font-medium text-[var(--text-primary)]">Pick from page</span> below and click a card, chart, table or row.</p>
+              <p className="muted">Questions are answered from this page and the data behind it. To ask about one number, chart, table or row, use <span className="font-medium text-[var(--text-primary)]">Pick something on the page</span> below.</p>
               <div className="flex flex-col items-stretch gap-1">
                 {STARTERS.map((s) => <button key={s} type="button" onClick={() => send(s)} className="rounded-[var(--radius)] border border-[var(--border)] px-3 py-1.5 text-left text-[13px] hover:bg-[var(--surface-2)]">{s}</button>)}
               </div>
@@ -246,9 +249,25 @@ export function ChatPanel() {
         </div>
 
         <form onSubmit={(e) => { e.preventDefault(); send(input); }} className="space-y-2 border-t border-[var(--border)] p-3">
+          {picking ? (
+            <div role="status" className="flex items-center gap-2 rounded-[var(--radius-lg)] border border-[var(--accent)] bg-[color-mix(in_srgb,var(--accent)_6%,transparent)] px-3 py-2 text-[13px]">
+              <Crosshair />
+              <span className="min-w-0 flex-1">{picked.length ? `${picked.length} picked. Click more on the page, or finish.` : "Click a card, chart, table or row on the page."}</span>
+              <button type="button" onClick={donePicking} className="btn btn-sm">{picked.length ? "Done" : "Cancel"}</button>
+            </div>
+          ) : picked.length === 0 ? (
+            <button type="button" onClick={() => setPicking(true)} disabled={Boolean(blocked) || busy}
+              className="flex w-full items-center gap-2.5 rounded-[var(--radius-lg)] border border-dashed border-[var(--border-strong)] px-3 py-2 text-left hover:border-[var(--accent)] hover:bg-[var(--surface-2)] disabled:opacity-50">
+              <span className="text-[var(--accent)]"><Crosshair /></span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[13px] font-medium">Pick something on the page</span>
+                <span className="muted block text-xs">Click a number, chart, table or row to ask about it</span>
+              </span>
+            </button>
+          ) : null}
           {picked.length > 0 && (
-            <div className="space-y-1.5">
-              <ul className="flex flex-wrap gap-1.5" aria-label="Picked from the page">
+            <div className="space-y-2">
+              <ul className="flex flex-wrap items-center gap-1.5" aria-label="Picked from the page">
                 {picked.map((p) => (
                   <li key={p.id} className="flex max-w-full items-center gap-1.5 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-2)] py-0.5 pl-2 pr-0.5 text-xs">
                     <span className="muted shrink-0">{KIND_NAME[p.kind]}</span>
@@ -256,10 +275,11 @@ export function ChatPanel() {
                     <button type="button" onClick={() => removePick(p.id)} aria-label={`Remove ${p.label}`} className="muted rounded-[var(--radius-sm)] px-1 leading-none hover:bg-[var(--grid)]">×</button>
                   </li>
                 ))}
+                {!picking && picked.length < MAX_PICKS && <li><button type="button" onClick={() => setPicking(true)} className="link text-xs">+ Pick more</button></li>}
               </ul>
               {dives.length > 0 && (
-                <div className="flex flex-wrap gap-x-3 gap-y-0.5" aria-label="Suggested questions">
-                  {dives.map((q) => <button key={q} type="button" onClick={() => send(q)} className="link py-0.5 text-left text-xs">{q}</button>)}
+                <div className="flex flex-col items-stretch gap-1" aria-label="Suggested questions">
+                  {dives.map((q) => <button key={q} type="button" onClick={() => send(q)} className="rounded-[var(--radius)] border border-[var(--border)] px-3 py-1.5 text-left text-[13px] hover:border-[var(--accent)] hover:bg-[var(--surface-2)]">{q}</button>)}
                 </div>
               )}
             </div>
@@ -274,12 +294,7 @@ export function ChatPanel() {
               ? <button type="button" onClick={() => abort.current?.abort()} className="btn">Stop</button>
               : <button type="submit" disabled={!input.trim() || Boolean(blocked)} className="btn btn-primary disabled:opacity-50">Send</button>}
           </div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button type="button" onClick={() => setPicking((v) => !v)} disabled={Boolean(blocked) || busy} aria-pressed={picking}
-              className={`btn btn-sm disabled:opacity-50 ${picking ? "border-[var(--accent)] text-[var(--accent)]" : ""}`}>
-              <Crosshair /> {picking ? "Picking…" : "Pick from page"}
-            </button>
-            <span className="ml-auto" />
+          <div className="flex flex-wrap items-center justify-end gap-1.5">
             <Select ariaLabel="Claude model" prefix="Model" options={MODEL_OPTIONS} value={prefs.model} onChange={(model) => setPrefs((p) => ({ ...p, model }))} disabled={busy} wide className="ui-sm" />
             <Select ariaLabel="Effort" prefix="Effort" options={EFFORT_OPTIONS} value={prefs.effort} onChange={(effort) => setPrefs((p) => ({ ...p, effort }))} disabled={busy} wide className="ui-sm" />
           </div>

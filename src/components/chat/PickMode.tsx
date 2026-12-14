@@ -12,12 +12,14 @@ const boxOf = (el: HTMLElement): Box => { const r = el.getBoundingClientRect(); 
 
 export type Picked = { id: string; el: HTMLElement };
 
-export function PickMode({ picked, count, onPick, onUnpick, onDone }: {
+export function PickMode({ picked, count, onPick, onUnpick, onDone, bar = true }: {
   picked: Picked[];
   count: number;
   onPick: (p: Pick, el: HTMLElement) => void;
   onUnpick: (id: string) => void;
   onDone: () => void;
+  /** Show the floating bar with Done; off when the panel beside the page already shows it. */
+  bar?: boolean;
 }) {
   const [hover, setHover] = useState<Target | null>(null);
   const [, redraw] = useState(0);
@@ -63,10 +65,10 @@ export function PickMode({ picked, count, onPick, onUnpick, onDone }: {
     <>
       {picked.filter((p) => p.el.isConnected).map((p) => <Outline key={p.id} box={boxOf(p.el)} solid />)}
       {hover && !(full && !hoverPicked) && <Outline box={boxOf(hover.el)} label={hoverPicked ? "Click to remove" : NAMES[hover.kind]} />}
-      <div data-ask-ui role="status" className="fixed bottom-4 left-1/2 z-[70] flex max-w-[calc(100vw-1.5rem)] -translate-x-1/2 items-center gap-3 rounded-full border border-[var(--border)] bg-[var(--surface-1)] py-1.5 pl-4 pr-1.5 text-sm shadow-lg">
+      {bar && <div data-ask-ui role="status" className="fixed bottom-4 left-1/2 z-[70] flex max-w-[calc(100vw-1.5rem)] -translate-x-1/2 items-center gap-3 rounded-full border border-[var(--border)] bg-[var(--surface-1)] py-1.5 pl-4 pr-1.5 text-sm shadow-lg">
         <span>{full ? `${count} picked, the most for one question.` : count ? `${count} picked. Click more, or finish.` : "Click any card, chart, table or row"}</span>
         <button type="button" onClick={onDone} className="rounded-full bg-[var(--accent)] px-3 py-1 text-[13px] font-medium text-white">{count ? "Done" : "Cancel"}</button>
-      </div>
+      </div>}
     </>
   );
 }

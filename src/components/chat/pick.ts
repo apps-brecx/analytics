@@ -99,18 +99,18 @@ export function textPick(text: string): Pick {
   return { id: "text", kind: "text", label: t.length > 60 ? `${t.slice(0, 57)}…` : t, text: `Highlighted text on the page:\n${t}` };
 }
 
-const DEEP: Record<PickKind, string[]> = {
-  card: ["Why did this change?", "Break it down by day, channel and product", "Show the orders behind this number", "How is this calculated, and is it right?"],
-  chart: ["What is this chart telling me?", "What explains the peaks and dips?", "Break it down further"],
-  table: ["What stands out in this table?", "What should I do about it?", "Dig into the biggest row"],
-  row: ["Tell me everything about this row", "Why is it like this?", "Show what is behind these numbers", "How does it compare with the other rows?"],
-  section: ["Walk me through this section", "What changed here, and why?", "What needs my attention?"],
-  text: ["What does this mean?", "Dig deeper into this"],
-};
-
-/** Ready-made questions for what is picked. */
+/** Three ready-made questions for what is picked, named after it. */
 export function deepDives(picks: Pick[]): string[] {
   if (!picks.length) return [];
   if (picks.length > 1) return ["Compare these", "How are these connected?", "Which of these matters most right now?"];
-  return DEEP[picks[0].kind];
+  const { kind, label } = picks[0];
+  const n = label.length > 40 ? `this ${kind === "text" ? "part" : kind}` : label;
+  switch (kind) {
+    case "card": return [`Why did ${n} change?`, `What is driving ${n}?`, `How is ${n} calculated, and is it right?`];
+    case "row": return [`Tell me about ${n}`, `Why is ${n} doing this?`, `How does ${n} compare with the other rows?`];
+    case "chart": return ["What is this chart telling me?", "What explains the peaks and dips?", "Break it down further"];
+    case "table": return [`What stands out in ${n}?`, "What should I do about it?", "Dig into the biggest row"];
+    case "section": return [`Walk me through ${n}`, "What changed here, and why?", "What needs my attention here?"];
+    default: return ["What does this mean?", "Why is it like this?", "Dig deeper into this"];
+  }
 }
