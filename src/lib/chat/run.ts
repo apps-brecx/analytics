@@ -16,8 +16,13 @@ export type Usage = { input: number; output: number; cacheRead: number; cacheWri
 export type Turn = { role: "user" | "assistant"; text: string };
 
 export const CHAT_MODEL = process.env.AI_CHAT_MODEL || process.env.AI_MODEL || "claude-opus-5-5";
-const MAX_STEPS = 12;       // model calls per question, tool rounds included
-const MAX_TOKENS = 16000;
+/** The models and effort levels the owner can choose in the panel. Effort sets how long Claude thinks and how many lookups it makes before answering. */
+export const MODELS = { opus: "claude-opus-5-5", fable: "claude-fable-5-2" } as const;
+export const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
+export type Effort = (typeof EFFORTS)[number];
+// Higher effort thinks longer and looks more up, so it gets more room per call and more rounds.
+const MAX_TOKENS: Record<Effort, number> = { low: 16000, medium: 16000, high: 32000, xhigh: 64000, max: 64000 };
+const MAX_STEPS: Record<Effort, number> = { low: 12, medium: 12, high: 16, xhigh: 20, max: 20 }; // model calls per question, tool rounds included
 
 /** The slice of the SDK this loop uses, so tests can pass a scripted stand-in. */
 export type ChatClient = { beta: { messages: { stream: (body: Beta.BetaMessageStreamParams, opts?: { signal?: AbortSignal }) => { on: (ev: "text", fn: (delta: string) => void) => unknown; finalMessage: () => Promise<Beta.BetaMessage> } } } };
@@ -48,9 +53,10 @@ export function liveToolCalls(content: Beta.BetaContentBlock[]): Beta.BetaToolUs
 
 export async function runChat(opts: {
   client: ChatClient; history: Turn[]; question: string; context: string; ctx: ToolCtx;
-  emit: (e: ChatEvent) => void; signal?: AbortSignal; model?: string;
+  emit: (e: ChatEvent) => void; signal?: AbortSignal; model?: string; effort?: Effort;
 }): Promise<void> {
   const { client, emit, signal } = opts;
+  const effort: Effort = opts.effort ?? "medium";
   const usage: Usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
   // Earlier turns go back as plain text; this question carries the page it was asked on.
   const messages: Beta.BetaMessageParam[] = [
@@ -62,13 +68,13 @@ export async function runChat(opts: {
   try {
     while (true) {
       steps++;
-      const last = steps >= MAX_STEPS;
+      const last = steps >= MAX_STEPS[effort];
       const stream = client.beta.messages.stream({
         model: opts.model ?? CHAT_MODEL,
-        max_tokens: MAX_TOKENS,
+        max_tokens: MAX_TOKENS[effort],
         betas: ["server-side-fallback-2026-07-01"],
         fallbacks: "default",
-        output_config: { effort: "medium" },
+        output_config: { effort },
         cache_control: { type: "ephemeral" },
         system: [{ type: "text", text: systemPrompt(), cache_control: { type: "ephemeral" } }],
         tools: TOOL_PARAMS,
