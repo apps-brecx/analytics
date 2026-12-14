@@ -111,7 +111,7 @@ export function GlobalSearch({ pages, fetcher = defaultFetch, go, compact = fals
   // Where each group starts in the flat list, so headings sit above their rows.
   let i = 0;
   const showGroups = term.replace(/^#/, "").length >= 2;
-  const nothing = showGroups && !busy && !failed && res && !groups.length && !pageHits.length;
+  const nothing = showGroups && !busy && !failed && res && !res.locked && !groups.length && !pageHits.length;
 
   return (
     <>

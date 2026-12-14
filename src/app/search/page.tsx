@@ -58,7 +58,7 @@ export default async function SearchPage({ searchParams }: { searchParams: SP })
               {g.hits.map((h) => <HitRow key={`${h.kind}:${h.id}`} hit={h} />)}
             </section>
           ))}
-          {!res.groups.length && (
+          {!res.groups.length && !res.locked && (
             <div className="card max-w-3xl p-8 text-center">
               <div className="text-sm font-medium">Nothing matches &ldquo;{res.q}&rdquo;</div>
               <p className="muted mx-auto mt-1 max-w-md text-sm">Order numbers, tracking numbers and emails need to be typed in full. Products, SKUs, campaigns and discount codes match on any part of the name.</p>
