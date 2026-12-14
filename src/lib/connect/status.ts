@@ -38,11 +38,10 @@ export async function status(id: ProviderId): Promise<Status> {
       const c = await googleCreds();
       if (problem && s.refreshToken) return out("problem", problem);
       if (s.refreshToken) {
-        if (!c.developerToken) return out("problem", "Signed in; add the developer token");
         if (!c.customerIds.length) return out("problem", "No ad account ticked");
         return out("connected", "Connected");
       }
-      if (env("GOOGLE_ADS_REFRESH_TOKEN") && c.developerToken && c.customerIds.length) return out("connected", "Connected (set in Render)", true);
+      if (env("GOOGLE_ADS_REFRESH_TOKEN") && c.customerIds.length) return out("connected", "Connected (set in Render)", true);
       return out(appReady ? "ready" : "setup", appReady ? "Ready: press Connect" : notReady);
     }
     case "tiktok": {
