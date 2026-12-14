@@ -4,13 +4,15 @@
 // net and do the heavy work (history loads, the full re-cost, refitting the
 // attribution model).
 import { prisma } from "../db";
-import { googleCreds, hubCreds, metaCreds, tiktokCreds } from "../connect/creds";
+import { googleCreds, hubCreds, metaCreds, tiktokCreds, veeqoKey } from "../connect/creds";
 import { getConn } from "../connect/store";
 import { syncGoogle } from "../integrations/google";
 import { syncKlaviyo } from "../integrations/klaviyo";
 import { metaUsagePct, syncMeta } from "../integrations/meta";
 import { ORDER_MAP_VERSION, syncOrders, syncProducts } from "../integrations/shopify";
 import { syncTikTok } from "../integrations/tiktok";
+import { veeqoHistory, veeqoRecent, veeqoSince } from "../integrations/veeqo";
+import { attributeOrders } from "../jobs/attribution";
 import { addDayKey, todayKey } from "../tz";
 import { liveCosts } from "./costs";
 import { finishOrder } from "./order";
@@ -74,6 +76,24 @@ async function costs() {
   return liveCosts();
 }
 
+/** Label prices from Veeqo: the 24-month first load in 4-minute steps, then whatever Veeqo changed since the last look. */
+async function veeqo() {
+  if (!(await veeqoKey())) return { skipped: "Veeqo is not connected" };
+  let changed: string[], out: Record<string, unknown>;
+  if (!(await prisma.setting.findUnique({ where: { key: "veeqo_history_loaded" } }))) {
+    const h = await veeqoHistory({ budgetMs: 4 * MIN });
+    changed = h.changed.slice(0, 3000); // a bigger restatement is picked up by the scheduled attribution run
+    out = { history: h.done ? "loaded" : `page ${h.page}${h.pages ? ` of ${h.pages}` : ""}`, costsChanged: h.changed.length };
+  } else {
+    const r = await veeqoRecent(await veeqoSince());
+    changed = r.changed;
+    out = { orders: r.orders, labels: r.labels, costsChanged: r.changed.length };
+  }
+  // Profit per channel follows the cost: re-credit the orders whose cost moved.
+  for (let i = 0; i < changed.length; i += 200) await attributeOrders(changed.slice(i, i + 200));
+  return out;
+}
+
 const TASKS: Task[] = [
   { name: "webhooks", everyMs: 360 * MIN, firstMs: 15_000, run: ensureWebhooks },
   { name: "costs", everyMs: every("COSTS", 5), firstMs: 30_000, run: costs },
@@ -81,6 +101,7 @@ const TASKS: Task[] = [
   { name: "ads", everyMs: every("ADS", 5), firstMs: 75_000, run: adsToday },
   { name: "products", everyMs: every("PRODUCTS", 5), firstMs: 105_000, run: products },
   { name: "klaviyo", everyMs: every("KLAVIYO", 15), firstMs: 135_000, run: klaviyo },
+  { name: "veeqo", everyMs: every("VEEQO", 5), firstMs: 165_000, run: veeqo },
 ];
 
 async function runTask(t: Task) {
