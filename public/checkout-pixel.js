@@ -2,7 +2,14 @@
 // Captures the checkout steps the storefront script cannot see, and the purchase.
 // Paste this whole file as the pixel code. Permission: "Not required" for analytics data we own,
 // or "Analytics" if you want it to respect cookie consent.
-const ENDPOINT = "https://t.syruvia.com/api/collect";
+// Our server at two addresses: the second is used when the first is blocked or down.
+const ENDPOINTS = ["https://t.syruvia.com/sv/e", "https://syruvia-analytics-va4s.onrender.com/sv/e"];
+async function post(body) {
+  for (const url of ENDPOINTS) {
+    try { const r = await fetch(url, { method: "POST", body, headers: { "content-type": "text/plain" }, keepalive: true }); if (r.ok) return true; } catch (e) {}
+  }
+  return false;
+}
 
 // Shopify's own id for this browser (event.clientId). It lets the server find a shopper again
 // after our cookie was cleared or Safari expired it.
@@ -11,7 +18,9 @@ const cleanCk = (c) => (c ? String(c).replace(/[^A-Za-z0-9_.:-]/g, "").slice(0, 
 async function ids(checkout, ck) {
   const attrs = (checkout && checkout.attributes) || [];
   const attr = (k) => (attrs.find((a) => a.key === k) || {}).value;
-  let vid = attr("_sa_vid") || (await browser.cookie.get("_sa_vid"));
+  // Our own visitor id: from the cart (set by our storefront script), else any copy it left behind.
+  let vid = attr("_sa_vid") || (await browser.cookie.get("_sa_vid")) || (await browser.cookie.get("_sa_vb"));
+  if (!vid) { try { vid = await browser.localStorage.getItem("_sa_vid"); } catch (e) {} }
   let sid = attr("_sa_sid");
   if (!sid) {
     try { const s = JSON.parse((await browser.localStorage.getItem("_sa_s")) || "null"); sid = s && s.id; } catch (e) {}
@@ -29,7 +38,7 @@ async function send(type, event, props) {
     v: vid, s: sid, ck: ck || undefined,
     e: [{ t: type, ts: Date.now(), url: (event.context && event.context.document && event.context.document.location && event.context.document.location.href) || "", p: props }],
   });
-  try { await fetch(ENDPOINT, { method: "POST", body, headers: { "content-type": "text/plain" }, keepalive: true }); } catch (e) {}
+  await post(body);
 }
 
 const money = (m) => (m && m.amount != null ? Number(m.amount) : null);
@@ -45,7 +54,7 @@ analytics.subscribe("page_viewed", async (e) => {
   const vid = (await browser.cookie.get("_sa_vid")) || "ck" + ck.replace(/[^A-Za-z0-9]/g, "").slice(0, 40);
   const pair = vid + "|" + ck;
   try { if ((await browser.sessionStorage.getItem("_sa_ck")) === pair) return; } catch (x) {}
-  try { await fetch(ENDPOINT, { method: "POST", body: JSON.stringify({ v: vid, s: vid.slice(0, 20) + "k", ck, e: [{ t: "link", ts: Date.now() }] }), headers: { "content-type": "text/plain" }, keepalive: true }); } catch (x) { return; }
+  if (!(await post(JSON.stringify({ v: vid, s: vid.slice(0, 20) + "k", ck, e: [{ t: "link", ts: Date.now() }] })))) return;
   try { await browser.sessionStorage.setItem("_sa_ck", pair); } catch (x) {}
 });
 

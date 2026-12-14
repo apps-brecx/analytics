@@ -33,14 +33,19 @@ export async function POST(req: Request) {
   try {
     const r = await ingest(body, {
       ua: req.headers.get("user-agent") ?? "",
-      country: req.headers.get("cf-ipcountry") ?? req.headers.get("x-vercel-ip-country") ?? null,
+      // Through our worker on syruvia.com/sv/, the shopper's country comes in x-sa-country
+      // (Cloudflare's own header would name the worker's location).
+      country: req.headers.get("x-sa-country") ?? req.headers.get("cf-ipcountry") ?? req.headers.get("x-vercel-ip-country") ?? null,
       region: req.headers.get("x-vercel-ip-country-region") ?? null,
     });
     const res = NextResponse.json(r, { headers });
     // Server-set first-party cookie, renewed on every visit (browsers cap any cookie at 400 days).
-    // Safari still caps it at 7 days between visits, because t.syruvia.com is served from a
-    // different network than the store; identity links (lib/identity.ts) recover those visitors.
-    res.cookies.set(COOKIE, body.v, { domain: process.env.NODE_ENV === "production" ? COOKIE_DOMAIN : undefined, path: "/", maxAge: 60 * 60 * 24 * 395, sameSite: "lax", secure: process.env.NODE_ENV === "production", httpOnly: false });
+    // Served from t.syruvia.com, Safari caps it at 7 days between visits (different network than
+    // the store). Served through syruvia.com/sv/ (our Cloudflare worker) it is the store's own
+    // site and Safari keeps it. Backup copies and identity links recover visitors either way.
+    // When the browser found our earlier ID in a backup copy, that ID goes back in the cookie.
+    const prev = body.e.map((e) => (e.t === "link" && e.p ? (e.p as Record<string, unknown>).prev : null)).find((p) => typeof p === "string" && /^[A-Za-z0-9_-]{8,64}$/.test(p)) as string | undefined;
+    res.cookies.set(COOKIE, prev ?? body.v, { domain: process.env.NODE_ENV === "production" ? COOKIE_DOMAIN : undefined, path: "/", maxAge: 60 * 60 * 24 * 395, sameSite: "lax", secure: process.env.NODE_ENV === "production", httpOnly: false });
     return res;
   } catch (e) {
     console.error("collect", e);

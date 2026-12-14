@@ -100,3 +100,20 @@ describe("tracking switches", () => {
     expect(Object.keys(p).sort()).toEqual(["Source", "Source Detail", "Campaign", "Ad Content", "Ad ID", "Visit Ended"].sort());
   });
 });
+
+describe("browser backup ids", () => {
+  it("turn a recovered earlier id into a weak browser key", async () => {
+    const { batchKeys } = await import("./collector");
+    const keys = batchKeys({ v: "newvisitor123", s: "s1", e: [{ t: "link", ts: 1, p: { prev: "oldvisitor456" } }] } as never);
+    expect(keys).toEqual([{ kind: "browser", value: "oldvisitor456" }]);
+    expect(batchKeys({ v: "same12345", s: "s1", e: [{ t: "link", ts: 1, p: { prev: "same12345" } }] } as never)).toEqual([]);
+    expect(batchKeys({ v: "a12345678", s: "s1", e: [{ t: "link", ts: 1, p: { prev: "bad id!" } }] } as never)).toEqual([]);
+  });
+  it("never join two known people through a browser key", async () => {
+    const { planLink } = await import("./identity");
+    const a = { id: "A", emailHash: "a".repeat(64), createdAt: new Date(1) }, b = { id: "B", emailHash: "b".repeat(64), createdAt: new Date(2) };
+    const plan = planLink([a, b], "B", null, true);
+    expect(plan.target?.id).toBe("B");
+    expect(plan.mergeIds).toEqual([]);
+  });
+});

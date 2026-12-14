@@ -37,5 +37,6 @@ export type IncomingBatch = {
   lang?: string;
   ck?: string;                  // Shopify's browser id (clientId), sent by the Shopify pixel
   mk?: boolean;                 // Shopify's marketing consent for this browser
+  q?: boolean;                  // sent late: these events waited in the browser after a failed try
   e: IncomingEvent[];
 };

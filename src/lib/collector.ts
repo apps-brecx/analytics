@@ -33,6 +33,10 @@ export function batchKeys(b: IncomingBatch): Key[] {
     if (e.t === "session_start" || e.t === "page_view") {
       try { const kx = e.url ? new URL(e.url).searchParams.get("_kx") : null; if (kx && kx.length < 300) keys.push({ kind: "kx", value: sha256(kx) }); } catch { /* not a url */ }
     }
+    if (e.t === "link" && e.p && typeof (e.p as Record<string, unknown>).prev === "string") {
+      const prev = (e.p as Record<string, unknown>).prev as string;
+      if (prev !== b.v && /^[A-Za-z0-9_-]{8,64}$/.test(prev)) keys.push({ kind: "browser", value: prev });
+    }
     if (e.t !== "identify" || !e.p) continue;
     const p = e.p as Record<string, unknown>;
     if (typeof p.emailHash === "string") keys.push({ kind: "email", value: p.emailHash });
@@ -40,6 +44,14 @@ export function batchKeys(b: IncomingBatch): Key[] {
     if (typeof p.customerId === "string" || typeof p.customerId === "number") keys.push({ kind: "customer", value: String(p.customerId).replace(/\D/g, "") });
   }
   return keys;
+}
+
+/** Our earlier id for this browser (recovered in the browser) becomes a key that points at that visitor. */
+async function rememberBrowsers(keys: Key[]) {
+  const prev = keys.filter((k) => k.kind === "browser").map((k) => k.value);
+  if (!prev.length) return;
+  const known = await prisma.visitor.findMany({ where: { id: { in: prev } }, select: { id: true } });
+  if (known.length) await prisma.identityKey.createMany({ data: known.map((v) => ({ kind: "browser", value: v.id, visitorId: v.id })), skipDuplicates: true });
 }
 
 export async function ingest(b: IncomingBatch, meta: { ua: string; country?: string | null; region?: string | null }) {
@@ -56,14 +68,18 @@ export async function ingest(b: IncomingBatch, meta: { ua: string; country?: str
   }
   // A "link" message carries only identity (the Shopify pixel's browser id); it is not an event.
   if (b.e.every((e) => e.t === "link")) {
-    if (ua.isBot || !b.ck) return { accepted: 0 };
+    const keys = batchKeys(b);
+    if (ua.isBot || !keys.length) return { accepted: 0 };
     await prisma.visitor.upsert({ where: { id: b.v }, create: { id: b.v, firstSeen: now, lastSeen: now }, update: {} });
-    await linkVisitor(b.v, batchKeys(b));
+    await rememberBrowsers(keys);
+    await linkVisitor(b.v, keys);
     return { accepted: 0, linked: true };
   }
   const events = b.e.filter((e) => typeof e.t === "string" && EVENT_TYPES.has(e.t)).map((e) => {
-    // trust client time only if it is within 10 minutes of ours (queued beacons)
-    const ts = typeof e.ts === "number" && Math.abs(e.ts - now.getTime()) < 600_000 ? new Date(e.ts) : now;
+    // Trust client time within 10 minutes of ours; events that waited in the browser for a
+    // connection (q) may be up to a day old.
+    const back = b.q ? 86_400_000 : 600_000;
+    const ts = typeof e.ts === "number" && e.ts - now.getTime() < 600_000 && now.getTime() - e.ts < back ? new Date(e.ts) : now;
     return { ...e, ts };
   });
   if (!events.length) return { accepted: 0 };
@@ -76,18 +92,24 @@ export async function ingest(b: IncomingBatch, meta: { ua: string; country?: str
     const landing = events.find((e) => e.url)?.url ?? "";
     const c = classifyLanding({ url: landing, referrer: events.find((e) => e.ref !== undefined)?.ref ?? null });
     const q = (() => { try { return new URL(landing).searchParams; } catch { return new URLSearchParams(); } })();
-    session = await prisma.webSession.create({ data: {
+    // Two batches of a brand-new session can arrive at the same moment (the page's first send
+    // and a beacon). The second one finds the row the first just made instead of failing.
+    const made = await prisma.webSession.create({ data: {
       id: b.s, visitorId: b.v, startedAt: first.ts, endedAt: first.ts, landingPage: pathOf(landing), referrer: clip(first.ref, 500),
       channel: c.channel, source: c.source, medium: c.medium, campaign: clip(c.campaign, 200), content: clip(c.content, 200), term: clip(c.term, 200),
       clickIdType: c.clickIdType, clickId: clip(c.clickId, 300), adId: clip(q.get("ad_id") || (c.channel === "meta_paid" ? q.get("utm_id") : null), 64),
       device: ua.device, browser: ua.browser, os: ua.os, country: meta.country ?? null, region: meta.region ?? null, isBot: ua.isBot,
       marketing: typeof b.mk === "boolean" ? b.mk : null,
       userAgent: clip(meta.ua || b.ua, 400), // Meta's Conversions API needs the browser for a website purchase (lib/adsignals)
-    } });
+    } }).catch((err: { code?: string }) => {
+      if (err?.code !== "P2002") throw err;
+      return null;
+    });
+    session = made ?? (await prisma.webSession.findUniqueOrThrow({ where: { id: b.s } }));
     // One ad click is one touchpoint: a tab reopened hours later still carries the same
     // gclid/fbclid in its address, which would otherwise count as a second click.
     const repeat = c.clickId ? await prisma.webSession.findFirst({ where: { visitorId: b.v, clickId: c.clickId.slice(0, 300), id: { not: b.s } }, select: { id: true } }) : null;
-    if (!ua.isBot && !repeat) {
+    if (made && !ua.isBot && !repeat) {
       await prisma.touchpoint.create({ data: {
         personKey: b.v, visitorId: b.v, sessionId: b.s, ts: first.ts, channel: c.channel,
         platform: platformOf(c.channel),
@@ -109,7 +131,7 @@ export async function ingest(b: IncomingBatch, meta: { ua: string; country?: str
     if (e.t === "page_hidden" && typeof e.p?.engagedMs === "number") engagedMs += Math.min(1_800_000, Math.max(0, e.p.engagedMs));
     if (e.t === "checkout_completed" && e.p?.orderId) { orderId = String(e.p.orderId).replace(/\D/g, "").slice(0, 30) || null; revenue = (Number(e.p.value) || null) as never; }
   }
-  if (!ua.isBot) await linkVisitor(b.v, batchKeys(b)).catch((err) => console.error("[identity]", (err as Error).message));
+  if (!ua.isBot) await rememberBrowsers(batchKeys(b)).then(() => linkVisitor(b.v, batchKeys(b))).catch((err) => console.error("[identity]", (err as Error).message));
   await prisma.event.createMany({ data: events.map((e) => ({ ts: e.ts, visitorId: b.v, sessionId: b.s, type: e.t, path: pathOf(e.url), url: clip(e.url, 1000), props: (e.p ?? undefined) as object | undefined })) });
   const last = events[events.length - 1].ts;
   // Consent can be withdrawn mid-visit: a "no" sticks for the rest of the visit.

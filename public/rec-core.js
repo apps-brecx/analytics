@@ -7,7 +7,7 @@
   if (!sa || typeof rec !== "function" || sa.recording) return;
   sa.recording = true;
 
-  var EP = sa.origin + "/api/rec", page = sa.page || 1, seq = 0, buf = [], sent = 0, started = Date.now(), stopFn = null, done = false;
+  var EP = sa.recUrl || sa.origin + "/api/rec", page = sa.page || 1, seq = 0, buf = [], sent = 0, started = Date.now(), stopFn = null, done = false;
   var MAX_BYTES = 4000000, MAX_MS = 30 * 60000, BEACON_MAX = 60000;
 
   // Emails and long numbers (phones, cards, order numbers) are starred out wherever they appear in page text.
