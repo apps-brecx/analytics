@@ -39,6 +39,7 @@ async function reconcileOrders() {
   return { orders: n, finished };
 }
 
+let googleListTried = 0;
 async function adsToday() {
   const to = todayKey(), from = addDayKey(to, -1); // yesterday too: ad accounts can sit in another time zone
   const out: Record<string, unknown> = {};
@@ -47,8 +48,17 @@ async function adsToday() {
     if (metaUsagePct() >= 75) out.meta = `held off: ${metaUsagePct()}% of Meta's rate limit used`;
     else out.meta = await syncMeta(from, to, { light: true }).catch((e) => (e as Error).message);
   }
-  const g = await googleCreds();
-  if (g.refreshToken && g.developerToken && g.customerIds.length) out.google = await syncGoogle(from, to).catch((e) => (e as Error).message);
+  let g = await googleCreds();
+  // Signed in but no ad accounts listed yet (Google had not approved the app at sign-in): ask again
+  // every 15 minutes, so the accounts appear on their own once Google's approval lands.
+  if (g.refreshToken && !g.customerIds.length && Date.now() - googleListTried > 15 * MIN) {
+    googleListTried = Date.now();
+    const { refreshAccounts } = await import("../connect/providers");
+    await refreshAccounts("google");
+    g = await googleCreds();
+    if (!g.customerIds.length) out.google = `no ad accounts yet: ${(await getConn("google")).meta.check?.message ?? "not checked"}`;
+  }
+  if (g.refreshToken && g.customerIds.length) out.google = await syncGoogle(from, to).catch((e) => (e as Error).message);
   const t = await tiktokCreds();
   if (t.token && t.advertiserIds.length) out.tiktok = await syncTikTok(from, to).catch((e) => (e as Error).message);
   return out;
