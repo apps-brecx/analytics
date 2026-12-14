@@ -19,6 +19,22 @@ describe("mapOrder", () => {
     expect(m.order.isFirstOrder).toBe(false);
     expect(m.lines[0].sku).toBe("SY-SF-Custom-6-Pack");
   });
+  it("costs only units that left stock", () => {
+    const base = fixture as unknown as ShopifyOrder;
+    const line = (id: string, quantity: number, currentQuantity: number) => ({ ...base.lineItems.nodes[0], id: `gid://shopify/LineItem/${id}`, sku: `S${id}`, quantity, currentQuantity });
+    const o = {
+      ...base,
+      lineItems: { nodes: [line("1", 1, 0), line("2", 2, 1), line("3", 3, 3), { ...line("4", 1, 1), currentQuantity: undefined }] },
+      refunds: [{ id: "gid://shopify/Refund/1", createdAt: "2026-12-14T12:00:00Z", totalRefundedSet: { shopMoney: { amount: "0" } }, refundLineItems: { nodes: [
+        // line 1 refunded before it shipped: no cost
+        { quantity: 1, restockType: "CANCEL", lineItem: { id: "gid://shopify/LineItem/1" }, subtotalSet: { shopMoney: { amount: "7.99" } } },
+        // line 2: one of two refunded without restock (kept by the customer): both carry a cost
+        { quantity: 1, restockType: "NO_RESTOCK", lineItem: { id: "gid://shopify/LineItem/2" }, subtotalSet: { shopMoney: { amount: "5" } } },
+      ] } }],
+    } as ShopifyOrder;
+    const q = Object.fromEntries(mapOrder(o).lines.map((l) => [l.sku, l.costQuantity]));
+    expect(q).toEqual({ S1: 0, S2: 2, S3: 3, S4: 1 });
+  });
 });
 
 // Shapes taken from real orders whose figures were compared one by one with Shopify's own sales report.
