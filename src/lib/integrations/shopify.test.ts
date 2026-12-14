@@ -50,6 +50,18 @@ describe("mapAgreements", () => {
     expect(refund.happenedAt.toISOString()).toBe("2026-06-20T15:00:00.000Z");
     expect(adj).toMatchObject({ kind: "refund", returns: 12.32 });
   });
+  it("does not count a second, empty ORDER agreement as another order", () => {
+    // Facebook & Instagram orders can carry a second ORDER agreement whose product line has no quantity and no money.
+    const [first, second] = mapAgreements([
+      agreement(7, "ORDER", "2025-05-03T19:43:46Z", [sale("PRODUCT", "ORDER", 4.9, 2.09, 0, 1), sale("SHIPPING", "ORDER", 3.99, 0, 0, null)]),
+      agreement(8, "ORDER", "2025-05-03T19:45:44Z", [sale("PRODUCT", "ORDER", 0, 0, 0, 0)]),
+    ]);
+    expect(first).toMatchObject({ counted: true, gross: 6.99, units: 1 });
+    expect(second).toMatchObject({ counted: false, gross: 0, units: 0 });
+    // A free order (no money, real items) still counts.
+    const [free] = mapAgreements([agreement(9, "ORDER", "2025-05-09T23:15:32Z", [sale("PRODUCT", "ORDER", 0, 0, 0, 2)])]);
+    expect(free).toMatchObject({ counted: true, units: 2 });
+  });
   it("leaves gift cards out of sales and out of the order count", () => {
     const [e] = mapAgreements([agreement(6, "ORDER", "2026-06-17T15:00:00Z", [sale("GIFT_CARD", "ORDER", 60)])]);
     expect(e).toMatchObject({ counted: false, gross: 0, discounts: 0, giftCards: 60, units: 0 });

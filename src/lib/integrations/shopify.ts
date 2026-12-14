@@ -151,7 +151,12 @@ export function mapAgreements(agreements: ShopifyAgreement[]): LedgerEntry[] {
       if (s.lineType === "GIFT_CARD") { giftCards += net; continue; }
       if (s.lineType === "PRODUCT") {
         if (s.actionType === "RETURN") returns -= net;
-        else { gross += net + disc; discounts += disc; units += s.quantity ?? 0; products++; }
+        else {
+          gross += net + disc; discounts += disc; units += s.quantity ?? 0;
+          // A second ORDER agreement with a product line of no quantity and no money (seen on Facebook & Instagram
+          // orders) is not another order in Shopify's order count.
+          if ((s.quantity ?? 0) !== 0 || net + disc !== 0) products++;
+        }
       } else if (s.lineType === "ADJUSTMENT") returns -= net;
       else if (s.lineType === "SHIPPING") shipping += net;
       else if (s.lineType === "DUTY" || s.lineType === "FEE" || s.lineType === "ADDITIONAL_FEE") other += net;
