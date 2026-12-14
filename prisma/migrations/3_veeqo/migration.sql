@@ -1,4 +1,7 @@
 -- Shipping labels read straight from Veeqo, and Inventory Hub's figure kept beside them.
+-- Adding a column needs a brief exclusive lock on "Order". If a long-running query holds the table,
+-- give up after 5 seconds instead of queueing: a queued ALTER makes every other query on "Order" wait behind it.
+SET lock_timeout = '5s';
 ALTER TABLE "Order" ADD COLUMN "hubShippingCost" DECIMAL(12,2);
 UPDATE "Order" SET "hubShippingCost" = "shippingCost" WHERE "shippingCost" IS NOT NULL AND "shippingSource" IS NOT NULL AND "shippingSource" <> 'rule';
 
