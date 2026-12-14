@@ -45,7 +45,7 @@ export default async function Journeys({ searchParams }: { searchParams: SP }) {
         <span className="muted text-sm">Touchpoints in the {f.window} days before each order · {f.range.from} to {f.range.to}</span>
       </div>
 
-      <section className="grid grid-cols-2 gap-3 md:grid-cols-5">
+      <section className="kpis grid-cols-2 md:grid-cols-5">
         <Stat label="Orders with a journey" v={fmt(s.withTouches, "int")} hint={unseen ? `${fmt(unseen, "int")} orders the pixel did not see` : undefined} />
         <Stat label="Touchpoints per order" v={s.avgTouches.toFixed(1)} />
         <Stat label="Days from first touch" v={s.avgDays.toFixed(1)} />

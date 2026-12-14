@@ -18,7 +18,7 @@ export function TrendChart({ data, series, height = 260, fmt = "money" }: { data
           <YAxis tickFormatter={tick} tick={{ fill: "var(--text-secondary)", fontSize: 11 }} axisLine={false} tickLine={false} width={56} />
           <Tooltip
             cursor={{ stroke: "var(--text-secondary)", strokeDasharray: "3 3" }}
-            contentStyle={{ background: "var(--surface-1)", border: "1px solid var(--border)", borderRadius: 8, fontSize: 12, color: "var(--text-primary)" }}
+            contentStyle={{ background: "var(--surface-1)", border: "1px solid var(--border)", borderRadius: 6, fontSize: 12, color: "var(--text-primary)" }}
             formatter={(v, name) => [tip(Number(v)), name]}
           />
           {series.length > 1 && <Legend wrapperStyle={{ fontSize: 12 }} iconType="plainline" />}

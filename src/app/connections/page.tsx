@@ -93,7 +93,7 @@ function ProviderCard({ p, s, base, canEdit, appReady, setupMode }: { p: Provide
           <h2 className="section">{p.name}</h2>
           <p className="muted text-xs">{p.brings}</p>
         </div>
-        <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${PILL[s.state]}`}>{s.label}</span>
+        <span className={`chip font-medium ${PILL[s.state]}`}>{s.label}</span>
       </div>
 
       {(c.meta.who || c.meta.check) && (

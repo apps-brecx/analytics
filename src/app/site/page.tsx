@@ -43,7 +43,7 @@ export default async function SiteHealth({ searchParams }: { searchParams: SP })
     <Shell path="/site" sp={searchParams}>
       {head}
 
-      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <section className="kpis grid-cols-2 lg:grid-cols-4">
         <Tile label="Visits" value={o.sessions.toLocaleString()} sub={`${o.visitors.toLocaleString()} people · ${o.recorded.toLocaleString()} recorded`} series={s("sessions")} href={sess({})} />
         <Tile label="Visits that bought" value={pct(rate(o.purchases, o.sessions))} sub={`${o.purchases.toLocaleString()} purchases`} series={s("purchases")} href={sess({ show: "purchased" })} />
         <Tile label="Left after one page" value={pct(rate(o.bounces, o.sessions))} sub="under 10 seconds, no interaction" status={band(rate(o.bounces, o.sessions), 0.55, 0.7)} series={s("bounces")} href={sess({ show: "bounced" })} />

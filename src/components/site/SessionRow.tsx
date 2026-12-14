@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { channelLabel } from "@/lib/channels";
-import { OUTCOME, clock, dur, flag, outcomeOf, visitorName } from "@/lib/site/common";
+import { OUTCOME, clock, dur, outcomeOf, visitorName } from "@/lib/site/common";
 import type { SessionRow as Row, StripEvent } from "@/lib/site/queries";
-import { Chip, DeviceIcon } from "./Bits";
+import { Chip, DeviceIcon, CountryTag } from "./Bits";
 import { SessionStrip } from "./SessionStrip";
 
 /** One visit as a row: who, when, what happened, and a timeline you can read at a glance. */
@@ -14,7 +14,7 @@ export function SessionRow({ s, strip, href, showVisitor = true }: { s: Row; str
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
         <span className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs ${s.recorded ? "bg-[var(--accent)] text-white" : "border border-[var(--border)] text-[var(--text-secondary)]"}`} title={s.recorded ? "Recording available" : "No recording, steps only"}>{s.recorded ? "▶" : "≡"}</span>
         {showVisitor && <span className="font-medium">{visitorName(s.visitorId)}</span>}
-        <span title={s.country ?? "Unknown country"}>{flag(s.country)}</span>
+        <CountryTag c={s.country} />
         <span className="inline-flex items-center gap-1 text-[var(--text-secondary)]"><DeviceIcon device={s.device} /><span className="text-xs">{s.browser}{s.os ? ` · ${s.os}` : ""}</span></span>
         <span className="muted text-xs">{clock(new Date(s.startedAt))} · {dur(Math.max(s.engagedMs, 0))} active · {s.pageviews} page{s.pageviews === 1 ? "" : "s"}</span>
         <span className="ml-auto flex flex-wrap items-center gap-1.5">

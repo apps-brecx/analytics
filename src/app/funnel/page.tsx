@@ -45,7 +45,7 @@ export default async function Funnel({ searchParams }: { searchParams: SP }) {
       </div>
       <SiteTabs f={f} active="/funnel" device="all" showDevice={false} />
 
-      <section className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-8">
+      <section className="kpis grid-cols-2 md:grid-cols-4 xl:grid-cols-8">
         <Stat label="Visitors" v={fmt(vb.visitors, "int")} />
         <Stat label="Buyers" v={fmt(vb.buyers, "int")} />
         <Stat label="Visitor → buyer" v={fmt(rate(vb.buyers, vb.visitors), "pct")} />
@@ -88,7 +88,7 @@ export default async function Funnel({ searchParams }: { searchParams: SP }) {
         <section className="card p-4">
           <h2 className="section mb-2">Biggest leaks found</h2>
           <ul className="list-disc space-y-1 pl-5 text-sm">{leaks.map((l, i) => <li key={i}>{l}</li>)}</ul>
-          <p className="muted mt-2 text-xs">Plain rules over the data below. The AI insights page explains causes in more depth.</p>
+          <p className="muted mt-2 text-xs">Plain rules over the data below. The Insights page explains causes in more depth.</p>
         </section>
       )}
 
@@ -96,7 +96,7 @@ export default async function Funnel({ searchParams }: { searchParams: SP }) {
         <div className="mb-2 flex flex-wrap items-center gap-2">
           <h2 className="section mr-2">Funnel by</h2>
           {(Object.keys(SEGMENTS) as Segment[]).map((s) => (
-            <Link key={s} href={`/funnel${qs(f, { by: s })}`} className={`rounded-md border px-2.5 py-0.5 text-sm ${s === by ? "bg-[var(--grid)] font-medium" : ""}`}>{SEGMENTS[s]}</Link>
+            <Link key={s} href={`/funnel${qs(f, { by: s })}`} className={`btn btn-sm ${s === by ? "!border-[var(--text-primary)] !bg-[var(--surface-2)] font-semibold" : "font-normal"}`}>{SEGMENTS[s]}</Link>
           ))}
         </div>
         <table className="data">
