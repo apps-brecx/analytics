@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Card, Change } from "@/components/Card";
 import { Panel } from "@/components/Panel";
 import { Select } from "@/components/ui/Select";
@@ -232,7 +232,7 @@ export function HomeBoard(p: Props) {
             {selected
               ? <BlockSettings b={selected} p={p} byKey={byKey} update={(x) => update(selected.id, x)} remove={() => remove(selected.id)} move={(by) => move(selected.id, by)}
                   index={blocks.indexOf(selected)} count={blocks.length} />
-              : <AddPanel p={p} blocks={blocks} add={add} restore={() => { setBlocks(p.standard.blocks); setPane({ kind: "add" }); }} />}
+              : <AddPanel p={p} blocks={blocks} byKey={byKey} add={add} restore={() => { setBlocks(p.standard.blocks); setPane({ kind: "add" }); }} />}
           </div>
         </aside>
       )}
@@ -295,8 +295,37 @@ function BlockBody({ b, p, byKey, editing, onDay }: { b: Block; p: Props; byKey:
 
 // ------------------------------------------------------------------ the "Add blocks" list
 
-function AddPanel({ p, blocks, add, restore }: { p: Props; blocks: Block[]; add: (b: Block, open?: boolean) => void; restore: () => void }) {
+type NoId<T> = T extends unknown ? Omit<T, "id"> : never;
+type Cand = { block: NoId<Block>; label: string; open?: boolean };
+type Peek = Cand & { top: number };
+
+const FIXED_TEXT: Record<"platforms" | "attribution" | "heading", string> = {
+  platforms: "Spend, revenue, ROAS, CPM, CTR and CPC for Meta, Google Ads and TikTok, by our model and as each platform reports it. Each platform name opens its channel page.",
+  attribution: "Revenue the selected attribution model credits to each marketing channel, with spend, ROAS and how much each platform over-reports. Each channel name opens its page.",
+  heading: "A title that splits the page into sections, like Sales or Ads.",
+};
+
+/** One or two lines on what a block shows, for the preview beside the "Add blocks" list. */
+function describe(c: Cand, byKey: Map<string, CardDef>): { text: string; opens?: string } {
+  const b = c.block as Block;
+  const names = (ks: string[]) => ks.map((k) => byKey.get(k)?.label ?? k);
+  const list = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}` : xs[0] ?? "");
+  if (b.type === "metric") { const d = byKey.get(b.metric); return { text: d?.formula ?? "", opens: d ? `Clicking the tile opens ${metricPageName(d)}.` : undefined }; }
+  if (b.type === "chart") return { text: c.open ? "Starts with one line. After adding it, pick up to four metrics, lines or bars, and the height." : `Day by day over the dates you picked: ${list(names(b.metrics))}.`, opens: "Clicking a day opens Summary for just that day." };
+  if (b.type === "table") return { text: c.open ? "Starts with one row. After adding it, pick the metrics and their order." : `Value, previous period and change for ${b.metrics.length} metrics: ${list(names(b.metrics).slice(0, 6))}${b.metrics.length > 6 ? " and more" : ""}.`, opens: "Each row opens the page behind that number." };
+  return { text: FIXED_TEXT[b.type] };
+}
+
+function useNarrowSheet() {
+  const [n, setN] = useState(false);
+  useEffect(() => { const m = window.matchMedia("(max-width: 760px)"); const f = () => setN(m.matches); f(); m.addEventListener("change", f); return () => m.removeEventListener("change", f); }, []);
+  return n;
+}
+
+function AddPanel({ p, blocks, byKey, add, restore }: { p: Props; blocks: Block[]; byKey: Map<string, CardDef>; add: (b: Block, open?: boolean) => void; restore: () => void }) {
   const [q, setQ] = useState("");
+  const [peek, setPeek] = useState<Peek | null>(null);
+  const narrow = useNarrowSheet();
   const onPage = new Map<string, number>();
   for (const b of blocks) if (b.type === "metric") onPage.set(b.metric, (onPage.get(b.metric) ?? 0) + 1);
   const has = (t: BlockType) => blocks.some((b) => b.type === t);
@@ -309,42 +338,48 @@ function AddPanel({ p, blocks, add, restore }: { p: Props; blocks: Block[]; add:
     { title: "MER by day", metrics: ["mer"], style: "line" },
     { title: "Website sessions by day", metrics: ["sessions"], style: "bars" },
   ];
+  const doAdd = (c: Cand) => { add({ ...c.block, id: newId(c.block.type) } as Block, c.open); setPeek(null); };
+
+  // A row in the list. On a computer, pointing at it (or tabbing to it) previews it and clicking adds it.
+  // On a phone, tapping it shows the preview with an Add button.
+  const item = (key: string, c: Cand, right?: React.ReactNode, disabled = false) => (
+    <button key={key} type="button" className={`hb-add ${peek?.label === c.label ? "is-peek" : ""}`} disabled={disabled}
+      onMouseEnter={(e) => !narrow && setPeek({ ...c, top: e.currentTarget.getBoundingClientRect().top })}
+      onFocus={(e) => !narrow && setPeek({ ...c, top: e.currentTarget.getBoundingClientRect().top })}
+      onMouseLeave={() => !narrow && setPeek(null)} onBlur={() => !narrow && setPeek(null)}
+      onClick={() => (narrow ? setPeek({ ...c, top: 0 }) : doAdd(c))}>
+      <span>{c.label}</span>{right ?? <Plus />}
+    </button>
+  );
 
   return (
     <div className="flex flex-col gap-4">
-      <input className="input w-full" placeholder="Search metrics" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search metrics" />
+      {narrow && peek && <PeekCard c={peek} p={p} byKey={byKey} inline onAdd={() => doAdd(peek)} onClose={() => setPeek(null)} />}
+      {!narrow && peek && <PeekCard c={peek} p={p} byKey={byKey} />}
+      <div>
+        <input className="input w-full" placeholder="Search metrics" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search metrics" />
+        <p className="muted mt-1.5 text-xs">{narrow ? "Tap anything to preview it with your numbers." : "Point at anything to preview it with your numbers. Click to add it."}</p>
+      </div>
 
       {!q && (
         <>
           <section>
             <h3 className="hb-h3">Charts</h3>
             {charts.filter((c) => c.metrics.length).map((c) => (
-              <button key={c.title} type="button" className="hb-add" onClick={() => add({ id: newId("chart"), type: "chart", w: 12, title: c.title, metrics: c.metrics, style: c.style, h: "m" })}>
-                <span>{c.title}</span><Plus />
-              </button>
+              item(c.title, { label: c.title, block: { type: "chart", w: 12, title: c.title, metrics: c.metrics, style: c.style, h: "m" } })
             ))}
-            <button type="button" className="hb-add" onClick={() => add({ id: newId("chart"), type: "chart", w: 6, title: "New chart", metrics: ["netSales"], style: "line", h: "m" }, true)}>
-              <span>Build your own chart</span><Plus />
-            </button>
+            {item("own-chart", { label: "Build your own chart", open: true, block: { type: "chart", w: 6, title: "New chart", metrics: ["netSales"], style: "line", h: "m" } })}
           </section>
           <section>
             <h3 className="hb-h3">Tables and panels</h3>
             {p.sections.map((s) => (
-              <button key={s} type="button" className="hb-add" onClick={() => add({ id: newId("table"), type: "table", w: 4, title: p.sectionTitles[s] ?? s, metrics: p.cards.filter((c) => c.section === s).map((c) => c.key) })}>
-                <span>{p.sectionTitles[s] ?? s} table</span><Plus />
-              </button>
+              item(s, { label: `${p.sectionTitles[s] ?? s} table`, block: { type: "table", w: 4, title: p.sectionTitles[s] ?? s, metrics: p.cards.filter((c) => c.section === s).map((c) => c.key) } })
             ))}
-            <button type="button" className="hb-add" onClick={() => add({ id: newId("table"), type: "table", w: 4, title: "My metrics", metrics: ["netSales"] }, true)}>
-              <span>Build your own table</span><Plus />
-            </button>
+            {item("own-table", { label: "Build your own table", open: true, block: { type: "table", w: 4, title: "My metrics", metrics: ["netSales"] } })}
             {(["platforms", "attribution"] as const).map((t) => (
-              <button key={t} type="button" className="hb-add" disabled={has(t)} onClick={() => add({ id: newId(t), type: t, w: 12 })}>
-                <span>{BLOCK_NAMES[t]}</span>{has(t) ? <span className="muted text-xs">On the page</span> : <Plus />}
-              </button>
+              item(t, { label: BLOCK_NAMES[t], block: { type: t, w: 12 } }, has(t) ? <span className="muted text-xs">On the page</span> : undefined, has(t))
             ))}
-            <button type="button" className="hb-add" onClick={() => add({ id: newId("heading"), type: "heading", w: 12, title: "New section" }, true)}>
-              <span>Section title</span><Plus />
-            </button>
+            {item("heading", { label: "Section title", open: true, block: { type: "heading", w: 12, title: "New section" } })}
           </section>
         </>
       )}
@@ -358,10 +393,8 @@ function AddPanel({ p, blocks, add, restore }: { p: Props; blocks: Block[]; add:
             <div key={s} className="mb-2">
               <div className="hb-group">{p.sectionTitles[s] ?? s}</div>
               {defs.map((d) => (
-                <button key={d.key} type="button" className="hb-add" title={d.formula} onClick={() => add({ id: newId("metric"), type: "metric", w: 2, metric: d.key })}>
-                  <span>{d.label}</span>
-                  <span className="flex items-center gap-2">{onPage.get(d.key) ? <span className="muted text-xs">On the page</span> : null}<Plus /></span>
-                </button>
+                item(d.key, { label: d.label, block: { type: "metric", w: 2, metric: d.key } },
+                  <span className="flex items-center gap-2">{onPage.get(d.key) ? <span className="muted text-xs">On the page</span> : null}<Plus /></span>)
               ))}
             </div>
           );
@@ -374,6 +407,37 @@ function AddPanel({ p, blocks, add, restore }: { p: Props; blocks: Block[]; add:
           <p className="muted mt-1 text-xs">Puts back the layout everyone starts with. Nothing changes until you save.</p>
         </section>
       )}
+    </div>
+  );
+}
+
+const PEEK_W: Record<BlockType, number> = { metric: 280, chart: 560, table: 440, platforms: 640, attribution: 640, heading: 320 };
+
+/** What a block will look like with the current numbers, shown before it is added. */
+function PeekCard({ c, p, byKey, inline = false, onAdd, onClose }: { c: Peek; p: Props; byKey: Map<string, CardDef>; inline?: boolean; onAdd?: () => void; onClose?: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [top, setTop] = useState(c.top);
+  useLayoutEffect(() => {
+    if (inline || !ref.current) return;
+    const h = ref.current.offsetHeight;
+    setTop(Math.max(8, Math.min(c.top - 8, window.innerHeight - h - 8)));
+  }, [c, inline]);
+  const b = { ...c.block, id: "peek" } as Block;
+  const d = describe(c, byKey);
+  return (
+    <div ref={ref} className={inline ? "hb-peek is-inline" : "hb-peek"} style={inline ? undefined : { top, width: PEEK_W[b.type] }} role="note" aria-label={`Preview of ${c.label}`}>
+      <div className="hb-peek-show"><BlockBody b={b} p={p} byKey={byKey} editing onDay={() => {}} /></div>
+      <div className="hb-peek-text">
+        <strong>{c.label}</strong>
+        {d.text && <p>{d.text}</p>}
+        {d.opens && <p className="muted">{d.opens}</p>}
+        {inline && (
+          <div className="mt-2 flex gap-2">
+            <button type="button" className="btn btn-sm btn-primary" onClick={onAdd}><Plus /> Add to page</button>
+            <button type="button" className="btn btn-sm" onClick={onClose}>Close</button>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
