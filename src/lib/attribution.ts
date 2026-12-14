@@ -32,6 +32,18 @@ export const MODEL_LABELS: Record<Model, string> = {
   house: "House",
 };
 
+/** One or two plain sentences per model, shown when you hover a model wherever one is chosen. */
+export const MODEL_HELP: Record<Model, string> = {
+  first_click: "All credit goes to the first click that brought the customer in. Shows what starts journeys.",
+  last_click: "All credit goes to the last click before the order, even a direct visit. Shows what closes sales.",
+  last_non_direct: "All credit goes to the last click that was not a direct visit, so typing in the site address does not take credit from the ad or email before it.",
+  linear: "Credit is split equally across every click before the order.",
+  time_decay: "Every click gets credit, and more the closer it was to the order: a click 7 days earlier counts half as much.",
+  position: "40% to the first click, 40% to the last, and the other 20% shared by the clicks in between.",
+  markov: "Credit by how much sales would drop if the channel were taken out of real customer journeys, including journeys that did not end in an order.",
+  house: "Our own model. It starts from Data-driven, corrects it with what customers answer in the post-purchase survey, and keeps every order counted exactly once.",
+};
+
 const DAY = 86_400_000;
 
 /** Touchpoints that count for an order: clicks within the window before it. */

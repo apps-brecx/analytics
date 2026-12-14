@@ -199,3 +199,9 @@ button.ui-cal-title:hover { background: var(--surface-2, var(--grid)); }
 .ui-date-pop { padding: 12px 14px; }
 .ui-menu-pop { padding: 12px; width: 20rem; }
 .ui-sheet.ui-menu-pop { width: auto; }
+
+/* explanation cards (hover or focus) */
+.ui-tip { position: fixed; z-index: 70; width: max-content; max-width: min(18rem, calc(100vw - 16px)); padding: 8px 10px; background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--border-strong, var(--border)); border-radius: var(--radius, 7px); box-shadow: var(--shadow-pop, 0 12px 32px rgb(0 0 0 / .16), 0 2px 6px rgb(0 0 0 / .1)); font-size: 12.5px; font-weight: 400; line-height: 1.45; text-align: left; white-space: normal; pointer-events: none; }
+.ui-tip b { display: block; margin-bottom: 2px; font-weight: 600; }
+.ui-tip-host { display: inline-block; }
+.ui-option-tip { display: block; margin-top: 1px; font-size: 12.5px; font-weight: 400; line-height: 1.35; white-space: normal; color: var(--text-secondary); }

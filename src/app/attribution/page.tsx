@@ -4,7 +4,8 @@ import { Stat } from "@/components/Stat";
 import { BarChart } from "@/components/BarChart";
 import { getFilters, qs } from "@/lib/filters";
 import { attributionTable, channelPlatform, claimCell, connectionStates, modelComparison, platformClaims, surveyComparison, timeToConvert, LEVELS, type ClaimCell, type Level, type AttrRow, type PlatformClaim } from "@/lib/attribution-report";
-import { ALL_MODELS, MODEL_LABELS } from "@/lib/attribution";
+import { ALL_MODELS, MODEL_HELP, MODEL_LABELS } from "@/lib/attribution";
+import { Tip } from "@/components/ui/Tip";
 import { channelLabel } from "@/lib/channels";
 import { surveyChannel } from "@/lib/survey";
 import { fmt } from "@/lib/format";
@@ -79,7 +80,7 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
               <tr>
                 <th>Channel</th>
                 <th className="num" style={CLAIM_COL} title="What Meta, Google Ads, TikTok and Klaviyo each say they drove. Their own count, not ours.">Platform reports</th>
-                {ALL_MODELS.map((m) => <th key={m} className="num"><Link href={`/attribution${qs(f, { model: m })}`} className={m === f.model ? "font-semibold underline" : "underline"}>{MODEL_LABELS[m]}</Link></th>)}
+                {ALL_MODELS.map((m) => <th key={m} className="num"><Tip text={<><b>{MODEL_LABELS[m]}</b>{MODEL_HELP[m]}</>}><Link href={`/attribution${qs(f, { model: m })}`} className={m === f.model ? "font-semibold underline" : "underline"}>{MODEL_LABELS[m]}</Link></Tip></th>)}
               </tr>
             </thead>
             <tbody>

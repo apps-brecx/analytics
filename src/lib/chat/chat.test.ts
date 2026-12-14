@@ -8,7 +8,7 @@ import type { Filters } from "../filters";
 
 const filters: Filters = {
   preset: "30d", range: { from: "2026-11-15", to: "2026-12-14" }, compare: "previous_period", compareRange: { from: "2026-10-16", to: "2026-11-14" },
-  channels: ["online_store"], allChannels: [{ key: "online_store", name: "Online Store", included: true, orderCount: 10 }], model: "house", window: 30,
+  channels: ["online_store"], allChannels: [{ key: "online_store", name: "Online Store", included: true, orderCount: 10 }], model: "house", window: 30, today: "2026-12-14",
 };
 
 describe("checkSql", () => {
