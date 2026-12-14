@@ -6,6 +6,7 @@ import { hubCreds, metaCreds } from "./connect/creds";
 import { orderCogs } from "./integrations/inventoryHub";
 import { metaAccountMonthly } from "./integrations/meta";
 import { ORDER_MAP_VERSION, shopifyGql } from "./integrations/shopify";
+import { DIRECT } from "./integrations/veeqo";
 import { addDayKey, STORE_TZ, startOfDayUtc, todayKey } from "./tz";
 
 export type Check = { area: string; label: string; period: string; unit: "money" | "int"; ours: number; theirs: number; ok: boolean };
@@ -87,7 +88,7 @@ export async function checkHubCosts(): Promise<Check[]> {
   const hub = await orderCogs(from, to, "Shopify");
   const ours = await prisma.order.findMany({
     where: { processedAt: { gte: new Date(new Date(from).getTime() - 2 * 86_400_000), lt: new Date(new Date(to).getTime() + 3 * 86_400_000) }, cancelledAt: null, test: false },
-    select: { id: true, name: true, cogs: true, uncostedLines: true, shippingCost: true },
+    select: { id: true, name: true, cogs: true, uncostedLines: true, shippingCost: true, shippingSource: true, hubShippingCost: true },
   });
   const byKey = new Map<string, (typeof ours)[number]>();
   for (const o of ours) { byKey.set(o.id, o); byKey.set(o.name, o); byKey.set(o.name.replace(/^#/, ""), o); }
@@ -95,7 +96,9 @@ export async function checkHubCosts(): Promise<Check[]> {
   for (const h of hub) {
     const o = byKey.get(h.orderId) ?? byKey.get(h.orderId.replace(/^#/, ""));
     if (!o || o.cogs == null) continue;
-    if (h.shipping != null && o.shippingCost != null) { shipMine += Number(o.shippingCost); shipTheirs += h.shipping; }
+    // The hub's label figure as we stored it (kept beside Veeqo's own price once Veeqo is read directly).
+    const label = o.hubShippingCost ?? (o.shippingSource === DIRECT || o.shippingSource === "rule" ? null : o.shippingCost);
+    if (h.shipping != null && label != null) { shipMine += Number(label); shipTheirs += h.shipping; }
     if (h.uncostedLines > 0 || o.uncostedLines > 0) continue; // compare orders both sides could cost in full
     n++; mine += Number(o.cogs); theirs += h.cog;
     if (Math.abs(Number(o.cogs) - h.cog) <= 0.02) same++;
@@ -104,7 +107,7 @@ export async function checkHubCosts(): Promise<Check[]> {
   return [
     check("Inventory Hub", `COGS of ${n.toLocaleString()} fully costed orders`, period, "money", mine, theirs, 0.005),
     check("Inventory Hub", "Orders whose COGS equals the hub's to the cent", period, "int", same, n),
-    check("Inventory Hub", "Shipping label cost of the matched orders", period, "money", shipMine, shipTheirs),
+    check("Inventory Hub", "Inventory Hub's shipping label cost of the matched orders", period, "money", shipMine, shipTheirs),
   ];
 }
 

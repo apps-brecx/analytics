@@ -10,6 +10,9 @@ import { syncTikTok } from "../integrations/tiktok";
 import { syncKlaviyo } from "../integrations/klaviyo";
 import { prisma } from "../db";
 import { backfillUnitCosts, syncShippingCosts, syncUnitCosts } from "../integrations/inventoryHub";
+import { veeqoKey } from "../connect/creds";
+import { veeqoHistory, veeqoRecent } from "../integrations/veeqo";
+import { attributeOrders } from "./attribution";
 import { addDayKey, todayKey } from "../tz";
 import { pruneReplays } from "../site/replay";
 import { runChecks } from "../verify";
@@ -52,6 +55,22 @@ export const JOBS = {
     }
     const s = await syncShippingCosts(addDayKey(todayKey(), -30), todayKey());
     return { ...c, shippingMatched: s };
+  } },
+  // Label prices straight from Veeqo. The first run loads 24 months in steps that save their place;
+  // after that each run re-reads the orders Veeqo changed in the last 3 days (the live sync reads the last minutes).
+  veeqo: { every: "hourly, and every 5 min inside the web service", run: async () => {
+    if (!(await veeqoKey())) return { skipped: "Veeqo is not connected" };
+    if (!(await prisma.setting.findUnique({ where: { key: "veeqo_history_loaded" } }))) {
+      // The web service loads the history in steps too; don't run beside it.
+      const cur = await prisma.setting.findUnique({ where: { key: "veeqo_history_cursor" } });
+      if (cur && Date.now() - cur.updatedAt.getTime() < 120_000) return { skipped: "history is loading in the web service" };
+      const h = await veeqoHistory({ budgetMs: 25 * 60_000 });
+      for (let i = 0; i < h.changed.length && i < 3000; i += 200) await attributeOrders(h.changed.slice(i, i + 200));
+      return { history: h.done ? "loaded" : `page ${h.page}${h.pages ? ` of ${h.pages}` : ""}`, costsChanged: h.changed.length };
+    }
+    const r = await veeqoRecent(new Date(Date.now() - 3 * 86_400_000));
+    for (let i = 0; i < r.changed.length; i += 200) await attributeOrders(r.changed.slice(i, i + 200));
+    return { orders: r.orders, labels: r.labels, costsChanged: r.changed.length };
   } },
   "costs-backfill": { every: "manual", run: async (a: string[]) => { await backfillUnitCosts(Number(a[0]) || 24); return { ok: true }; } },
   "costs-apply": { every: "nightly", run: async () => ({ orders: await applyCosts() }) },

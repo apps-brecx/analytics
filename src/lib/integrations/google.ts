@@ -1,5 +1,9 @@
 // Google Ads API (REST, GAQL). Auth: Connect Google Ads on the Connections page
 // (or the GOOGLE_ADS_* env vars).
+// Google retired developer tokens on 2026-09-09: API access now belongs to the
+// Google Cloud project that owns the OAuth client (Explorer access or higher is
+// needed to read real ad accounts). An old token is still sent when one is saved,
+// since Google ignores the header; none is needed.
 import { googleCreds } from "../connect/creds";
 import { markSync, num, replaceStats, upsertEntity, type StatRow } from "./ads-common";
 
@@ -14,8 +18,15 @@ export async function googleAccessToken(c: G) {
   return j.access_token as string;
 }
 
-export const googleHeaders = (c: G, token: string) => ({ authorization: `Bearer ${token}`, "developer-token": c.developerToken, "content-type": "application/json", ...(c.loginCustomerId ? { "login-customer-id": c.loginCustomerId } : {}) });
+export const googleHeaders = (c: G, token: string) => ({ authorization: `Bearer ${token}`, ...(c.developerToken ? { "developer-token": c.developerToken } : {}), "content-type": "application/json", ...(c.loginCustomerId ? { "login-customer-id": c.loginCustomerId } : {}) });
 export const GOOGLE_ADS_BASE = `https://googleads.googleapis.com/${V}`;
+
+/** Google's error for a Cloud project that only has Test access, in plain words. */
+export function googleAdsError(e: { message?: string; status?: string; details?: unknown } | undefined): string {
+  const raw = JSON.stringify(e ?? {});
+  if (/CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION|DEVELOPER_TOKEN_NOT_APPROVED/.test(raw)) return "Google has not yet approved this app to read real ad accounts (Explorer access for its Google Cloud project is pending)";
+  return e?.message || "unknown error";
+}
 
 async function search(c: G, customer: string, token: string, query: string) {
   const out: Record<string, Record<string, unknown>>[] = [];
@@ -27,7 +38,7 @@ async function search(c: G, customer: string, token: string, query: string) {
       body: JSON.stringify({ query, pageToken }),
     });
     const j = await r.json();
-    if (j.error) throw new Error(`Google Ads: ${j.error.message}`);
+    if (j.error) throw new Error(`Google Ads: ${googleAdsError(j.error)}`);
     out.push(...(j.results ?? []));
     pageToken = j.nextPageToken;
   } while (pageToken);
@@ -37,7 +48,7 @@ async function search(c: G, customer: string, token: string, query: string) {
 export async function syncGoogle(from: string, to: string) {
   const c = await googleCreds();
   const ids = c.customerIds;
-  if (!ids.length || !c.developerToken || !c.refreshToken) throw new Error("Google Ads is not connected: press Connect Google Ads on the Connections page");
+  if (!ids.length || !c.refreshToken) throw new Error("Google Ads is not connected: press Connect Google Ads on the Connections page");
   const token = await googleAccessToken(c);
   let total = 0;
   try {
