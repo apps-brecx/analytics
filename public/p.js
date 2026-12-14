@@ -1,12 +1,20 @@
-/* Syruvia Analytics storefront pixel. First-party; sends to the collector on our own subdomain.
-   Install: <script src="https://t.syruvia.com/p.js" async></script> in theme.liquid (or the app embed). */
+/* Syruvia Analytics storefront pixel. Ours end to end: our script, our server, our database.
+   Loaded by the small loader in theme.liquid (storefront/theme-loader.html) from
+   https://t.syruvia.com/sv/l.js, or from our server's own Render address if that is blocked.
+   Paths under /sv/ are deliberately plain so filter lists don't match them. */
 (function () {
   "use strict";
   if (window.__sa) return;
-  var ORIGIN = document.currentScript && document.currentScript.src ? new URL(document.currentScript.src).origin : "https://t.syruvia.com";
-  var ENDPOINT = ORIGIN + "/api/collect";
-  var VID = "_sa_vid", SKEY = "_sa_s", IDLE = 30 * 60 * 1000;
-  var CLICK_KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "fbclid", "gclid", "gbraid", "wbraid", "ttclid", "ScCid", "msclkid", "epik", "_kx"];
+  var SRC = new URL(document.currentScript && document.currentScript.src ? document.currentScript.src : "https://t.syruvia.com/p.js");
+  var ORIGIN = SRC.origin, SUB = "https://t.syruvia.com", RENDER = "https://syruvia-analytics-va4s.onrender.com";
+  var PLAIN = /\/sv\/[^\/]*$/.test(SRC.pathname);
+  var BASE = PLAIN ? ORIGIN + SRC.pathname.replace(/\/[^\/]*$/, "") : ORIGIN;
+  var ENDPOINT = PLAIN ? BASE + "/e" : ORIGIN + "/api/collect";
+  // A second address for the same server, used when the first is blocked or down.
+  var FALLBACK = (ORIGIN === SUB ? RENDER : SUB) + "/sv/e";
+  var SAME_SITE = ORIGIN === location.origin; // only if ever served from the store's own site: then the server owns the ID cookie
+  var VID = "_sa_vid", VBAK = "_sa_vb", SKEY = "_sa_s", QKEY = "_sa_q", IDLE = 30 * 60 * 1000;
+  var CLICK_KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "utm_id", "fbclid", "gclid", "gbraid", "wbraid", "dclid", "ttclid", "ScCid", "sccid", "msclkid", "epik", "twclid", "li_fat_id", "rdt_cid", "irclickid", "_kx"];
 
   function uuid() {
     if (window.crypto && crypto.randomUUID) return crypto.randomUUID().replace(/-/g, "");
@@ -15,10 +23,48 @@
   function getCookie(n) { var m = document.cookie.match(new RegExp("(?:^|; )" + n + "=([^;]*)")); return m ? decodeURIComponent(m[1]) : null; }
   function setCookie(n, v) { var d = location.hostname.replace(/^www\./, ""); document.cookie = n + "=" + v + "; path=/; max-age=34128000; samesite=lax; domain=." + d; }
   function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } }
+  function sstore(k, v) { try { if (v === undefined) return sessionStorage.getItem(k); sessionStorage.setItem(k, v); } catch (e) { return null; } }
+  var VALID = /^[A-Za-z0-9_-]{8,64}$/;
+  function ok(v) { return v && VALID.test(v) ? v : null; }
 
-  // visitor id: server cookie > local copy > new
-  var vid = getCookie(VID) || store(VID) || uuid();
-  setCookie(VID, vid); store(VID, vid);
+  // Visitor ID, kept in several places so losing one doesn't lose the shopper:
+  // the server-set cookie (longest lived), a backup cookie, local storage, tab storage and a
+  // browser database. Whichever copy survives brings the others back.
+  var found = ok(getCookie(VID)) || ok(getCookie(VBAK)) || ok(store(VID)) || ok(sstore(VID));
+  var vid = found || uuid();
+  function idb(fn) {
+    try {
+      var rq = indexedDB.open("_sa", 1);
+      rq.onupgradeneeded = function () { rq.result.createObjectStore("kv"); };
+      rq.onsuccess = function () { try { fn(rq.result.transaction("kv", "readwrite").objectStore("kv")); } catch (e) {} };
+    } catch (e) {}
+  }
+  function keep(v, skipDb) {
+    // A cookie written by script is capped at 7 days in Safari, so on our own site we never
+    // overwrite the server's cookie from script; the server renews it on every visit.
+    if (!SAME_SITE || !getCookie(VID)) setCookie(SAME_SITE ? VBAK : VID, v);
+    if (!SAME_SITE) setCookie(VBAK, v);
+    store(VID, v); sstore(VID, v);
+    if (!skipDb) idb(function (kv) { kv.put(v, "vid"); });
+  }
+  if (found) keep(vid);
+  else {
+    // No copy left except maybe the browser database, which answers a moment later. If it has
+    // our earlier ID, the next pages go back to it and the server joins the two IDs as one browser.
+    keep(vid, true);
+    idb(function (kv) {
+      var g = kv.get("vid");
+      g.onsuccess = function () {
+        var old = ok(g.result);
+        if (old && old !== vid) {
+          // the server joins the two IDs and puts the earlier one back in its cookie
+          track("link", { prev: old }); flush(false);
+          vid = old; if (window.__sa) window.__sa.vid = old; keep(old, true);
+        }
+        else kv.put(vid, "vid");
+      };
+    });
+  }
 
   // session id: new after 30 min idle, or when a new campaign/click id arrives
   var qs = new URLSearchParams(location.search);
@@ -40,15 +86,37 @@
     sess.last = Date.now(); saveSess();
     if (queue.length >= 10) flush();
   }
+  // Events that could not be sent wait in local storage (up to a day) and go with the next page.
+  function pending() { try { var q = JSON.parse(store(QKEY) || "[]"); return Array.isArray(q) ? q : []; } catch (e) { return []; } }
+  function park(batch) {
+    var q = pending().concat([batch]).filter(function (b) { return b && b.e && Date.now() - b.e[0].ts < 864e5; });
+    store(QKEY, JSON.stringify(q.slice(-20)));
+  }
+  var origFetch0 = window.fetch;
+  function post(url, body) {
+    return origFetch0.call(window, url, { method: "POST", body: body, headers: { "content-type": "text/plain" }, credentials: "include", keepalive: body.length < 60000 })
+      .then(function (r) { if (!r.ok) throw new Error("status " + r.status); return r; });
+  }
+  function send(batch, useBeacon) {
+    var body = JSON.stringify(batch);
+    if (useBeacon && navigator.sendBeacon && navigator.sendBeacon(ENDPOINT, new Blob([body], { type: "text/plain" }))) return;
+    post(ENDPOINT, body).catch(function () {
+      // the first address failed (or is blocked): try the second, then keep it for later
+      post(FALLBACK, body).catch(function () { park(batch); });
+    });
+  }
   function flush(useBeacon) {
     if (!queue.length) return;
-    var body = JSON.stringify({ v: vid, s: sess.id, sw: screen.width, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, lang: navigator.language, mk: marketingAllowed(), e: queue.splice(0, 50) });
-    if (useBeacon && navigator.sendBeacon) { navigator.sendBeacon(ENDPOINT, new Blob([body], { type: "text/plain" })); return; }
-    fetch(ENDPOINT, { method: "POST", body: body, headers: { "content-type": "text/plain" }, credentials: "include", keepalive: true }).catch(function () {});
+    send({ v: vid, s: sess.id, sw: screen.width, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, lang: navigator.language, mk: marketingAllowed(), e: queue.splice(0, 50) }, useBeacon);
+  }
+  function resend() {
+    var q = pending(); if (!q.length) return;
+    store(QKEY, "[]");
+    q.forEach(function (b) { b.q = true; send(b, false); });
   }
   setInterval(function () { flush(false); }, 4000);
 
-  window.__sa = { track: track, flush: flush, vid: vid, sid: function () { return sess.id; }, origin: ORIGIN, page: sess.pi };
+  window.__sa = { track: track, flush: flush, vid: vid, sid: function () { return sess.id; }, origin: ORIGIN, page: sess.pi, recUrl: PLAIN ? BASE + "/re" : ORIGIN + "/api/rec" };
 
   // ---- consent (Shopify Customer Privacy API): skip if analytics is declined
   function allowed() {
@@ -118,14 +186,35 @@
     if (/\/cart\/add/.test(f.action)) { track("add_to_cart", { via: "form" }); tagCart(); flush(true); }
     if (/\/cart/.test(f.action) && f.querySelector("[name=checkout]")) { tagCart(); flush(true); }
     // identify: hash any email typed into a newsletter/login/contact form, client-side
-    var em = f.querySelector("input[type=email]");
-    if (em && em.value && /@/.test(em.value) && window.crypto && crypto.subtle) {
-      crypto.subtle.digest("SHA-256", new TextEncoder().encode(em.value.trim().toLowerCase())).then(function (buf) {
-        var hex = Array.prototype.map.call(new Uint8Array(buf), function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
-        track("identify", { emailHash: hex, form: (f.id || f.className || "").toString().slice(0, 60) }); flush(true);
-      });
-    }
+    try { Array.prototype.forEach.call(f.querySelectorAll("input"), readField); } catch (err) {}
   }, true);
+
+  // ---- recognize the shopper from any email or phone typed on the site (newsletter popups,
+  // account, contact forms), hashed in the browser; the address itself never leaves the page.
+  function hex(buf) { return Array.prototype.map.call(new Uint8Array(buf), function (b) { return ("0" + b.toString(16)).slice(-2); }).join(""); }
+  function hashSend(kind, value, form) {
+    if (!window.crypto || !crypto.subtle) return;
+    var seen = sstore("_sa_idf") || "";
+    var tag = kind + ":" + value.length + ":" + value.slice(-3);
+    if (seen.indexOf(tag) >= 0) return;
+    sstore("_sa_idf", (seen + "|" + tag).slice(-400));
+    crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)).then(function (buf) {
+      var p = { form: form }; p[kind === "email" ? "emailHash" : "phoneHash"] = hex(buf);
+      track("identify", p); flush(true);
+    });
+  }
+  function readField(el) {
+    if (!el || !el.value || el.type === "password" || el.type === "hidden") return;
+    var v = String(el.value).trim(), name = ((el.name || "") + " " + (el.id || "") + " " + (el.autocomplete || "") + " " + (el.type || "")).toLowerCase();
+    var where = ((el.form && (el.form.id || el.form.className)) || el.id || el.name || "").toString().slice(0, 60);
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)) hashSend("email", v.toLowerCase(), where);
+    else if (/tel|phone|mobile|sms/.test(name)) {
+      var d = v.replace(/\D/g, ""); if (d.length === 10) d = "1" + d;
+      if (d.length >= 10 && d.length <= 15) hashSend("phone", d, where);
+    }
+  }
+  document.addEventListener("change", function (e) { try { if (e.target && e.target.tagName === "INPUT") readField(e.target); } catch (err) {} }, true);
+  document.addEventListener("focusout", function (e) { try { if (e.target && e.target.tagName === "INPUT") readField(e.target); } catch (err) {} }, true);
 
   // ---- engagement, scroll reach, every click (for heat maps), rage/dead clicks, errors, speed
   var engaged = false, visibleSince = document.visibilityState === "visible" ? Date.now() : 0, engagedMs = 0;
@@ -251,7 +340,7 @@
   if (!/^\/(account|challenge|checkouts?|orders|tools|\d+\/(checkouts|orders))(\/|$)/i.test(path) && window.MutationObserver && window.fetch) {
     var startRec = function () {
       var sc = document.createElement("script");
-      sc.src = ORIGIN + "/rec.js"; sc.async = true;
+      sc.src = PLAIN ? BASE + "/r.js" : ORIGIN + "/rec.js"; sc.async = true;
       (document.head || document.documentElement).appendChild(sc);
     };
     // wait for a quiet moment so the recorder never competes with the page's own loading
@@ -274,5 +363,5 @@
   } catch (e) {}
 
   window.addEventListener("pagehide", function () { flush(true); });
-  setTimeout(function () { flush(false); }, 1500);
+  setTimeout(function () { flush(false); resend(); }, 1500);
 })();
