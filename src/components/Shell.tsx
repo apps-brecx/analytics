@@ -4,6 +4,7 @@ import { FilterBar } from "./FilterBar";
 import { AutoRefresh } from "./AutoRefresh";
 import { cookies } from "next/headers";
 import { SideMenu } from "./shell/SideMenu";
+import { PhoneNav, PhoneSubs } from "./shell/PhoneNav";
 import { SB_COOKIE, readSideMenu } from "./shell/sideMenuState";
 import { SyncStatus } from "./shell/SyncStatus";
 import { UserMenu } from "./shell/UserMenu";
@@ -74,7 +75,8 @@ export async function Shell({ path, sp, children }: { path: string; sp: SP; chil
             lead={<div className="hdr-search"><GlobalSearch pages={NAV} compact /></div>} trail={<><span className="hidden sm:inline-flex">{synced}</span><UserMenu me={me} /></>} userId={me?.id ?? null} />
         </div>
         {AUTO_REFRESH.has(path) && <AutoRefresh seconds={60} />}
-        <main className="space-y-4 px-4 py-4 sm:px-6">{children}</main>
+        <main className="space-y-4 px-4 py-4 sm:px-6"><PhoneSubs main={NAV_MAIN} setup={NAV_SETUP} on={on} />{children}</main>
+        <PhoneNav main={NAV_MAIN} setup={NAV_SETUP} on={on} />
       </div>
     </div>
   );

@@ -26,7 +26,7 @@ type Props = {
   daily: { days: string[]; series: Record<string, number[]> };
   targets: Record<string, number>;
   keep: string;                // "?range=..." so links keep the dates
-  fixed: Record<"platforms" | "attribution", React.ReactNode>;
+  fixed: Record<"platforms" | "attribution" | "worth", React.ReactNode>;
   head: React.ReactNode;       // the page title and date line
 };
 
@@ -299,9 +299,10 @@ type NoId<T> = T extends unknown ? Omit<T, "id"> : never;
 type Cand = { block: NoId<Block>; label: string; open?: boolean };
 type Peek = Cand & { top: number };
 
-const FIXED_TEXT: Record<"platforms" | "attribution" | "heading", string> = {
+const FIXED_TEXT: Record<"platforms" | "attribution" | "worth" | "heading", string> = {
   platforms: "Spend, revenue, ROAS, CPM, CTR and CPC for Meta, Google Ads and TikTok, by our model and as each platform reports it. Each platform name opens its channel page.",
   attribution: "Revenue the selected attribution model credits to each marketing channel, with spend, ROAS and how much each platform over-reports. Each channel name opens its page.",
+  worth: "Up to five things to look at first: days a number moved far from normal (last 14 days) and the biggest website leaks of the last 7 days. Each one links to where to dig in.",
   heading: "A title that splits the page into sections, like Sales or Ads.",
 };
 
@@ -376,8 +377,8 @@ function AddPanel({ p, blocks, byKey, add, restore }: { p: Props; blocks: Block[
               item(s, { label: `${p.sectionTitles[s] ?? s} table`, block: { type: "table", w: 4, title: p.sectionTitles[s] ?? s, metrics: p.cards.filter((c) => c.section === s).map((c) => c.key) } })
             ))}
             {item("own-table", { label: "Build your own table", open: true, block: { type: "table", w: 4, title: "My metrics", metrics: ["netSales"] } })}
-            {(["platforms", "attribution"] as const).map((t) => (
-              item(t, { label: BLOCK_NAMES[t], block: { type: t, w: 12 } }, has(t) ? <span className="muted text-xs">On the page</span> : undefined, has(t))
+            {(["worth", "platforms", "attribution"] as const).map((t) => (
+              item(t, { label: BLOCK_NAMES[t], block: { type: t, w: t === "worth" ? 4 : 12 } }, has(t) ? <span className="muted text-xs">On the page</span> : undefined, has(t))
             ))}
             {item("heading", { label: "Section title", open: true, block: { type: "heading", w: 12, title: "New section" } })}
           </section>
@@ -411,7 +412,7 @@ function AddPanel({ p, blocks, byKey, add, restore }: { p: Props; blocks: Block[
   );
 }
 
-const PEEK_W: Record<BlockType, number> = { metric: 280, chart: 560, table: 440, platforms: 640, attribution: 640, heading: 320 };
+const PEEK_W: Record<BlockType, number> = { metric: 280, chart: 560, table: 440, platforms: 640, attribution: 640, worth: 360, heading: 320 };
 
 /** What a block will look like with the current numbers, shown before it is added. */
 function PeekCard({ c, p, byKey, inline = false, onAdd, onClose }: { c: Peek; p: Props; byKey: Map<string, CardDef>; inline?: boolean; onAdd?: () => void; onClose?: () => void }) {

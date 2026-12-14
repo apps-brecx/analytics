@@ -2,39 +2,21 @@ import { Shell } from "@/components/Shell";
 import { SubmitButton } from "@/components/SubmitButton";
 import { prisma } from "@/lib/db";
 import { aiEnabled, type DigestT } from "@/lib/ai";
-import { findLeaks, friction, funnel, landingPages, productFunnel, searches } from "@/lib/funnel";
-import { addDayKey, todayKey } from "@/lib/tz";
-import { channelLabel } from "@/lib/channels";
 import { fmt } from "@/lib/format";
 import { runNow, setAnomalyStatus } from "../actions/insights";
 import { InfoTip } from "@/components/ui/InfoTip";
-import { cached } from "@/lib/timed";
+import { anomalySegment, openAnomalies, showAnomalyValue, weekLeaks } from "@/lib/worth";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
 
 const SEV: Record<string, string> = { high: "var(--bad-text)", medium: "var(--warn-text)", low: "var(--text-secondary)" };
-const RATE_METRICS = new Set(["aov"]);
-function show(metric: string, v: number) {
-  if (metric.startsWith("funnel.") || metric.endsWith(".ctr")) return fmt(v, "pct");
-  if (metric === "orders" || metric === "newCustomers") return fmt(v, "int");
-  if (RATE_METRICS.has(metric) || metric.endsWith(".cpa") || metric.endsWith(".spend") || metric === "netSales") return fmt(v, "money");
-  return v.toFixed(2);
-}
-
 export default async function Insights({ searchParams }: { searchParams: SP }) {
-  const week = { from: addDayKey(todayKey(), -7), to: addDayKey(todayKey(), -1) };
-  // The leak finder reads the last 7 finished days of website events, which hardly change once the day is over:
-  // kept for 10 minutes so opening Insights again doesn't re-read every stored event.
-  const lastWeek = cached(`insights-week:${week.from}:${week.to}`, 10 * 60_000, () =>
-    Promise.all([funnel(week), funnel(week, "device"), productFunnel(week), searches(week), friction(week), landingPages(week)]));
-  const [digestRow, anomalies, [[all], seg, products, search, fric, landing]] = await Promise.all([
+  const [digestRow, anomalies, leaks] = await Promise.all([
     prisma.insight.findFirst({ where: { kind: "daily_digest" }, orderBy: { createdAt: "desc" } }),
-    prisma.anomaly.findMany({ where: { status: "open", period: { gte: addDayKey(todayKey(), -14) } }, orderBy: [{ period: "desc" }, { zScore: "asc" }], take: 40 }),
-    lastWeek,
+    openAnomalies(),
+    weekLeaks(),
   ]);
-  const overallHop = [[0, 2], [2, 3], [3, 5], [5, 9]].map(([a, b]) => (all?.steps[a] ? all.steps[b] / all.steps[a] : 0));
-  const leaks = all ? findLeaks({ all, seg, by: "device", products, search, fric, landing, overallHop }) : [];
   const digest = digestRow?.data as (DigestT & { day: string }) | undefined;
   const on = await aiEnabled();
 
@@ -80,14 +62,13 @@ export default async function Insights({ searchParams }: { searchParams: SP }) {
           <tbody>
             {anomalies.map((a) => {
               const ev = (a.evidence ?? {}) as { label?: string; good?: boolean };
-              const segm = a.segment as Record<string, string> | null;
               return (
                 <tr key={a.id}>
                   <td>{a.period}</td>
                   <td style={{ color: ev.good ? "var(--good-text)" : "var(--bad-text)" }}>{ev.label ?? a.metric} {a.direction === "up" ? "▲" : "▼"}</td>
-                  <td>{segm ? Object.entries(segm).map(([k, v]) => (k === "channel" ? channelLabel(v) : k === "platform" ? v[0].toUpperCase() + v.slice(1) : v)).join(", ") : "Whole store"}</td>
-                  <td className="num">{show(a.metric, a.actual)}</td>
-                  <td className="num">{show(a.metric, a.expected)}</td>
+                  <td>{anomalySegment(a.segment)}</td>
+                  <td className="num">{showAnomalyValue(a.metric, a.actual)}</td>
+                  <td className="num">{showAnomalyValue(a.metric, a.expected)}</td>
                   <td className="num">{Math.abs(a.zScore).toFixed(1)}σ</td>
                   <td className="max-w-[24rem] text-xs">{a.explanation ?? <span className="muted">–</span>}</td>
                   <td>

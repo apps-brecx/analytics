@@ -5,7 +5,7 @@ const known = new Set(["netSales", "orders", "adSpend", "contribution", "mer", "
 
 describe("cleanLayout", () => {
   it("keeps a valid layout", () => {
-    const l = defaultLayout(["netSales", "orders"], [{ title: "Store", metrics: ["netSales", "orders"] }]);
+    const l = defaultLayout(["netSales", "orders"]);
     expect(cleanLayout(l, known)).toEqual(l);
   });
 
