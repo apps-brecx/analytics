@@ -96,7 +96,7 @@ export const PROVIDERS: Provider[] = [
       { key: "clientId", label: "Client ID" },
       { key: "clientSecret", label: "Client secret", secret: true },
     ],
-    setup: ["Klaviyo: Settings, Manage apps, create an OAuth app with redirect URL {redirect} and read scopes for accounts, campaigns, flows, metrics and events."],
+    setup: ["Klaviyo: Settings, Manage apps, create an OAuth app with redirect URL {redirect}, read scopes for accounts, campaigns, flows, metrics, events and profiles, and events:write."],
     keep: ["clientId", "clientSecret"],
   },
   {
@@ -147,7 +147,8 @@ export async function appCreds(id: string) {
   const [ie, se] = APP_ENV[id] ?? ["", ""];
   return { clientId: (ie && env(ie)) || c.secrets.clientId || "", clientSecret: (se && env(se)) || c.secrets.clientSecret || "", configId: env("META_LOGIN_CONFIG_ID") || c.secrets.configId || "" };
 }
-export const KLAVIYO_SCOPES = "accounts:read campaigns:read flows:read metrics:read events:read";
+// profiles:read + events:write: match pixel visitors to existing Klaviyo profiles and add their site visits (lib/integrations/klaviyo-visits.ts).
+export const KLAVIYO_SCOPES = "accounts:read campaigns:read flows:read metrics:read events:read profiles:read events:write";
 const b64url = (b: Buffer) => b.toString("base64url");
 export function pkcePair() {
   const verifier = b64url(randomBytes(48));
@@ -253,7 +254,7 @@ export async function finishOAuth(id: ProviderId, params: URLSearchParams, origi
       headers: { "content-type": "application/x-www-form-urlencoded", authorization: `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString("base64")}` },
       body: new URLSearchParams({ grant_type: "authorization_code", code, code_verifier: verifier, redirect_uri: redirect }) }));
     if (!j.refresh_token) throw new Error(`Klaviyo: ${j.error_description || j.error || "no token"}`);
-    await saveConn(id, { secrets: { refreshToken: j.refresh_token, accessToken: j.access_token, accessExpires: String(Date.now() + (j.expires_in ?? 3600) * 1000) }, meta: { connectedAt: now, expiresAt: null } });
+    await saveConn(id, { secrets: { refreshToken: j.refresh_token, accessToken: j.access_token, accessExpires: String(Date.now() + (j.expires_in ?? 3600) * 1000) }, meta: { connectedAt: now, expiresAt: null, scope: typeof j.scope === "string" ? j.scope : KLAVIYO_SCOPES } });
     await check(id);
     return;
   }

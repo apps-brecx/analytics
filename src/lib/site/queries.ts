@@ -211,7 +211,7 @@ export async function visitorList(range: Range, device: Device, show: string | n
     WHERE ${inRange(range)} AND ${HUMAN} ${deviceSql(device)} GROUP BY s."visitorId" ${having}`;
   const [rows, [c]] = await Promise.all([
     prisma.$queryRaw<Row[]>`
-      SELECT s."visitorId" id, MIN(v."firstSeen") "firstSeen", MAX(s."endedAt") "lastSeen", MAX(v."firstChannel") "firstChannel", bool_or(v."personId" IS NOT NULL) known,
+      SELECT s."visitorId" id, MIN(v."firstSeen") "firstSeen", MAX(s."endedAt") "lastSeen", MAX(v."firstChannel") "firstChannel", bool_or(EXISTS (SELECT 1 FROM "Person" p WHERE p.id = v."personId" AND p."emailHash" IS NOT NULL)) known,
              COUNT(*)::int sessions, SUM(s.pageviews)::int pageviews, SUM(s."engagedMs")::float engaged, MAX(s."maxStep")::int step,
              SUM(s."rageClicks")::int rage, SUM(s."deadClicks")::int dead, COUNT(s."orderId")::int orders, COALESCE(SUM(s.revenue), 0)::float revenue,
              (array_agg(s.country ORDER BY s."startedAt" DESC))[1] country, (array_agg(s.device ORDER BY s."startedAt" DESC))[1] device,
@@ -239,7 +239,7 @@ export async function visitorMix(range: Range, device: Device) {
     prisma.$queryRaw<Row[]>`
       SELECT COUNT(DISTINCT s."visitorId")::int visitors, COUNT(DISTINCT s."visitorId") FILTER (WHERE v."firstSeen" >= ${b.gte})::int fresh,
              COUNT(DISTINCT s."visitorId") FILTER (WHERE s."maxStep" >= 10)::int buyers, COUNT(DISTINCT s."visitorId") FILTER (WHERE s."maxStep" >= 4)::int carters,
-             COUNT(DISTINCT s."visitorId") FILTER (WHERE v."personId" IS NOT NULL)::int known, COUNT(*)::int sessions
+             COUNT(DISTINCT s."visitorId") FILTER (WHERE EXISTS (SELECT 1 FROM "Person" p WHERE p.id = v."personId" AND p."emailHash" IS NOT NULL))::int known, COUNT(*)::int sessions
         FROM "WebSession" s JOIN "Visitor" v ON v.id = s."visitorId" WHERE ${where}`,
     prisma.$queryRaw<Row[]>`SELECT COALESCE(s.country, '??') k, COUNT(DISTINCT s."visitorId")::int n FROM "WebSession" s WHERE ${where} GROUP BY 1 ORDER BY 2 DESC LIMIT 8`,
     prisma.$queryRaw<Row[]>`SELECT COALESCE(s.device, 'unknown') || ' · ' || COALESCE(s.browser, 'Other') k, COUNT(DISTINCT s."visitorId")::int n FROM "WebSession" s WHERE ${where} GROUP BY 1 ORDER BY 2 DESC LIMIT 8`,
