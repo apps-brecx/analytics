@@ -6,6 +6,7 @@ import { getFilters, qs } from "@/lib/filters";
 import { fmt } from "@/lib/format";
 import { allChannels } from "@/lib/marketing";
 import { usd } from "@/lib/search";
+import { InfoTip } from "@/components/ui/InfoTip";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -22,11 +23,11 @@ export default async function Channels({ searchParams }: { searchParams: SP }) {
         <h1 className="page">Channels</h1>
         <span className="muted text-sm">{f.range.from} to {f.range.to} · {MODEL_LABELS[f.model]}, {f.window}-day window</span>
       </div>
-      <Panel title="Every marketing channel" right={<span>Click a channel to see its campaigns, partners, and every order it brought in.</span>}>
+      <Panel title="Every marketing channel" infoText="Each channel's spend, visits and the share of real orders the model picked at the top gives it. Orders and new customers can be fractions: an order shared by two channels counts half for each." right={<span>Click a channel to see its campaigns, partners, and every order it brought in.</span>}>
         <table className="data">
           <thead><tr>
-            <th>Channel</th><th className="num">Spend</th><th className="num">Visits</th><th className="num">Orders</th><th className="num">New cust.</th><th className="num">Cost / new cust.</th>
-            <th className="num">Sales (ours)</th><th className="num">ROAS (ours)</th><th className="num">Platform says</th><th className="num">Profit after spend</th>
+            <th>Channel</th><th className="num">Spend<InfoTip term="spend" /></th><th className="num">Visits<InfoTip term="visits" /></th><th className="num">Orders<InfoTip term="creditedOrders" /></th><th className="num">New cust.<InfoTip term="newOrdersCredited" /></th><th className="num">Cost / new cust.<InfoTip term="costPerNewCustomer" /></th>
+            <th className="num">Sales (ours)<InfoTip term="creditedRevenue" /></th><th className="num">ROAS (ours)<InfoTip term="roas" /></th><th className="num">Platform says<InfoTip term="platformClaim" /></th><th className="num">Profit after spend<InfoTip term="profitAfterAds" /></th>
           </tr></thead>
           <tbody>
             {rows.map((r) => (

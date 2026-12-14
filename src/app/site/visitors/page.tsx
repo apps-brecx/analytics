@@ -54,11 +54,11 @@ export default async function Visitors({ searchParams }: { searchParams: SP }) {
       {!mix.visitors ? <Empty title="No visitors recorded for these dates" /> : (
         <>
           <section className="kpis grid-cols-2 lg:grid-cols-5">
-            <Tile label="People" value={mix.visitors.toLocaleString()} sub={`${mix.sessions.toLocaleString()} visits between them`} />
-            <Tile label="First time here" value={pct(rate(mix.fresh, mix.visitors))} sub={`${mix.fresh.toLocaleString()} new · ${(mix.visitors - mix.fresh).toLocaleString()} returning`} />
-            <Tile label="Put something in the cart" value={pct(rate(mix.carters, mix.visitors))} sub={`${mix.carters.toLocaleString()} people`} />
-            <Tile label="Bought" value={pct(rate(mix.buyers, mix.visitors))} sub={`${mix.buyers.toLocaleString()} people`} />
-            <Tile label="We know who they are" value={pct(rate(mix.known, mix.visitors))} sub="gave an email or ordered before" />
+            <Tile label="People" info="people" value={mix.visitors.toLocaleString()} sub={`${mix.sessions.toLocaleString()} visits between them`} />
+            <Tile label="First time here" info="firstTimeHere" value={pct(rate(mix.fresh, mix.visitors))} sub={`${mix.fresh.toLocaleString()} new · ${(mix.visitors - mix.fresh).toLocaleString()} returning`} />
+            <Tile label="Put something in the cart" info="peopleCarted" value={pct(rate(mix.carters, mix.visitors))} sub={`${mix.carters.toLocaleString()} people`} />
+            <Tile label="Bought" info="peopleBought" value={pct(rate(mix.buyers, mix.visitors))} sub={`${mix.buyers.toLocaleString()} people`} />
+            <Tile label="We know who they are" info="peopleKnown" value={pct(rate(mix.known, mix.visitors))} sub="gave an email or ordered before" />
           </section>
 
           <div className="grid gap-4 lg:grid-cols-3">

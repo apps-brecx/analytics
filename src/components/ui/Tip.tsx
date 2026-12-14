@@ -8,7 +8,7 @@ type Box = { top: number; left: number; right: number; bottom: number };
  * The small explanation card. It is drawn at the end of the page so nothing can clip it, placed next to `at`
  * (under it, or beside it for lists), and kept inside the window.
  */
-export function TipCard({ at, side = "bottom", children, id }: { at: Box; side?: "bottom" | "right"; children: React.ReactNode; id?: string }) {
+export function TipCard({ at, side = "bottom", children, id, className = "" }: { at: Box; side?: "bottom" | "right"; children: React.ReactNode; id?: string; className?: string }) {
   const el = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   useLayoutEffect(() => {
@@ -27,7 +27,7 @@ export function TipCard({ at, side = "bottom", children, id }: { at: Box; side?:
   }, [at.top, at.left, at.right, at.bottom, side, children]);
   if (typeof document === "undefined") return null;
   return createPortal(
-    <div ref={el} id={id} role="tooltip" className="ui-tip" style={pos ? pos : { top: 0, left: 0, visibility: "hidden" }}>{children}</div>,
+    <div ref={el} id={id} role="tooltip" className={`ui-tip ${className}`} style={pos ? pos : { top: 0, left: 0, visibility: "hidden" }}>{children}</div>,
     document.body,
   );
 }

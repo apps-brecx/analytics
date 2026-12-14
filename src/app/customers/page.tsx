@@ -9,6 +9,7 @@ import { adAgg } from "@/lib/metrics";
 import { MODEL_LABELS } from "@/lib/attribution";
 import { fmt } from "@/lib/format";
 import { CustomerTabs } from "@/components/customers/Tabs";
+import { InfoTip } from "@/components/ui/InfoTip";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -39,18 +40,18 @@ export default async function Customers({ searchParams }: { searchParams: SP }) 
       <CustomerTabs f={f} active="/customers" />
 
       <section className="kpis grid-cols-2 md:grid-cols-4 xl:grid-cols-8">
-        <Stat label="Customers who ordered" v={fmt(s.customers, "int")} />
-        <Stat label="New customers" v={fmt(s.newCustomers, "int")} />
-        <Stat label="Returning customers" v={fmt(s.returning, "int")} hint={`${fmt(rate(s.returningSales, s.sales), "pct")} of sales`} />
-        <Stat label="Repeat rate (all time)" v={fmt(rate(s.repeatCustomers, s.allCustomers), "pct")} hint="customers with 2+ orders" />
-        <Stat label="Days to 2nd order" v={s.daysTo2nd ? s.daysTo2nd.toFixed(0) : "–"} hint="median" />
-        <Stat label="New customer cost (CAC)" v={cac ? fmt(cac, "money") : "–"} hint="all ad spend / new customers" />
-        <Stat label="Expected 1-year value" v={fmt(oneYear, "money")} hint={curve.n365 >= 50 ? "from customers over a year old" : "estimate from 90-day value"} />
-        <Stat label="1-year profit : CAC" v={cac ? fmt(oneYearGp / cac, "ratio") : "–"} hint="profit after COGS, shipping and fees" />
+        <Stat label="Customers who ordered" v={fmt(s.customers, "int")} info="customersOrdered" />
+        <Stat label="New customers" v={fmt(s.newCustomers, "int")} info="newCustomers" />
+        <Stat label="Returning customers" v={fmt(s.returning, "int")} hint={`${fmt(rate(s.returningSales, s.sales), "pct")} of sales`} info="returningCustomers" infoExtra="The share of sales below it = net sales of repeat orders ÷ net sales of all orders in these dates (cancelled orders left out)." />
+        <Stat label="Repeat rate (all time)" v={fmt(rate(s.repeatCustomers, s.allCustomers), "pct")} hint="customers with 2+ orders" info="repeatRateAllTime" />
+        <Stat label="Days to 2nd order" v={s.daysTo2nd ? s.daysTo2nd.toFixed(0) : "–"} hint="median" info="daysTo2nd" />
+        <Stat label="New customer cost (CAC)" v={cac ? fmt(cac, "money") : "–"} hint="all ad spend / new customers" info="customerCac" />
+        <Stat label="Expected 1-year value" v={fmt(oneYear, "money")} hint={curve.n365 >= 50 ? "from customers over a year old" : "estimate from 90-day value"} info="expectedYearValue" />
+        <Stat label="1-year profit : CAC" v={cac ? fmt(oneYearGp / cac, "ratio") : "–"} hint="profit after COGS, shipping and fees" info="yearProfitToCac" />
       </section>
 
       <section className="card p-4">
-        <h2 className="section mb-2">Average sales per customer since their first order</h2>
+        <h2 className="section mb-2">Average sales per customer since their first order<InfoTip term="salesCurve" /></h2>
         <BarChart fmt="money" data={[
           { at: "First order", v: Math.round(curve.d0) }, { at: "30 days", v: Math.round(curve.d30) }, { at: "60 days", v: Math.round(curve.d60) },
           { at: "90 days", v: Math.round(curve.d90) }, { at: "180 days", v: Math.round(curve.d180) }, { at: "1 year", v: Math.round(curve.d365) },
@@ -60,7 +61,7 @@ export default async function Customers({ searchParams }: { searchParams: SP }) 
 
       <section className="card overflow-x-auto p-4">
         <div className="mb-2 flex flex-wrap items-center gap-2">
-          <h2 className="section mr-2">Monthly cohorts</h2>
+          <h2 className="section mr-2">Monthly cohorts<InfoTip term="cohorts" /></h2>
           <Link href={`/customers${qs(f, { cohort: null })}`} className={`btn btn-sm ${view === "value" ? "!border-[var(--text-primary)] !bg-[var(--surface-2)] font-semibold" : "font-normal"}`}>Sales per customer (running total)</Link>
           <Link href={`/customers${qs(f, { cohort: "retention" })}`} className={`btn btn-sm ${view === "retention" ? "!border-[var(--text-primary)] !bg-[var(--surface-2)] font-semibold" : "font-normal"}`}>% who bought that month</Link>
         </div>
@@ -91,7 +92,7 @@ export default async function Customers({ searchParams }: { searchParams: SP }) 
 
       <div className="grid gap-6 2xl:grid-cols-2">
         <section className="card overflow-x-auto p-4">
-          <h2 className="section mb-2">Customer groups</h2>
+          <h2 className="section mb-2">Customer groups<InfoTip term="customerGroups" /></h2>
           <table className="data">
             <thead><tr><th>Group</th><th>Who</th><th className="num">Customers</th><th className="num">Share</th><th className="num">Lifetime sales</th><th className="num">Avg orders</th><th className="num">Days since last</th></tr></thead>
             <tbody>
@@ -112,7 +113,7 @@ export default async function Customers({ searchParams }: { searchParams: SP }) 
         </section>
 
         <section className="card overflow-x-auto p-4">
-          <h2 className="section mb-2">Which channels bring customers worth the most</h2>
+          <h2 className="section mb-2">Which channels bring customers worth the most<InfoTip term="channelValue" /></h2>
           <table className="data">
             <thead><tr><th>Channel that won them</th><th className="num">New customers</th><th className="num">First order</th><th className="num">90-day sales</th><th className="num">Ordered again in 90 days</th></tr></thead>
             <tbody>

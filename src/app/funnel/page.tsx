@@ -9,11 +9,13 @@ import { HOPS, SEGMENTS, dailyConversion, findLeaks, friction, funnel, landingPa
 import { FUNNEL } from "@/lib/events";
 import { fmt } from "@/lib/format";
 import { SiteTabs } from "@/components/site/Bits";
+import { InfoTip } from "@/components/ui/InfoTip";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? null;
 const rate = (a: number, b: number) => (b ? a / b : 0);
+const BOTS_ONLY = "On this page only known bots are left out (one-page scraper visits stay in), so it can read a little higher than the Summary.";
 
 
 export default async function Funnel({ searchParams }: { searchParams: SP }) {
@@ -47,19 +49,19 @@ export default async function Funnel({ searchParams }: { searchParams: SP }) {
       <SiteTabs f={f} active="/funnel" device="all" showDevice={false} />
 
       <section className="kpis grid-cols-2 md:grid-cols-4 xl:grid-cols-8">
-        <Stat label="Visitors" v={fmt(vb.visitors, "int")} />
-        <Stat label="Buyers" v={fmt(vb.buyers, "int")} />
-        <Stat label="Visitor → buyer" v={fmt(rate(vb.buyers, vb.visitors), "pct")} />
-        <Stat label="New visitors who bought" v={fmt(rate(vb.newBuyers, vb.newVisitors), "pct")} hint={`${fmt(vb.newVisitors, "int")} new visitors`} />
-        <Stat label="Sessions" v={fmt(vb.sessions, "int")} />
-        <Stat label="Session conversion" v={fmt(cvr, "pct")} hint={prev?.steps[0] ? `was ${fmt(rate(prev.steps[9], prev.steps[0]), "pct")}` : undefined} />
-        <Stat label="Bounce rate" v={fmt(rate(vb.bounces, vb.sessions), "pct")} />
-        <Stat label="Carts that never checked out" v={fmt(rate(vb.carters - vb.checkouters, vb.carters), "pct")} />
+        <Stat label="Visitors" v={fmt(vb.visitors, "int")} info="visitors" infoExtra={BOTS_ONLY} />
+        <Stat label="Buyers" v={fmt(vb.buyers, "int")} info="buyers" infoExtra={BOTS_ONLY} />
+        <Stat label="Visitor → buyer" v={fmt(rate(vb.buyers, vb.visitors), "pct")} info="visitorBuyerRate" />
+        <Stat label="New visitors who bought" v={fmt(rate(vb.newBuyers, vb.newVisitors), "pct")} hint={`${fmt(vb.newVisitors, "int")} new visitors`} info="newVisitorsBought" />
+        <Stat label="Sessions" v={fmt(vb.sessions, "int")} info="sessions" infoExtra={BOTS_ONLY} />
+        <Stat label="Session conversion" v={fmt(cvr, "pct")} hint={prev?.steps[0] ? `was ${fmt(rate(prev.steps[9], prev.steps[0]), "pct")}` : undefined} info="sessionCvr" infoExtra={BOTS_ONLY} />
+        <Stat label="Bounce rate" v={fmt(rate(vb.bounces, vb.sessions), "pct")} info="bounceRate" infoExtra={BOTS_ONLY} />
+        <Stat label="Carts that never checked out" v={fmt(rate(vb.carters - vb.checkouters, vb.carters), "pct")} info="cartsAbandoned" />
       </section>
 
       <section className="card p-4">
         <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="section">Where visitors drop</h2>
+          <h2 className="section">Where visitors drop<InfoTip term="funnelSteps" /></h2>
           <span className="text-sm">Biggest loss: <b>{drop.from} → {drop.to}</b>, {fmt(drop.rate, "pct")} leave here</span>
         </div>
         <div className="space-y-1.5">
@@ -95,7 +97,7 @@ export default async function Funnel({ searchParams }: { searchParams: SP }) {
 
       <section className="card overflow-x-auto p-4">
         <div className="mb-2 flex flex-wrap items-center gap-2">
-          <h2 className="section mr-2">Funnel by</h2>
+          <h2 className="section mr-2">Funnel by<InfoTip term="funnelBy" /></h2>
           {(Object.keys(SEGMENTS) as Segment[]).map((s) => (
             <Link key={s} href={`/funnel${qs(f, { by: s })}`} className={`btn btn-sm ${s === by ? "!border-[var(--text-primary)] !bg-[var(--surface-2)] font-semibold" : "font-normal"}`}>{SEGMENTS[s]}</Link>
           ))}
@@ -127,13 +129,13 @@ export default async function Funnel({ searchParams }: { searchParams: SP }) {
       </section>
 
       <section className="card p-4">
-        <h2 className="section mb-2">Conversion rates by day</h2>
+        <h2 className="section mb-2">Conversion rates by day<InfoTip label="Conversion rates by day" text="For each day: visits that added to cart, started checkout and purchased, each as a share of that day's visits. From our tracking, bots left out." /></h2>
         <TrendChart fmt="pct" data={daily} series={[{ key: "atcRate", label: "Added to cart", color: "var(--series-1)" }, { key: "checkoutRate", label: "Started checkout", color: "var(--series-2)" }, { key: "cvr", label: "Purchased", color: "var(--series-3)" }]} />
       </section>
 
       <div className="grid gap-6 2xl:grid-cols-2">
         <section className="card overflow-x-auto p-4">
-          <h2 className="section mb-2">Products: viewed vs added vs bought</h2>
+          <h2 className="section mb-2">Products: viewed vs added vs bought<InfoTip term="productInterest" /></h2>
           <table className="data">
             <thead><tr><th>Product</th><th className="num">Viewed</th><th className="num">Add to cart rate</th><th className="num">View → purchase</th></tr></thead>
             <tbody>
@@ -154,7 +156,7 @@ export default async function Funnel({ searchParams }: { searchParams: SP }) {
         </section>
 
         <section className="card overflow-x-auto p-4">
-          <h2 className="section mb-2">Landing pages</h2>
+          <h2 className="section mb-2">Landing pages<InfoTip term="landingPages" /></h2>
           <table className="data">
             <thead><tr><th>Page</th><th className="num">Sessions</th><th className="num">Bounce</th><th className="num">Add to cart</th><th className="num">Conversion</th><th className="num">Revenue</th></tr></thead>
             <tbody>
@@ -173,7 +175,7 @@ export default async function Funnel({ searchParams }: { searchParams: SP }) {
         </section>
 
         <section className="card overflow-x-auto p-4">
-          <h2 className="section mb-2">Site search</h2>
+          <h2 className="section mb-2">Site search<InfoTip term="siteSearch" /></h2>
           <table className="data">
             <thead><tr><th>Search</th><th className="num">Searches</th><th className="num">No results</th><th className="num">Then bought</th></tr></thead>
             <tbody>
@@ -191,7 +193,7 @@ export default async function Funnel({ searchParams }: { searchParams: SP }) {
         </section>
 
         <section className="card overflow-x-auto p-4">
-          <h2 className="section mb-2">Friction: rage clicks, dead clicks, errors</h2>
+          <h2 className="section mb-2">Friction: rage clicks, dead clicks, errors<InfoTip term="frictionTable" /></h2>
           <table className="data">
             <thead><tr><th>Signal</th><th>Where</th><th>What</th><th className="num">Sessions</th><th className="num">Those sessions bought</th></tr></thead>
             <tbody>

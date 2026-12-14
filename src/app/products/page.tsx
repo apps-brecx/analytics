@@ -5,6 +5,7 @@ import { Stat } from "@/components/Stat";
 import { getFilters, qs } from "@/lib/filters";
 import { boughtTogether, firstProducts, productTable, type ProductRow } from "@/lib/products";
 import { fmt } from "@/lib/format";
+import { InfoTip } from "@/components/ui/InfoTip";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -36,11 +37,11 @@ export default async function Products({ searchParams }: { searchParams: SP }) {
       </div>
 
       <section className="kpis grid-cols-2 md:grid-cols-5">
-        <Stat label="Products sold" v={fmt(rows.length, "int")} />
-        <Stat label="Units" v={fmt(tot.units, "int")} />
-        <Stat label="Net sales" v={fmt(tot.revenue, "money")} hint="gross sales − discounts − returns" />
-        <Stat label="Gross margin" v={fmt(rate(tot.revenue - tot.cogs, tot.revenue), "pct")} hint={tot.uncosted ? `${tot.uncosted} lines have no cost yet` : undefined} />
-        <Stat label="Top 3 products share" v={fmt(rate(top3, tot.revenue), "pct")} />
+        <Stat label="Products sold" v={fmt(rows.length, "int")} info="productsSold" />
+        <Stat label="Units" v={fmt(tot.units, "int")} info="units" />
+        <Stat label="Net sales" v={fmt(tot.revenue, "money")} hint="gross sales − discounts − returns" info="netSales" />
+        <Stat label="Gross margin" v={fmt(rate(tot.revenue - tot.cogs, tot.revenue), "pct")} hint={tot.uncosted ? `${tot.uncosted} lines have no cost yet` : undefined} info="productMargin" />
+        <Stat label="Top 3 products share" v={fmt(rate(top3, tot.revenue), "pct")} info="top3Share" />
       </section>
 
       <section className="card overflow-x-auto p-4" data-ask="Products table">
@@ -52,8 +53,8 @@ export default async function Products({ searchParams }: { searchParams: SP }) {
         </div>
         <table className="data">
           <thead>
-            <tr><th>Product</th><th className="num">Orders</th><th className="num">Units</th><th className="num">Gross sales</th><th className="num">Discounts</th><th className="num">Returns</th><th className="num">Net sales</th><th className="num">COGS</th><th className="num">Gross profit</th><th className="num">Margin</th>
-              <th className="num">New-customer orders</th><th className="num">Buyers who reordered</th><th className="num">Views</th><th className="num">Add to cart</th><th className="num">Stock</th></tr>
+            <tr><th>Product</th><th className="num">Orders<InfoTip term="productOrders" /></th><th className="num">Units<InfoTip term="units" /></th><th className="num">Gross sales<InfoTip term="grossSales" /></th><th className="num">Discounts<InfoTip term="discounts" /></th><th className="num">Returns<InfoTip term="returns" /></th><th className="num">Net sales<InfoTip term="netSales" /></th><th className="num">COGS<InfoTip term="cogs" /></th><th className="num">Gross profit<InfoTip label="Gross profit" text="Net sales − COGS for this product (shipping is not included here)." /></th><th className="num">Margin<InfoTip term="productMargin" /></th>
+              <th className="num">New-customer orders<InfoTip term="productNewOrders" /></th><th className="num">Buyers who reordered<InfoTip term="productReorder" /></th><th className="num">Views<InfoTip term="productViews" /></th><th className="num">Add to cart<InfoTip term="productAtc" /></th><th className="num">Stock<InfoTip term="stock" /></th></tr>
           </thead>
           <tbody>
             {sorted.map((r) => {
@@ -86,7 +87,7 @@ export default async function Products({ searchParams }: { searchParams: SP }) {
 
       <div className="grid gap-6 2xl:grid-cols-2">
         <section className="card overflow-x-auto p-4">
-          <h2 className="section mb-2">First product a new customer buys</h2>
+          <h2 className="section mb-2">First product a new customer buys<InfoTip term="firstProducts" /></h2>
           <table className="data">
             <thead><tr><th>Product</th><th className="num">New customers</th><th className="num">Came back</th><th className="num">Lifetime sales</th></tr></thead>
             <tbody>
@@ -98,7 +99,7 @@ export default async function Products({ searchParams }: { searchParams: SP }) {
           <p className="muted mt-2 text-xs">Products that bring customers back are the best ones to advertise to new people.</p>
         </section>
         <section className="card overflow-x-auto p-4">
-          <h2 className="section mb-2">Bought together</h2>
+          <h2 className="section mb-2">Bought together<InfoTip term="boughtTogether" /></h2>
           <table className="data">
             <thead><tr><th>Product</th><th>With</th><th className="num">Orders</th></tr></thead>
             <tbody>
