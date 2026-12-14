@@ -21,6 +21,7 @@ import { live } from "./state";
 import { ensureWebhooks } from "./webhooks";
 import { searchIndexPass } from "../search-index";
 import { syncContacts } from "../integrations/shopify-contacts";
+import { runAdSignals } from "../adsignals/run";
 
 const MIN = 60_000;
 const every = (name: string, fallbackMin: number) => (Number(process.env[`LIVE_${name}_MIN`]) || fallbackMin) * MIN;
@@ -131,6 +132,8 @@ const TASKS: Task[] = [
   { name: "search-index", everyMs: every("SEARCH", 5), firstMs: 20_000, run: () => searchIndexPass() },
   { name: "contacts", everyMs: every("CONTACTS", 5), firstMs: 40_000, run: () => syncContacts() },
   { name: "first-visits", everyMs: every("FIRST_VISITS", 5), firstMs: 195_000, run: firstVisits },
+  // Checks the platforms and works out the audiences every hour; sends only the feeds switched on (Ad signals page).
+  { name: "ad-signals", everyMs: every("AD_SIGNALS", 60), firstMs: 10 * MIN, run: () => runAdSignals() },
 ];
 
 async function runTask(t: Task) {

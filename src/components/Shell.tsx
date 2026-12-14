@@ -6,7 +6,6 @@ import { cookies } from "next/headers";
 import { SideMenu } from "./shell/SideMenu";
 import { SB_COOKIE, readSideMenu } from "./shell/sideMenuState";
 import { SyncStatus } from "./shell/SyncStatus";
-import { AskButton } from "./shell/AskButton";
 import { GlobalSearch } from "./search/GlobalSearch";
 import { freshness } from "@/lib/live/freshness";
 
@@ -16,7 +15,7 @@ export const NAV_GROUPS: [string, Item[]][] = [
   ["Analytics", [["/", "Summary", "summary"], ["/live", "Live", "live"], ["/attribution", "Attribution", "attribution"], ["/journeys", "Journeys", "journeys"],
     ["/products", "Products", "products"], ["/customers", "Customers and LTV", "customers"], ["/creative", "Creative", "creative"], ["/email", "Email and SMS", "email"], ["/insights", "Insights", "insights"]]],
   ["Website", [["/site", "Website health", "site"], ["/site/sessions", "Recordings", "recordings"]]],
-  ["Data", [["/costs", "Costs", "costs"], ["/health", "Data health", "health"], ["/tracking", "Tracking", "tracking"], ["/connections", "Connections", "connections"], ["/settings", "Settings", "settings"]]],
+  ["Data", [["/costs", "Costs", "costs"], ["/health", "Data health", "health"], ["/tracking", "Tracking", "tracking"], ["/connections", "Connections", "connections"], ["/ad-signals", "Ad signals", "attribution"], ["/settings", "Settings", "settings"]]],
 ];
 export const NAV: [string, string][] = NAV_GROUPS.flatMap(([, items]) => items.map(([h, l]) => [h, l] as [string, string]));
 const ATTR_PAGES = new Set(["/", "/attribution", "/journeys", "/creative", "/email", "/customers"]);
@@ -53,7 +52,6 @@ export async function Shell({ path, sp, children }: { path: string; sp: SP; chil
             <div className="min-w-0 max-w-[460px] flex-1"><GlobalSearch pages={NAV} /></div>
             <div className="ml-auto flex shrink-0 items-center gap-2">
               <span className="hidden sm:inline-flex">{synced}</span>
-              <AskButton />
             </div>
           </div>
           <FilterBar preset={f.preset} range={f.range} compare={f.compare} compareRange={f.compareRange} today={f.today} model={f.model} window={f.window}

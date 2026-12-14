@@ -100,6 +100,7 @@ export async function ingest(b: IncomingBatch, meta: { ua: string; country?: str
       clickIdType: c.clickIdType, clickId: clip(c.clickId, 300), adId: clip(q.get("ad_id") || (c.channel === "meta_paid" ? q.get("utm_id") : null), 64),
       device: ua.device, browser: ua.browser, os: ua.os, country: meta.country ?? null, region: meta.region ?? null, isBot: ua.isBot,
       marketing: typeof b.mk === "boolean" ? b.mk : null,
+      userAgent: clip(meta.ua || b.ua, 400), // Meta's Conversions API needs the browser for a website purchase (lib/adsignals)
     } }).catch((err: { code?: string }) => {
       if (err?.code !== "P2002") throw err;
       return null;
