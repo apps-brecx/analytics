@@ -30,16 +30,32 @@ const PRODUCTS = [
 ] as const;
 
 const LANDINGS: [string, string | null, number][] = [
-  ["https://syruvia.com/products/syruvia-sugar-free-favorites?utm_source=fb&utm_medium=paid_social&utm_campaign=3for999&utm_content=ad1&fbclid=x", "http://m.facebook.com", 30],
-  ["https://syruvia.com/pages/custom-pack?utm_source=google&utm_medium=cpc&utm_campaign=shopping&gclid=x", "https://www.google.com/", 18],
-  ["https://syruvia.com/?utm_source=tiktok&utm_medium=paid&utm_campaign=spark&ttclid=x", null, 8],
-  ["https://syruvia.com/?utm_source=klaviyo&utm_medium=email&utm_campaign=weekly", null, 12],
-  ["https://syruvia.com/?utm_source=klaviyo&utm_medium=sms", null, 4],
+  ["https://syruvia.com/products/syruvia-sugar-free-favorites?utm_source=fb&utm_medium=paid_social&utm_campaign=c_meta_1&utm_content=ad1&adset_id=as_m1&ad_id=ad_m1&fbclid=x", "http://m.facebook.com", 18],
+  ["https://syruvia.com/products/syruvia-sugar-free-favorites?utm_source=fb&utm_medium=paid_social&utm_campaign=c_meta_1&adset_id=as_m1&ad_id=ad_m2&fbclid=x", "http://m.facebook.com", 8],
+  ["https://syruvia.com/collections/all?utm_source=fb&utm_medium=paid_social&utm_campaign=c_meta_2&adset_id=as_m2&ad_id=ad_m3&fbclid=x", "http://m.facebook.com", 6],
+  ["https://syruvia.com/pages/custom-pack?utm_source=google&utm_medium=shopping&utm_campaign=c_g_1&utm_content=as_g1&tw_adid=ad_g1&gclid=x", "https://www.google.com/", 12],
+  ["https://syruvia.com/?utm_source=google&utm_medium=cpc&utm_campaign=c_g_2&utm_content=as_g2&tw_adid=ad_g2&gclid=x", "https://www.google.com/", 6],
+  ["https://syruvia.com/?utm_source=tiktok&utm_medium=paid&utm_campaign=c_t_1&ttclid=x", null, 8],
+  ["https://syruvia.com/?utm_source=shopify_email&utm_medium=email&utm_campaign=Ready%20to%20win%3F%20Black%20Friday%20deals%20are%20LIVE_196005789980", null, 6],
+  ["https://syruvia.com/?utm_source=shopify_email&utm_medium=email&utm_campaign=Pack%20of%20the%20Week%3A%20Toasted%20Pumpkin%20Pecan_196276453660", null, 4],
+  ["https://syruvia.com/?utm_source=klaviyo&utm_medium=email&utm_campaign=Weekly%20newsletter", null, 2],
+  ["https://syruvia.com/?utm_source=judgeme&utm_medium=email&utm_campaign=review_request", null, 1],
+  ["https://syruvia.com/?utm_source=klaviyo&utm_medium=sms", null, 2],
   ["https://syruvia.com/", "https://www.google.com/", 10],
   ["https://syruvia.com/", null, 12],
-  ["https://syruvia.com/?utm_source=affiliate&utm_medium=impact", null, 3],
+  ["https://syruvia.com/?im_ref=x&irpid=4785823&irgwc=1&utm_source=affiliate&utm_medium=impact&utm_campaign=Online+Tracking+Link&gclid=y", null, 4],
+  ["https://syruvia.com/?im_ref=x&irpid=7586001&irgwc=1&utm_source=affiliate&utm_medium=impact&utm_campaign=Online+Tracking+Link", null, 2],
+  ["https://syruvia.com/?utm_source=sipfluence&utm_medium=affiliate&utm_campaign=KARI", null, 1],
+  ["https://syruvia.com/?utm_source=sipfluence&utm_medium=affiliate&utm_campaign=CYANNA", null, 1],
+  ["https://syruvia.com/products/vanilla?utm_source=tasterated.com&utm_medium=referral", "https://tasterated.com/", 1],
+  ["https://syruvia.com/", "https://burstingball.com/best-syrups", 1],
   ["https://syruvia.com/collections/all", "https://l.instagram.com/", 3],
+  ["https://syruvia.com/", "https://www.facebook.com/", 2],
+  ["https://syruvia.com/", "https://chatgpt.com/", 1],
 ];
+
+const FIRST = ["Sarah", "Jessica", "Ashley", "Emily", "Amanda", "Megan", "Rachel", "Lauren", "Nicole", "Brittany", "Chris", "David"];
+const LAST = ["Miller", "Johnson", "Garcia", "Brown", "Davis", "Lopez", "Wilson", "Moore", "Taylor", "Clark"];
 
 async function main() {
   const real = await prisma.order.count({ where: { NOT: { tags: { has: "demo" } } } });
@@ -112,9 +128,9 @@ async function main() {
       }
       await prisma.webSession.create({ data: { id: sid, visitorId, startedAt: ts, endedAt: new Date(ts.getTime() + pv * 40_000), landingPage: new URL(url).pathname, referrer: ref, channel: c.channel, source: c.source, medium: c.medium, campaign: c.campaign, content: c.content, clickIdType: c.clickIdType, clickId: c.clickId, device, browser: pick(["Safari", "Chrome", "Instagram", "Facebook"], [45, 40, 8, 7]), os: device === "desktop" ? "Windows" : "iOS", country: "US", region: pick(["NY", "NJ", "TX", "FL", "CA", "OH"]), pageviews: pv, events: pv * 3, engagedMs: Math.round(pv * 25_000 * rnd()), maxStep: step, isBot: bot, orderId } });
       // pixel events, so product, search and friction reports have something to show
-      const evs: { ts: Date; visitorId: string; sessionId: string; type: string; path: string; props?: object }[] = [];
+      const evs: { ts: Date; visitorId: string; sessionId: string; type: string; path: string; url?: string; props?: object }[] = [];
       const at = (k: number) => new Date(ts.getTime() + k * 30_000);
-      evs.push({ ts: at(0), visitorId, sessionId: sid, type: "page_view", path: new URL(url).pathname });
+      evs.push({ ts: at(0), visitorId, sessionId: sid, type: "page_view", path: new URL(url).pathname, url });
       if (step >= 3) {
         const pi = Math.floor(rnd() * PRODUCTS.length), sticky = pi === 8 ? 0.35 : 1; // the gift set converts badly
         evs.push({ ts: at(1), visitorId, sessionId: sid, type: "product_viewed", path: `/products/${PRODUCTS[pi][0].toLowerCase()}`, props: { productId: `p${pi}` } });
@@ -126,10 +142,9 @@ async function main() {
       if (rnd() < 0.02) evs.push({ ts: at(1), visitorId, sessionId: sid, type: "js_error", path: "/pages/custom-pack", props: { msg: "Cannot read properties of undefined (reading 'variants')", src: "bundle-builder.js" } });
       await prisma.event.createMany({ data: evs });
       const touchPlat = c.channel.startsWith("meta") ? "meta" : c.channel.startsWith("google") ? "google" : c.channel.startsWith("tiktok") ? "tiktok" : null;
-      const ad = adsets.find((a) => a[0] === touchPlat);
-      await prisma.touchpoint.create({ data: { personKey: visitorId, visitorId, sessionId: sid, ts, channel: c.channel, platform: touchPlat, campaignId: ad?.[1] ?? null, adsetId: ad?.[3] ?? null, adId: ad ? pick(adsets.filter((a) => a[0] === touchPlat)).at(5) as string : null } });
+      await prisma.touchpoint.create({ data: { personKey: visitorId, visitorId, sessionId: sid, ts, channel: c.channel, platform: touchPlat, campaignId: c.campaignId ?? c.campaign, adsetId: new URL(url).searchParams.get("adset_id") ?? (touchPlat === "google" ? c.content : null), adId: new URL(url).searchParams.get("ad_id") ?? new URL(url).searchParams.get("tw_adid") } });
       if (orderId) {
-        await makeOrder(orderId, ts, "online_store", "Online Store", visitorId, 35);
+        await makeOrder(orderId, ts, "online_store", "Online Store", visitorId, 35, c.channel === "affiliate" ? [pick(["KARI15", "CYANNA", "SIPFLUENCE20", "IMPACT10"])] : c.channel === "email" && rnd() < 0.5 ? ["BFCM30"] : []);
         if (rnd() < 0.3) { // a third answer the survey; Meta and TikTok views are under-counted by clicks
           const byCh: Record<string, string> = { meta_paid: "Facebook or Instagram", tiktok_paid: "TikTok", google_paid: "Google search", email: "Email or text from us", sms: "Email or text from us", affiliate: "An influencer or creator" };
           const answer = rnd() < 0.25 ? pick(["Facebook or Instagram", "TikTok", "A friend or family member", "Facebook or Instagram"]) : byCh[c.channel] ?? pick(["Facebook or Instagram", "A friend or family member", "Google search", "Other"]);
@@ -144,11 +159,11 @@ async function main() {
       for (let i = 0; i < k; i++) await makeOrder(`8${Math.floor(rnd() * 1e12)}`, new Date(dayStart + Math.floor(rnd() * 86_400_000)), key, name, null, aov);
     }
   }
-  async function makeOrder(orderId: string, ts: Date, key: string, name: string, visitorId: string | null, aov: number) {
+  async function makeOrder(orderId: string, ts: Date, key: string, name: string, visitorId: string | null, aov: number, codes: string[] = []) {
     const repeat = customers.length > 20 && rnd() < 0.28;
     const cust = repeat ? pick(customers) : id();
     if (!repeat) customers.push(cust);
-    await prisma.customer.upsert({ where: { id: cust }, create: { id: cust, createdAt: ts }, update: {} });
+    await prisma.customer.upsert({ where: { id: cust }, create: { id: cust, createdAt: ts, firstName: pick(FIRST), lastName: pick(LAST) }, update: {} });
     const lines: { sku: string; title: string; price: number; qty: number; cost: number }[] = [];
     const nLines = aov === 0 ? 1 : Math.max(1, Math.round(aov / 25 * (0.6 + rnd() * 0.8)));
     for (let i = 0; i < nLines; i++) { const p = pick([...PRODUCTS], [30, 22, 14, 10, 8, 6, 5, 4, 1]); lines.push({ sku: p[0], title: p[1], price: aov === 0 ? 0 : p[2], qty: key === "faire_sell_wholesale" ? 6 : 1, cost: p[3] }); }
@@ -161,7 +176,7 @@ async function main() {
       id: orderId, name: `#${orderId.slice(-6)}`, createdAt: ts, processedAt: ts, channelKey: key, channelName: name, sourceName: key === "online_store" ? "web" : key,
       customerId: cust, isFirstOrder: !repeat, customerOrderIndex: repeat ? 2 : 1, grossSales: gross, discounts: disc, returns: ret, netSales: net, shippingCharged: ship, taxes: 0, totalSales: net + ship,
       units: lines.reduce((a, l) => a + l.qty, 0), paymentFees: gross > 0 ? Math.round((net + ship) * 0.029 * 100 + 30) / 100 : null, gateway: "shopify_payments",
-      shippingCost: key === "online_store" || key === "shop" ? Math.round((5 + rnd() * 2) * 100) / 100 : null, shippingSource: "veeqo", visitorId, tags: ["demo"],
+      shippingCost: key === "online_store" || key === "shop" ? Math.round((5 + rnd() * 2) * 100) / 100 : null, shippingSource: "veeqo", visitorId, tags: ["demo"], discountCodes: codes,
       lines: { create: lines.map((l, i) => ({ id: `${orderId}-${i}`, productId: `p${PRODUCTS.findIndex((p) => p[0] === l.sku)}`, sku: l.sku, title: l.title, quantity: l.qty, price: l.price, discount: 0 })) },
       // The sales ledger the cards read: the order on its day, a return a few days later.
       sales: { create: [

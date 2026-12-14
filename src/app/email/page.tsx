@@ -1,8 +1,10 @@
 import { Prisma } from "@prisma/client";
+import { channelHref, emailCampaignName, sourceHref } from "@/lib/marketing-links";
+import Link from "next/link";
 import { Shell } from "@/components/Shell";
 import { Stat } from "@/components/Stat";
 import { TrendChart } from "@/components/TrendChart";
-import { getFilters } from "@/lib/filters";
+import { getFilters, qs } from "@/lib/filters";
 import { attributedByChannel, storeAgg } from "@/lib/metrics";
 import { MODEL_LABELS } from "@/lib/attribution";
 import { prisma } from "@/lib/db";
@@ -92,7 +94,7 @@ export default async function Email({ searchParams }: { searchParams: SP }) {
             <tbody>
               {(list as typeof rows).map((r) => (
                 <tr key={r.kind + r.externalId + r.channel}>
-                  <td className="max-w-[24rem] truncate" title={r.name}>{r.name}</td>
+                  <td className="max-w-[24rem] truncate" title={r.name}><Link className="rec-link" href={`${(r.kind === "campaign" ? sourceHref(r.channel, `Klaviyo|${emailCampaignName(r.name)}`, qs(f)) : channelHref(r.channel, qs(f))) ?? ""}#orders`}>{r.name}</Link></td>
                   <td>{r.channel === "sms" ? "SMS" : "Email"}</td>
                   {title === "Campaigns" && <td>{r._min.date?.toISOString().slice(0, 10)}</td>}
                   <td className="num">{fmt(r.s.recipients, "int")}</td>

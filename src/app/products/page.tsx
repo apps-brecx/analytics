@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { productHref } from "@/lib/search";
 import { Shell } from "@/components/Shell";
 import { Stat } from "@/components/Stat";
 import { getFilters, qs } from "@/lib/filters";
@@ -59,7 +60,7 @@ export default async function Products({ searchParams }: { searchParams: SP }) {
               const gp = r.revenue - r.cogs, m = rate(gp, r.revenue);
               return (
                 <tr key={r.key}>
-                  <td className="max-w-[20rem] truncate" title={`${r.title}${r.sku ? ` (${r.sku})` : ""}`}>{name(r)}</td>
+                  <td className="max-w-[20rem] truncate" title={`${r.title}${r.sku ? ` (${r.sku})` : ""}`}><Link className="rec-link" href={productHref({ productId: r.key !== r.title && r.key !== r.sku?.toLowerCase() ? r.key : null, sku: r.sku, title: r.title })}>{name(r)}</Link></td>
                   <td className="num">{fmt(r.orders, "int")}</td>
                   <td className="num">{fmt(r.units, "int")}</td>
                   <td className="num">{fmt(r.gross, "money")}</td>
@@ -90,7 +91,7 @@ export default async function Products({ searchParams }: { searchParams: SP }) {
             <thead><tr><th>Product</th><th className="num">New customers</th><th className="num">Came back</th><th className="num">Lifetime sales</th></tr></thead>
             <tbody>
               {firsts.map((r) => (
-                <tr key={r.title}><td className="max-w-[18rem] truncate">{r.title}</td><td className="num">{fmt(r.customers, "int")}</td><td className="num">{fmt(rate(r.returned, r.customers), "pct")}</td><td className="num">{fmt(r.ltv, "money")}</td></tr>
+                <tr key={r.title}><td className="max-w-[18rem] truncate"><Link className="rec-link" href={productHref({ title: r.title })}>{r.title}</Link></td><td className="num">{fmt(r.customers, "int")}</td><td className="num">{fmt(rate(r.returned, r.customers), "pct")}</td><td className="num">{fmt(r.ltv, "money")}</td></tr>
               ))}
             </tbody>
           </table>

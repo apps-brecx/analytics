@@ -1,6 +1,6 @@
 import { Shell } from "@/components/Shell";
+import { ChannelLink } from "@/components/marketing/ChannelLink";
 import { prisma } from "@/lib/db";
-import { channelLabel } from "@/lib/channels";
 import { fmt } from "@/lib/format";
 import { FUNNEL } from "@/lib/events";
 import { AutoRefresh } from "@/components/AutoRefresh";
@@ -37,7 +37,7 @@ export default async function Live({ searchParams }: { searchParams: SP }) {
           <ul className="space-y-1 text-sm">
             {feed.map((e) => { const s = sessOf.get(e.sessionId); return (
               <li key={String(e.id)} className="flex gap-3"><span className="muted w-16 shrink-0 tabular-nums">{e.ts.toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" })}</span>
-                <span>A {s?.device ?? ""} visitor from <b>{channelLabel(s?.channel ?? "direct")}</b>{s?.campaign ? ` (${s.campaign})` : ""} {LABEL[e.type] ?? e.type}{e.path ? <span className="muted"> on {e.path}</span> : null}</span></li>
+                <span>A {s?.device ?? ""} visitor from <b><ChannelLink channel={s?.channel ?? "direct"} /></b>{s?.campaign ? ` (${s.campaign})` : ""} {LABEL[e.type] ?? e.type}{e.path ? <span className="muted"> on {e.path}</span> : null}</span></li>
             ); })}
             {!feed.length && <li className="muted">No activity in the last hour.</li>}
           </ul>
@@ -46,7 +46,7 @@ export default async function Live({ searchParams }: { searchParams: SP }) {
           <section className="card p-4"><h2 className="section mb-2">Where people are now</h2>
             <table className="data"><tbody>{byStep.map((s) => <tr key={s.key}><td>{s.label}</td><td className="num">{s.n}</td></tr>)}</tbody></table></section>
           <section className="card p-4"><h2 className="section mb-2">Traffic source now</h2>
-            <table className="data"><tbody>{byChannel.map(([c, n]) => <tr key={c}><td>{channelLabel(c)}</td><td className="num">{n}</td></tr>)}</tbody></table></section>
+            <table className="data"><tbody>{byChannel.map(([c, n]) => <tr key={c}><td><ChannelLink channel={c} /></td><td className="num">{n}</td></tr>)}</tbody></table></section>
         </div>
       </div>
     </Shell>

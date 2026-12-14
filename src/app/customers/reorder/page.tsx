@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { productHref } from "@/lib/search";
 import { Shell } from "@/components/Shell";
 import { Stat } from "@/components/Stat";
 import { Panel } from "@/components/Panel";
@@ -84,7 +85,7 @@ export default async function ReorderPage({ searchParams }: { searchParams: SP }
                 return (
                   <tr key={d.customerId}>
                     <td><Link className="rec-link rec-id" href={`/customers/${d.customerId}${qs(f, {})}`}>{d.customerId}</Link>{!d.emailHash && <span className="muted ml-2 text-xs" title="No email on the Shopify customer, so an email reminder cannot reach them">no email</span>}</td>
-                    <td className="max-w-[18rem] truncate">{d.title}</td>
+                    <td className="max-w-[18rem] truncate"><Link className="rec-link" href={productHref({ title: d.title })}>{d.title}</Link></td>
                     <td>{day(d.lastBought)}</td>
                     <td className="num">{d.qty}</td>
                     <td className="num">{Math.round(d.typicalDays)}</td>

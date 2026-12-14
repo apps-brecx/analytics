@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { channelHref } from "@/lib/marketing-links";
 import { notFound } from "next/navigation";
 import { Shell } from "@/components/Shell";
 import { TrendChart } from "@/components/TrendChart";
@@ -31,7 +32,7 @@ export default async function AdPage({ params, searchParams }: { params: { id: s
 
   return (
     <Shell path="/attribution" sp={searchParams}>
-      <Crumbs items={[["Attribution", `/attribution${keep}`], ...d.parents.map((p) => [p.name, `${adHref(p.id)}${keep}`] as [string, string]), [e.name, null]]} />
+      <Crumbs items={[["Channels", `/marketing${keep}`], [PLATFORM[e.platform] ? `${PLATFORM[e.platform]}${e.platform === "google" ? "" : " Ads"}` : e.platform, channelHref(e.platform, keep)], ...d.parents.map((p) => [p.name, `${adHref(p.id)}${keep}`] as [string, string]), [e.name, null]]} />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {e.thumbnail && <img src={e.thumbnail} alt="" width={44} height={44} className="h-11 w-11 rounded-md border border-[var(--border)] object-cover" />}

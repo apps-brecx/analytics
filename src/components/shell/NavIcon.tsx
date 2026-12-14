@@ -3,6 +3,7 @@ const PATHS: Record<string, React.ReactNode> = {
   summary: <path d="M2 2h5v5H2zM9 2h5v5H9zM2 9h5v5H2zM9 9h5v5H9z" />,
   live: <><circle cx="8" cy="8" r="6" /><circle cx="8" cy="8" r="2" /></>,
   attribution: <path d="M2 8h4l3-4h5M6 8l3 4h5" />,
+  channels: <><path d="M2.5 6.5v3h2l5 3v-9l-5 3z" /><path d="M11.8 6.2c.8.9.8 2.7 0 3.6" /></>,
   journeys: <path d="M2 12c3 0 3-8 6-8s3 8 6 8" />,
   site: <path d="M1 8h3l2-5 3 10 2-5h4" />,
   recordings: <><rect x="1.5" y="3" width="13" height="10" rx="1.5" /><path d="M6.5 6v4l3.5-2z" /></>,

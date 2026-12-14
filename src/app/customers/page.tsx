@@ -1,11 +1,11 @@
 import Link from "next/link";
+import { ChannelLink } from "@/components/marketing/ChannelLink";
 import { Shell } from "@/components/Shell";
 import { Stat } from "@/components/Stat";
 import { BarChart } from "@/components/BarChart";
 import { getFilters, qs } from "@/lib/filters";
 import { RFM_SEGMENTS, cohorts, customerSummary, ltvByChannel, ltvCurve, rfm } from "@/lib/customers";
 import { adAgg } from "@/lib/metrics";
-import { channelLabel } from "@/lib/channels";
 import { MODEL_LABELS } from "@/lib/attribution";
 import { fmt } from "@/lib/format";
 import { CustomerTabs } from "@/components/customers/Tabs";
@@ -118,7 +118,7 @@ export default async function Customers({ searchParams }: { searchParams: SP }) 
             <tbody>
               {byCh.map((r) => (
                 <tr key={r.channel}>
-                  <td>{channelLabel(r.channel)}</td>
+                  <td><ChannelLink channel={r.channel} keep={qs(f)} /></td>
                   <td className="num">{r.customers.toFixed(0)}</td>
                   <td className="num">{fmt(rate(r.first, r.customers), "money")}</td>
                   <td className="num">{fmt(rate(r.d90, r.customers), "money")}</td>

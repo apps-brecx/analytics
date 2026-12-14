@@ -1,11 +1,11 @@
 import Link from "next/link";
+import { ChannelLink } from "@/components/marketing/ChannelLink";
 import { Shell } from "@/components/Shell";
 import { Card, Change } from "@/components/Card";
 import { Panel } from "@/components/Panel";
 import { TrendChart } from "@/components/TrendChart";
 import { getFilters, qs } from "@/lib/filters";
 import { CARDS, SECTIONS, type CardDef, adAgg, attributedByChannel, computeTotals, dailySpend, dailyStore } from "@/lib/metrics";
-import { channelLabel } from "@/lib/channels";
 import { MODEL_LABELS, OVERLAPPING_MODELS } from "@/lib/attribution";
 import { fmt } from "@/lib/format";
 import { prisma } from "@/lib/db";
@@ -105,7 +105,7 @@ export default async function Summary({ searchParams }: { searchParams: SP }) {
             <tbody>
               {platforms.map(([p, label]) => (
                 <tr key={p}>
-                  <td className="font-medium">{label}</td>
+                  <td className="font-medium"><ChannelLink channel={p} keep={qs(f)} label={label} /></td>
                   {(["Spend", "Revenue", "Roas", "PlatRevenue", "PlatRoas", "Cpm", "Ctr", "Cpc"] as const).map((m) => {
                     const k = `${p}${m}`, d = def(k);
                     return <td key={m} title={d.formula} className={`num ${m === "Revenue" || m === "Roas" ? "font-semibold" : m.startsWith("Plat") ? "muted" : ""}`}>{fmt(val(k), d.fmt)}{prev && <div className="text-[11px] font-normal"><Change def={d} value={val(k)} prev={pv(k)} /></div>}</td>;
@@ -128,7 +128,7 @@ export default async function Summary({ searchParams }: { searchParams: SP }) {
               const share = attrTotal ? rev / attrTotal : 0;
               return (
                 <tr key={r.channel}>
-                  <td className="font-medium">{channelLabel(r.channel)}</td>
+                  <td className="font-medium"><ChannelLink channel={r.channel} keep={qs(f)} /></td>
                   <td className="num">{sp ? fmt(sp, "money") : "–"}</td>
                   <td className="num">{Number(r.orders).toFixed(1)}</td>
                   <td className="num font-semibold">{fmt(rev, "money")}</td>
