@@ -61,6 +61,30 @@ async function nameOf(kind: "campaign" | "flow", id: string) {
   } catch { return { name: `${kind} ${id}` }; }
 }
 
+/** Klaviyo's own campaign totals over a window (one call), for checking stored campaign stats. */
+export async function klaviyoCampaignTotals(from: string, to: string) {
+  const metric = await placedOrderMetricId();
+  const timeframe = { start: startOfDayUtc(from).toISOString(), end: startOfDayUtc(addDayKey(to, 1)).toISOString() };
+  const camp = await k<{ data: { attributes: { results: Result[] } } }>("/campaign-values-reports/", {
+    method: "POST",
+    body: { data: { type: "campaign-values-report", attributes: { statistics: STATS, timeframe, conversion_metric_id: metric } } },
+  });
+  const out = new Map<string, number[]>();
+  for (const r of camp.data.attributes.results) {
+    const s = r.statistics as Record<string, number>, id = r.groupings.campaign_id;
+    const cur = out.get(id) ?? [0, 0, 0, 0, 0];
+    [s.recipients, s.opens_unique, s.clicks_unique, s.conversions, s.conversion_value].forEach((v, i) => { cur[i] += num(v); });
+    out.set(id, cur);
+  }
+  return [...out].map(([id, v]) => ({ id, recipients: v[0], opens: v[1], clicks: v[2], orders: v[3], value: v[4] }));
+}
+
+/** A light call that proves the Klaviyo sign-in works; returns the account's name. */
+export async function klaviyoAccountName(): Promise<string> {
+  const j = await k<{ data: { attributes: { contact_information?: { organization_name?: string } } }[] }>("/accounts/");
+  return j.data[0]?.attributes.contact_information?.organization_name ?? "connected";
+}
+
 export async function syncKlaviyo(from: string, to: string) {
   try {
     const metric = await placedOrderMetricId();

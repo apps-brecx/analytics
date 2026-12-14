@@ -44,7 +44,7 @@ const LANDINGS: [string, string | null, number][] = [
 async function main() {
   const real = await prisma.order.count({ where: { NOT: { tags: { has: "demo" } } } });
   if (real > 0) throw new Error("Real orders exist; refusing to seed demo data.");
-  await prisma.$transaction([prisma.attributionCredit.deleteMany(), prisma.surveyResponse.deleteMany(), prisma.touchpoint.deleteMany(), prisma.event.deleteMany(), prisma.webSession.deleteMany(), prisma.visitor.deleteMany(), prisma.orderLine.deleteMany(), prisma.refund.deleteMany(), prisma.order.deleteMany(), prisma.customer.deleteMany(), prisma.adStatDaily.deleteMany(), prisma.adEntity.deleteMany(), prisma.emailStatDaily.deleteMany(), prisma.unitCost.deleteMany(), prisma.expenseRule.deleteMany()]);
+  await prisma.$transaction([prisma.attributionCredit.deleteMany(), prisma.surveyResponse.deleteMany(), prisma.touchpoint.deleteMany(), prisma.event.deleteMany(), prisma.webSession.deleteMany(), prisma.visitor.deleteMany(), prisma.saleLine.deleteMany(), prisma.saleEntry.deleteMany(), prisma.orderLine.deleteMany(), prisma.refund.deleteMany(), prisma.order.deleteMany(), prisma.customer.deleteMany(), prisma.adStatDaily.deleteMany(), prisma.adEntity.deleteMany(), prisma.emailStatDaily.deleteMany(), prisma.unitCost.deleteMany(), prisma.expenseRule.deleteMany()]);
   for (const [key, name] of CHANNELS) await prisma.salesChannel.upsert({ where: { key }, create: { key, name, included: !EXCLUDED.has(key) }, update: { name, included: !EXCLUDED.has(key) } });
   for (const [sku, , , cost] of PRODUCTS) if (cost > 0) {
     await prisma.unitCost.create({ data: { sku: sku.toLowerCase(), effectiveFrom: new Date("2026-01-01"), cost, source: "inventory-hub" } });
@@ -168,6 +168,7 @@ async function main() {
         { id: `${orderId}-o`, happenedAt: ts, kind: "order", gross, discounts: disc, shipping: ship, units: lines.reduce((a, l) => a + l.qty, 0), counted: true },
         ...(ret ? [{ id: `${orderId}-r`, happenedAt: new Date(Math.min(Date.now(), ts.getTime() + 5 * 86_400_000)), kind: "refund", returns: ret }] : []),
       ] },
+      saleLines: { create: lines.map((l, i) => ({ id: `${orderId}-s${i}`, lineId: `${orderId}-${i}`, happenedAt: ts, kind: "order", quantity: l.qty, gross: l.price * l.qty, discounts: 0 })) },
     } });
   }
   await prisma.setting.upsert({ where: { key: "demo_data" }, create: { key: "demo_data", value: true }, update: { value: true } });

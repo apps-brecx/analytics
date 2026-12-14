@@ -115,6 +115,7 @@ model Order {
   lines              OrderLine[]
   refunds            Refund[]
   sales              SaleEntry[]
+  saleLines          SaleLine[]
   credits            AttributionCredit[]
   syncedAt           DateTime  @default(now())
 
@@ -176,6 +177,25 @@ model SaleEntry {
 
   @@index([happenedAt])
   @@index([orderId])
+}
+
+/// One product line of a sales agreement (Shopify's per-product sales data): what the products
+/// report is built from. A return is its own row on the refund day, with a negative quantity.
+model SaleLine {
+  id         String   @id // Shopify sale id; "calc-..." when worked out from the order's lines
+  orderId    String
+  order      Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  lineId     String   // OrderLine.id
+  happenedAt DateTime
+  kind       String   // order | edit | refund | other
+  quantity   Int      // sold (+) or returned (-)
+  gross      Decimal  @default(0) @db.Decimal(12, 2)
+  discounts  Decimal  @default(0) @db.Decimal(12, 2)
+  returns    Decimal  @default(0) @db.Decimal(12, 2) // returned value, positive
+
+  @@index([happenedAt])
+  @@index([orderId])
+  @@index([lineId])
 }
 
 model Product {

@@ -8,7 +8,7 @@ const n = (v: unknown) => (v == null ? 0 : Number(v));
 const ch = (channels: string[]) => (channels.length ? Prisma.sql`AND o."channelKey" IN (${Prisma.join(channels)})` : Prisma.sql`AND false`);
 
 export type ProductRow = {
-  key: string; title: string; sku: string | null; orders: number; units: number; revenue: number; discounts: number; cogs: number; uncosted: number;
+  key: string; title: string; sku: string | null; orders: number; units: number; revenue: number; gross: number; discounts: number; returns: number; cogs: number; uncosted: number;
   newOrders: number; customers: number; repeatCustomers: number; views: number; atc: number; inventory: number | null;
 };
 
@@ -16,11 +16,14 @@ export async function productTable(range: Range, channels: string[]): Promise<Pr
   const b = utcBounds(range);
   const rows = await prisma.$queryRaw<Record<string, unknown>[]>`
     WITH l AS (
+      -- Shopify's per-product sales lines, dated when they happened (a return counts on the refund day),
+      -- the same data Shopify's sales-by-product report is built from.
       SELECT COALESCE(l."productId", lower(l.sku), l.title) key, MAX(l.title) title, MAX(l.sku) sku, o.id oid, o."customerId", o."isFirstOrder",
-             SUM(l.quantity) units, SUM(l.price * l.quantity - l.discount) revenue, SUM(l.discount) discounts,
-             SUM(l."unitCost" * l.quantity) cogs, COUNT(*) FILTER (WHERE l."unitCost" IS NULL AND l.price > 0) uncosted
-        FROM "OrderLine" l JOIN "Order" o ON o.id = l."orderId"
-       WHERE o."processedAt" >= ${b.gte} AND o."processedAt" < ${b.lt} AND o."cancelledAt" IS NULL AND NOT o.test ${ch(channels)}
+             SUM(s.quantity) units, SUM(s.gross - s.discounts - s.returns) revenue, SUM(s.gross) gross, SUM(s.discounts) discounts, SUM(s.returns) returns,
+             BOOL_OR(s.kind = 'order' AND s.quantity > 0) sold,
+             SUM(l."unitCost" * s.quantity) cogs, COUNT(*) FILTER (WHERE l."unitCost" IS NULL AND l.price > 0 AND s.quantity > 0) uncosted
+        FROM "SaleLine" s JOIN "OrderLine" l ON l.id = s."lineId" JOIN "Order" o ON o.id = s."orderId"
+       WHERE s."happenedAt" >= ${b.gte} AND s."happenedAt" < ${b.lt} AND NOT o.test ${ch(channels)}
        GROUP BY 1, o.id, o."customerId", o."isFirstOrder"
     ), c AS (
       -- customers who bought the product and ordered again later (any time)
@@ -31,14 +34,15 @@ export async function productTable(range: Range, channels: string[]): Promise<Pr
       SELECT e.props->>'productId' key, COUNT(DISTINCT e."sessionId") FILTER (WHERE e.type = 'product_viewed') views, COUNT(DISTINCT e."sessionId") FILTER (WHERE e.type = 'add_to_cart') atc
         FROM "Event" e WHERE e.ts >= ${b.gte} AND e.ts < ${b.lt} AND e.type IN ('product_viewed','add_to_cart') GROUP BY 1
     )
-    SELECT l.key, COALESCE(MAX(p.title), MAX(l.title)) title, MAX(l.sku) sku, COUNT(DISTINCT l.oid) orders, SUM(l.units) units, SUM(l.revenue) revenue, SUM(l.discounts) discounts,
-           COALESCE(SUM(l.cogs), 0) cogs, SUM(l.uncosted) uncosted, COUNT(DISTINCT l.oid) FILTER (WHERE l."isFirstOrder") "newOrders",
+    SELECT l.key, COALESCE(MAX(p.title), MAX(l.title)) title, MAX(l.sku) sku, COUNT(DISTINCT l.oid) FILTER (WHERE l.sold) orders, SUM(l.units) units, SUM(l.revenue) revenue,
+           SUM(l.gross) gross, SUM(l.discounts) discounts, SUM(l.returns) returns,
+           COALESCE(SUM(l.cogs), 0) cogs, SUM(l.uncosted) uncosted, COUNT(DISTINCT l.oid) FILTER (WHERE l.sold AND l."isFirstOrder") "newOrders",
            MAX(c.customers) customers, MAX(c.repeaters) "repeatCustomers", MAX(ev.views) views, MAX(ev.atc) atc,
            (SELECT SUM(v.inventory) FROM "Variant" v WHERE v."productId" = l.key) inventory
       FROM l LEFT JOIN c ON c.key = l.key LEFT JOIN ev ON ev.key = l.key LEFT JOIN "Product" p ON p.id = l.key
      GROUP BY l.key ORDER BY 6 DESC LIMIT 200`;
   return rows.map((r) => ({
-    key: String(r.key), title: String(r.title), sku: r.sku as string | null, orders: n(r.orders), units: n(r.units), revenue: n(r.revenue), discounts: n(r.discounts),
+    key: String(r.key), title: String(r.title), sku: r.sku as string | null, orders: n(r.orders), units: n(r.units), revenue: n(r.revenue), gross: n(r.gross), discounts: n(r.discounts), returns: n(r.returns),
     cogs: n(r.cogs), uncosted: n(r.uncosted), newOrders: n(r.newOrders), customers: n(r.customers), repeatCustomers: n(r.repeatCustomers),
     views: n(r.views), atc: n(r.atc), inventory: r.inventory == null ? null : n(r.inventory),
   }));

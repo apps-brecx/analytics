@@ -53,10 +53,10 @@ const money = (s?: { shopMoney?: { amount?: string } } | null) => Number(s?.shop
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const num = (gid?: string | null) => (gid ? gid.split("/").pop()! : null);
 
-export const ORDER_MAP_VERSION = 3;
+export const ORDER_MAP_VERSION = 4;
 /** One sales agreement of an order: the order itself, an edit or a refund, with the sales lines Shopify's reports are built from. */
 const AGREEMENT_FIELDS = (sales: number) => `pageInfo { hasNextPage endCursor } nodes { id happenedAt reason
-    sales(first: ${sales}) { pageInfo { hasNextPage } nodes { actionType lineType quantity
+    sales(first: ${sales}) { pageInfo { hasNextPage } nodes { id actionType lineType quantity ... on ProductSale { lineItem { id } }
       totalAmount { shopMoney { amount } } totalDiscountAmountBeforeTaxes { shopMoney { amount } } totalTaxAmount { shopMoney { amount } } } } }`;
 export const ORDER_FIELDS = `
   id legacyResourceId name createdAt processedAt updatedAt cancelledAt test sourceName tags discountCodes taxesIncluded
@@ -85,7 +85,7 @@ export const ORDER_FIELDS = `
 
 type MoneySet = { shopMoney?: { amount?: string } } | null;
 type Visit = { landingPage?: string | null; referrerUrl?: string | null; occurredAt?: string | null; utmParameters?: { source?: string | null; medium?: string | null; campaign?: string | null; content?: string | null; term?: string | null } | null } | null;
-export type ShopifySale = { actionType: string; lineType: string; quantity: number | null; totalAmount: MoneySet; totalDiscountAmountBeforeTaxes: MoneySet; totalTaxAmount: MoneySet };
+export type ShopifySale = { id?: string; lineItem?: { id: string } | null; actionType: string; lineType: string; quantity: number | null; totalAmount: MoneySet; totalDiscountAmountBeforeTaxes: MoneySet; totalTaxAmount: MoneySet };
 export type ShopifyAgreement = { id: string; happenedAt: string; reason: string; sales: { pageInfo?: { hasNextPage: boolean }; nodes: ShopifySale[] } };
 export type ShopifyOrder = {
   id: string; legacyResourceId: string; name: string; createdAt: string; processedAt: string; cancelledAt: string | null;
@@ -147,6 +147,26 @@ export function mapAgreements(agreements: ShopifyAgreement[]): LedgerEntry[] {
   });
 }
 
+export type SaleLineRow = { id: string; lineId: string; happenedAt: Date; kind: LedgerEntry["kind"]; quantity: number; gross: number; discounts: number; returns: number };
+
+/** The product lines of each agreement, by order line: Shopify's per-product sales (same rules as mapAgreements). */
+export function mapSaleLines(agreements: ShopifyAgreement[]): SaleLineRow[] {
+  const cents = (s: MoneySet) => Math.round(money(s) * 100);
+  const out: SaleLineRow[] = [];
+  for (const a of agreements) {
+    a.sales.nodes.forEach((s, i) => {
+      if (s.lineType !== "PRODUCT" || !s.lineItem?.id) return;
+      const net = cents(s.totalAmount) - cents(s.totalTaxAmount), disc = cents(s.totalDiscountAmountBeforeTaxes);
+      const ret = s.actionType === "RETURN";
+      out.push({
+        id: s.id ? num(s.id)! : `${num(a.id)}-${i}`, lineId: num(s.lineItem.id)!, happenedAt: new Date(a.happenedAt), kind: KIND[a.reason] ?? "other",
+        quantity: s.quantity ?? 0, gross: ret ? 0 : (net + disc) / 100, discounts: ret ? 0 : disc / 100, returns: ret ? -net / 100 : 0,
+      });
+    });
+  }
+  return out;
+}
+
 /** Shopify order -> our row. Pure; tested with a real order shape. */
 export function mapOrder(o: ShopifyOrder) {
   // Gift cards are not product sales (Shopify's sales reports leave them out), so they are not order lines here.
@@ -158,6 +178,7 @@ export function mapOrder(o: ShopifyOrder) {
     productId: l.product?.legacyResourceId ?? null, variantId: l.variant?.legacyResourceId ?? null,
   }));
   let sales = mapAgreements(o.agreements?.nodes ?? []);
+  let saleLines = mapSaleLines(o.agreements?.nodes ?? []);
   let grossSales: number, lineDiscounts: number, returns: number, shippingCharged: number, taxes: number, other = 0;
   if (sales.length) {
     // The order's own totals are the sums of its ledger, so order lists and the dated sales cards always agree.
@@ -180,6 +201,7 @@ export function mapOrder(o: ShopifyOrder) {
       { ...zero, id: `calc-o-${o.legacyResourceId}`, happenedAt: new Date(o.processedAt), kind: "order", gross: grossSales, discounts: lineDiscounts, shipping: shippingCharged, taxes, units: lines.reduce((a, l) => a + l.quantity, 0), counted: lines.length > 0 },
       ...refunds.filter((x) => x.value).map((x) => ({ ...zero, id: `calc-r-${num(x.r.id)}`, happenedAt: new Date(x.r.createdAt), kind: "refund" as const, returns: x.value })),
     ];
+    saleLines = lines.map((l) => ({ id: `calc-${l.id}`, lineId: l.id, happenedAt: new Date(o.processedAt), kind: "order" as const, quantity: l.quantity, gross: r2(l.price * l.quantity), discounts: l.discount, returns: 0 }));
   }
   const netSales = r2(grossSales - lineDiscounts - returns);
   const ok = o.transactions.filter((t) => t.status === "SUCCESS" && (t.kind === "SALE" || t.kind === "CAPTURE"));
@@ -209,7 +231,7 @@ export function mapOrder(o: ShopifyOrder) {
       visitorId, checkoutToken: o.cartToken ?? null,
       country: o.shippingAddress?.countryCodeV2 ?? null, province: o.shippingAddress?.provinceCode ?? null,
     },
-    lines, sales,
+    lines, sales, saleLines,
     refunds: o.refunds.map((r) => ({
       id: num(r.id)!, createdAt: new Date(r.createdAt), amount: money(r.totalRefundedSet),
       restocked: r.refundLineItems.nodes.some((n) => n.restockType && n.restockType !== "NO_RESTOCK"),
@@ -313,6 +335,8 @@ async function writeOrder(m: ReturnType<typeof mapOrder>) {
     // The ledger rows are Shopify's own, so each read replaces the order's rows (and the stand-in rows from before).
     await tx.saleEntry.deleteMany({ where: { orderId: order.id } });
     if (m.sales.length) await tx.saleEntry.createMany({ data: m.sales.map((e) => ({ ...e, orderId: order.id })), skipDuplicates: true });
+    await tx.saleLine.deleteMany({ where: { orderId: order.id } });
+    if (m.saleLines.length) await tx.saleLine.createMany({ data: m.saleLines.map((e) => ({ ...e, orderId: order.id })), skipDuplicates: true });
   });
 }
 
@@ -341,14 +365,17 @@ export async function syncOrders(opts: { since?: string; max?: number; onOrder?:
   const mv = await prisma.setting.findUnique({ where: { key: "orders_map_version" } });
   const remap = mv?.value !== ORDER_MAP_VERSION && !opts.max && !opts.since;
   const place = remap ? ((await prisma.setting.findUnique({ where: { key: "orders_remap" } }))?.value as { v?: number; cursor?: string } | null) : null;
-  const since = remap ? (place?.v === ORDER_MAP_VERSION && place.cursor ? place.cursor : "2019-01-01T00:00:00Z") : opts.since ?? status?.cursor ?? "2024-01-01T00:00:00Z";
-  let after: string | null = null, n = 0, last = since, size = 50;
-  const q = `query($n:Int!,$after:String,$q:String){ orders(first:$n, after:$after, query:$q, sortKey:UPDATED_AT){ pageInfo{hasNextPage endCursor} nodes{ updatedAt ${ORDER_FIELDS} } } }`;
+  // A re-read goes newest first, so the figures people look at most (recent days) are right soonest;
+  // its place is the oldest update time reached so far.
+  const since = remap ? (place?.v === ORDER_MAP_VERSION && place.cursor ? place.cursor : null) : opts.since ?? status?.cursor ?? "2024-01-01T00:00:00Z";
+  let after: string | null = null, n = 0, last = since ?? "", oldest = since ?? "9999", size = 50;
+  const q = `query($n:Int!,$after:String,$q:String,$rev:Boolean){ orders(first:$n, after:$after, query:$q, sortKey:UPDATED_AT, reverse:$rev){ pageInfo{hasNextPage endCursor} nodes{ updatedAt ${ORDER_FIELDS} } } }`;
+  const filter = remap ? (since ? `updated_at:<='${since}'` : null) : `updated_at:>='${since}'`;
   type Page = { orders: { pageInfo: { hasNextPage: boolean; endCursor: string }; nodes: (ShopifyOrder & { updatedAt: string })[] } };
   try {
     for (;;) {
       let d: Page;
-      try { d = await shopifyGql<Page>(q, { n: size, after, q: `updated_at:>='${since}'` }); } catch (e) {
+      try { d = await shopifyGql<Page>(q, { n: size, after, q: filter, rev: remap }); } catch (e) {
         // Shopify prices a query by how much it could return; if a page is priced too high, ask for smaller pages.
         if (size > 5 && /cost/i.test((e as Error).message)) { size = Math.max(5, Math.floor(size / 2)); continue; }
         throw e;
@@ -357,17 +384,19 @@ export async function syncOrders(opts: { since?: string; max?: number; onOrder?:
         const m = await upsertOrder(o);
         if (m.journey && opts.onJourney) await opts.onJourney(m.order.id, m.journey);
         if (opts.onOrder) await opts.onOrder(m.order.id, o.updatedAt);
-        n++; if (o.updatedAt > last) last = o.updatedAt;
+        n++; if (o.updatedAt > last) last = o.updatedAt; if (o.updatedAt < oldest) oldest = o.updatedAt;
       }
       if (!d.orders.pageInfo.hasNextPage || (opts.max && n >= opts.max)) break;
       after = d.orders.pageInfo.endCursor;
       // Checkpoint during a long history load, so a restart resumes instead of starting over.
-      if (remap) { const value = { v: ORDER_MAP_VERSION, cursor: last }; await prisma.setting.upsert({ where: { key: "orders_remap" }, create: { key: "orders_remap", value }, update: { value } }); }
+      if (remap) { const value = { v: ORDER_MAP_VERSION, cursor: oldest }; await prisma.setting.upsert({ where: { key: "orders_remap" }, create: { key: "orders_remap", value }, update: { value } }); }
       else if (n % 1000 === 0) await prisma.syncStatus.upsert({ where: { source: "shopify-orders" }, create: { source: "shopify-orders", ranAt: new Date(), ok: true, cursor: last, rows: n, message: "loading history" }, update: { ranAt: new Date(), cursor: last, rows: n, message: "loading history" } });
     }
     if (n) await refreshChannelCounts();
     if (remap) await prisma.setting.upsert({ where: { key: "orders_map_version" }, create: { key: "orders_map_version", value: ORDER_MAP_VERSION }, update: { value: ORDER_MAP_VERSION } });
-    await prisma.syncStatus.upsert({ where: { source: "shopify-orders" }, create: { source: "shopify-orders", ranAt: new Date(), ok: true, cursor: last, rows: n }, update: { ranAt: new Date(), ok: true, cursor: last, rows: n, message: null } });
+    // A re-read leaves the everyday place (newest update seen) where it was.
+    const cursor = remap ? (status?.cursor ?? last) : last;
+    await prisma.syncStatus.upsert({ where: { source: "shopify-orders" }, create: { source: "shopify-orders", ranAt: new Date(), ok: true, cursor, rows: n }, update: { ranAt: new Date(), ok: true, cursor, rows: n, message: null } });
   } catch (e) {
     await prisma.syncStatus.upsert({ where: { source: "shopify-orders" }, create: { source: "shopify-orders", ranAt: new Date(), ok: false, message: String(e) }, update: { ranAt: new Date(), ok: false, message: String(e) } });
     throw e;
