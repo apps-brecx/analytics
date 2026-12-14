@@ -14,7 +14,7 @@ const LEDGER = "From Shopify's sales records, counted on the day each sale, edit
 const ORDER_DAY = "Counted on the day each order was placed, from orders in the sales channels picked at the top. Cancelled orders carry no cost.";
 const ADS = "From each ad platform's own reports, by the day the platform shows it in its ad account.";
 const PIXEL = "From our own tracking on syruvia.com (started Dec 9, 2026), real people only: known bots and one-page scraper visits are left out. Counted on the day the visit started (store time).";
-const CREDIT = "From our attribution: each order placed in these dates (not cancelled, picked sales channels) is shared between the channels clicked before it, using the model picked at the top. Counted on the order date.";
+const CREDIT = "From our attribution: each order placed in these dates (not cancelled, picked sales channels) is shared between the channels clicked before it (our tracking's visits, or Shopify's record of the visit when our tracking missed it), using the model picked at the top. Counted on the order date.";
 const KLAVIYO = "From Klaviyo's own reports. Campaigns count on the day they were sent; flows on the day each message went out.";
 const PLAT_CLAIM = "The platform's own count: it includes people who only saw an ad without clicking, and platforms don't know about each other, so the same order can be claimed by several of them.";
 
@@ -231,7 +231,7 @@ const base = {
   // ------------------------------------------------------------ channel pages
   visits: { label: "Visits", what: "Visits that came from this channel.", how: "Visits whose source was this channel.", from: PIXEL },
   costPerNewCustomer: { label: "Cost per new customer", what: "Spend for every credited new customer.", how: "Spend ÷ new-customer orders credited.", from: CREDIT },
-  ordersPerVisit: { label: "Orders per visit", what: "Credited orders for every visit from this channel.", how: "Orders credited ÷ visits." },
+  ordersPerVisit: { label: "Orders per visit", what: "How often a visit from this channel turns into an order.", how: "Credited orders whose visit our tracking saw ÷ visits our tracking saw. Orders known only from Shopify's visit record are left out, so both sides count the same visits." },
   avgOrderCredited: { label: "Average order credited", what: "Average credited sales per credited order.", how: "Sales credited ÷ orders credited." },
   byDay: { label: "By day", what: "Spend and sales credited for each day.", how: "Spend by the day the platform shows it; sales credited on the order date." },
 
@@ -279,11 +279,11 @@ const base = {
 const PLATFORMS = { meta: "Meta", google: "Google Ads", tiktok: "TikTok" } as const;
 type PlatformKey = `${keyof typeof PLATFORMS}${"Spend" | "Roas" | "Revenue" | "PlatRoas" | "PlatRevenue" | "PlatPurchases" | "Cpm" | "Ctr" | "Cpc" | "Impressions" | "Clicks"}`;
 const platform = Object.fromEntries(Object.entries(PLATFORMS).flatMap(([p, L]) => {
-  const own = `Counted only over the days our tracking was running (from Dec 9, 2026), so days with no visit data don't pull it down. Refreshed every hour.`;
+  const own = `Every order placed in these dates, credited from our tracking's visits (or Shopify's record of the visit when our tracking missed it). Counted on the order date; refreshed every hour.`;
   return [
     [`${p}Spend`, { label: `${L} spend`, what: `What was spent on ${L} ads.`, how: `Spend reported by ${L}.`, from: ADS }],
     [`${p}Revenue`, { label: `${L} revenue (our model)`, what: `Real sales our House model credits to ${L} ads.`, how: `Each order's net sales × the share of credit ${L} ads get (House model, 30-day clicks).`, from: own }],
-    [`${p}Roas`, { label: `${L} ROAS (our model)`, what: `Sales our model credits to ${L} for every $1 spent there.`, how: `${L} revenue (our model) ÷ ${L} spend over the same days.`, from: own }],
+    [`${p}Roas`, { label: `${L} ROAS (our model)`, what: `Sales our model credits to ${L} for every $1 spent there.`, how: `${L} revenue (our model) ÷ ${L} spend in these dates.`, from: own }],
     [`${p}PlatRevenue`, { label: `${L} revenue (platform-reported)`, what: `Purchase value ${L} reports for its own ads.`, how: p === "meta" ? "Meta's purchase value, 7-day click + 1-day view." : p === "google" ? "Google's purchase conversion value, by conversion date." : "TikTok's complete-payment value.", from: PLAT_CLAIM }],
     [`${p}PlatRoas`, { label: `${L} ROAS (platform-reported)`, what: `ROAS as ${L} reports it. Usually higher than ours; compare models on the Attribution page.`, how: `${L}'s own purchase value ÷ ${L} spend.`, from: PLAT_CLAIM }],
     [`${p}PlatPurchases`, { label: `${L} purchases (platform-reported)`, what: `Purchases ${L} reports for its own ads.`, from: PLAT_CLAIM }],

@@ -63,6 +63,7 @@ export default async function ChannelPageView({ params, searchParams }: { params
   const words = LEVEL_WORDS(page.platform);
   const noAdIds = isAds ? data.credits.filter((c) => !c.adId).reduce((a, c) => a + c.weight, 0) : 0;
   const creditedOrders = data.credits.reduce((a, c) => a + c.weight, 0);
+  const seenOrders = sources.reduce((a, r) => a + r.seenOrders, 0), seenVisits = sources.reduce((a, r) => a + r.visits, 0);
 
   return (
     <Shell path="/marketing" sp={searchParams}>
@@ -88,7 +89,7 @@ export default async function ChannelPageView({ params, searchParams }: { params
           <Tile label="Visits" info="visits" value={fmt(t.visits, "int")} sub="our tracking, people only" />
           <Tile label="Sales (our model)" info="creditedRevenue" value={fmt(t.revenue, "money")} sub={`${t.orders.toFixed(1)} orders credited`} />
           <Tile label="New customers" info="newOrdersCredited" value={t.newOrders.toFixed(1)} sub={`${fmt(t.newRevenue, "money")} of the sales`} />
-          <Tile label="Orders per visit" info="ordersPerVisit" value={t.visits ? fmt(rate(t.orders, t.visits), "pct") : "–"} />
+          <Tile label="Orders per visit" info="ordersPerVisit" value={seenVisits ? fmt(rate(seenOrders, seenVisits), "pct") : "–"} sub="only visits and orders our tracking saw" />
           <Tile label="Average order credited" info="avgOrderCredited" value={t.orders ? usd(t.revenue / t.orders) : "–"} />
           {page.kind === "email" ? <Tile label="Klaviyo says" info="klaviyoClaim" value={platformReports ? fmt(t.platValue, "money") : "–"} sub={platformReports ? `${fmt(t.emailRecipients, "int")} sent, ${t.platPurchases.toFixed(0)} orders` : "Klaviyo sent nothing in these dates"} />
             : <Tile label="Profit credited" info="creditedProfit" value={fmt(t.profit, "money")} sub="after COGS, shipping, fees" />}
@@ -210,7 +211,7 @@ function SourceTableView({ rows, kind, channel, keep, on, isOwner }: { rows: Sou
             <td className="num">{r.orders.toFixed(1)}</td>
             <td className="num">{r.newOrders.toFixed(1)}</td>
             <td className="num">{fmt(r.revenue, "money")}</td>
-            {kind !== "direct" && <td className="num">{r.visits ? fmt(rate(r.orders, r.visits), "pct") : "–"}</td>}
+            {kind !== "direct" && <td className="num" title="Orders whose visit our tracking saw ÷ visits our tracking saw">{r.visits ? fmt(rate(r.seenOrders, r.visits), "pct") : "–"}</td>}
             <td className="num">{fmt(r.profit, "money")}</td>
             <td className="text-xs">{r.codes.map(([c, k]) => `${c}${k > 1 ? ` ×${k}` : ""}`).join(", ") || <span className="muted">none</span>}</td>
           </tr>

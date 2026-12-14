@@ -2,7 +2,7 @@
 // selected sales channels; ad spend, website and email metrics are store-wide.
 import { Prisma } from "@prisma/client";
 import { prisma } from "./db";
-import { dayKey, daysBetween, eachDay, STORE_TZ, utcBounds, type Range } from "./tz";
+import { daysBetween, eachDay, STORE_TZ, utcBounds, type Range } from "./tz";
 import { HUMAN } from "./site/common";
 import { isTerm, termText } from "./glossary";
 
@@ -204,10 +204,9 @@ export async function computeTotals(r: Range, channels: string[]): Promise<Total
   const cmBeforeAds = grossProfit - s.shippingCost - s.paymentFees;
   const contribution = cmBeforeAds - spend;
   const netProfit = contribution - exp.total;
-  const first = await prisma.webSession.aggregate({ _min: { startedAt: true } });
-  const trackedFrom = first._min.startedAt ? dayKey(first._min.startedAt) : null;
-  const tracked: Range | null = trackedFrom && trackedFrom <= r.to ? { ...r, from: trackedFrom > r.from ? trackedFrom : r.from } : null;
-  const [ownAttr, ownAds] = tracked ? await Promise.all([attributedByChannel(tracked, channels, "house", 30), adAgg(tracked)]) : [[], []];
+  // Every order has credits (our pixel's visits, else Shopify's record of the visit), so our model
+  // covers the whole range, the same as the channel and attribution pages.
+  const ownAttr = await attributedByChannel(r, channels, "house", 30);
   const t: Totals = {
     ...s, adSpend: spend, expenses: exp.total,
     aov: div(s.netSales, s.paidOrders), unitsPerOrder: div(s.units, s.orders),
@@ -229,11 +228,9 @@ export async function computeTotals(r: Range, channels: string[]): Promise<Total
     const a = byP(p);
     t[`${p}Spend`] = a.spend; t[`${p}Impressions`] = a.impressions; t[`${p}Clicks`] = a.clicks;
     t[`${p}Cpm`] = div(a.spend, a.impressions / 1000); t[`${p}Ctr`] = div(a.clicks, a.impressions); t[`${p}Cpc`] = div(a.spend, a.clicks);
-    // Our own model (House, 30-day window), counted only over the days our pixel was already tracking,
-    // so days with no journey data don't drag the number down.
+    // Our own model (House, 30-day window).
     const own = Number(ownAttr.find((x) => x.channel === `${p}_paid`)?.revenue ?? 0);
-    const ownSpend = ownAds.find((x) => x.platform === p)?.spend ?? 0;
-    t[`${p}Revenue`] = own; t[`${p}Roas`] = div(own, ownSpend);
+    t[`${p}Revenue`] = own; t[`${p}Roas`] = div(own, a.spend);
     t[`${p}PlatPurchases`] = a.platPurchases; t[`${p}PlatRevenue`] = a.platValue; t[`${p}PlatRoas`] = div(a.platValue, a.spend);
   }
   return t;
