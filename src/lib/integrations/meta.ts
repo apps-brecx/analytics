@@ -72,17 +72,18 @@ export async function metaAccountMonthly(from: string, to: string) {
 }
 
 /** Meta's own totals for the given ads over a date range (one row per ad), for spot-checking stored ad stats. */
-export async function metaAdTotals(adIds: string[], from: string, to: string) {
+export async function metaAdTotals(adIds: string[], from: string, to: string, daily = false) {
   const { token, accounts } = await metaCreds();
   if (!token || !accounts.length || !adIds.length) return [];
-  const out: { adId: string; spend: number; impressions: number; clicks: number; purchases: number; value: number }[] = [];
+  const out: { adId: string; date: string; spend: number; impressions: number; clicks: number; purchases: number; value: number }[] = [];
   for (const acct of accounts) {
     const q = new URLSearchParams({ access_token: token, level: "ad", fields: "ad_id,spend,impressions,inline_link_clicks,actions,action_values", limit: "500",
       time_range: JSON.stringify({ since: from, until: to }), use_unified_attribution_setting: "true",
       filtering: JSON.stringify([{ field: "ad.id", operator: "IN", value: adIds }]) });
+    if (daily) q.set("time_increment", "1");
     type Row = Record<string, string> & { actions?: Action[]; action_values?: Action[] };
     for (const r of await all<Row>(`${G}/act_${acct}/insights?${q}`)) {
-      out.push({ adId: r.ad_id, spend: num(r.spend), impressions: num(r.impressions), clicks: num(r.inline_link_clicks), purchases: pick(r.actions), value: pick(r.action_values) });
+      out.push({ adId: r.ad_id, date: r.date_start, spend: num(r.spend), impressions: num(r.impressions), clicks: num(r.inline_link_clicks), purchases: pick(r.actions), value: pick(r.action_values) });
     }
   }
   return out;
