@@ -10,22 +10,32 @@ import type * as Beta from "@anthropic-ai/sdk/resources/beta/messages/messages";
 export type ChatEvent =
   | { type: "text"; text: string }
   | { type: "status"; text: string }
-  | { type: "done"; usage: Usage; steps: number }
+  | { type: "done"; usage: Usage; steps: number; timing: Timing }
   | { type: "error"; message: string };
 export type Usage = { input: number; output: number; cacheRead: number; cacheWrite: number };
 export type Turn = { role: "user" | "assistant"; text: string };
+/** Where the time went in one question, for the server log: each model call and each lookup, in milliseconds from the start. */
+export type StepTiming = { start: number; firstToken: number | null; firstText: number | null; end: number; speed: Speed; output: number; input: number; cacheRead: number; cacheWrite: number; stop: string; tools: { name: string; ms: number; ok: boolean }[] };
+export type Timing = { totalMs: number; firstTextMs: number | null; steps: StepTiming[] };
 
 export const CHAT_MODEL = process.env.AI_CHAT_MODEL || process.env.AI_MODEL || "claude-opus-5-5";
 /** The models and effort levels the owner can choose in the panel. Effort sets how long Claude thinks and how many lookups it makes before answering. */
 export const MODELS = { opus: "claude-opus-5-5", fable: "claude-fable-5-2" } as const;
 export const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
 export type Effort = (typeof EFFORTS)[number];
+/** fast = the same model writing up to 2.5x faster, at twice the price per token. Falls back to standard when fast capacity is busy. */
+export const SPEEDS = ["fast", "standard"] as const;
+export type Speed = (typeof SPEEDS)[number];
 // Higher effort thinks longer and looks more up, so it gets more room per call and more rounds.
 const MAX_TOKENS: Record<Effort, number> = { low: 16000, medium: 16000, high: 32000, xhigh: 64000, max: 64000 };
 const MAX_STEPS: Record<Effort, number> = { low: 12, medium: 12, high: 16, xhigh: 20, max: 20 }; // model calls per question, tool rounds included
 
 /** The slice of the SDK this loop uses, so tests can pass a scripted stand-in. */
-export type ChatClient = { beta: { messages: { stream: (body: Beta.BetaMessageStreamParams, opts?: { signal?: AbortSignal }) => { on: (ev: "text", fn: (delta: string) => void) => unknown; finalMessage: () => Promise<Beta.BetaMessage> } } } };
+export type ChatClient = { beta: { messages: { stream: (body: Beta.BetaMessageStreamParams, opts?: { signal?: AbortSignal; maxRetries?: number }) => {
+  on(ev: "text", fn: (delta: string) => void): unknown;
+  on(ev: "streamEvent", fn: () => void): unknown;
+  finalMessage: () => Promise<Beta.BetaMessage>;
+} } } };
 
 let client: { key: string; c: Anthropic } | null = null;
 export async function chatClient(): Promise<Anthropic> {
@@ -53,10 +63,13 @@ export function liveToolCalls(content: Beta.BetaContentBlock[]): Beta.BetaToolUs
 
 export async function runChat(opts: {
   client: ChatClient; history: Turn[]; question: string; context: string; ctx: ToolCtx;
-  emit: (e: ChatEvent) => void; signal?: AbortSignal; model?: string; effort?: Effort;
+  emit: (e: ChatEvent) => void; signal?: AbortSignal; model?: string; effort?: Effort; speed?: Speed;
 }): Promise<void> {
   const { client, emit, signal } = opts;
   const effort: Effort = opts.effort ?? "medium";
+  let speed: Speed = opts.speed ?? "standard";
+  const t0 = Date.now(), ms = () => Date.now() - t0;
+  const timing: Timing = { totalMs: 0, firstTextMs: null, steps: [] };
   const usage: Usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
   // Earlier turns go back as plain text; this question carries the page it was asked on.
   const messages: Beta.BetaMessageParam[] = [
@@ -69,8 +82,10 @@ export async function runChat(opts: {
     while (true) {
       steps++;
       const last = steps >= MAX_STEPS[effort];
+      const step: StepTiming = { start: ms(), firstToken: null, firstText: null, end: 0, speed, output: 0, input: 0, cacheRead: 0, cacheWrite: 0, stop: "", tools: [] };
       const stream = client.beta.messages.stream({
         model: opts.model ?? CHAT_MODEL,
+        ...(speed === "fast" ? { speed: "fast" as const } : {}),
         max_tokens: MAX_TOKENS[effort],
         betas: ["server-side-fallback-2026-07-01"],
         fallbacks: "default",
@@ -81,11 +96,15 @@ export async function runChat(opts: {
         // Out of steps: no more lookups, answer from what is already in hand.
         ...(last ? { tool_choice: { type: "none" as const } } : {}),
         messages,
-      }, { signal });
+      // A busy fast lane falls straight back to standard speed instead of waiting out retries.
+      }, { signal, ...(speed === "fast" ? { maxRetries: 0 } : {}) });
 
       let started = false;
+      stream.on("streamEvent", () => { step.firstToken ??= ms(); });
       stream.on("text", (delta) => {
         if (!delta) return;
+        step.firstText ??= ms();
+        timing.firstTextMs ??= step.firstText;
         if (!started && wroteText) emit({ type: "text", text: "\n\n" }); // a new block after a tool round
         started = wroteText = true;
         emit({ type: "text", text: delta });
@@ -96,6 +115,8 @@ export async function runChat(opts: {
         msg = await stream.finalMessage();
         jsonRetries = 0;
       } catch (e) {
+        // Fast capacity busy (or not offered on this account): ask again at standard speed.
+        if (speed === "fast" && !signal?.aborted && fastUnavailable(e)) { speed = "standard"; steps--; continue; }
         // A tool input that could not be parsed, or a dropped connection: ask again. API errors go up.
         if (e instanceof Anthropic.APIError || signal?.aborted || jsonRetries++ >= 2) throw e;
         steps--;
@@ -103,6 +124,8 @@ export async function runChat(opts: {
       }
       usage.input += msg.usage.input_tokens; usage.output += msg.usage.output_tokens;
       usage.cacheRead += msg.usage.cache_read_input_tokens ?? 0; usage.cacheWrite += msg.usage.cache_creation_input_tokens ?? 0;
+      Object.assign(step, { end: ms(), output: msg.usage.output_tokens, input: msg.usage.input_tokens, cacheRead: msg.usage.cache_read_input_tokens ?? 0, cacheWrite: msg.usage.cache_creation_input_tokens ?? 0, stop: msg.stop_reason ?? "" });
+      timing.steps.push(step);
 
       if (msg.stop_reason === "refusal") {
         emit({ type: "text", text: `${wroteText ? "\n\n" : ""}I can't help with that one. Try asking it a different way.` });
@@ -120,18 +143,28 @@ export async function runChat(opts: {
 
       messages.push({ role: "assistant", content: echoContent(msg.content) });
       for (const c of calls) emit({ type: "status", text: toolStatus(c.name, c.input) });
-      const results = await Promise.all(calls.map((c) => runTool(c.name, c.input, opts.ctx)));
+      const results = await Promise.all(calls.map(async (c) => {
+        const at = Date.now(), r = await runTool(c.name, c.input, opts.ctx);
+        step.tools.push({ name: c.name, ms: Date.now() - at, ok: r.ok });
+        return r;
+      }));
       messages.push({
         role: "user",
         content: calls.map((c, i): Beta.BetaToolResultBlockParam => ({ type: "tool_result", tool_use_id: c.id, content: results[i].content, ...(results[i].ok ? {} : { is_error: true }) })),
       });
       emit({ type: "status", text: "Working out the answer" });
     }
-    emit({ type: "done", usage, steps });
+    timing.totalMs = ms();
+    emit({ type: "done", usage, steps, timing });
   } catch (e) {
     if (signal?.aborted) return;
     emit({ type: "error", message: friendlyError(e) });
   }
+}
+
+function fastUnavailable(e: unknown): boolean {
+  if (e instanceof Anthropic.RateLimitError || (e instanceof Anthropic.APIError && (e.status ?? 0) >= 500)) return true;
+  return e instanceof Anthropic.APIError && (e.status === 400 || e.status === 403) && /speed|fast/i.test(e.message);
 }
 
 export function friendlyError(e: unknown): string {

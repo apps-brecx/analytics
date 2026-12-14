@@ -115,7 +115,7 @@ async function veeqo() {
  */
 async function firstVisits() {
   if (await prisma.setting.findUnique({ where: { key: "first_visits_filled" } })) return { skipped: "done" };
-  const filled = await fillOrderVisits({ days: 3650, budgetMs: 60_000, firstOnly: true });
+  const filled = await fillOrderVisits({ days: 3650, budgetMs: 60_000, countsBudgetMs: 0, firstOnly: true });
   if (!filled) await prisma.setting.upsert({ where: { key: "first_visits_filled" }, create: { key: "first_visits_filled", value: new Date().toISOString() }, update: {} });
   return { filled };
 }

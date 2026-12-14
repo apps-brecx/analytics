@@ -73,23 +73,27 @@ export async function runAttribution(opts: { days?: number } = {}) {
   const house = houseFactors({ markov, surveyShare, clickShare, surveyN: survey.length, incremental });
   await prisma.setting.upsert({ where: { key: "attribution_model" }, create: { key: "attribution_model", value: { markov, house, surveyShare, clickShare, surveyN: survey.length, paths: pathCounts.size, ranAt: new Date().toISOString() } }, update: { value: { markov, house, surveyShare, clickShare, surveyN: survey.length, paths: pathCounts.size, ranAt: new Date().toISOString() } } });
 
-  // write credits in chunks
-  const ids = orders.map((o) => o.id);
-  for (let i = 0; i < ids.length; i += 1000) await prisma.attributionCredit.deleteMany({ where: { orderId: { in: ids.slice(i, i + 1000) } } });
-  let buf: Prisma.AttributionCreditCreateManyInput[] = [];
-  const flush = async () => { if (buf.length) { await prisma.attributionCredit.createMany({ data: buf }); buf = []; } };
-  for (const o of orders) {
-    const touches = byKey.get(keyFor(o)) ?? [];
-    const rev = Number(o.netSales);
-    const profit = rev + Number(o.shippingCharged) - Number(o.cogs ?? 0) - Number(o.shippingCost ?? 0) - Number(o.paymentFees ?? 0);
-    for (const model of ALL_MODELS) for (const window of WINDOWS) {
-      for (const c of creditsFor(model, touches, o.processedAt.getTime(), window, { markov, house })) {
-        buf.push({ orderId: o.id, model, window, channel: c.channel, platform: c.platform ?? null, campaignId: c.campaignId ?? null, adsetId: c.adsetId ?? null, adId: c.adId ?? null, weight: c.weight, revenue: Math.round(rev * c.weight * 100) / 100, profit: Math.round(profit * c.weight * 100) / 100, isNewCustomer: o.isFirstOrder });
+  // Write credits 50 orders at a time, each swap (delete old + insert new) in one transaction:
+  // if the run dies part way (e.g. the database restarts), every order still has its old or new
+  // credits and none is left with nothing. Small inserts also keep the database's memory low.
+  for (let i = 0; i < orders.length; i += 50) {
+    const part = orders.slice(i, i + 50);
+    const buf: Prisma.AttributionCreditCreateManyInput[] = [];
+    for (const o of part) {
+      const touches = byKey.get(keyFor(o)) ?? [];
+      const rev = Number(o.netSales);
+      const profit = rev + Number(o.shippingCharged) - Number(o.cogs ?? 0) - Number(o.shippingCost ?? 0) - Number(o.paymentFees ?? 0);
+      for (const model of ALL_MODELS) for (const window of WINDOWS) {
+        for (const c of creditsFor(model, touches, o.processedAt.getTime(), window, { markov, house })) {
+          buf.push({ orderId: o.id, model, window, channel: c.channel, platform: c.platform ?? null, campaignId: c.campaignId ?? null, adsetId: c.adsetId ?? null, adId: c.adId ?? null, weight: c.weight, revenue: Math.round(rev * c.weight * 100) / 100, profit: Math.round(profit * c.weight * 100) / 100, isNewCustomer: o.isFirstOrder });
+        }
       }
     }
-    if (buf.length > 5000) await flush();
+    await prisma.$transaction([
+      prisma.attributionCredit.deleteMany({ where: { orderId: { in: part.map((o) => o.id) } } }),
+      prisma.attributionCredit.createMany({ data: buf }),
+    ]);
   }
-  await flush();
   await prisma.syncStatus.upsert({ where: { source: "attribution" }, create: { source: "attribution", ranAt: new Date(), rows: orders.length }, update: { ranAt: new Date(), ok: true, rows: orders.length, message: null } });
   return { orders: orders.length, paths: pathCounts.size, visitsFilled, reclassified, markov, house };
 }
