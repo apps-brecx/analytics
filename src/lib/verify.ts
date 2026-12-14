@@ -401,7 +401,12 @@ export async function runChecks(): Promise<CheckRun> {
   ];
   for (const [name, fn] of steps) {
     try {
-      const r = await fn();
+      // A check that hits Shopify's rate limit (the order re-read shares the bucket) gets one more try a minute later.
+      const r = await fn().catch(async (e: Error) => {
+        if (!/too many retries|throttl/i.test(e.message)) throw e;
+        await new Promise((s) => setTimeout(s, 60_000));
+        return fn();
+      });
       if (r === null) {
         // Not due this hour: carry the last result over.
         const prev = (await prisma.setting.findUnique({ where: { key: "data_checks_klaviyo" } }))?.value as Check[] | undefined;
