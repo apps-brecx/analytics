@@ -9,7 +9,7 @@ import { getConn } from "../connect/store";
 import { syncGoogle } from "../integrations/google";
 import { syncKlaviyo } from "../integrations/klaviyo";
 import { metaUsagePct, syncMeta } from "../integrations/meta";
-import { syncOrders, syncProducts } from "../integrations/shopify";
+import { fillOrderVisits, syncOrders, syncProducts } from "../integrations/shopify";
 import { syncTikTok } from "../integrations/tiktok";
 import { veeqoHistory, veeqoRecent, veeqoSince } from "../integrations/veeqo";
 import { attributeOrders } from "../jobs/attribution";
@@ -106,6 +106,17 @@ async function veeqo() {
   return out;
 }
 
+/**
+ * Shopify's record of the first visit (with its UTM tags) for every customer's first order, all the way back:
+ * lifetime value by source reads where each customer came from. One minute at a time until done, then a no-op.
+ */
+async function firstVisits() {
+  if (await prisma.setting.findUnique({ where: { key: "first_visits_filled" } })) return { skipped: "done" };
+  const filled = await fillOrderVisits({ days: 3650, budgetMs: 60_000, firstOnly: true });
+  if (!filled) await prisma.setting.upsert({ where: { key: "first_visits_filled" }, create: { key: "first_visits_filled", value: new Date().toISOString() }, update: {} });
+  return { filled };
+}
+
 const TASKS: Task[] = [
   { name: "webhooks", everyMs: 360 * MIN, firstMs: 15_000, run: ensureWebhooks },
   { name: "costs", everyMs: every("COSTS", 5), firstMs: 30_000, run: costs },
@@ -117,6 +128,7 @@ const TASKS: Task[] = [
   { name: "identity-backfill", everyMs: 30 * MIN, firstMs: 195_000, run: () => backfillOrderLinks() },
   { name: "klaviyo-visits", everyMs: every("KLAVIYO_VISITS", 15), firstMs: 225_000, run: klaviyoVisits },
   { name: "search-index", everyMs: every("SEARCH", 5), firstMs: 20_000, run: () => searchIndexPass() },
+  { name: "first-visits", everyMs: every("FIRST_VISITS", 5), firstMs: 195_000, run: firstVisits },
 ];
 
 async function runTask(t: Task) {

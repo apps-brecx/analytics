@@ -4,6 +4,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "./db";
 import { sessionStrips, type SessionRow, type StripEvent } from "./site/queries";
 import { dayOf } from "./site/common";
+import { classifyLanding, platformOf } from "./channels";
 import { eachDay, utcBounds, type Range } from "./tz";
 
 const DAY = 86_400_000;
@@ -183,12 +184,20 @@ export async function customerDetail(id: string, model: string, window: number) 
   // Browsers: the ones saved on this customer's orders plus any joined to them by email fingerprint.
   const vids = new Set(orders.map((o) => o.visitorId).filter(Boolean) as string[]);
   if (persons.length) for (const v of await prisma.visitor.findMany({ where: { personId: { in: persons.map((p) => p.id) } }, select: { id: true }, take: 50 })) vids.add(v.id);
-  const visits = await sessionsFor([...vids], { limit: 20 });
+  const [journey, lineRows] = await Promise.all([
+    customerJourney(id, [...vids]),
+    prisma.$queryRaw<{ orderId: string; key: string; title: string }[]>`
+      SELECT l."orderId", COALESCE(l."productId", 't:' || l.title) key, l.title FROM "OrderLine" l JOIN "Order" o ON o.id = l."orderId"
+       WHERE o."customerId" = ${id} AND l.price > 0 ORDER BY o."processedAt" DESC LIMIT 2000`,
+  ]);
+  // Product keys per order, keyed the same way as reorder timing (product id, or title for lines with no product).
+  const lines = new Map<string, { key: string; title: string }[]>();
+  for (const l of lineRows) lines.set(l.orderId, [...(lines.get(l.orderId) ?? []), { key: l.key, title: l.title }]);
   const place = orders.find((o) => o.country || o.province);
   return {
     customer, orders, items: items.map((r) => ({ title: String(r.title), productId: r.productId as string | null, sku: r.sku as string | null, units: n(r.units), orders: n(r.orders), revenue: n(r.revenue) })),
     totals: { orders: n(agg?.orders), net: n(agg?.net), returns: n(agg?.returns), discounts: n(agg?.discounts), units: n(agg?.units), profit: n(agg?.profit), first: (agg?.first as Date | null) ?? null, last: (agg?.last as Date | null) ?? null },
-    firstChannel: (firstCredit[0]?.channel as string | undefined) ?? null, visitorIds: [...vids], visits,
+    firstChannel: (firstCredit[0]?.channel as string | undefined) ?? null, visitorIds: [...vids], journey, lines,
     place: place ? [place.province, place.country].filter(Boolean).join(", ") : [customer.province, customer.country].filter(Boolean).join(", "),
   };
 }
@@ -241,5 +250,105 @@ export async function adDetail(id: string, range: Range, channels: string[], mod
     totals: { spend: sum(daily, "spend"), impressions: sum(daily, "impressions"), clicks: sum(daily, "clicks"), platPurchases: sum(daily, "purchases"), platValue: sum(daily, "value"), orders: sum(creditDaily, "orders"), revenue: sum(creditDaily, "revenue"), profit: sum(creditDaily, "profit"), newOrders: sum(creditDaily, "newOrders") },
     children: childIds.map((x) => { const e = childEnts.find((c) => c.externalId === x); return { id: e?.id ?? null, name: e?.name ?? x, status: e?.status ?? null, spend: n(cs.get(x)?.spend), clicks: n(cs.get(x)?.clicks), platValue: n(cs.get(x)?.value), orders: n(cc.get(x)?.orders), revenue: n(cc.get(x)?.revenue) }; }).sort((a, b) => b.spend - a.spend || b.revenue - a.revenue),
     orders: orders.map((r) => ({ id: String(r.id), name: String(r.name), processedAt: r.processedAt as Date, channelName: String(r.channelName), net: n(r.net), isFirstOrder: Boolean(r.isFirstOrder), weight: n(r.weight), revenue: n(r.revenue) })),
+  };
+}
+
+// ---------------------------------------------------------------- customer journey
+
+export type JourneyItem =
+  | { kind: "order"; at: Date; id: string; name: string; channelName: string; net: number; units: number; items: string[]; codes: string[]; cancelled: boolean; test: boolean; isFirst: boolean }
+  | { kind: "refund"; at: Date; orderId: string; orderName: string; amount: number }
+  | { kind: "visit"; at: Date; touch: "ad" | "email" | "sms" | "visit"; session: SessionRow; strip: StripEvent[]; campaign: { name: string; href: string | null } | null; ad: { name: string; href: string | null } | null }
+  | { kind: "shopify_visit"; at: Date; exact: boolean; which: "first" | "last"; orderId: string; orderName: string; channel: string; campaign: { name: string; href: string | null } | null; landing: string | null; referrer: string | null };
+
+const touchOf = (channel: string): "ad" | "email" | "sms" | "visit" => (channel.endsWith("_paid") ? "ad" : channel === "email" ? "email" : channel === "sms" ? "sms" : "visit");
+
+/**
+ * One customer's whole story, newest first: every website visit the pixel saw from any of their browsers
+ * (ad clicks and email clicks are visits that came from an ad or an email), the visits Shopify recorded
+ * before each order (Shopify's first and last visit, or the order's landing page for older orders), each order
+ * and each refund. Visits Shopify recorded are left out when the pixel saw the same visit (within 30 minutes).
+ */
+export async function customerJourney(customerId: string, visitorIds: string[], opts: { sessions?: number } = {}) {
+  const [orders, refunds, visits] = await Promise.all([
+    prisma.order.findMany({
+      where: { customerId }, orderBy: { processedAt: "desc" }, take: 200,
+      select: { id: true, name: true, processedAt: true, channelName: true, netSales: true, units: true, discountCodes: true, cancelledAt: true, test: true, isFirstOrder: true,
+        landingSite: true, referringSite: true, visits: true, lines: { where: { price: { gt: 0 } }, select: { title: true, quantity: true }, orderBy: { id: "asc" } } },
+    }),
+    prisma.refund.findMany({ where: { order: { customerId } }, select: { createdAt: true, amount: true, orderId: true, order: { select: { name: true } } }, orderBy: { createdAt: "desc" }, take: 200 }),
+    sessionsFor(visitorIds, { limit: opts.sessions ?? 150 }),
+  ]);
+  const sids = visits.sessions.map((s) => s.id);
+  const tps = sids.length ? await prisma.touchpoint.findMany({ where: { sessionId: { in: sids } }, select: { sessionId: true, platform: true, campaignId: true, adsetId: true, adId: true } }) : [];
+
+  // Shopify's record of the visits before each order.
+  type SV = { at: string; url: string | null; ref: string | null; utm: Record<string, string> | null };
+  const shopVisits: { at: Date; exact: boolean; which: "first" | "last"; o: (typeof orders)[number]; url: string | null; ref: string | null; utm: Record<string, string> | null }[] = [];
+  for (const o of orders) {
+    if (o.test) continue;
+    const v = o.visits as { first: SV | null; last: SV | null } | null;
+    if (v?.first || v?.last) {
+      if (v.first) shopVisits.push({ at: new Date(v.first.at), exact: true, which: "first", o, url: v.first.url, ref: v.first.ref, utm: v.first.utm });
+      if (v.last && v.last.at !== v.first?.at) shopVisits.push({ at: new Date(v.last.at), exact: true, which: "last", o, url: v.last.url, ref: v.last.ref, utm: v.last.utm });
+    } else if (o.landingSite || o.referringSite) {
+      shopVisits.push({ at: new Date(o.processedAt.getTime() - 60_000), exact: false, which: "first", o, url: o.landingSite, ref: o.referringSite, utm: null });
+    }
+  }
+  const classified = shopVisits.map((x) => {
+    let url = x.url || "/";
+    if (!/^https?:\/\//i.test(url)) url = `https://syruvia.com${url.startsWith("/") ? "" : "/"}${url}`;
+    try { const u = new URL(url); for (const [k, val] of Object.entries(x.utm ?? {})) u.searchParams.set(`utm_${k}`, val); url = u.toString(); } catch { /* keep as is */ }
+    return { x, c: classifyLanding({ url, referrer: x.ref }) };
+  });
+
+  const names = await adNames([
+    ...tps.map((t) => ({ platform: t.platform, campaignId: t.campaignId, adsetId: null, adId: t.adId })),
+    ...classified.map(({ c }) => ({ platform: platformOf(c.channel), campaignId: c.campaignId, adsetId: null, adId: null })),
+  ]);
+  const named = (platform: string | null, level: "campaign" | "ad", id: string | null, fallback?: string | null) => {
+    if (!id) return fallback ? { name: fallback, href: null } : null;
+    const key = platform ? `${platform}:${level}:${id}` : null;
+    const nm = key ? names.get(key) : undefined;
+    return { name: nm ?? fallback ?? id, href: nm && key ? `/ads/${encodeURIComponent(key)}` : null };
+  };
+  const tpBySession = new Map(tps.map((t) => [t.sessionId!, t]));
+
+  const items: JourneyItem[] = [];
+  for (const s of visits.sessions) {
+    const t = tpBySession.get(s.id);
+    items.push({
+      kind: "visit", at: new Date(s.startedAt), touch: touchOf(s.channel), session: s, strip: visits.strips.get(s.id) ?? [],
+      campaign: named(t?.platform ?? platformOf(s.channel), "campaign", t?.campaignId ?? null, s.campaign), ad: named(t?.platform ?? null, "ad", t?.adId ?? null),
+    });
+  }
+  const pixelTimes = visits.sessions.map((s) => new Date(s.startedAt).getTime());
+  const oldestPixel = pixelTimes.length ? Math.min(...pixelTimes) : Infinity;
+  for (const { x, c } of classified) {
+    const ts = x.at.getTime();
+    // Seen by the pixel already: a session within 30 minutes, or (no exact time) any session in the day before the order.
+    const dup = x.exact ? pixelTimes.some((p) => Math.abs(p - ts) < 30 * 60_000) : ts > oldestPixel && pixelTimes.some((p) => p <= ts && p > ts - DAY);
+    if (dup) continue;
+    items.push({ kind: "shopify_visit", at: x.at, exact: x.exact, which: x.which, orderId: x.o.id, orderName: x.o.name, channel: c.channel,
+      campaign: named(platformOf(c.channel), "campaign", c.campaignId, c.campaign), landing: x.url, referrer: x.ref });
+  }
+  for (const o of orders) {
+    const seen = new Map<string, number>();
+    for (const l of o.lines) seen.set(l.title, (seen.get(l.title) ?? 0) + l.quantity);
+    items.push({ kind: "order", at: o.processedAt, id: o.id, name: o.name, channelName: o.channelName, net: n(o.netSales), units: o.units,
+      items: [...seen].map(([t, q]) => (q > 1 ? `${q} × ${t}` : t)), codes: o.discountCodes, cancelled: !!o.cancelledAt, test: o.test, isFirst: o.isFirstOrder });
+  }
+  for (const r of refunds) items.push({ kind: "refund", at: r.createdAt, orderId: r.orderId, orderName: r.order.name, amount: n(r.amount) });
+  // Newest first; at the same moment an order sits above the visit that led to it.
+  const rank = { refund: 0, order: 1, visit: 2, shopify_visit: 3 } as const;
+  items.sort((a, b) => b.at.getTime() - a.at.getTime() || rank[a.kind] - rank[b.kind]);
+  return {
+    items,
+    counts: {
+      visits: visits.sessions.length, adClicks: items.filter((i) => (i.kind === "visit" && i.touch === "ad") || (i.kind === "shopify_visit" && i.channel.endsWith("_paid"))).length,
+      emailClicks: items.filter((i) => i.kind === "visit" && (i.touch === "email" || i.touch === "sms")).length,
+      orders: orders.filter((o) => !o.test).length, refunds: refunds.length, shopifyVisits: items.filter((i) => i.kind === "shopify_visit").length,
+    },
+    sessionsCapped: visits.sessions.length >= (opts.sessions ?? 150), ordersCapped: orders.length >= 200,
   };
 }
