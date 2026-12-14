@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { getFilters } from "@/lib/filters";
 import { FilterBar } from "./FilterBar";
 import { AutoRefresh } from "./AutoRefresh";
+import { GlobalSearch } from "./search/GlobalSearch";
 import { freshness, type Fresh } from "@/lib/live/freshness";
 
 export const NAV: [string, string][] = [
@@ -43,13 +44,15 @@ export async function Shell({ path, sp, children }: { path: string; sp: SP; chil
   return (
     <div className="flex min-h-screen">
       <nav className="sticky top-0 hidden h-screen w-52 shrink-0 flex-col gap-0.5 border-r border-[var(--border)] bg-[var(--surface-1)] p-3 md:flex" aria-label="Pages">
-        <div className="mb-4 px-2 pt-1 text-sm font-semibold tracking-tight">Syruvia Analytics</div>
+        <div className="mb-3 px-2 pt-1 text-sm font-semibold tracking-tight">Syruvia Analytics</div>
+        <div className="mb-3"><GlobalSearch pages={NAV} compact /></div>
         {NAV.map(([href, label]) => (
           <Link key={href} href={href} className={`rounded-md px-2 py-1.5 text-sm ${path === href || (href === "/site" && path === "/funnel") ? "bg-[var(--grid)] font-medium" : "muted hover:bg-[var(--grid)]"}`}>{label}</Link>
         ))}
       </nav>
       <div className="min-w-0 flex-1">
         {demo?.value === true && <div className="bg-[#fbb315]/25 px-6 py-1.5 text-xs">Demo data: these numbers are made up so the pages can be checked. They disappear when the real Shopify sync runs.</div>}
+        <div className="border-b border-[var(--border)] px-4 py-2 md:hidden"><GlobalSearch pages={NAV} /></div>
         <FilterBar preset={f.preset} range={f.range} compare={f.compare} compareRange={f.compareRange} today={f.today} model={f.model} window={f.window}
           channels={f.allChannels} sets={sets} showAttribution={ATTR_PAGES.has(path)} synced={synced} />
         {AUTO_REFRESH.has(path) && <AutoRefresh seconds={60} />}
