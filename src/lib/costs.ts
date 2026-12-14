@@ -80,7 +80,7 @@ export async function applyCosts(where: Prisma.OrderWhereInput = {}, opts: { boo
         const raw = book.costOn(l.sku, o.processedAt);
         if (raw == null) { if (Number(l.price) > 0) uncosted++; continue; }
         const c = lineUnitCost(l.sku, Number(l.price), raw);
-        cogs += c * l.quantity;
+        cogs += c * (l.costQuantity ?? l.quantity);
         if (l.unitCost == null || Number(l.unitCost) !== Math.round(c * 10000) / 10000) await prisma.orderLine.update({ where: { id: l.id }, data: { unitCost: c } });
       }
       const data: Prisma.OrderUpdateInput = { cogs: Math.round(cogs * 100) / 100, uncostedLines: uncosted };

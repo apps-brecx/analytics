@@ -3,7 +3,7 @@
 import { runAttribution } from "./attribution";
 import { runInsights } from "./insights";
 import { applyCosts } from "../costs";
-import { fillFaireFees, rebuildCustomers, shopifyGql, shopifySessionsByDay, syncOrders, syncProducts } from "../integrations/shopify";
+import { fillFaireFees, rebuildCustomers, refreshCostQuantities, shopifyGql, shopifySessionsByDay, syncOrders, syncProducts } from "../integrations/shopify";
 import { syncMeta } from "../integrations/meta";
 import { syncGoogle } from "../integrations/google";
 import { syncTikTok } from "../integrations/tiktok";
@@ -85,7 +85,12 @@ export const JOBS = {
   "fbm-invoices": { every: "hourly", run: async () => runFbmInvoices() },
   "costs-backfill": { every: "manual", run: async (a: string[]) => { await backfillUnitCosts(Number(a[0]) || 24); return { ok: true }; } },
   // Hourly in sa-hourly. Before costing, finish reading Faire's fees for Faire orders stored before they were read (once, then a no-op).
-  "costs-apply": { every: "hourly", run: async () => { const faire = await fillFaireFees({ budgetMs: 5 * 60_000 }).catch((e) => ({ faireFees: `failed: ${(e as Error).message}` })); return { ...faire, orders: await applyCosts() }; } },
+  "costs-apply": { every: "hourly", run: async () => {
+    const faire = await fillFaireFees({ budgetMs: 5 * 60_000 }).catch((e) => ({ faireFees: `failed: ${(e as Error).message}` }));
+    // Once: read which units of refunded, edited or cancelled orders carry a cost (then a quick no-op).
+    const costQty = await refreshCostQuantities({ budgetMs: 10 * 60_000 }).catch((e) => ({ failed: (e as Error).message }));
+    return { ...faire, costQuantities: costQty, orders: await applyCosts() };
+  } },
   insights: { every: "nightly 05:00 ET", run: async (a: string[]) => runInsights({ day: a[0] || undefined, ai: a[1] !== "no-ai" }) },
   attribution: { every: "nightly 04:00 ET", run: async (a: string[]) => runAttribution({ days: Number(a[0]) || 120 }) },
   // Ad platforms restate the last days (late conversions), so every run re-pulls 7 days.

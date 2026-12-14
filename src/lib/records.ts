@@ -117,7 +117,7 @@ export async function productDetail(key: ProductKey, range: Range, channels: str
   const [[tot], [life], daily, bySku, byChannel, recent, together, web] = await Promise.all([
     prisma.$queryRaw<Row[]>`
       SELECT COUNT(DISTINCT o.id)::int orders, COALESCE(SUM(l.quantity), 0)::int units, COALESCE(SUM(l.price * l.quantity - l.discount), 0)::float8 revenue, COALESCE(SUM(l.discount), 0)::float8 discounts,
-             COALESCE(SUM(l."unitCost" * l.quantity), 0)::float8 cogs, COUNT(*) FILTER (WHERE l."unitCost" IS NULL AND l.price > 0)::int uncosted,
+             COALESCE(SUM(l."unitCost" * COALESCE(l."costQuantity", l.quantity)), 0)::float8 cogs, COUNT(*) FILTER (WHERE l."unitCost" IS NULL AND l.price > 0)::int uncosted,
              COUNT(DISTINCT o.id) FILTER (WHERE o."isFirstOrder")::int "newOrders", COUNT(DISTINCT o."customerId")::int customers
         FROM "OrderLine" l JOIN "Order" o ON o.id = l."orderId" WHERE ${match} AND ${inRange} AND ${live} ${ch}`,
     prisma.$queryRaw<Row[]>`
@@ -127,7 +127,7 @@ export async function productDetail(key: ProductKey, range: Range, channels: str
       SELECT ${dayOf(Prisma.sql`o."processedAt"`)} AS day, SUM(l.quantity)::int units, SUM(l.price * l.quantity - l.discount)::float8 revenue
         FROM "OrderLine" l JOIN "Order" o ON o.id = l."orderId" WHERE ${match} AND ${inRange} AND ${live} ${ch} GROUP BY 1`,
     prisma.$queryRaw<Row[]>`
-      SELECT l.sku, MAX(l.variant) variant, SUM(l.quantity)::int units, SUM(l.price * l.quantity - l.discount)::float8 revenue, SUM(l."unitCost" * l.quantity)::float8 cogs, COUNT(DISTINCT o.id)::int orders
+      SELECT l.sku, MAX(l.variant) variant, SUM(l.quantity)::int units, SUM(l.price * l.quantity - l.discount)::float8 revenue, SUM(l."unitCost" * COALESCE(l."costQuantity", l.quantity))::float8 cogs, COUNT(DISTINCT o.id)::int orders
         FROM "OrderLine" l JOIN "Order" o ON o.id = l."orderId" WHERE ${match} AND ${inRange} AND ${live} ${ch} GROUP BY 1 ORDER BY 4 DESC LIMIT 60`,
     prisma.$queryRaw<Row[]>`
       SELECT o."channelName" channel, COUNT(DISTINCT o.id)::int orders, SUM(l.quantity)::int units, SUM(l.price * l.quantity - l.discount)::float8 revenue

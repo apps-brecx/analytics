@@ -21,7 +21,8 @@ export async function productTable(range: Range, channels: string[]): Promise<Pr
       SELECT COALESCE(l."productId", lower(l.sku), l.title) key, MAX(l.title) title, MAX(l.sku) sku, o.id oid, o."customerId", o."isFirstOrder",
              SUM(s.quantity) units, SUM(s.gross - s.discounts - s.returns) revenue, SUM(s.gross) gross, SUM(s.discounts) discounts, SUM(s.returns) returns,
              BOOL_OR(s.kind = 'order' AND s.quantity > 0) sold,
-             SUM(l."unitCost" * s.quantity) cogs, COUNT(*) FILTER (WHERE l."unitCost" IS NULL AND l.price > 0 AND s.quantity > 0) uncosted
+             -- a return gives the cost back only for units that went back to stock or never shipped
+             SUM(l."unitCost" * CASE WHEN s.quantity >= 0 THEN s.quantity ELSE GREATEST(s.quantity, COALESCE(l."costQuantity", l.quantity) - l.quantity) END) cogs, COUNT(*) FILTER (WHERE l."unitCost" IS NULL AND l.price > 0 AND s.quantity > 0) uncosted
         FROM "SaleLine" s JOIN "OrderLine" l ON l.id = s."lineId" JOIN "Order" o ON o.id = s."orderId"
        WHERE s."happenedAt" >= ${b.gte} AND s."happenedAt" < ${b.lt} AND NOT o.test ${ch(channels)}
        GROUP BY 1, o.id, o."customerId", o."isFirstOrder"
