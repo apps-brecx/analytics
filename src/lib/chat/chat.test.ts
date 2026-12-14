@@ -1,3 +1,4 @@
+import Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, it } from "vitest";
 import type * as Beta from "@anthropic-ai/sdk/resources/beta/messages/messages";
 import { checkSql, jsonSafe } from "./sql";
@@ -26,6 +27,8 @@ describe("checkSql", () => {
   it("keeps sign-ins, settings, recordings and contact hashes out of reach", () => {
     no(`SELECT * FROM "Connection"`); no(`select secret from connection`); no(`SELECT * FROM "Setting"`); no(`SELECT data FROM "ReplayChunk"`);
     no(`SELECT "emailHash" FROM "Customer"`); no(`SELECT "phoneHash" FROM "Customer"`); no(`SELECT * FROM _prisma_migrations`);
+    no(`SELECT email FROM "Customer"`); no(`SELECT c."phone" FROM "Customer" c`); no(`SELECT "email" FROM "Order"`);
+    ok(`SELECT COUNT(*) FROM "WebSession" WHERE channel = 'email'`); ok(`SELECT SUM("platRevenue") FROM "EmailStatDaily"`); ok(`SELECT "firstName", "lastName" FROM "Customer"`);
   });
   it("blocks the ways to run text as SQL or reach the system", () => {
     no(`SELECT query_to_xml('select 1', true, false, '')`); no(`SELECT * FROM ts_stat('select 1')`); no(`SELECT pg_sleep(10)`);
@@ -38,6 +41,7 @@ describe("jsonSafe", () => {
   it("drops hashed contact columns and masks anything shaped like a hash", () => {
     const h = "ab".repeat(32);
     expect(jsonSafe({ id: "1", emailHash: h, nested: { phoneHash: h, n: BigInt(5) }, row: `(1,${h},x)` })).toEqual({ id: "1", nested: { n: 5 }, row: "(1,[hidden],x)" });
+    expect(jsonSafe({ email: "a@b.co", phone: "+15551234567", row: "(1,Jo,jo.smith+x@mail.example.com)" })).toEqual({ row: "(1,Jo,[email hidden])" });
   });
 });
 
@@ -87,8 +91,13 @@ function scripted(replies: Partial<Beta.BetaMessage>[]) {
   const client: ChatClient = { beta: { messages: { stream: (body) => {
     sent.push(structuredClone(body));
     const msg = { id: "m", type: "message", role: "assistant", model: "x", stop_sequence: null, usage: { input_tokens: 10, output_tokens: 5 }, ...replies[sent.length - 1] } as Beta.BetaMessage;
-    let onText: (d: string) => void = () => {};
-    return { on: (_e, fn) => { onText = fn; }, finalMessage: async () => { for (const b of msg.content) if (b.type === "text") onText(b.text); return msg; } };
+    const fns: Record<string, (d: string) => void> = {};
+    return { on: (e: string, fn: (d: string) => void) => { fns[e] = fn; }, finalMessage: async () => {
+      if ((msg as { error?: unknown }).error) throw (msg as { error?: unknown }).error;
+      fns.streamEvent?.("");
+      for (const b of msg.content) if (b.type === "text") fns.text?.(b.text);
+      return msg;
+    } } as ReturnType<ChatClient["beta"]["messages"]["stream"]>;
   } } } };
   return { client, sent };
 }
@@ -156,6 +165,47 @@ describe("runChat", () => {
     expect(sent[10].tool_choice).toBeUndefined();
     expect(sent[11].tool_choice).toEqual({ type: "none" });
     expect(ev.at(-1)).toMatchObject({ type: "done", steps: 12 });
+  });
+});
+
+describe("speed and timing", () => {
+  it("asks for fast mode when chosen, and drops back to standard speed when fast is busy", async () => {
+    const busy = Object.assign(Object.create(Anthropic.RateLimitError.prototype), { status: 429, message: "rate limited" });
+    const { client, sent } = scripted([
+      { error: busy } as never,
+      { stop_reason: "end_turn", content: [text("ok")] },
+    ]);
+    const events: ChatEvent[] = [];
+    await runChat({ client, history: [], question: "why?", context: "<page/>", ctx: { filters }, emit: (e) => events.push(e), speed: "fast" });
+    expect(sent[0].speed).toBe("fast");
+    expect(sent[1].speed).toBeUndefined();
+    expect(events.at(-1)).toMatchObject({ type: "done", steps: 1 });
+  });
+
+  it("reports how long each call and lookup took", async () => {
+    const { client } = scripted([
+      { stop_reason: "tool_use", content: [call("t1", "get_metrics", { from: "bad" })] },
+      { stop_reason: "end_turn", content: [text("done")] },
+    ]);
+    const events: ChatEvent[] = [];
+    await runChat({ client, history: [], question: "why?", context: "<page/>", ctx: { filters }, emit: (e) => events.push(e) });
+    const done = events.at(-1) as Extract<ChatEvent, { type: "done" }>;
+    expect(done.timing.steps).toHaveLength(2);
+    expect(done.timing.steps[0]).toMatchObject({ stop: "tool_use", speed: "standard", tools: [{ name: "get_metrics", ok: false }] });
+    expect(done.timing.steps[0].firstToken).not.toBeNull();
+    expect(done.timing.firstTextMs).not.toBeNull();
+    expect(done.timing.totalMs).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe("ready-made queries", () => {
+  it("are in the prompt and pass the SQL guard once filled in", () => {
+    const p = systemPrompt();
+    const block = p.slice(p.indexOf("# Ready-made queries"));
+    const queries = block.split("\n-- ").slice(1).map((q) => q.slice(q.indexOf("\n") + 1).trim());
+    expect(queries.length).toBeGreaterThanOrEqual(6);
+    const t = "('2026-12-01'::timestamp AT TIME ZONE 'America/New_York') AT TIME ZONE 'UTC'";
+    for (const q of queries) expect(checkSql(q.replace(/<CHANNELS>/g, "'online_store'").replace(/<FROM>|<AFTER>/g, t).replace(/<FROMDAY>|<LASTDAY>/g, "2026-12-01")).ok, q).toBe(true);
   });
 });
 

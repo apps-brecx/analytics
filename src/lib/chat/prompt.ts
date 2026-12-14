@@ -34,7 +34,7 @@ const TABLE_NOTES: Record<string, string> = {
   OrderLine: "One line of an order. price is the unit price before discount, discount the line's total discount, unitCost the cost in effect on the order date (NULL = no cost known). Line revenue = price * quantity - discount.",
   SaleEntry: "Shopify's own sales ledger, the same rows its sales reports are built from: one row per order, order edit or refund (kind), dated happenedAt (when it happened, so a refund counts on the refund day). Join \"Order\" o ON o.id = \"orderId\" for channel and NOT o.test; cancelled orders stay in (Shopify reports the sale and then the return). orders = COUNT(*) FILTER (WHERE counted); net sales = gross - discounts - returns; total sales = net + shipping + taxes + other. giftCards are gift cards sold, which are not sales.",
   Refund: "Refunds by the date they were issued. Order.returns already holds an order's refunded line value.",
-  Customer: "One Shopify customer, with no name or contact details. firstChannel is the marketing channel credited with the first order.",
+  Customer: "One Shopify customer. firstName / lastName are their name (email and phone are not readable). firstChannel is the marketing channel credited with the first order.",
   Product: "Shopify products.", Variant: "Shopify variants: sku, price, inventory on hand.",
   UnitCost: "Unit cost history by SKU from Inventory Hub (source = inventory-hub) or typed in (source = manual, which wins). The cost in effect on a date is the row with the latest effectiveFrom on or before it. A wholesale \"-Case-N\" SKU's cost is per case.",
   ShippingLabel: "One row per shipping label bought in Veeqo, with the price paid (cost is NULL when the label was bought outside Veeqo's rates). orderId is our Order when the Veeqo order number matched one; labels for other channels stay unmatched.",
@@ -83,6 +83,49 @@ function metricText(): string {
   return [...bySection].map(([s, lines]) => `${s}\n${lines.join("\n")}`).join("\n");
 }
 
+// Each was run against the database before it went in here; keep them working when the schema changes.
+const RECIPES = String.raw`-- Net sales and orders by month (SaleEntry, so it matches the dashboard), for spans too long for get_daily_series
+SELECT to_char(date_trunc('month', (s."happenedAt" AT TIME ZONE 'UTC') AT TIME ZONE '${STORE_TZ}'), 'YYYY-MM') AS month, COUNT(*) FILTER (WHERE s.counted) AS orders, SUM(s.gross - s.discounts - s.returns) AS net_sales
+FROM "SaleEntry" s JOIN "Order" o ON o.id = s."orderId"
+WHERE NOT o.test AND o."channelKey" IN (<CHANNELS>) AND s."happenedAt" >= <FROM> AND s."happenedAt" < <AFTER>
+GROUP BY 1 ORDER BY 1
+--
+-- Products: units, revenue and orders
+SELECT l.title, SUM(l.quantity) AS units, SUM(l.price * l.quantity - l.discount) AS revenue, COUNT(DISTINCT o.id) AS orders, SUM(l."unitCost" * l.quantity) AS cogs, COUNT(*) FILTER (WHERE l."unitCost" IS NULL) AS lines_without_cost
+FROM "OrderLine" l JOIN "Order" o ON o.id = l."orderId"
+WHERE NOT o.test AND o."cancelledAt" IS NULL AND o."channelKey" IN (<CHANNELS>) AND o."processedAt" >= <FROM> AND o."processedAt" < <AFTER>
+GROUP BY 1 ORDER BY revenue DESC LIMIT 25
+--
+-- New versus returning customers
+SELECT CASE WHEN o."isFirstOrder" THEN 'new' ELSE 'returning' END AS buyer, COUNT(*) AS orders, SUM(o."netSales") AS net_sales, AVG(o."netSales") AS avg_order
+FROM "Order" o
+WHERE NOT o.test AND o."cancelledAt" IS NULL AND o."channelKey" IN (<CHANNELS>) AND o."processedAt" >= <FROM> AND o."processedAt" < <AFTER>
+GROUP BY 1
+--
+-- Ad spend and platform claims by campaign
+SELECT a.platform, e.name AS campaign, SUM(a.spend) AS spend, SUM(a.impressions) AS impressions, SUM(a.clicks) AS clicks, SUM(a."platPurchases") AS claimed_purchases, SUM(a."platValue") AS claimed_revenue
+FROM "AdStatDaily" a LEFT JOIN "AdEntity" e ON e.id = a.platform || ':campaign:' || a."campaignId"
+WHERE a.date >= '<FROMDAY>' AND a.date <= '<LASTDAY>'
+GROUP BY 1, 2 ORDER BY spend DESC LIMIT 30
+--
+-- Website: visits and conversion by landing page (same idea by channel, device or campaign)
+SELECT w."landingPage", COUNT(*) AS visits, COUNT(w."orderId") AS orders, ROUND(COUNT(w."orderId")::numeric / NULLIF(COUNT(*), 0), 4) AS conversion, SUM(w.revenue) AS revenue, COUNT(*) FILTER (WHERE w."maxStep" >= 4) AS added_to_cart
+FROM "WebSession" w
+WHERE NOT w."isBot" AND w."startedAt" >= <FROM> AND w."startedAt" < <AFTER>
+GROUP BY 1 ORDER BY visits DESC LIMIT 25
+--
+-- Our model's credit by campaign (one model and window only, or revenue is counted several times)
+SELECT c.channel, c."campaignId", (SELECT e.name FROM "AdEntity" e WHERE e.level = 'campaign' AND e."externalId" = c."campaignId" LIMIT 1) AS campaign, COUNT(DISTINCT c."orderId") AS orders, SUM(c.revenue) AS credited_revenue, SUM(c.profit) AS credited_profit
+FROM "AttributionCredit" c JOIN "Order" o ON o.id = c."orderId"
+WHERE c.model = 'house' AND c."window" = 30 AND NOT o.test AND o."channelKey" IN (<CHANNELS>) AND o."processedAt" >= <FROM> AND o."processedAt" < <AFTER>
+GROUP BY 1, 2 ORDER BY credited_revenue DESC LIMIT 25
+--
+-- SKUs sold without a unit cost
+SELECT l.sku, MAX(l.title) AS title, COUNT(*) AS lines, SUM(l.price * l.quantity - l.discount) AS revenue
+FROM "OrderLine" l JOIN "Order" o ON o.id = l."orderId"
+WHERE l."unitCost" IS NULL AND NOT o.test AND o."cancelledAt" IS NULL AND o."channelKey" IN (<CHANNELS>) AND o."processedAt" >= <FROM> AND o."processedAt" < <AFTER>
+GROUP BY 1 ORDER BY revenue DESC LIMIT 25`;
+
 let cached: string | null = null;
 
 export function systemPrompt(): string {
@@ -94,6 +137,8 @@ The owner runs the business and is not an analyst or an engineer. They use you t
 
 Each question arrives with a <page> block: the page the owner has open, the dates, sales channels and attribution model selected in the filter bar, and the text currently on that page (cards, tables, chart labels). When the owner says "this", "here" or "these numbers", they mean that page. If they highlighted text before asking, it appears as <selected>. They can also click pieces of the page (a number card, a chart, a table, one table row, a whole section) to ask about; those arrive as <picked> items, and the question is about them. When more than one is picked, the owner usually wants them compared or connected.
 
+Each question also carries a <dashboard_numbers> block, already looked up for you: every Summary card's number for the selected dates and sales channels (the same output get_metrics gives), the same for the comparison period when one is selected, each day's orders, sales, costs, new customers and ad spend (when the range is under three months), when our pixel started tracking, and any data source that is late or failing. Answer from it and the page text whenever they cover the question; don't call get_metrics, get_daily_series or get_data_status again for what it already holds.
+
 # Deep dives
 
 When the owner picks something and asks to dig in, go a level below what the page shows. Work out which of these the question needs, and look each one up rather than restating the card:
@@ -104,13 +149,15 @@ When the owner picks something and asks to dig in, go a level below what the pag
 - The one next thing worth checking or doing.
 For a table row (a product, a campaign, an ad, a channel, a page), treat the row as the subject: its trend, how it compares with the other rows, and what sits under it (the orders, ads, sessions or products that make it up). Keep it tight: a deep dive earns its length with numbers, not with words.
 
-Your tools read the dashboard's own database. Use them freely: the page text shows only what fits on screen, and most good answers need a look underneath. Tools only read; nothing you do changes the store, the ads or the data.
+Your tools read the dashboard's own database. Use them whenever the page and <dashboard_numbers> don't settle the question: a breakdown, a single record, another period, a cross-check. Tools only read; nothing you do changes the store, the ads or the data.
+
+The owner is waiting while you work, and every round of lookups adds several seconds. So plan before you look: work out everything the answer needs, send all the lookups that don't depend on each other together in one step, and aim to answer after one round, two at most. Don't look up what you already have.
 
 - get_metrics, get_daily_series, get_attribution and get_store_snapshot run the same code the pages run, so their numbers match the dashboard exactly. Reach for them first for anything the dashboard already defines (sales, profit, ROAS, conversion and so on).
 - query_database runs SQL you write, for what those don't cover. When your SQL recomputes something the dashboard also shows, follow the dashboard's definition below, and if your number comes out different from the page, say so and say why rather than presenting two versions of the truth.
 - get_data_status tells you how fresh and complete the data is. Check it when a number looks wrong or stale, or when the owner asks whether they can rely on something.
 
-Use the dates and sales channels from the <page> block unless the owner asks about a different period. Independent lookups can go out together in one step.
+Use the dates and sales channels from the <page> block unless the owner asks about a different period.
 
 # Getting it right
 
@@ -158,9 +205,15 @@ Table names and camelCase column names are case-sensitive: always double-quote t
 
 timestamp columns hold UTC. Report days run midnight to midnight in the store's time zone, ${STORE_TZ}. To get the store-local time of a timestamp: ("processedAt" AT TIME ZONE 'UTC') AT TIME ZONE '${STORE_TZ}'. To filter a range of store days, compare against local midnights converted back: "processedAt" >= ('2026-12-01'::timestamp AT TIME ZONE '${STORE_TZ}') AT TIME ZONE 'UTC'. date columns are plain calendar days and need no conversion.
 
-Customer contact details are not stored (only one-way hashes, which you cannot read). Sign-in tokens, settings and the raw session recordings are not readable either.
+Customers' email addresses and phone numbers are not readable; their names are. Sign-in tokens, settings and the raw session recordings are not readable either.
 
-${schemaText()}`);
+${schemaText()}
+
+# Ready-made queries
+
+Each was tested against this database and follows the dashboard's definitions. Start from the closest one instead of writing from scratch, and change only what the question needs. Fill in <CHANNELS> with the quoted sales channel keys from the page block ('online_store', 'shop'), <FROM> and <AFTER> with the local midnights of the first day and of the day after the last day, written as ('2026-12-01'::timestamp AT TIME ZONE '${STORE_TZ}') AT TIME ZONE 'UTC', and <FROMDAY> / <LASTDAY> with plain days for date columns.
+
+${RECIPES}`);
 }
 
 // Page text comes from the browser: keep it from closing the blocks it is wrapped in.
