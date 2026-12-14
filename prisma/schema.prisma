@@ -164,6 +164,7 @@ model OrderLine {
   price      Decimal @db.Decimal(12, 2) // unit price before discount
   discount   Decimal @default(0) @db.Decimal(12, 2) // total discount on the line
   unitCost   Decimal? @db.Decimal(12, 4)
+  costQuantity Int? // units that carry a product cost (not refunded before shipping or returned to stock); NULL = quantity
 
   @@index([orderId])
   @@index([productId])
@@ -556,6 +557,7 @@ model Event {
   @@index([sessionId, ts])
   @@index([type, ts])
   @@index([path, ts])
+  // Also "Event_type_ts_cover_idx" (type, ts) INCLUDE (sessionId, path, id), made in migration 9_perf_event_index.
 }
 
 // Touchpoints that can earn attribution credit: sessions plus email/SMS clicks.
@@ -593,6 +595,7 @@ model AttributionCredit {
 
   @@index([model, window, channel])
   @@index([orderId])
+  // Also "AttributionCredit_model_window_orderId_idx" (model, window, orderId) INCLUDE (...), made in migration 9_perf_credit_index.
 }
 
 model SurveyResponse {

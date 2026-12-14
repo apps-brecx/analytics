@@ -131,7 +131,7 @@ export default async function TrackingAdded({ searchParams }: { searchParams: SP
           <tbody>
             {(lift?.meta ?? []).map((m) => (
               <tr key={m.id}><td>Meta · {accName.get(`meta:${m.account}`) ?? m.account}</td><td>{segment(m.segment)?.name ?? m.segment}</td><td className="num">{int(m.sent)}</td>
-                <td className="num">{m.low != null && m.high != null ? `${int(m.low)} to ${int(m.high)}` : dash}</td><td className="muted text-xs">{m.error ?? m.status ?? ""}</td></tr>
+                <td className="num">{m.low != null && m.high != null ? (m.high <= 1000 ? "under 1,000" : `${int(m.low)} to ${int(m.high)}`) : dash}</td><td className="muted text-xs">{m.error ?? m.status ?? ""}</td></tr>
             ))}
             {(lift?.google ?? []).map((g) => (
               <tr key={g.id}><td>Google · {accName.get(`google:${g.account}`) ?? g.account}</td><td>{segment(g.segment)?.name ?? g.segment}</td><td className="num">{int(g.sent)}</td>
@@ -142,7 +142,7 @@ export default async function TrackingAdded({ searchParams }: { searchParams: SP
           </tbody>
         </table>
         <p className="muted border-t border-[var(--grid)] px-4 py-2 text-xs">
-          They matched = how many of our customers the platform found among its own users, as the platform reports it. Meta gives a range. Google reports sizes only once a list has 1,000 matched people, and lists take up to 48 hours to fill.
+          They matched = how many of our customers the platform found among its own users, as the platform reports it. Meta gives a range and shows nothing below 1,000 (it then reports 1,000). Google reports sizes only once a list has 1,000 matched people, and lists take up to 48 hours to fill.
         </p>
       </Panel>
 

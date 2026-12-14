@@ -89,10 +89,7 @@ export async function runAttribution(opts: { days?: number } = {}) {
         }
       }
     }
-    await prisma.$transaction([
-      prisma.attributionCredit.deleteMany({ where: { orderId: { in: part.map((o) => o.id) } } }),
-      prisma.attributionCredit.createMany({ data: buf }),
-    ]);
+    await writeCredits(part.map((o) => o.id), buf);
   }
   await prisma.syncStatus.upsert({ where: { source: "attribution" }, create: { source: "attribution", ranAt: new Date(), rows: orders.length }, update: { ranAt: new Date(), ok: true, rows: orders.length, message: null } });
   return { orders: orders.length, paths: pathCounts.size, visitsFilled, reclassified, markov, house };
@@ -124,14 +121,46 @@ export async function attributeOrders(ids: string[]) {
         }
       }
     }
-    await prisma.$transaction([
-      prisma.attributionCredit.deleteMany({ where: { orderId: o.id } }),
-      ...(rows.length ? [prisma.attributionCredit.createMany({ data: rows })] : []),
-    ]);
+    await writeCredits([o.id], rows);
     n++;
   }
   if (n) await prisma.syncStatus.upsert({ where: { source: "attribution-live" }, create: { source: "attribution-live", ranAt: new Date(), rows: n }, update: { ranAt: new Date(), ok: true, rows: n, message: null } });
   return n;
+}
+
+type CreditRow = Prisma.AttributionCreditCreateManyInput;
+// Weights are compared to 12 significant digits: the database hands a stored weight back a hair off in the last
+// digit, which would otherwise make every order look changed. Money columns are compared exactly (to the cent).
+const creditSig = (r: Pick<CreditRow, "model" | "window" | "channel" | "platform" | "campaignId" | "adsetId" | "adId" | "isNewCustomer"> & { weight: unknown; revenue: unknown; profit?: unknown }) =>
+  [r.model, r.window, r.channel, r.platform ?? "", r.campaignId ?? "", r.adsetId ?? "", r.adId ?? "", Number(r.weight).toPrecision(12), Number(r.revenue), r.profit == null ? "null" : Number(r.profit), r.isNewCustomer ? 1 : 0].join("|");
+
+/**
+ * Replace these orders' credits with `rows` (delete + insert in one transaction, so an order always has its
+ * old or its new credits). Orders whose credits come out exactly the same are left alone: the hourly run
+ * re-works 30 days of orders and most don't change, and rewriting them all kept the database busy.
+ */
+export async function writeCredits(orderIds: string[], rows: CreditRow[]) {
+  if (!orderIds.length) return 0;
+  const have = await prisma.attributionCredit.findMany({
+    where: { orderId: { in: orderIds } },
+    select: { orderId: true, model: true, window: true, channel: true, platform: true, campaignId: true, adsetId: true, adId: true, weight: true, revenue: true, profit: true, isNewCustomer: true },
+  });
+  const sigs = (list: { orderId: string }[], f: (r: never) => string) => {
+    const m = new Map<string, string[]>();
+    for (const r of list) { const a = m.get(r.orderId) ?? []; a.push(f(r as never)); m.set(r.orderId, a); }
+    for (const a of m.values()) a.sort();
+    return m;
+  };
+  const before = sigs(have, creditSig), after = sigs(rows, creditSig);
+  const changed = orderIds.filter((id) => (before.get(id) ?? []).join("\n") !== (after.get(id) ?? []).join("\n"));
+  if (!changed.length) return 0;
+  const keep = new Set(changed);
+  const data = rows.filter((r) => keep.has(r.orderId));
+  await prisma.$transaction([
+    prisma.attributionCredit.deleteMany({ where: { orderId: { in: changed } } }),
+    ...(data.length ? [prisma.attributionCredit.createMany({ data })] : []),
+  ]);
+  return changed.length;
 }
 
 /** One order's touchpoints: every visit by the same person (all their devices) in the 90 days before it. */

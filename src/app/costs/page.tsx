@@ -59,7 +59,7 @@ export default async function Costs({ searchParams }: { searchParams: SP }) {
   const [skus, rules, spends, hub] = await Promise.all([
     prisma.$queryRaw<{ sku: string | null; title: string; units: number; revenue: unknown; cost: unknown; uncosted: number }[]>`
       SELECT l.sku, MIN(l.title) title, SUM(l.quantity)::int units, SUM(l.price * l.quantity - l.discount) revenue,
-             SUM(l."unitCost" * l.quantity) cost, COUNT(*) FILTER (WHERE l."unitCost" IS NULL AND l.price > 0)::int uncosted
+             SUM(l."unitCost" * COALESCE(l."costQuantity", l.quantity)) cost, COUNT(*) FILTER (WHERE l."unitCost" IS NULL AND l.price > 0)::int uncosted
         FROM "OrderLine" l JOIN "Order" o ON o.id = l."orderId"
        WHERE NOT o.test AND o."cancelledAt" IS NULL AND o."processedAt" >= ${b.gte} AND o."processedAt" < ${b.lt} ${ch}
        GROUP BY l.sku ORDER BY 4 DESC NULLS LAST LIMIT 300`,

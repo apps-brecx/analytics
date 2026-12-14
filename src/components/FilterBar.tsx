@@ -96,7 +96,7 @@ export function FilterBar(props: { preset: Preset; range: Range; compare: "previ
       {props.showAttribution && (
         <>
           <Select ariaLabel="Attribution model" prefix="Model" options={MODELS} value={props.model} onChange={(v) => go({ model: v === "house" ? null : v })} />
-          <Select ariaLabel="Lookback window" prefix="Lookback window" options={WINDOWS} value={String(props.window)} onChange={(v) => go({ window: v === "30" ? null : v })} />
+          <Select ariaLabel="Lookback" prefix="Lookback" options={WINDOWS} value={String(props.window)} onChange={(v) => go({ window: v === "30" ? null : v })} />
         </>
       )}
       <span className="ml-auto flex items-center gap-2">

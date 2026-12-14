@@ -5,6 +5,9 @@
 // - Every few minutes the scheduler re-indexes the last two days of orders plus the next slice of
 //   all orders (so bulk loads that bypass the live path, like a full re-read, are picked up within hours),
 //   and rebuilds the small kinds (products, ads, email, discount codes) outright.
+// - Order, customer and product rows are only rewritten when something in them changed: rewriting tens of
+//   thousands of identical rows every few minutes kept the database busy and pushed the report data out of
+//   its memory. (Ads, email and codes still touch every row, because their clean-up goes by "updatedAt".)
 import { Prisma } from "@prisma/client";
 import { prisma } from "./db";
 
@@ -38,7 +41,8 @@ const ORDER_DOC = (where: Prisma.Sql) => Prisma.sql`
          extract(epoch FROM o."processedAt"), true, now()
     FROM "Order" o LEFT JOIN "Customer" c ON c.id = o."customerId" WHERE ${where}
   ON CONFLICT (kind, key) DO UPDATE SET title = EXCLUDED.title, sub = EXCLUDED.sub, extra = EXCLUDED.extra, flag = EXCLUDED.flag, at = EXCLUDED.at, amount = EXCLUDED.amount,
-    n = EXCLUDED.n, words = EXCLUDED.words, keys = EXCLUDED.keys, sort = EXCLUDED.sort, "updatedAt" = now()`;
+    n = EXCLUDED.n, words = EXCLUDED.words, keys = EXCLUDED.keys, sort = EXCLUDED.sort, "updatedAt" = now()
+  WHERE ("SearchDoc".title, "SearchDoc".sub, "SearchDoc".extra, "SearchDoc".flag, "SearchDoc".at, "SearchDoc".amount, "SearchDoc".n, "SearchDoc".words, "SearchDoc".keys, "SearchDoc".sort) IS DISTINCT FROM (EXCLUDED.title, EXCLUDED.sub, EXCLUDED.extra, EXCLUDED.flag, EXCLUDED.at, EXCLUDED.amount, EXCLUDED.n, EXCLUDED.words, EXCLUDED.keys, EXCLUDED.sort)`;
 
 /** One row per customer: name, email and phone (signed-in browsers only), orders and spend. */
 const CUSTOMER_DOC = (where: Prisma.Sql) => Prisma.sql`
@@ -52,7 +56,8 @@ const CUSTOMER_DOC = (where: Prisma.Sql) => Prisma.sql`
          COALESCE(extract(epoch FROM c."lastOrderAt"), 0), true, now()
     FROM "Customer" c WHERE ${where}
   ON CONFLICT (kind, key) DO UPDATE SET title = EXCLUDED.title, sub = EXCLUDED.sub, at = EXCLUDED.at, amount = EXCLUDED.amount,
-    n = EXCLUDED.n, words = EXCLUDED.words, keys = EXCLUDED.keys, sort = EXCLUDED.sort, "updatedAt" = now()`;
+    n = EXCLUDED.n, words = EXCLUDED.words, keys = EXCLUDED.keys, sort = EXCLUDED.sort, "updatedAt" = now()
+  WHERE ("SearchDoc".title, "SearchDoc".sub, "SearchDoc".at, "SearchDoc".amount, "SearchDoc".n, "SearchDoc".words, "SearchDoc".keys, "SearchDoc".sort) IS DISTINCT FROM (EXCLUDED.title, EXCLUDED.sub, EXCLUDED.at, EXCLUDED.amount, EXCLUDED.n, EXCLUDED.words, EXCLUDED.keys, EXCLUDED.sort)`;
 
 /** Re-index some customers now (after their contact details or orders change). */
 export async function indexCustomers(ids: string[]) {
@@ -85,7 +90,8 @@ async function indexProducts(withSold: boolean) {
            CASE WHEN p.status = 'ACTIVE' THEN 1 ELSE 0 END, false, now()
       FROM "Product" p LEFT JOIN "Variant" v ON v."productId" = p.id GROUP BY p.id
     ON CONFLICT (kind, key) DO UPDATE SET title = EXCLUDED.title, sub = EXCLUDED.sub, extra = EXCLUDED.extra, flag = EXCLUDED.flag, amount = EXCLUDED.amount,
-      n = EXCLUDED.n, words = EXCLUDED.words, keys = EXCLUDED.keys, sort = EXCLUDED.sort, "updatedAt" = now()`);
+      n = EXCLUDED.n, words = EXCLUDED.words, keys = EXCLUDED.keys, sort = EXCLUDED.sort, "updatedAt" = now()
+    WHERE ("SearchDoc".title, "SearchDoc".sub, "SearchDoc".extra, "SearchDoc".flag, "SearchDoc".amount, "SearchDoc".n, "SearchDoc".words, "SearchDoc".keys, "SearchDoc".sort) IS DISTINCT FROM (EXCLUDED.title, EXCLUDED.sub, EXCLUDED.extra, EXCLUDED.flag, EXCLUDED.amount, EXCLUDED.n, EXCLUDED.words, EXCLUDED.keys, EXCLUDED.sort)`);
   await prisma.$executeRaw`DELETE FROM "SearchDoc" d WHERE d.kind = 'product' AND d.key NOT LIKE 'sold:%' AND NOT EXISTS (SELECT 1 FROM "Product" p WHERE p.id = d.key)`;
   let b = 0;
   if (withSold) {
