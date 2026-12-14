@@ -4,6 +4,8 @@ import { prisma } from "@/lib/db";
 import { fmt } from "@/lib/format";
 import { JOBS } from "@/lib/jobs";
 import { CADENCE } from "@/lib/live/cadence";
+import { HUMAN } from "@/lib/site/common";
+import type { Check, CheckRun } from "@/lib/verify";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -11,18 +13,22 @@ type SP = Record<string, string | string[] | undefined>;
 export default async function Health({ searchParams }: { searchParams: SP }) {
   const since48 = new Date(Date.now() - 48 * 3600_000);
   const since7 = new Date(Date.now() - 7 * 86_400_000);
-  const [statuses, hourly, types, coverage, devices, sessCompare, botShare] = await Promise.all([
+  const [statuses, hourly, types, coverage, devices, sessCompare, botShare, checksRow] = await Promise.all([
     prisma.syncStatus.findMany({ orderBy: { source: "asc" } }),
     prisma.$queryRaw<{ hour: string; n: number }[]>`SELECT to_char(date_trunc('hour', (ts AT TIME ZONE 'UTC') AT TIME ZONE 'America/New_York'), 'MM-DD HH24:00') AS hour, COUNT(*)::int n FROM "Event" WHERE ts >= ${since48} GROUP BY 1 ORDER BY 1`,
     prisma.$queryRaw<{ type: string; n: number }[]>`SELECT type, COUNT(*)::int n FROM "Event" WHERE ts >= ${since7} GROUP BY 1 ORDER BY 2 DESC`,
     prisma.$queryRaw<{ total: number; matched: number }[]>`SELECT COUNT(*)::int total, COUNT(*) FILTER (WHERE "visitorId" IS NOT NULL)::int matched FROM "Order" WHERE "channelKey" = 'online_store' AND NOT test AND "processedAt" >= ${since7}`,
-    prisma.$queryRaw<{ device: string; browser: string; n: number }[]>`SELECT device, browser, COUNT(*)::int n FROM "WebSession" WHERE "startedAt" >= ${since7} AND NOT "isBot" GROUP BY 1,2 ORDER BY 3 DESC LIMIT 12`,
+    prisma.$queryRaw<{ device: string; browser: string; n: number }[]>`SELECT device, browser, COUNT(*)::int n FROM "WebSession" s WHERE "startedAt" >= ${since7} AND ${HUMAN} GROUP BY 1,2 ORDER BY 3 DESC LIMIT 12`,
     prisma.setting.findUnique({ where: { key: "shopify_sessions" } }),
-    prisma.$queryRaw<{ bots: number; all: number }[]>`SELECT COUNT(*) FILTER (WHERE "isBot")::int bots, COUNT(*)::int "all" FROM "WebSession" WHERE "startedAt" >= ${since7}`,
+    prisma.$queryRaw<{ bots: number; all: number }[]>`SELECT COUNT(*) FILTER (WHERE NOT (${HUMAN}))::int bots, COUNT(*)::int "all" FROM "WebSession" s WHERE "startedAt" >= ${since7}`,
+    prisma.setting.findUnique({ where: { key: "data_checks" } }),
   ]);
+  const run = (checksRow?.value ?? null) as CheckRun | null;
+  const areas = [...new Set((run?.checks ?? []).map((c) => c.area))];
+  const show = (c: Check, v: number) => (c.unit === "money" ? v.toLocaleString("en-US", { style: "currency", currency: "USD" }) : Math.round(v).toLocaleString("en-US"));
   const cov = coverage[0]?.total ? coverage[0].matched / coverage[0].total : null;
   const shop = (sessCompare?.value ?? []) as { day: string; sessions: number }[];
-  const ours = await prisma.$queryRaw<{ day: string; n: number }[]>`SELECT to_char(("startedAt" AT TIME ZONE 'UTC') AT TIME ZONE 'America/New_York', 'YYYY-MM-DD') AS day, COUNT(*)::int n FROM "WebSession" WHERE "startedAt" >= ${since7} AND NOT "isBot" GROUP BY 1 ORDER BY 1`;
+  const ours = await prisma.$queryRaw<{ day: string; n: number }[]>`SELECT to_char(("startedAt" AT TIME ZONE 'UTC') AT TIME ZONE 'America/New_York', 'YYYY-MM-DD') AS day, COUNT(*)::int n FROM "WebSession" s WHERE "startedAt" >= ${since7} AND ${HUMAN} GROUP BY 1 ORDER BY 1`;
   const origin = process.env.PIXEL_PUBLIC_ORIGIN || "https://t.syruvia.com";
 
   return (
@@ -32,9 +38,33 @@ export default async function Health({ searchParams }: { searchParams: SP }) {
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <div className="card p-4"><div className="muted text-xs">Orders matched to a tracked visitor (7 days, Online Store)</div><div className={`text-2xl font-semibold ${cov != null && cov < 0.9 ? "text-[var(--bad-text)]" : ""}`}>{cov == null ? "–" : fmt(cov, "pct")}</div><div className="muted text-xs">Target: above 90%</div></div>
         <div className="card p-4"><div className="muted text-xs">Events in the last 48 hours</div><div className="text-2xl font-semibold">{hourly.reduce((a, h) => a + h.n, 0).toLocaleString()}</div></div>
-        <div className="card p-4"><div className="muted text-xs">Bot sessions removed (7 days)</div><div className="text-2xl font-semibold">{botShare[0]?.all ? fmt(botShare[0].bots / botShare[0].all, "pct") : "–"}</div></div>
+        <div className="card p-4"><div className="muted text-xs">Bot and scraper sessions removed (7 days)</div><div className="text-2xl font-semibold">{botShare[0]?.all ? fmt(botShare[0].bots / botShare[0].all, "pct") : "–"}</div></div>
         <div className="card p-4"><div className="muted text-xs">Last event</div><div className="text-2xl font-semibold">{hourly.length ? hourly[hourly.length - 1].hour : "none yet"}</div></div>
       </div>
+
+      <section className="card overflow-x-auto p-4">
+        <h2 className="section mb-1">Checked against the source</h2>
+        <p className="muted mb-2 text-xs">Every hour the stored numbers are compared with totals asked for separately from each source: Shopify&apos;s own sales report by month, Meta&apos;s account totals by month, and Inventory Hub&apos;s cost for each order of the last 7 days.{run ? ` Last checked ${ago(new Date(run.ranAt))}.` : ""}</p>
+        {!run && <p className="muted text-sm">No check has run yet.</p>}
+        {run?.note && <p className="mb-2 text-sm text-[var(--bad-text)]">{run.note}</p>}
+        {run && Object.entries(run.errors).map(([k, v]) => <p key={k} className="mb-2 text-sm text-[var(--bad-text)]">Could not check {k}: {v}</p>)}
+        {run && areas.length > 0 && (
+          <table className="data">
+            <thead><tr><th>Source</th><th>Result</th><th>Figure</th><th>Period</th><th className="num">Dashboard</th><th className="num">Source</th><th className="num">Difference</th></tr></thead>
+            <tbody>
+              {areas.map((a) => {
+                const all = run.checks.filter((c) => c.area === a), off = all.filter((c) => !c.ok);
+                return [
+                  <tr key={a}><td className="font-medium">{a}</td><td className={off.length ? "text-[var(--bad-text)]" : ""}>{off.length ? `✕ ${off.length} of ${all.length} figures differ` : `✓ all ${all.length} figures match`}</td><td colSpan={5} /></tr>,
+                  ...off.slice(0, 40).map((c, i) => (
+                    <tr key={`${a}-${i}`}><td /><td /><td>{c.label}</td><td>{c.period}</td><td className="num">{show(c, c.ours)}</td><td className="num">{show(c, c.theirs)}</td><td className="num text-[var(--bad-text)]">{show(c, c.ours - c.theirs)}</td></tr>
+                  )),
+                ];
+              })}
+            </tbody>
+          </table>
+        )}
+      </section>
 
       <section className="card p-4">
         <h2 className="section mb-2">Pixel events per hour (last 48 hours, Eastern)</h2>
@@ -69,7 +99,7 @@ export default async function Health({ searchParams }: { searchParams: SP }) {
               {ours.map((o) => { const s = shop.find((x) => x.day === o.day)?.sessions; return <tr key={o.day}><td>{o.day}</td><td className="num">{o.n.toLocaleString()}</td><td className="num">{s?.toLocaleString() ?? "–"}</td><td className="num">{s ? fmt(o.n / s - 1, "pct") : "–"}</td></tr>; })}
             </tbody>
           </table>
-          <p className="muted mt-2 text-xs">Shopify counts bots and app previews differently; a gap under 10% is normal.</p>
+          <p className="muted mt-2 text-xs">Our count leaves out known bots and one-page visits from unrecognised browsers that never scrolled or clicked (scrapers). Shopify filters bots its own way and also misses visitors who block its tracking, so the two never match exactly; within about 15% is expected.</p>
         </section>
       </div>
 

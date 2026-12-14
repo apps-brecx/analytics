@@ -47,12 +47,29 @@ async function all<T>(first: string): Promise<T[]> {
 }
 
 type Action = { action_type: string; value: string; "1d_view"?: string; "7d_click"?: string };
-const PURCHASE = ["offsite_conversion.fb_pixel_purchase", "omni_purchase", "purchase"];
+// "Purchases" as Ads Manager shows it (website, Shops and app together) comes first; website-only is the fallback.
+const PURCHASE = ["omni_purchase", "purchase", "offsite_conversion.fb_pixel_purchase"];
 const pick = (acts: Action[] | undefined, key?: "1d_view" | "7d_click") => {
   if (!acts) return 0;
   for (const t of PURCHASE) { const a = acts.find((x) => x.action_type === t); if (a) return num(key ? a[key] : a.value); }
   return 0;
 };
+
+/** Meta's own totals per ad account and calendar month (one row each), for checking what we stored against Meta. */
+export async function metaAccountMonthly(from: string, to: string) {
+  const { token, accounts } = await metaCreds();
+  if (!token || !accounts.length) return [];
+  const out: { accountId: string; month: string; spend: number; impressions: number; clicks: number; purchases: number; value: number }[] = [];
+  for (const acct of accounts) {
+    const q = new URLSearchParams({ access_token: token, level: "account", time_increment: "monthly", fields: "spend,impressions,inline_link_clicks,actions,action_values", limit: "100",
+      time_range: JSON.stringify({ since: from, until: to }), use_unified_attribution_setting: "true" });
+    type Row = Record<string, string> & { actions?: Action[]; action_values?: Action[]; date_start: string };
+    for (const r of await all<Row>(`${G}/act_${acct}/insights?${q}`)) {
+      out.push({ accountId: acct, month: r.date_start.slice(0, 7), spend: num(r.spend), impressions: num(r.impressions), clicks: num(r.inline_link_clicks), purchases: pick(r.actions), value: pick(r.action_values) });
+    }
+  }
+  return out;
+}
 
 /**
  * `light` is for the every-few-minutes refresh: spend and results only, and

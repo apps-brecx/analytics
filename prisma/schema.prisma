@@ -112,6 +112,7 @@ model Order {
 
   lines              OrderLine[]
   refunds            Refund[]
+  sales              SaleEntry[]
   credits            AttributionCredit[]
   syncedAt           DateTime  @default(now())
 
@@ -150,6 +151,29 @@ model Refund {
   restocked Boolean  @default(false)
 
   @@index([createdAt])
+}
+
+// Shopify's own sales ledger: one row per sales agreement of an order (the order
+// itself, each edit, each refund), dated when it happened. Sales cards sum these
+// by day, the way Shopify's reports do, so the figures match Shopify's.
+model SaleEntry {
+  id         String   @id // Shopify sales agreement id; "seed-..." rows stand in until an order is re-read
+  orderId    String
+  order      Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  happenedAt DateTime
+  kind       String   // order | edit | refund | other
+  gross      Decimal  @default(0) @db.Decimal(12, 2) // product price x quantity, before discounts and tax
+  discounts  Decimal  @default(0) @db.Decimal(12, 2)
+  returns    Decimal  @default(0) @db.Decimal(12, 2) // returned products and refund adjustments, positive
+  shipping   Decimal  @default(0) @db.Decimal(12, 2) // shipping charged, less shipping refunded
+  taxes      Decimal  @default(0) @db.Decimal(12, 2)
+  other      Decimal  @default(0) @db.Decimal(12, 2) // duties and fees
+  giftCards  Decimal  @default(0) @db.Decimal(12, 2) // gift cards sold: money owed to the customer, not a sale
+  units      Int      @default(0)
+  counted    Boolean  @default(false) // the placing of an order that sold at least one product: counts as an order that day
+
+  @@index([happenedAt])
+  @@index([orderId])
 }
 
 model Product {
