@@ -322,3 +322,11 @@ table.data a.rec-link { font-weight: 500; }
 .ui-tip b { display: block; margin-bottom: 2px; font-weight: 600; }
 .ui-tip-host { display: inline-block; }
 .ui-option-tip { display: block; margin-top: 1px; font-size: 12.5px; font-weight: 400; line-height: 1.35; white-space: normal; color: var(--text-secondary); }
+/* Question panel: while picking something from the page, everything shows the pick cursor and the page dims a touch */
+html.ask-picking main, html.ask-picking main * { cursor: crosshair !important; }
+html.ask-picking main { filter: saturate(0.85); }
+/* Small dropdowns, e.g. the model and effort choices under the question box */
+.input.ui-trigger.ui-sm { min-height: 26px; padding: 2px 8px; font-size: 12px; gap: 4px; }
+/* The question panel floats 8px in from the window edges with soft corners; on phones it fills the screen */
+.ask-panel { top: 0; right: 0; height: 100dvh; }
+@media (min-width: 640px) { .ask-panel { top: 8px; right: 8px; height: calc(100dvh - 16px); max-width: calc(100vw - 16px); border-radius: var(--radius-lg, 8px); } }
