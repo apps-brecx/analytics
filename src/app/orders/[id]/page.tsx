@@ -1,0 +1,235 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Shell } from "@/components/Shell";
+import { Crumbs, Facts, Ledger, Locked, ShareBar, Tag } from "@/components/search/Bits";
+import { Tile } from "@/components/site/Bits";
+import { SessionRow } from "@/components/site/SessionRow";
+import { StripLegend } from "@/components/site/SessionStrip";
+import { MODEL_LABELS } from "@/lib/attribution";
+import { channelLabel, classifyLanding } from "@/lib/channels";
+import { ownerState } from "@/lib/connect/owner";
+import { getFilters, qs } from "@/lib/filters";
+import { fmt } from "@/lib/format";
+import { orderDetail, orderProfit } from "@/lib/records";
+import { adHref, customerHref, dateShort, orderHref, productHref, usd } from "@/lib/search";
+import { clock, visitorName } from "@/lib/site/common";
+
+export const dynamic = "force-dynamic";
+type SP = Record<string, string | string[] | undefined>;
+const words = (s: string | null | undefined) => (s ? s.charAt(0).toUpperCase() + s.slice(1).toLowerCase().replace(/_/g, " ") : null);
+const SHIP_SOURCE: Record<string, string> = { veeqo_api: "label price read from Veeqo", rule: "estimate from your shipping rule, no label found yet" };
+const ordinal = (k: number) => `${k}${k % 100 >= 11 && k % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][k % 10] ?? "th"}`;
+
+export default async function OrderPage({ params, searchParams }: { params: { id: string }; searchParams: SP }) {
+  const f = await getFilters(searchParams);
+  const { isOwner } = await ownerState();
+  if (!isOwner) return <Shell path="/search" sp={searchParams}><Locked what="Orders" /></Shell>;
+  const id = decodeURIComponent(params.id);
+  const d = /^[A-Za-z0-9_-]{1,40}$/.test(id) ? await orderDetail(id, f.model, f.window) : null;
+  if (!d) notFound();
+  const { order: o, labels, credits, survey, customer, siblings, journey } = d;
+  const N = (v: unknown) => Number(v ?? 0);
+  const costed = o.cogs != null;
+  const profit = orderProfit(o);
+  const income = N(o.netSales) + N(o.shippingCharged);
+  const costs = N(o.cogs) + N(o.shippingCost) + N(o.paymentFees);
+  const shopify = o.landingSite ? classifyLanding({ url: o.landingSite, referrer: o.referringSite }) : null;
+  const labelTotal = labels.reduce((a, l) => a + N(l.cost), 0);
+
+  return (
+    <Shell path="/search" sp={searchParams}>
+      <Crumbs items={[["Search", "/search"], ["Orders", null], [o.name, null]]} />
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <h1 className="page">Order {o.name}</h1>
+        <Tag>{o.channelName}</Tag>
+        {o.cancelledAt ? <Tag tone="bad">Cancelled {dateShort(o.cancelledAt)}</Tag> : <>{o.financialStatus && <Tag tone={/paid/i.test(o.financialStatus) && !/partially|un/i.test(o.financialStatus) ? "good" : undefined}>{words(o.financialStatus)}</Tag>}{o.fulfillmentStatus && <Tag>{words(o.fulfillmentStatus)}</Tag>}</>}
+        {N(o.returns) > 0 && <Tag tone="warn">Refunded {usd(o.returns)}</Tag>}
+        {o.test && <Tag>Test order</Tag>}
+        <Tag>{o.isFirstOrder ? "New customer" : `Returning customer, ${ordinal(o.customerOrderIndex)} order`}</Tag>
+        <span className="muted ml-auto text-sm">{clock(o.processedAt)}, {o.processedAt.getUTCFullYear()}</span>
+      </div>
+
+      <section className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <Tile label="Customer paid" value={usd(o.totalSales)} sub={`${o.units} item${o.units === 1 ? "" : "s"}${N(o.taxes) ? `, incl. ${usd(o.taxes)} tax` : ""}`} />
+        <Tile label="Net sales" value={usd(o.netSales)} sub={N(o.discounts) ? `after ${usd(o.discounts)} discount` : "no discount"} />
+        <Tile label="Costs on this order" value={usd(costs)} sub="product, shipping label, payment fee" />
+        <Tile label="Profit" value={usd(profit)} sub={costed ? "before ad spend and overheads" : "product cost missing"} status={!costed || o.uncostedLines > 0 ? "warn" : profit < 0 ? "bad" : null} statusLabel={!costed || o.uncostedLines > 0 ? "Cost missing" : "Loss"} />
+        <Tile label="Margin" value={income > 0 ? fmt(profit / income, "pct") : "–"} sub="profit as a share of net sales plus shipping charged" />
+      </section>
+
+      <div className="grid gap-6 xl:grid-cols-3">
+        <div className="space-y-6 xl:col-span-2">
+          <section className="card overflow-x-auto p-4">
+            <h2 className="section mb-2">Items</h2>
+            <table className="data">
+              <thead><tr><th>Product</th><th>SKU</th><th className="num">Qty</th><th className="num">Price</th><th className="num">Discount</th><th className="num">Sales</th><th className="num">Unit cost</th><th className="num">Cost</th><th className="num">Profit</th><th className="num">Margin</th></tr></thead>
+              <tbody>
+                {o.lines.map((l) => {
+                  const sales = N(l.price) * l.quantity - N(l.discount), cost = l.unitCost == null ? null : N(l.unitCost) * l.quantity;
+                  return (
+                    <tr key={l.id}>
+                      <td className="max-w-[18rem]"><Link className="rec-link" href={`${productHref({ productId: l.productId && d.inCatalogue.has(l.productId) ? l.productId : null, sku: l.sku, title: l.title })}${""}`}>{l.title}</Link>{l.variant && l.variant !== "Default Title" && <span className="muted block text-xs">{l.variant}</span>}</td>
+                      <td className="rec-id">{l.sku ?? "–"}</td>
+                      <td className="num">{l.quantity}</td>
+                      <td className="num">{usd(l.price)}</td>
+                      <td className="num">{N(l.discount) ? usd(l.discount) : "–"}</td>
+                      <td className="num">{usd(sales)}</td>
+                      <td className="num">{l.unitCost == null ? (N(l.price) > 0 ? <span className="text-[var(--bad-text)]">missing</span> : "–") : usd(l.unitCost)}</td>
+                      <td className="num">{cost == null ? "–" : usd(cost)}</td>
+                      <td className="num">{cost == null ? "–" : usd(sales - cost)}</td>
+                      <td className="num">{cost == null || sales <= 0 ? "–" : fmt((sales - cost) / sales, "pct")}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            {o.uncostedLines > 0 && <p className="muted mt-2 text-xs">{o.uncostedLines} item{o.uncostedLines === 1 ? " has" : "s have"} no cost in Inventory Hub for this date, so profit here is overstated. Add the cost on the <Link href="/costs" className="rec-link">Costs</Link> page.</p>}
+          </section>
+
+          <section className="card p-4">
+            <h2 className="section mb-3">Money in and out</h2>
+            <div className="grid gap-x-10 gap-y-6 md:grid-cols-2">
+              <div>
+                <div className="mb-1 text-sm font-medium">What the customer paid</div>
+                <Ledger rows={[
+                  { label: "Items at full price", value: N(o.grossSales), kind: "plain" },
+                  { label: "Discounts", value: N(o.discounts), kind: "minus", hint: o.discountCodes.length ? o.discountCodes.join(", ") : undefined },
+                  { label: "Refunds", value: N(o.returns), kind: "minus" },
+                  { label: "Net sales", value: N(o.netSales), kind: "total" },
+                  { label: "Shipping charged", value: N(o.shippingCharged), kind: "plain" },
+                  { label: "Taxes", value: N(o.taxes), kind: "plain", hint: "passed on, not income" },
+                  { label: "Total paid", value: N(o.totalSales), kind: "total" },
+                ]} />
+              </div>
+              <div>
+                <div className="mb-1 text-sm font-medium">What it cost you</div>
+                <Ledger rows={[
+                  { label: "Net sales plus shipping charged", value: income, kind: "plain" },
+                  { label: "Product cost", value: costed ? N(o.cogs) : null, kind: "minus", hint: "Inventory Hub cost on the order date", missing: "not costed yet" },
+                  { label: "Shipping label", value: o.shippingCost == null ? null : N(o.shippingCost), kind: "minus", hint: o.shippingSource ? SHIP_SOURCE[o.shippingSource] ?? "as reported by Inventory Hub" : undefined, missing: "no label on record" },
+                  { label: "Payment fee", value: o.paymentFees == null ? null : N(o.paymentFees), kind: "minus", hint: words(o.gateway) ?? undefined, missing: "unknown" },
+                  { label: "Profit on this order", value: profit, kind: "total" },
+                ]} />
+                <p className="muted mt-2 text-xs">Ad spend and fixed costs are not tied to single orders, so they are not taken off here. They are on the Summary page.</p>
+              </div>
+            </div>
+          </section>
+
+          <section className="card overflow-x-auto p-4">
+            <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="section">Where this order came from</h2>
+              <span className="muted text-xs">{MODEL_LABELS[f.model]} model, {f.window}-day window</span>
+            </div>
+            {credits.length ? (
+              <table className="data">
+                <thead><tr><th>Channel</th><th>Campaign</th><th>Ad</th><th>Share of credit</th><th className="num">Sales credited</th></tr></thead>
+                <tbody>
+                  {credits.map((c, i) => (
+                    <tr key={i}>
+                      <td>{channelLabel(c.channel)}</td>
+                      <td>{c.campaign ? (c.campaign.id ? <Link className="rec-link" href={`${adHref(c.campaign.id)}${qs(f, {})}`}>{c.campaign.name}</Link> : c.campaign.name) : "–"}</td>
+                      <td>{c.ad ? <Link className="rec-link" href={`${adHref(c.ad.id)}${qs(f, {})}`}>{c.ad.name}</Link> : "–"}</td>
+                      <td><ShareBar v={c.weight} /></td>
+                      <td className="num">{usd(c.revenue)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : <p className="muted text-sm">{o.cancelledAt || o.test ? "Cancelled and test orders are not given credit." : "No credit worked out for this order yet. New orders are credited within a few minutes; orders older than the tracking history keep Shopify's own source below."}</p>}
+            <div className="mt-3 grid gap-x-10 md:grid-cols-2">
+              <Facts rows={[
+                ["Customer said (survey)", survey ? `${survey.answer}${survey.other ? `: ${survey.other}` : ""}` : null],
+                ["Shopify's own source", shopify ? `${channelLabel(shopify.channel)}${shopify.campaign ? `, ${shopify.campaign}` : ""}` : null],
+                ["Discount codes", o.discountCodes.length ? o.discountCodes.map((c) => <Link key={c} className="rec-link ml-2" href={`/search?q=${encodeURIComponent(c)}&in=order`}>{c}</Link>) : null],
+              ]} />
+              <Facts rows={[
+                ["First page Shopify saw", o.landingSite ? <span className="rec-id block max-w-[15rem] truncate" title={o.landingSite}>{o.landingSite.replace(/^https?:\/\/[^/]+/, "").slice(0, 60) || "/"}</span> : null],
+                ["Came from site", o.referringSite ? <span className="rec-id">{o.referringSite.replace(/^https?:\/\//, "").slice(0, 50)}</span> : null],
+              ]} />
+            </div>
+          </section>
+
+          <section className="card">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] px-3 py-2">
+              <h2 className="section">Visits before this order{journey.sessions.length ? ` (${journey.sessions.length}, last 90 days)` : ""}</h2>
+              {journey.sessions.length > 0 && <StripLegend />}
+            </div>
+            {journey.sessions.map((s) => (
+              <div key={s.id} className={s.id === d.buyVisitId ? "border-l-2 border-[var(--st-good)]" : undefined}>
+                <SessionRow s={s} strip={journey.strips.get(s.id) ?? []} href={`/site/sessions/${s.id}${qs(f, {})}`} showVisitor={d.shopper.visitorIds.length > 1} />
+              </div>
+            ))}
+            {!journey.sessions.length && (
+              <div className="muted p-4 text-sm">
+                {o.visitorId ? "The visitor is known but no visits are on record in the 90 days before the order." : `No website visit is linked to this order. That is normal for orders that did not go through your own storefront (${o.channelName}), and for orders placed before the pixel was installed.`}
+              </div>
+            )}
+          </section>
+        </div>
+
+        <div className="space-y-6">
+          <section className="card p-4">
+            <h2 className="section mb-2">Customer</h2>
+            {customer ? (
+              <>
+                <Facts rows={[
+                  ["Customer", <Link key="c" className="rec-link rec-id" href={customerHref(customer.id)}>{customer.id}</Link>],
+                  ["This order", `${ordinal(o.customerOrderIndex)} of ${Math.max(customer.ordersCount, o.customerOrderIndex)}`],
+                  ["Lifetime net sales", usd(customer.totalSpent)],
+                  ["First order", customer.firstOrderAt ? dateShort(customer.firstOrderAt) : null],
+                  ["Ships to", [o.province, o.country].filter(Boolean).join(", ") || null],
+                ]} />
+                {siblings.length > 0 && (
+                  <div className="mt-3">
+                    <div className="muted mb-1 text-xs">Other orders by this customer</div>
+                    {siblings.map((s) => (
+                      <Link key={s.id} href={orderHref(s.id)} className="flex justify-between gap-3 border-b border-[var(--grid)] py-1.5 text-sm last:border-0 hover:underline">
+                        <span><span className="rec-link">{s.name}</span><span className="muted ml-2 text-xs">{dateShort(s.processedAt)}</span></span><span className="tabular-nums">{usd(s.netSales)}</span>
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </>
+            ) : <p className="muted text-sm">No customer account on this order (guest checkout or a marketplace order).</p>}
+            <p className="muted mt-3 text-xs">Names, emails and street addresses are never stored here. Open the order in Shopify for those.</p>
+          </section>
+
+          <section className="card p-4">
+            <h2 className="section mb-2">Shipping labels</h2>
+            {labels.length ? labels.map((l) => (
+              <div key={l.id} className="border-b border-[var(--grid)] py-2 text-sm last:border-0">
+                <div className="flex justify-between gap-3"><span className="font-medium">{[l.carrier, l.service].filter(Boolean).join(" ") || "Label"}</span><span className="tabular-nums">{l.cost == null ? <span className="muted">no price</span> : usd(l.cost)}</span></div>
+                <div className="muted flex justify-between gap-3 text-xs"><span className="rec-id">{l.tracking ?? "no tracking number"}</span><span>{l.shippedAt ? dateShort(l.shippedAt) : words(l.orderStatus)}</span></div>
+              </div>
+            )) : <p className="muted text-sm">{o.shippingCost != null ? "No label read from Veeqo for this order. The shipping cost above comes from " + (o.shippingSource === "rule" ? "your shipping rule." : "Inventory Hub.") : "No label on record."}</p>}
+            {labels.length > 1 && <div className="mt-2 flex justify-between text-sm font-medium"><span>{labels.length} labels</span><span className="tabular-nums">{usd(labelTotal)}</span></div>}
+            {o.hubShippingCost != null && o.shippingCost != null && Math.abs(N(o.hubShippingCost) - N(o.shippingCost)) >= 0.01 && <p className="muted mt-2 text-xs">Inventory Hub reports {usd(o.hubShippingCost)} for this order. The Veeqo figure is the one used.</p>}
+          </section>
+
+          {o.refunds.length > 0 && (
+            <section className="card p-4">
+              <h2 className="section mb-2">Refunds</h2>
+              {o.refunds.map((r) => <div key={r.id} className="flex justify-between border-b border-[var(--grid)] py-1.5 text-sm last:border-0"><span>{dateShort(r.createdAt)}{r.restocked ? <span className="muted ml-2 text-xs">restocked</span> : null}</span><span className="tabular-nums">{usd(r.amount)}</span></div>)}
+            </section>
+          )}
+
+          <section className="card p-4">
+            <h2 className="section mb-2">How this record is linked</h2>
+            <Facts rows={[
+              ["Order number", <span key="n" className="rec-id">{o.name}</span>],
+              ["Shopify order id", <span key="i" className="rec-id">{o.id}</span>],
+              ["Shopify customer id", o.customerId ? <span className="rec-id">{o.customerId}</span> : "none"],
+              ["Visitor (pixel)", o.visitorId ? <Link className="rec-link" href={`/site/visitors/${o.visitorId}`}>{visitorName(o.visitorId)}</Link> : "not seen by the pixel"],
+              ["Browsers joined to this shopper", d.shopper.visitorIds.length > 1 ? String(d.shopper.visitorIds.length) : null],
+              ["Checkout id", o.checkoutToken ? <span className="rec-id">{o.checkoutToken.slice(0, 16)}</span> : null],
+              ["Sold through", o.sourceName && o.sourceName !== o.channelKey ? `${o.channelName} (${o.sourceName})` : o.channelName],
+              ["Tags", o.tags.length ? o.tags.join(", ") : null],
+              ["Last synced", clock(o.syncedAt)],
+            ]} />
+            <p className="muted mt-2 text-xs">Costs attach by SKU and order date, labels by order number, visits by the visitor id saved on the cart.</p>
+          </section>
+        </div>
+      </div>
+    </Shell>
+  );
+}
