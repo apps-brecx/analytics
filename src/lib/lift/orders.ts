@@ -96,12 +96,13 @@ export async function orderLift(range: Range) {
         SELECT o.id, o.name, o."processedAt" at, o."netSales"::float net, o.visits, o."landingSite", o."referringSite", o."visitorId", v."personId"
           FROM "Order" o LEFT JOIN "Visitor" v ON v.id = o."visitorId"
          WHERE o."channelKey" = 'online_store' AND NOT o.test AND o."cancelledAt" IS NULL AND o."visitorId" IS NOT NULL
-           AND o."processedAt" >= ${b.gte} AND o."processedAt" < ${b.lt})
+           AND o."processedAt" >= ${b.gte} AND o."processedAt" < ${b.lt}),
+      -- Every browser of each buyer, listed first so visits are read by browser (an OR here made Postgres scan every visit).
+      b AS (SELECT o.id oid, o."visitorId" vid FROM o UNION SELECT o.id, x.id FROM o JOIN "Visitor" x ON x."personId" = o."personId")
       SELECT o.id, o.name, o.at, o.net, o.visits, o."landingSite", o."referringSite",
         (SELECT json_agg(json_build_object('at', s."startedAt", 'channel', s.channel, 'v', s."visitorId", 'url', CASE WHEN s.channel = 'affiliate' THEN (SELECT e.url FROM "Event" e WHERE e."sessionId" = s.id ORDER BY e.ts LIMIT 1) END))
-           FROM "WebSession" s
-          WHERE (s."visitorId" = o."visitorId" OR (o."personId" IS NOT NULL AND s."visitorId" IN (SELECT x.id FROM "Visitor" x WHERE x."personId" = o."personId")))
-            AND s."startedAt" <= o.at AND s."startedAt" > o.at - ${Prisma.raw(`interval '${LOOKBACK_DAYS} days'`)} AND ${HUMAN}) ours
+           FROM b JOIN "WebSession" s ON s."visitorId" = b.vid
+          WHERE b.oid = o.id AND s."startedAt" <= o.at AND s."startedAt" > o.at - ${Prisma.raw(`interval '${LOOKBACK_DAYS} days'`)} AND ${HUMAN}) ours
         FROM o ORDER BY o.at DESC`,
   ]);
   const orders: OrderLift[] = rows.map((r) => ({
