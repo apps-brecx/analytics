@@ -29,6 +29,22 @@ export function amount(v: unknown): number | null {
   return Number.isFinite(n) ? Math.round(n * 100) / 100 : null;
 }
 
+/**
+ * The price paid for one label. outbound_label_charges.value is the normal place; Veeqo sometimes
+ * leaves it null or 0 and lists the price in `charges` instead (an array, occasionally not one),
+ * which the FBM app and Inventory Hub both fall back to. No price at all is null, never 0.
+ */
+export function labelCharge(sh: Json): number | null {
+  const olc = obj(sh.outbound_label_charges);
+  const direct = olc ? amount(olc.value) : amount(sh.outbound_label_charges);
+  if (direct != null && direct !== 0) return direct;
+  const list = Array.isArray(sh.charges) ? sh.charges : [];
+  let sum = 0, seen = false;
+  for (const c of list) { const v = amount(obj(c)?.value); if (v != null) { sum += v; seen = true; } }
+  if (seen && Math.round(sum * 100) !== 0) return Math.round(sum * 100) / 100;
+  return direct; // 0 stays 0 only when Veeqo said 0 and listed nothing else
+}
+
 export type Label = {
   id: string; veeqoOrderId: string; orderNumber: string; channel: string | null; channelType: string | null;
   cost: number | null; currency: string | null; carrier: string | null; service: string | null; tracking: string | null;
@@ -53,7 +69,7 @@ export function labelsOf(order: Json): Label[] {
       id: str(sh.id) ?? `allocation-${str(al.id) ?? `${id}-${out.length}`}`,
       veeqoOrderId: id, orderNumber: number,
       channel: str(ch?.name), channelType: str(ch?.type_code),
-      cost: charges ? amount(charges.value) : amount(sh.outbound_label_charges),
+      cost: labelCharge(sh),
       currency: str(charges?.unit)?.toUpperCase() ?? null,
       carrier: str(carrier?.name) ?? str(sh.carrier_name) ?? str(sh.carrier),
       service: str(sh.service_name) ?? str(sh.short_service_name) ?? str(sh.service_type) ?? str(sh.service_carrier_name),

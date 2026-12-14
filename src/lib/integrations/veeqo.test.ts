@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { amount, labelsOf, matchKeys, shapeOf } from "./veeqo";
+import { amount, labelCharge, labelsOf, matchKeys, shapeOf } from "./veeqo";
 import { hubLabelUpdate } from "./inventoryHub";
 
 const order = (over: Record<string, unknown> = {}) => ({
@@ -83,5 +83,22 @@ describe("Inventory Hub's label cost beside Veeqo's", () => {
   });
   it("replaces an estimate from the shipping rule", () => {
     expect(hubLabelUpdate({ shippingCost: 5.6, shippingSource: "rule", hubShippingCost: null }, 6.2, "veeqo")).toMatchObject({ shippingCost: 6.2, shippingSource: "veeqo" });
+  });
+});
+
+describe("label price fallbacks (as the FBM app and Inventory Hub read them)", () => {
+  it("uses outbound_label_charges when it has a price", () => {
+    expect(labelCharge({ outbound_label_charges: { unit: "USD", value: 7.36 }, charges: [{ value: 1 }] })).toBe(7.36);
+  });
+  it("falls back to the charges list when the main field is null or 0", () => {
+    expect(labelCharge({ outbound_label_charges: { unit: "USD", value: null }, charges: [{ value: 6.5 }, { value: 0.33 }] })).toBe(6.83);
+    expect(labelCharge({ outbound_label_charges: { unit: "USD", value: 0 }, charges: [{ value: "4.10" }] })).toBe(4.1);
+  });
+  it("survives a charges field that is not a list", () => {
+    expect(labelCharge({ outbound_label_charges: null, charges: {} })).toBeNull();
+  });
+  it("keeps no price as null", () => {
+    expect(labelCharge({})).toBeNull();
+    expect(labelCharge({ outbound_label_charges: null, charges: [] })).toBeNull();
   });
 });
