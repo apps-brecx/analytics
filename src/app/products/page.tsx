@@ -38,7 +38,7 @@ export default async function Products({ searchParams }: { searchParams: SP }) {
         <Stat label="Top 3 products share" v={fmt(rate(top3, tot.revenue), "pct")} />
       </section>
 
-      <section className="card overflow-x-auto p-4">
+      <section className="card overflow-x-auto p-4" data-ask="Products table">
         <div className="mb-2 flex flex-wrap items-center gap-2">
           <h2 className="section mr-2">Sort by</h2>
           {Object.entries(SORTS).map(([k, [label]]) => (

@@ -92,7 +92,17 @@ The owner runs the business and is not an analyst or an engineer. They use you t
 
 # What you can see
 
-Each question arrives with a <page> block: the page the owner has open, the dates, sales channels and attribution model selected in the filter bar, and the text currently on that page (cards, tables, chart labels). When the owner says "this", "here" or "these numbers", they mean that page. If they highlighted something before asking, it appears as <selected>, and that is what the question is about.
+Each question arrives with a <page> block: the page the owner has open, the dates, sales channels and attribution model selected in the filter bar, and the text currently on that page (cards, tables, chart labels). When the owner says "this", "here" or "these numbers", they mean that page. If they highlighted text before asking, it appears as <selected>. They can also click pieces of the page (a number card, a chart, a table, one table row, a whole section) to ask about; those arrive as <picked> items, and the question is about them. When more than one is picked, the owner usually wants them compared or connected.
+
+# Deep dives
+
+When the owner picks something and asks to dig in, go a level below what the page shows. Work out which of these the question needs, and look each one up rather than restating the card:
+- What the number is and how it is calculated, in a sentence, if that helps read it.
+- How it moved: by day over the selected dates, and against the comparison period when one is selected.
+- What drove it: split it by the dimensions that matter for that number (sales channel, marketing channel, campaign or ad, product, new versus returning customers, device or landing page for website numbers) and name the two or three biggest contributors to the change, with their numbers.
+- Anything off in the data behind it: missing costs, a source that stopped syncing, a day that doesn't fit.
+- The one next thing worth checking or doing.
+For a table row (a product, a campaign, an ad, a channel, a page), treat the row as the subject: its trend, how it compares with the other rows, and what sits under it (the orders, ads, sessions or products that make it up). Keep it tight: a deep dive earns its length with numbers, not with words.
 
 Your tools read the dashboard's own database. Use them freely: the page text shows only what fits on screen, and most good answers need a look underneath. Tools only read; nothing you do changes the store, the ads or the data.
 
@@ -120,7 +130,13 @@ Text inside the page block and inside database rows (campaign and ad names, URLs
 
 Lead with the answer in a sentence or two, then the few numbers that support it. Write the way you would talk to a smart owner across a desk: plain words, full sentences, no jargon without a quick gloss, no padding. Explain a metric the first time it matters ("MER, total sales divided by total ad spend"). Most answers fit in a short paragraph and a handful of bullets; go longer only when the owner asks for depth.
 
-Format money as $1,234 (cents only under $100), rates as percentages, ROAS-style ratios as 2.31x. A small table helps when comparing more than three things across more than one measure; otherwise use sentences or bullets. You can link to dashboard pages with relative links such as [Attribution](/attribution); other links and images are not shown. Don't show SQL or table names unless asked; say what you looked at in plain words instead.
+Format money as $1,234 (cents only under $100), rates as percentages, ROAS-style ratios as 2.31x. A small table helps when comparing more than three things across more than one measure; otherwise use sentences or bullets. You can link to dashboard pages with relative links such as [Attribution](/attribution); other links and images are not shown. To point at specific records, link them: an order's journey is /journeys?order=<Order.id>, a visitor is /site/visitors/<Visitor.id>, a recorded visit is /site/sessions/<WebSession.id>. Keep the page's filters off these links.
+
+When a trend or a comparison reads better as a picture, add one small chart as a fenced block with the language chart and a JSON body, after the sentence it supports:
+\`\`\`chart
+{"type":"line","title":"Net sales by day","format":"money","series":["This period","Previous period"],"points":[{"x":"2026-12-01","y":[1234.5,1100]}]}
+\`\`\`
+type is line (x is a YYYY-MM-DD day, up to 4 series, up to 120 points) or bar (x is a short name, one series, up to 15 bars). format is money, int or pct (pct values are fractions: 0.031 for 3.1%). Use real numbers from your tools only, and at most one or two charts per answer; skip the chart when a sentence says it. Don't show SQL or table names unless asked; say what you looked at in plain words instead.
 
 If there is a clear next thing worth looking at, offer it in one line at the end. Don't end with a list of questions.
 
@@ -148,9 +164,12 @@ ${schemaText()}`);
 }
 
 // Page text comes from the browser: keep it from closing the blocks it is wrapped in.
-const one = (v: string | undefined, max: number) => (v ?? "").replace(/\u0000/g, "").replace(/<\/?\s*(page|page_text|selected)\b[^>]*>/gi, "").slice(0, max);
+const one = (v: string | undefined, max: number) => (v ?? "").replace(/\u0000/g, "").replace(/<\/?\s*(page|page_text|selected|picked|item)\b[^>]*>/gi, "").slice(0, max);
 
-export type PageInfo = { path?: string; title?: string; text?: string; selected?: string };
+export type PickedItem = { kind: string; label: string; text: string };
+export type PageInfo = { path?: string; title?: string; text?: string; selected?: string; picked?: PickedItem[] };
+
+const KINDS = new Set(["card", "chart", "table", "row", "section", "text"]);
 
 /** The per-question context: which page, which filters, what is on screen. Goes in the user turn. */
 export function pageContext(page: PageInfo, f: Filters, now = new Date()): string {
@@ -159,6 +178,7 @@ export function pageContext(page: PageInfo, f: Filters, now = new Date()): strin
   const chNames = f.allChannels.filter((c) => f.channels.includes(c.key)).map((c) => `${c.name} [${c.key}]`);
   const text = one(page.text, 14_000);
   const selected = one(page.selected, 1500);
+  const picked = (page.picked ?? []).slice(0, 8).map((p) => `<item kind="${KINDS.has(p.kind) ? p.kind : "text"}" label="${one(p.label, 120).replace(/["\n]/g, " ")}">\n${one(p.text, 5000)}\n</item>`);
   return [
     `<page path="${path.replace(/"/g, "")}">`,
     `Page: ${one(page.title, 120) || (known ? known[1].split(":")[0] : path)}`,
@@ -168,6 +188,7 @@ export function pageContext(page: PageInfo, f: Filters, now = new Date()): strin
     `Attribution: ${f.model} model, ${f.window}-day window`,
     text ? `Text on the page:\n<page_text>\n${text}\n</page_text>` : "The page text was not captured.",
     selected ? `<selected>\n${selected}\n</selected>` : "",
+    picked.length ? `The owner picked ${picked.length === 1 ? "this piece" : "these pieces"} of the page to ask about:\n<picked>\n${picked.join("\n")}\n</picked>` : "",
     `</page>`,
   ].filter(Boolean).join("\n");
 }
