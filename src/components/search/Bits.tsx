@@ -48,15 +48,24 @@ export function Facts({ rows }: { rows: [string, React.ReactNode][] }) {
 }
 
 /** A plus/minus ledger: what came in, what went out, what is left. */
-export function Ledger({ rows }: { rows: { label: string; value: number | null; hint?: React.ReactNode; kind?: "plus" | "minus" | "total" | "plain"; missing?: string }[] }) {
+// A "minus" row takes money off, so a positive value shows as "−$5.00"; a negative one
+// (a return that gives money back, say) adds, and shows as "+$4.95".
+export function ledgerMoney(v: number, kind?: string) {
   const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+  if (Math.abs(v) < 0.005) return usd.format(0);
+  if (kind === "minus") return `${v > 0 ? "−" : "+"}${usd.format(Math.abs(v))}`;
+  return usd.format(v);
+}
+const money = ledgerMoney;
+
+export function Ledger({ rows }: { rows: { label: string; value: number | null; hint?: React.ReactNode; kind?: "plus" | "minus" | "total" | "plain"; missing?: string }[] }) {
   return (
     <table className="rec-ledger">
       <tbody>
         {rows.map((r) => (
           <tr key={r.label} className={r.kind === "total" ? "total" : undefined}>
             <td>{r.label}{r.hint && <span className="muted ml-2 text-xs">{r.hint}</span>}</td>
-            <td className="num">{r.value == null ? <span className="text-[var(--bad-text)]">{r.missing ?? "missing"}</span> : `${r.kind === "minus" && r.value !== 0 ? "−" : ""}${usd.format(Math.abs(r.value) < 0.005 ? 0 : r.kind === "minus" ? Math.abs(r.value) : r.value)}`}</td>
+            <td className="num">{r.value == null ? <span className="text-[var(--bad-text)]">{r.missing ?? "missing"}</span> : money(r.value, r.kind)}</td>
           </tr>
         ))}
       </tbody>

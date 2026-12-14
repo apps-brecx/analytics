@@ -18,6 +18,7 @@ import { liveCosts } from "./costs";
 import { finishOrder } from "./order";
 import { live } from "./state";
 import { ensureWebhooks } from "./webhooks";
+import { searchIndexPass } from "../search-index";
 
 const MIN = 60_000;
 const every = (name: string, fallbackMin: number) => (Number(process.env[`LIVE_${name}_MIN`]) || fallbackMin) * MIN;
@@ -112,6 +113,7 @@ const TASKS: Task[] = [
   { name: "products", everyMs: every("PRODUCTS", 5), firstMs: 105_000, run: products },
   { name: "klaviyo", everyMs: every("KLAVIYO", 15), firstMs: 135_000, run: klaviyo },
   { name: "veeqo", everyMs: every("VEEQO", 5), firstMs: 165_000, run: veeqo },
+  { name: "search-index", everyMs: every("SEARCH", 5), firstMs: 20_000, run: () => searchIndexPass() },
 ];
 
 async function runTask(t: Task) {
