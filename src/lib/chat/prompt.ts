@@ -17,7 +17,7 @@ const PAGES: [string, string][] = [
   ["/live", "Live now: today so far, visitors on the site now, latest orders"],
   ["/attribution", "Who gets credit (attribution): credited revenue by channel, campaign, ad set and ad next to spend and platform claims; model comparison; post-purchase survey"],
   ["/journeys", "Customer paths: the paths of visits that led to each order"],
-  ["/site", "Website: sessions, friction, funnel, with tabs for recordings (/site/sessions), visitors (/site/visitors), heat maps (/site/heatmaps), friction (/site/friction) and speed (/site/speed)"],
+  ["/site", "Website: sessions, friction, funnel, with tabs for recordings (/site/sessions), visitors (/site/visitors), heat maps (/site/heatmaps), and problems: rage clicks, errors and speed (/site/friction)"],
   ["/insights", "Alerts: daily summary, alerts (unusual moves), funnel leaks"],
   ["/products", "Products: sales, cost, views and add-to-cart by product; bought together"],
   ["/customers", "Customers: new vs returning, cohorts, lifetime value, RFM segments"],

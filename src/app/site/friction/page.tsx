@@ -6,6 +6,7 @@ import { getFilters, qs } from "@/lib/filters";
 import { clock, deviceOf, elementLabel, rate } from "@/lib/site/common";
 import { errorGroups, frictionDaily, frictionGroups, overview } from "@/lib/site/queries";
 import { InfoTip } from "@/components/ui/InfoTip";
+import { SpeedSection } from "@/components/site/SpeedSection";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -51,12 +52,19 @@ export default async function Friction({ searchParams }: { searchParams: SP }) {
   };
 
   return (
-    <Shell path="/site" sp={searchParams}>
+    <Shell path="/site/friction" sp={searchParams}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="page">Rage clicks, dead clicks and errors</h1>
+        <h1 className="page">Problems</h1>
         <span className="muted text-sm">{f.range.from} to {f.range.to}</span>
       </div>
       <SiteTabs f={f} active="/site/friction" device={device} />
+      <div className="muted flex flex-wrap gap-x-3 text-sm">
+        <span>Jump to:</span>
+        <a className="underline" href="#rage">Rage clicks</a>
+        <a className="underline" href="#dead">Dead clicks</a>
+        <a className="underline" href="#errors">Script errors</a>
+        <a className="underline" href="#speed">Speed</a>
+      </div>
       {!o.sessions ? <Empty title="No visits recorded for these dates" /> : (
         <>
           <section className="kpis grid-cols-2 lg:grid-cols-4">
@@ -73,19 +81,19 @@ export default async function Friction({ searchParams }: { searchParams: SP }) {
             </section>
           )}
 
-          <section>
+          <section id="rage" className="scroll-mt-20">
             <h2 className="section mb-1">Rage clicks: people hammering the same spot<InfoTip term="rageClicks" /></h2>
             <p className="muted mb-3 text-sm">Three or more fast clicks on one spot while the page does nothing, or five or more in a row. Usually a button that is slow, broken or confusing.</p>
             {rage.length ? <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">{rage.slice(0, 18).map(card)}</div> : <Empty title="No rage clicks in these dates" />}
           </section>
 
-          <section>
+          <section id="dead" className="scroll-mt-20">
             <h2 className="section mb-1">Dead clicks: looks clickable, does nothing<InfoTip term="deadClicks" /></h2>
             <p className="muted mb-3 text-sm">Someone clicked a button, link, image or anything with a hand cursor, and the page did not change, load or scroll. Often images people expect to zoom, labels that look like buttons, or broken links.</p>
             {dead.length ? <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">{dead.slice(0, 18).map(card)}</div> : <Empty title="No dead clicks in these dates" />}
           </section>
 
-          <section id="errors" className="card overflow-x-auto p-4">
+          <section id="errors" className="card scroll-mt-20 overflow-x-auto p-4">
             <h2 className="section mb-1">Script errors on the site<InfoTip term="scriptErrors" /></h2>
             <p className="muted mb-3 text-sm">Pieces of the page that failed to run in the visitor&apos;s browser. The bar is the share of all visits that hit it.</p>
             <table className="data">
@@ -113,6 +121,7 @@ export default async function Friction({ searchParams }: { searchParams: SP }) {
           <Note>Rage and dead clicks recorded before this update used a looser rule (any three fast clicks; any click on plain text), so older days read higher. Positions on the page and &quot;got no reaction&quot; only exist for clicks after the update.</Note>
         </>
       )}
+      <SpeedSection f={f} device={device} />
     </Shell>
   );
 }

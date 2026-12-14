@@ -21,7 +21,7 @@ export const NAV_MAIN: NavSection[] = [
   { href: "/marketing", label: "Marketing", icon: "channels", subs: [["/marketing", "Channels"], ["/creative", "Ads"], ["/email", "Email & SMS"], ["/journeys", "Customer paths"], ["/attribution", "Who gets credit"]] },
   { href: "/products", label: "Products", icon: "products" },
   { href: "/customers", label: "Customers", icon: "customers", subs: [["/customers", "Overview"], ["/customers/ltv", "Lifetime value"], ["/customers/reorder", "Due to reorder"]] },
-  { href: "/site", label: "Website", icon: "site", subs: [["/site", "Overview"], ["/site/sessions", "Recordings"], ["/site/visitors", "Visitors"], ["/site/heatmaps", "Heat maps"], ["/site/friction", "Rage clicks and errors"], ["/site/speed", "Speed"], ["/funnel", "Funnel details"]] },
+  { href: "/site", label: "Website", icon: "site", subs: [["/site", "Overview"], ["/site/sessions", "Recordings"], ["/site/visitors", "Visitors"], ["/site/heatmaps", "Heat maps"], ["/site/friction", "Problems"], ["/funnel", "Funnel details"]] },
 ];
 export const NAV_SETUP: NavSection[] = [
   { href: "/costs", label: "Costs", icon: "costs" },
