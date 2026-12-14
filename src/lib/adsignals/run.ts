@@ -8,6 +8,7 @@ import { AUDIENCE_CHANNELS, getConfig, type AdSignalsConfig } from "./config";
 import { refreshPrivacy } from "./privacy";
 import { diff, members, preview, SEGMENTS, type SegmentKey } from "./segments";
 import { ensureMetaAudience, metaAdd, metaRemove, metaSendPurchases, type MetaPurchase } from "./meta";
+import { rememberGoogleRequests } from "../lift/platforms";
 import { ensureUserList, googleAudienceChange, googleSendPurchases, googleSession, type Purchase } from "./google";
 
 type Sender = {
@@ -80,7 +81,8 @@ async function googlePurchases(cfg: AdSignalsConfig) {
   const rows: (Purchase & { orderId: string })[] = (await ordersToSend("google")).filter((r) => r.h || r.gclid).map((r) => ({
     orderId: r.id, transactionId: cfg.googleTxid === "name" ? r.name.replace(/^#/, "") : r.id, at: r.at,
     value: cfg.googleValue === "total" ? r.total : r.subtotal, emailHash: r.h, gclid: r.gclid }));
-  if (rows.length) await googleSendPurchases(c, token, c.customerIds[0], cfg.googleAction, rows);
+  const requests = rows.length ? await googleSendPurchases(c, token, c.customerIds[0], cfg.googleAction, rows) : [];
+  await rememberGoogleRequests(requests).catch((e) => console.error("rememberGoogleRequests", e));
   await markSent("google", rows.map((r) => r.orderId));
   return { sent: rows.length, withClickId: rows.filter((r) => r.gclid).length };
 }

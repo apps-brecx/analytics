@@ -24,17 +24,17 @@ const KIND_NAME: Record<Pick["kind"], string> = { card: "Card", chart: "Chart", 
 
 // Kept in step with MODELS, EFFORTS and SPEEDS in lib/chat/run.ts. "fast" is Opus 5.5 in fast mode.
 const MODEL_OPTIONS: Option[] = [
-  { value: "fast", label: "Opus 5.5 Fast", hint: "Default. Same model, writes up to 2.5x faster. Twice the cost." },
-  { value: "opus", label: "Opus 5.5", hint: "Standard speed, half the cost of Fast." },
-  { value: "fable", label: "Fable 5.2", hint: "Most capable, for hard deep dives. Slowest, about twice the cost of Opus 5.5." },
+  { value: "fast", label: "Opus 5.5 Fast" },
+  { value: "opus", label: "Opus 5.5" },
+  { value: "fable", label: "Fable 5.2" },
 ];
 const asSent = (model: string) => (model === "fast" ? { model: "opus", speed: "fast" } : { model, speed: "standard" });
 const EFFORT_OPTIONS: Option[] = [
-  { value: "low", label: "Low", hint: "Quickest and cheapest. Fine for simple lookups." },
-  { value: "medium", label: "Medium", hint: "Default. A good balance for most questions." },
-  { value: "high", label: "High", hint: "Checks more and digs further. Slower, costs more." },
-  { value: "xhigh", label: "Extra high", hint: "For tricky questions that need many lookups." },
-  { value: "max", label: "Max", hint: "Most thorough. Slowest and most expensive." },
+  { value: "low", label: "Low" },
+  { value: "medium", label: "Medium" },
+  { value: "high", label: "High" },
+  { value: "xhigh", label: "Extra high" },
+  { value: "max", label: "Max" },
 ];
 const DEFAULT_PREFS: Prefs = { model: "fast", effort: "medium" };
 

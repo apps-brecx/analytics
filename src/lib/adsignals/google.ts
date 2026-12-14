@@ -144,6 +144,13 @@ export function purchaseBody(c: GCreds, cid: string, actionId: string, rows: Pur
   };
 }
 
+/** Sends the purchases; returns Google's request id per batch so the result can be read back (lib/lift/platforms.ts). */
 export async function googleSendPurchases(c: GCreds, token: string, cid: string, actionId: string, rows: Purchase[]) {
-  for (let i = 0; i < rows.length; i += DM_EVENT_BATCH) await dm(c, cid, "events:ingest", token, purchaseBody(c, cid, actionId, rows.slice(i, i + DM_EVENT_BATCH)));
+  const ids: { requestId: string; sent: number }[] = [];
+  for (let i = 0; i < rows.length; i += DM_EVENT_BATCH) {
+    const batch = rows.slice(i, i + DM_EVENT_BATCH);
+    const j = await dm(c, cid, "events:ingest", token, purchaseBody(c, cid, actionId, batch));
+    if (j.requestId) ids.push({ requestId: j.requestId, sent: batch.length });
+  }
+  return ids;
 }
