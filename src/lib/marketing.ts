@@ -6,6 +6,7 @@ import { prisma } from "./db";
 import { eachDay, utcBounds, type Range } from "./tz";
 import { HUMAN, dayOf } from "./site/common";
 import { classifyLanding } from "./channels";
+import { impactPartnerByOrder, impactPartnerNames } from "./integrations/impact";
 import { CHANNEL_PAGES, adIdsFromUrl, nameKey, sourceOf, type ChannelPage, type Source, type Visit } from "./marketing-links";
 import type { ShopifyVisit, ShopifyVisits } from "./integrations/shopify";
 
@@ -39,10 +40,10 @@ export async function channelOverview(page: ChannelPage, o: Opts) {
        WHERE c.model = ${o.model} AND c.window = ${o.window} AND c.channel = ${page.channel}
          AND o."processedAt" >= ${b.gte} AND o."processedAt" < ${b.lt} AND o."cancelledAt" IS NULL ${salesCh(o.channels)}
        GROUP BY 1`,
-    page.platform ? prisma.$queryRaw<Row[]>`
+    (page.platform || page.kind === "affiliate") ? prisma.$queryRaw<Row[]>`
       SELECT to_char(s.date, 'YYYY-MM-DD') AS day, SUM(s.spend)::float8 spend, SUM(s.impressions)::float8 impressions, SUM(s.clicks)::float8 clicks,
              SUM(s."platPurchases")::float8 purchases, SUM(s."platValue")::float8 value, SUM(s."platValueView")::float8 "viewValue", COUNT(s."platValueView")::int "viewRows"
-        FROM "AdStatDaily" s WHERE s.platform = ${page.platform} AND s.date >= ${from} AND s.date <= ${to} GROUP BY 1` : Promise.resolve([] as Row[]),
+        FROM "AdStatDaily" s WHERE s.platform = ${page.platform ?? "impact"} AND s.date >= ${from} AND s.date <= ${to} GROUP BY 1` : Promise.resolve([] as Row[]),
     prisma.manualSpend.groupBy({ by: ["date"], where: { channel: page.channel, date: { gte: from, lte: to } }, _sum: { amount: true } }),
     page.kind === "email" ? prisma.emailStatDaily.groupBy({ by: ["date"], where: { channel: page.channel, date: { gte: from, lte: to } }, _sum: { platRevenue: true, platOrders: true, recipients: true, clicks: true } }) : Promise.resolve([]),
     prisma.$queryRaw<Row[]>`
@@ -84,7 +85,7 @@ export async function allChannels(o: Opts) {
     prisma.$queryRaw<Row[]>`SELECT s.channel, COUNT(*)::int visits FROM "WebSession" s WHERE s."startedAt" >= ${b.gte} AND s."startedAt" < ${b.lt} AND ${HUMAN} GROUP BY 1`,
   ]);
   return CHANNEL_PAGES.map((p) => {
-    const c = credit.find((r) => r.channel === p.channel), a = p.platform ? ads.find((r) => r.platform === p.platform) : undefined;
+    const c = credit.find((r) => r.channel === p.channel), a = p.platform ? ads.find((r) => r.platform === p.platform) : p.kind === "affiliate" ? ads.find((r) => r.platform === "impact") : undefined;
     const m = manual.find((r) => r.channel === p.channel);
     return { page: p, orders: n(c?.orders), newOrders: n(c?.newOrders), revenue: n(c?.revenue), profit: n(c?.profit), spend: n(a?._sum.spend) + n(m?._sum.amount), platValue: n(a?._sum.platValue), visits: n(visits.find((r) => r.channel === p.channel)?.visits) };
   }).filter((r) => r.orders || r.spend || r.visits);
@@ -165,10 +166,10 @@ async function visitsFor(orders: { id: string; processedAt: Date; visitorId: str
   return out;
 }
 
-/** Partner names typed on the page (Impact gives ids only in links). */
+/** Partner names: the ones Impact reports, overridden by names typed on the page (Impact's links carry only the number). */
 export async function sourceNames(): Promise<Record<string, string>> {
-  const s = await prisma.setting.findUnique({ where: { key: "source_names" } });
-  return (s?.value ?? {}) as Record<string, string>;
+  const [s, fromImpact] = await Promise.all([prisma.setting.findUnique({ where: { key: "source_names" } }), impactPartnerNames().catch(() => ({}))]);
+  return { ...fromImpact, ...((s?.value ?? {}) as Record<string, string>) };
 }
 
 /** Every credit for this channel in the dates, with its order and the visit that explains it. */
@@ -198,6 +199,8 @@ export async function channelCredits(page: ChannelPage, o: Opts) {
   }));
 
   const names = await sourceNames();
+  // Impact's own record of which partner it paid for an order beats guessing from the link.
+  const impactBy = page.kind === "affiliate" ? await impactPartnerByOrder(ids).catch(() => new Map()) : new Map();
   const ents = page.platform ? await prisma.adEntity.findMany({ where: { platform: page.platform }, select: { id: true, externalId: true, level: true, name: true, status: true, campaignId: true, adsetId: true, thumbnail: true } }) : [];
   const byExt = new Map(ents.map((e) => [`${e.level}:${e.externalId}`, e]));
   const campByName = new Map<string, (typeof ents)[number]>();
@@ -219,7 +222,10 @@ export async function channelCredits(page: ChannelPage, o: Opts) {
       if (!adsetId && ad?.adsetId) adsetId = ad.adsetId;
       if (!campaignId && !campaignText) campaignId = ad?.campaignId ?? set?.campaignId ?? null;
     }
-    return { orderId, weight: n(r.w), revenue: n(r.rev), profit: n(r.profit), isNew: Boolean(r.isNew), campaignId, adsetId, adId, campaignText, source: sourceOf(page.channel, info?.visit ?? null, names) };
+    let source = sourceOf(page.channel, info?.visit ?? null, names);
+    const paid = impactBy.get(orderId);
+    if (paid && source.key.startsWith("impact:")) source = { key: `impact:${paid.partnerId}`, label: names[`impact:${paid.partnerId}`] ?? paid.partnerName ?? `Impact partner ${paid.partnerId}`, group: "Impact", note: source.note };
+    return { orderId, weight: n(r.w), revenue: n(r.rev), profit: n(r.profit), isNew: Boolean(r.isNew), campaignId, adsetId, adId, campaignText, source };
   });
   return { credits, orders, ents, capped };
 }

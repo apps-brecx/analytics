@@ -3,10 +3,10 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { env, getConn, saveConn, type Meta, type Secrets } from "./store";
-import { hubCreds, klaviyoAuth, shopifyCreds, googleCreds, metaCreds, tiktokCreds, anthropicKey, veeqoKey } from "./creds";
+import { hubCreds, klaviyoAuth, shopifyCreds, googleCreds, metaCreds, tiktokCreds, anthropicKey, veeqoKey, impactCreds } from "./creds";
 import { GOOGLE_ADS_BASE, googleAccessToken, googleAdsError, googleHeaders } from "../integrations/google";
 
-export type ProviderId = "shopify" | "meta" | "google" | "tiktok" | "klaviyo" | "veeqo" | "anthropic" | "inventory_hub";
+export type ProviderId = "shopify" | "meta" | "google" | "tiktok" | "klaviyo" | "veeqo" | "impact" | "anthropic" | "inventory_hub";
 
 export const SHOPIFY_SCOPES = "read_orders,read_all_orders,read_products,read_customers,read_reports,read_analytics";
 const META_V = process.env.META_API_VERSION || "v26.0";
@@ -113,6 +113,21 @@ export const PROVIDERS: Provider[] = [
     keep: [],
   },
   {
+    // Impact has no sign-in button for a brand's own reports; its API takes the account's SID and a token, pasted once.
+    id: "impact", name: "Impact (affiliates)", brings: "Commission paid to each partner, per order, and partner names", oauth: false,
+    fields: [
+      { key: "accountSid", label: "Account SID", placeholder: "IR..." },
+      { key: "authToken", label: "Auth Token", secret: true },
+    ],
+    setup: [
+      "In Impact open Settings, then API (under Technical).",
+      "Copy the Account SID, and the Auth Token (a read-only token if Impact offers one).",
+      "Paste both here and press Connect Impact.",
+    ],
+    setupLink: { href: "https://app.impact.com", label: "Open Impact" },
+    keep: [],
+  },
+  {
     id: "anthropic", name: "AI analyst (Claude)", brings: "Daily digest and questions", oauth: false,
     fields: [{ key: "apiKey", label: "Claude API key", secret: true, placeholder: "sk-ant-..." }],
     setup: ["In the Claude Console: Settings, API keys, Create key. Paste it here."],
@@ -132,7 +147,7 @@ export const PROVIDERS: Provider[] = [
 
 export const provider = (id: string) => PROVIDERS.find((p) => p.id === id);
 /** Platforms Meilech connects with a button. The rest are run by us behind the scenes. */
-export const USER_FACING: ProviderId[] = ["shopify", "meta", "google", "tiktok", "klaviyo", "veeqo"];
+export const USER_FACING: ProviderId[] = ["shopify", "meta", "google", "tiktok", "klaviyo", "veeqo", "impact"];
 
 const APP_ENV: Record<string, [string, string]> = {
   shopify: ["SHOPIFY_CLIENT_ID", "SHOPIFY_CLIENT_SECRET"],
@@ -352,6 +367,11 @@ export async function check(id: ProviderId): Promise<void> {
       if (!key) throw new Error("Paste the Veeqo API key");
       const { veeqoCheck } = await import("../integrations/veeqo");
       who = (await veeqoCheck(key)).who ?? undefined;
+    } else if (id === "impact") {
+      const c = await impactCreds();
+      if (!c.sid || !c.token) throw new Error("Paste the Account SID and Auth Token");
+      const { impactCheck } = await import("../integrations/impact");
+      who = (await impactCheck(c)).who ?? undefined;
     } else if (id === "inventory_hub") {
       const { url, apiKey } = await hubCreds();
       if (!/^https?:\/\//.test(url)) throw new Error("The address should start with https://");

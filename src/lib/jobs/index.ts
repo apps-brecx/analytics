@@ -7,6 +7,8 @@ import { rebuildCustomers, shopifyGql, shopifySessionsByDay, syncOrders, syncPro
 import { syncMeta } from "../integrations/meta";
 import { syncGoogle } from "../integrations/google";
 import { syncTikTok } from "../integrations/tiktok";
+import { syncImpact } from "../integrations/impact";
+import { impactCreds } from "../connect/creds";
 import { syncKlaviyo } from "../integrations/klaviyo";
 import { prisma } from "../db";
 import { backfillUnitCosts, syncShippingCosts, syncUnitCosts } from "../integrations/inventoryHub";
@@ -88,9 +90,11 @@ export const JOBS = {
   ads: { every: "hourly", run: async (a: string[]) => {
     const to = todayKey(); const from = a[0] || addDayKey(to, -6);
     const out: Record<string, unknown> = {};
-    for (const [name, fn] of [["meta", syncMeta], ["google", syncGoogle], ["tiktok", syncTikTok]] as const) {
+    // Impact commissions: actions are approved or reversed for weeks after the sale, so re-read 60 days.
+    const impactOn = await impactCreds().then((c) => Boolean(c.sid && c.token));
+    for (const [name, fn] of [["meta", syncMeta], ["google", syncGoogle], ["tiktok", syncTikTok], ...(impactOn ? [["impact", syncImpact] as const] : [])] as const) {
       try {
-        out[name] = await fn(from, to);
+        out[name] = await fn(name === "impact" && !a[0] ? addDayKey(to, -59) : from, to);
         // First successful sync after connecting: load 13 months of history once.
         // A version suffix reloads a platform's history once when what we store changes
         // (Google v2: purchases only, on the day of purchase).
