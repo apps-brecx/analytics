@@ -7,6 +7,7 @@ import { CustomerTabs, Seg } from "@/components/customers/Tabs";
 import { getFilters, qs } from "@/lib/filters";
 import { fmt } from "@/lib/format";
 import { LTV_COHORTS, LTV_DIMS, LTV_WINDOWS, ltvBySource, type LtvCohort, type LtvDim, type LtvWindow } from "@/lib/ltv";
+import { InfoTip } from "@/components/ui/InfoTip";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -46,21 +47,21 @@ export default async function LtvPage({ searchParams }: { searchParams: SP }) {
       )}
 
       <section className="kpis grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
-        <Stat label="New customers counted" v={fmt(t.customers, "int")} hint={`first order at least ${win} days ago`} />
-        <Stat label="First order" v={fmt(rate(t.firstNet, t.customers), "money")} hint="net sales, average" />
-        <Stat label={`Sales by day ${win}`} v={fmt(rate(t.value, t.customers), "money")} hint="per customer, first order included" />
-        <Stat label={`Profit by day ${win}`} v={fmt(rate(t.profit, t.customers), "money")} hint="before ad spend" />
-        <Stat label={`Ordered again by day ${win}`} v={fmt(rate(t.repeaters, t.customers), "pct")} hint={`${fmt(t.repeaters, "int")} customers`} />
-        <Stat label="Value vs first order" v={fmt(rate(t.value, t.firstNet), "ratio")} hint={`sales by day ${win} ÷ first order`} />
+        <Stat label="New customers counted" v={fmt(t.customers, "int")} hint={`first order at least ${win} days ago`} info="ltvCustomers" />
+        <Stat label="First order" v={fmt(rate(t.firstNet, t.customers), "money")} hint="net sales, average" info="ltvFirstOrder" />
+        <Stat label={`Sales by day ${win}`} v={fmt(rate(t.value, t.customers), "money")} hint="per customer, first order included" info="ltvSales" infoExtra={`Here N = ${win} days.`} />
+        <Stat label={`Profit by day ${win}`} v={fmt(rate(t.profit, t.customers), "money")} hint="before ad spend" info="ltvProfit" infoExtra={`Here N = ${win} days.`} />
+        <Stat label={`Ordered again by day ${win}`} v={fmt(rate(t.repeaters, t.customers), "pct")} hint={`${fmt(t.repeaters, "int")} customers`} info="ltvRepeat" infoExtra={`Window: ${win} days from the first order.`} />
+        <Stat label="Value vs first order" v={fmt(rate(t.value, t.firstNet), "ratio")} hint={`sales by day ${win} ÷ first order`} info="ltvMultiple" />
       </section>
 
       <Panel title={<span className="flex flex-wrap items-center gap-2">Group new customers by
         <Seg label="Group by" options={Object.entries(LTV_DIMS).map(([k, l]) => [k, l])} on={by} href={(v) => link({ by: v === "source" ? null : v })} /></span>}>
         <table className="data">
           <thead><tr>
-            <th>{LTV_DIMS[by]}</th><th className="num">New customers</th><th className="num">First order</th>
-            <th className="num">Sales by day {win}</th><th className="num">Profit by day {win}</th><th className="num">Ordered again</th><th className="num">Orders each</th>
-            <th className="num">vs first order</th>{showCac && <th className="num" title="Ad spend on that platform ÷ new customers whose first visit came from its ads, over the same days">Ad spend per new customer</th>}
+            <th>{LTV_DIMS[by]}</th><th className="num">New customers<InfoTip term="ltvCustomers" /></th><th className="num">First order<InfoTip term="ltvFirstOrder" /></th>
+            <th className="num">Sales by day {win}<InfoTip term="ltvSales" /></th><th className="num">Profit by day {win}<InfoTip term="ltvProfit" /></th><th className="num">Ordered again<InfoTip term="ltvRepeat" /></th><th className="num">Orders each<InfoTip term="ltvOrdersEach" /></th>
+            <th className="num">vs first order<InfoTip term="ltvMultiple" /></th>{showCac && <th className="num">Ad spend per new customer<InfoTip term="ltvCac" /></th>}
           </tr></thead>
           <tbody>
             {r.groups.map((g) => (

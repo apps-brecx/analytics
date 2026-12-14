@@ -17,6 +17,7 @@ import { channelLabel, classifyLanding } from "@/lib/channels";
 import { FUNNEL } from "@/lib/events";
 import { fmt } from "@/lib/format";
 import { STORE_TZ } from "@/lib/tz";
+import { InfoTip } from "@/components/ui/InfoTip";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -73,15 +74,15 @@ export default async function Journeys({ searchParams }: { searchParams: SP }) {
       </div>
 
       <section className="kpis grid-cols-2 md:grid-cols-5">
-        <Stat label="Orders with a journey" v={fmt(s.withTouches, "int")} hint={unseen ? `${fmt(unseen, "int")} orders the pixel did not see` : undefined} />
-        <Stat label="Touchpoints per order" v={s.avgTouches.toFixed(1)} />
-        <Stat label="Days from first touch" v={s.avgDays.toFixed(1)} />
-        <Stat label="Bought on first touch" v={fmt(s.singleTouchShare, "pct")} />
-        <Stat label="Distinct paths" v={fmt(s.top.length, "int")} />
+        <Stat label="Orders with a journey" v={fmt(s.withTouches, "int")} hint={unseen ? `${fmt(unseen, "int")} orders the pixel did not see` : undefined} info="ordersWithJourney" />
+        <Stat label="Touchpoints per order" v={s.avgTouches.toFixed(1)} info="touchpointsPerOrder" />
+        <Stat label="Days from first touch" v={s.avgDays.toFixed(1)} info="daysFromFirstTouch" />
+        <Stat label="Bought on first touch" v={fmt(s.singleTouchShare, "pct")} info="boughtOnFirstTouch" />
+        <Stat label="Distinct paths" v={fmt(s.top.length, "int")} info="distinctPaths" />
       </section>
 
       <section className="card overflow-x-auto p-4">
-        <h2 className="section mb-2">Most common paths to purchase</h2>
+        <h2 className="section mb-2">Most common paths to purchase<InfoTip term="paths" /></h2>
         <table className="data">
           <thead><tr><th>Path (repeats merged; click a channel to open it, or the order count to see the orders)</th><th className="num">Orders</th><th className="num">Share</th><th className="num">Revenue</th><th className="num">AOV</th><th className="num">New customers</th><th className="num">Avg days</th></tr></thead>
           <tbody>
@@ -103,7 +104,7 @@ export default async function Journeys({ searchParams }: { searchParams: SP }) {
 
       <div className="grid gap-6 xl:grid-cols-2">
         <section className="card overflow-x-auto p-4">
-          <h2 className="section mb-1">Who starts journeys and who closes them</h2>
+          <h2 className="section mb-1">Who starts journeys and who closes them<InfoTip term="firstLast" /></h2>
           <p className="muted mb-2 text-xs">Rows: first touch. Columns: last touch before buying. Click a number to see those orders.</p>
           <table className="data">
             <thead><tr><th>First \ Last</th>{lastChannels.map((l) => <th key={l} className="num"><ChannelLink channel={l} keep={keep} /></th>)}</tr></thead>
@@ -125,7 +126,7 @@ export default async function Journeys({ searchParams }: { searchParams: SP }) {
           </table>
         </section>
         <section className="card p-4">
-          <h2 className="section mb-2">Touchpoints before buying</h2>
+          <h2 className="section mb-2">Touchpoints before buying<InfoTip label="Touchpoints before buying" text="Orders with a journey, grouped by how many tracked visits came before the order (in the click window)." /></h2>
           <BarChart data={s.lengths} x="touches" y="orders" label="Orders" />
         </section>
       </div>
@@ -242,7 +243,7 @@ async function Timeline({ sp, orderId, visitorId, back }: { sp: SP; orderId: str
           <Panel title="Items" pad>
             <ul className="space-y-1 text-sm">{o.lines.map((l) => <li key={l.id}>{l.quantity} × <Link className="rec-link" href={productHref(l)}>{l.title}</Link>{l.variant ? <span className="muted"> · {l.variant}</span> : ""}</li>)}</ul>
           </Panel>
-          <Panel title="Credit for this order" right={<span>House model, 30-day window</span>} pad>
+          <Panel title={<>Credit for this order<InfoTip label="House model credit" text="How this order is shared between the channels clicked in the 30 days before it, by the House model. The shares add up to 100%." /></>} right={<span>House model, 30-day window</span>} pad>
             <ul className="space-y-1 text-sm">{o.credits.sort((a, b) => b.weight - a.weight).map((c) => <li key={c.id} className="flex flex-wrap items-baseline gap-x-1"><ChannelLink channel={c.channel} keep={keep} /><SourceBits x={lastSource.get(c.channel)} /><span className="-ml-1">: {fmt(c.weight, "pct")}</span> <span className="muted">({fmt(Number(c.revenue), "money")})</span></li>)}</ul>
             {!o.credits.length && <div className="muted text-sm">Not credited yet.</div>}
           </Panel>

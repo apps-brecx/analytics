@@ -55,12 +55,12 @@ export default async function CustomerPage({ params, searchParams }: { params: {
       </div>
 
       <section className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        <Tile label="Orders" value={fmt(t.orders, "int")} sub={t.first ? `first on ${dateShort(t.first)}` : undefined} />
-        <Tile label="Lifetime net sales" value={usd(t.net)} sub={t.orders ? `${usd(t.net / t.orders)} per order` : undefined} />
-        <Tile label="Lifetime profit" value={usd(t.profit)} sub="before ad spend and overheads" />
-        <Tile label="Items bought" value={fmt(t.units, "int")} sub={t.discounts ? `${usd(t.discounts)} in discounts` : "never used a discount"} />
-        <Tile label="Last order" value={sinceLast == null ? "–" : sinceLast === 0 ? "Today" : `${sinceLast} days ago`} sub={avgGap ? `orders every ${Math.round(avgGap)} days on average` : undefined} />
-        <Tile label="First came from" value={d.firstChannel ? channelLabel(d.firstChannel) : "Unknown"} sub="credit on their first order" href={d.firstChannel ? channelHref(d.firstChannel) ?? undefined : undefined} />
+        <Tile label="Orders" infoText="Orders this customer placed that were not cancelled, on every sales channel, all time." value={fmt(t.orders, "int")} sub={t.first ? `first on ${dateShort(t.first)}` : undefined} />
+        <Tile label="Lifetime net sales" info="lifetimeNet" value={usd(t.net)} sub={t.orders ? `${usd(t.net / t.orders)} per order` : undefined} />
+        <Tile label="Lifetime profit" info="lifetimeProfit" value={usd(t.profit)} sub="before ad spend and overheads" />
+        <Tile label="Items bought" infoText="Units on all their orders that were not cancelled. Below it, the total discount they got." value={fmt(t.units, "int")} sub={t.discounts ? `${usd(t.discounts)} in discounts` : "never used a discount"} />
+        <Tile label="Last order" infoText="Days since their latest order. Below it, the average gap between their orders." value={sinceLast == null ? "–" : sinceLast === 0 ? "Today" : `${sinceLast} days ago`} sub={avgGap ? `orders every ${Math.round(avgGap)} days on average` : undefined} />
+        <Tile label="First came from" info="firstCameFrom" value={d.firstChannel ? channelLabel(d.firstChannel) : "Unknown"} sub="credit on their first order" href={d.firstChannel ? channelHref(d.firstChannel) ?? undefined : undefined} />
       </section>
 
       <div className="grid gap-6 xl:grid-cols-3">
