@@ -91,7 +91,7 @@ export function GlobalSearch({ pages, fetcher = defaultFetch, go, compact = fals
     }
     for (const g of groups) for (const h of g.hits) out.push({ key: `${h.kind}:${h.id}`, href: h.href, node: <HitBody hit={h} /> });
     for (const [href, label] of pageHits) out.push({ key: `p:${href}`, href, node: <RowBody icon="page" title={label} sub="Dashboard page" /> });
-    if (groups.length) out.push({ key: "all", href: `/search?q=${encodeURIComponent(term)}`, node: <span className="srch-all">See all {res?.count.toLocaleString() ?? ""} results for &ldquo;{term}&rdquo;</span> });
+    if (groups.length) out.push({ key: "all", href: `/search?q=${encodeURIComponent(term)}`, node: <span className="srch-all">{(res?.count ?? 0) > 1 ? `See all ${res!.count.toLocaleString()} results` : "Open on the results page"} for &ldquo;{term}&rdquo;</span> });
     return out;
   }, [groups, pageHits, past, term, res]);
 
