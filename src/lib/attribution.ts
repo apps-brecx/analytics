@@ -3,6 +3,10 @@
 // The rule that makes this different from ad platforms: for every order and
 // every model, the weights of its touchpoints add up to exactly 1, so total
 // credited revenue always equals real revenue. Nothing is double counted.
+// The one deliberate exception is "triple" (Triple Attribution), which credits
+// the whole order to every channel touched, the way ad platforms count, so it
+// can be held up against their claims. Its totals run above real sales.
+import { MARKETING_CHANNELS } from "./channels";
 
 export type Touch = {
   ts: number;            // ms
@@ -17,17 +21,22 @@ export type Touch = {
 export type Credit = Omit<Touch, "ts" | "isClick"> & { weight: number };
 
 export const WINDOWS = [1, 7, 30, 90];
-export const RULE_MODELS = ["first_click", "last_click", "last_non_direct", "linear", "time_decay", "position"] as const;
-export const ALL_MODELS = [...RULE_MODELS, "markov", "house"] as const;
+export const RULE_MODELS = ["first_click", "last_click", "last_non_direct", "linear", "linear_paid", "time_decay", "position", "triple"] as const;
+// Display order: the models that split each order once, then Triple Attribution, which overlaps.
+export const ALL_MODELS = ["first_click", "last_click", "last_non_direct", "linear", "linear_paid", "time_decay", "position", "markov", "house", "triple"] as const;
 export type Model = (typeof ALL_MODELS)[number];
+/** Models that may credit one order more than once (so their totals are not real sales). */
+export const OVERLAPPING_MODELS: readonly Model[] = ["triple"];
 
 export const MODEL_LABELS: Record<Model, string> = {
   first_click: "First click",
   last_click: "Last click",
   last_non_direct: "Last non-direct click",
   linear: "Linear",
+  linear_paid: "Linear paid",
   time_decay: "Time decay",
   position: "Position based (40/20/40)",
+  triple: "Triple Attribution",
   markov: "Data-driven (Markov)",
   house: "House",
 };
@@ -38,6 +47,8 @@ export const MODEL_HELP: Record<Model, string> = {
   last_click: "All credit goes to the last click before the order, even a direct visit. Shows what closes sales.",
   last_non_direct: "All credit goes to the last click that was not a direct visit, so typing in the site address does not take credit from the ad or email before it.",
   linear: "Credit is split equally across every click before the order.",
+  linear_paid: "Credit is split equally across the paid ad clicks only (Meta, Google, TikTok...). Orders with no ad click are split across their other clicks.",
+  triple: "Each channel the customer clicked gets the whole order, credited to its last ad. Counts like the ad platforms do, so one order can count for several channels and the total is more than real sales.",
   time_decay: "Every click gets credit, and more the closer it was to the order: a click 7 days earlier counts half as much.",
   position: "40% to the first click, 40% to the last, and the other 20% shared by the clicks in between.",
   markov: "Credit by how much sales would drop if the channel were taken out of real customer journeys, including journeys that did not end in an order.",
@@ -55,6 +66,7 @@ export function eligibleTouches(touches: Touch[], orderTs: number, windowDays: n
 }
 
 const DIRECT: Credit = { channel: "direct", weight: 1 };
+const isPaid = (t: Touch) => Boolean((MARKETING_CHANNELS as Record<string, { paid: boolean }>)[t.channel]?.paid);
 
 function toCredit(t: Touch, weight: number): Credit {
   return { channel: t.channel, platform: t.platform ?? null, campaignId: t.campaignId ?? null, adsetId: t.adsetId ?? null, adId: t.adId ?? null, weight };
@@ -82,6 +94,18 @@ export function ruleCredits(model: (typeof RULE_MODELS)[number], touches: Touch[
       return [toCredit(nd ?? t[t.length - 1], 1)];
     }
     case "linear": return mergeCredits(t.map((x) => toCredit(x, 1 / t.length)));
+    case "linear_paid": {
+      const paid = t.filter(isPaid);
+      const use = paid.length ? paid : t;
+      return mergeCredits(use.map((x) => toCredit(x, 1 / use.length)));
+    }
+    case "triple": {
+      // Last touch of each channel gets the full order. Direct only counts when nothing else was clicked.
+      const last = new Map<string, Touch>();
+      for (const x of t) last.set(x.channel, x);
+      if (last.size > 1) last.delete("direct");
+      return [...last.values()].map((x) => toCredit(x, 1));
+    }
     case "time_decay": {
       const w = t.map((x) => Math.pow(0.5, (orderTs - x.ts) / (halfLifeDays * DAY)));
       const s = w.reduce((a, b) => a + b, 0);

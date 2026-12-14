@@ -5,7 +5,7 @@ import { TrendChart } from "@/components/TrendChart";
 import { getFilters, qs } from "@/lib/filters";
 import { CARDS, SECTIONS, adAgg, attributedByChannel, computeTotals, dailySpend, dailyStore } from "@/lib/metrics";
 import { channelLabel } from "@/lib/channels";
-import { MODEL_LABELS } from "@/lib/attribution";
+import { MODEL_LABELS, OVERLAPPING_MODELS } from "@/lib/attribution";
 import { fmt } from "@/lib/format";
 import { prisma } from "@/lib/db";
 
@@ -123,7 +123,10 @@ export default async function Summary({ searchParams }: { searchParams: SP }) {
           </tbody>
         </table>
         <p className="muted mt-2 text-xs">
-          Credited revenue adds up to exactly the real net sales of the selected channels. &quot;Over-claim&quot; is how many times more revenue a platform reports for itself than we credit it.
+          {OVERLAPPING_MODELS.includes(f.model)
+            ? <>{MODEL_LABELS[f.model]} gives the whole order to every channel the customer clicked, like the ad platforms do, so credited revenue adds up to more than real sales. </>
+            : <>Credited revenue adds up to exactly the real net sales of the selected channels. </>}
+          &quot;Over-claim&quot; is how many times more revenue a platform reports for itself than we credit it.
         </p>
       </section>
     </Shell>
