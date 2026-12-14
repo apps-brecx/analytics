@@ -92,17 +92,23 @@ export async function ingest(b: IncomingBatch, meta: { ua: string; country?: str
     const landing = events.find((e) => e.url)?.url ?? "";
     const c = classifyLanding({ url: landing, referrer: events.find((e) => e.ref !== undefined)?.ref ?? null });
     const q = (() => { try { return new URL(landing).searchParams; } catch { return new URLSearchParams(); } })();
-    session = await prisma.webSession.create({ data: {
+    // Two batches of a brand-new session can arrive at the same moment (the page's first send
+    // and a beacon). The second one finds the row the first just made instead of failing.
+    const made = await prisma.webSession.create({ data: {
       id: b.s, visitorId: b.v, startedAt: first.ts, endedAt: first.ts, landingPage: pathOf(landing), referrer: clip(first.ref, 500),
       channel: c.channel, source: c.source, medium: c.medium, campaign: clip(c.campaign, 200), content: clip(c.content, 200), term: clip(c.term, 200),
       clickIdType: c.clickIdType, clickId: clip(c.clickId, 300), adId: clip(q.get("ad_id") || (c.channel === "meta_paid" ? q.get("utm_id") : null), 64),
       device: ua.device, browser: ua.browser, os: ua.os, country: meta.country ?? null, region: meta.region ?? null, isBot: ua.isBot,
       marketing: typeof b.mk === "boolean" ? b.mk : null,
-    } });
+    } }).catch((err: { code?: string }) => {
+      if (err?.code !== "P2002") throw err;
+      return null;
+    });
+    session = made ?? (await prisma.webSession.findUniqueOrThrow({ where: { id: b.s } }));
     // One ad click is one touchpoint: a tab reopened hours later still carries the same
     // gclid/fbclid in its address, which would otherwise count as a second click.
     const repeat = c.clickId ? await prisma.webSession.findFirst({ where: { visitorId: b.v, clickId: c.clickId.slice(0, 300), id: { not: b.s } }, select: { id: true } }) : null;
-    if (!ua.isBot && !repeat) {
+    if (made && !ua.isBot && !repeat) {
       await prisma.touchpoint.create({ data: {
         personKey: b.v, visitorId: b.v, sessionId: b.s, ts: first.ts, channel: c.channel,
         platform: platformOf(c.channel),
