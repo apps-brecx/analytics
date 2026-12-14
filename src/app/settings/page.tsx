@@ -7,7 +7,7 @@ import { PROVIDERS } from "@/lib/connect/providers";
 import { status } from "@/lib/connect/status";
 import { PeopleSettings } from "@/components/shell/PeopleSettings";
 import { currentUser, signinRequired } from "@/lib/users";
-import { googleSigninReady, mailerState } from "@/lib/signin";
+import { googleSigninScope, mailerState } from "@/lib/signin";
 import { saveBoard, saveIncrementality, saveSurvey, saveTargets } from "../actions/settings";
 
 export const dynamic = "force-dynamic";
@@ -22,7 +22,7 @@ export default async function Settings({ searchParams }: { searchParams: SP }) {
     currentUser(),
     signinRequired(),
     mailerState(),
-    googleSigninReady(),
+    googleSigninScope(),
   ]);
   const mailerErr = typeof searchParams.mailer_err === "string" ? searchParams.mailer_err : null;
   const get = <T,>(k: string, d: T) => (settings.find((s) => s.key === k)?.value as T) ?? d;
@@ -40,7 +40,7 @@ export default async function Settings({ searchParams }: { searchParams: SP }) {
         <h2 className="section">People</h2>
         <p className="muted mb-2 text-xs">Everyone on this list can sign in and gets their own remembered dates and home screen. No passwords.</p>
         {mailerErr && <p role="alert" className="mb-2 text-xs text-[var(--bad-text)]">Mailbox not connected: {mailerErr}</p>}
-        <PeopleSettings meId={me?.id ?? null} required={required} mailer={mailer} googleOk={googleOk}
+        <PeopleSettings meId={me?.id ?? null} required={required} mailer={mailer} google={googleOk}
           people={people.map((p) => ({ id: p.id, name: p.name, email: p.email, lastSeen: p.lastSeenAt ? ago(p.lastSeenAt) : "never signed in" }))} />
       </section>
 

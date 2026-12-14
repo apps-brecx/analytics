@@ -7,8 +7,8 @@ type Row = { id: string; name: string; email: string; lastSeen: string };
 type Result = { ok: boolean; error?: string };
 
 /** Settings > People: who can sign in, how codes are emailed, and whether sign-in is required. */
-export function PeopleSettings({ people, meId, required, mailer, googleOk }: {
-  people: Row[]; meId: string | null; required: boolean; mailer: { ready: boolean; from: string | null }; googleOk: boolean;
+export function PeopleSettings({ people, meId, required, mailer, google }: {
+  people: Row[]; meId: string | null; required: boolean; mailer: { ready: boolean; from: string | null }; google: "any" | "syruvia" | "none";
 }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -67,7 +67,7 @@ export function PeopleSettings({ people, meId, required, mailer, googleOk }: {
         <div>
           <div className="font-medium">How people sign in</div>
           <ul className="muted mt-1 space-y-1 text-xs">
-            <li><b className="text-[var(--text-primary)]">Continue with Google</b>: {googleOk ? "on. Works with syruvia.com Google accounts." : "needs Google connected on the Connections page."}</li>
+            <li><b className="text-[var(--text-primary)]">Continue with Google</b>: {google === "any" ? "on. Works with any Google account (Gmail or any company address)." : google === "syruvia" ? "on for syruvia.com Google accounts only, until the sign-in app for every Google account is saved." : "not set up yet."}</li>
             <li><b className="text-[var(--text-primary)]">Email me a code</b>: {mailer.ready ? <>on. Codes are sent from {mailer.from ?? "the connected mailbox"}. <a href="/api/auth/mailer" className="ui-link">Change mailbox</a></> : <>off until a mailbox is connected. <a href="/api/auth/mailer" className="ui-link">Connect a Gmail mailbox</a></>}</li>
           </ul>
         </div>

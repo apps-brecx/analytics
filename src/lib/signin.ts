@@ -3,8 +3,9 @@
 // Google: uses the dashboard's Google Cloud OAuth client (the one Google Ads already uses) unless a separate
 // sign-in client is saved in the Connection row "google_signin". Both send people back to the same address that
 // is already registered with Google (/api/connect/google/callback), so no Google Cloud change is needed.
-// Note: the Ads client's consent screen is "Internal", so its Google button only accepts syruvia.com Google
-// accounts. People with other Google accounts use the email code (or save an "External" sign-in client).
+// The sign-in app "Syruvia Analytics Sign-in" is External (any Google account: Gmail, other company domains) and asks
+// only for name + email, so Google needs no review. Until it is saved, the Ads client's Internal consent screen means
+// only syruvia.com Google accounts can use the button.
 //
 // Email codes are sent through Gmail from a mailbox connected once in Settings > People (Connection row "mailer").
 import { createHash, randomInt } from "node:crypto";
@@ -28,6 +29,12 @@ async function signinClient() {
 export async function googleSigninReady() {
   const c = await signinClient();
   return Boolean(c.clientId && c.clientSecret);
+}
+
+/** "any": the sign-in app accepts every Google account. "syruvia": only the Ads app is there (syruvia.com accounts only). */
+export async function googleSigninScope(): Promise<"any" | "syruvia" | "none"> {
+  const c = await signinClient();
+  return !c.clientId || !c.clientSecret ? "none" : c.own ? "any" : "syruvia";
 }
 
 export async function googleSigninUrl(origin: string, state: string, hint?: string) {
