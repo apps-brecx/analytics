@@ -273,13 +273,13 @@ export function shopifyVisits(j: ShopifyOrder["customerJourneySummary"]): Shopif
  * newest first, in pages of 25, until done or out of time. Orders Shopify has no visits for
  * (marketplaces, drafts) get an empty record so they are not asked for again.
  */
-export async function fillOrderVisits(opts: { days: number; budgetMs?: number }) {
+export async function fillOrderVisits(opts: { days: number; budgetMs?: number; firstOnly?: boolean }) {
   const stop = Date.now() + (opts.budgetMs ?? 8 * 60_000);
   const since = new Date(Date.now() - opts.days * 86_400_000);
   let filled = 0;
   while (Date.now() < stop) {
     const todo = await prisma.order.findMany({
-      where: { processedAt: { gte: since }, visits: { equals: Prisma.AnyNull }, OR: [{ sourceName: "web" }, { landingSite: { not: null } }, { visitorId: { not: null } }] },
+      where: { processedAt: { gte: since }, visits: { equals: Prisma.AnyNull }, ...(opts.firstOnly ? { isFirstOrder: true } : {}), OR: [{ sourceName: "web" }, { landingSite: { not: null } }, { visitorId: { not: null } }] },
       select: { id: true }, orderBy: { processedAt: "desc" }, take: 25,
     });
     if (!todo.length) break;

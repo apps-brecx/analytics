@@ -3,7 +3,9 @@ import { notFound } from "next/navigation";
 import { Shell } from "@/components/Shell";
 import { Crumbs, Facts, Locked, Tag } from "@/components/search/Bits";
 import { Tile } from "@/components/site/Bits";
-import { SessionRow } from "@/components/site/SessionRow";
+import { Journey, JOURNEY_SHOW, keepItem, type JourneyShow } from "@/components/customers/Journey";
+import { Seg } from "@/components/customers/Tabs";
+import { reorderStats } from "@/lib/reorder";
 import { StripLegend } from "@/components/site/SessionStrip";
 import { channelLabel } from "@/lib/channels";
 import { ownerState } from "@/lib/connect/owner";
@@ -31,6 +33,15 @@ export default async function CustomerPage({ params, searchParams }: { params: {
   const sinceLast = t.last ? Math.floor((Date.now() - t.last.getTime()) / DAY) : null;
   const codes = [...new Set(orders.flatMap((o) => o.discountCodes))];
   const channels = [...new Set(orders.map((o) => o.channelName))];
+  const sh = (Array.isArray(searchParams.show) ? searchParams.show[0] : searchParams.show) ?? "all";
+  const show: JourneyShow = sh in JOURNEY_SHOW ? (sh as JourneyShow) : "all";
+  const items = d.journey.items.filter((i) => keepItem(i, show));
+  // When they are likely to buy each product again: last purchase + the product's usual days to reorder.
+  const stats = new Map((await reorderStats(f.channels)).filter((s) => s.reliable && s.median != null).map((s) => [s.key, s]));
+  const lastBuy = new Map<string, { title: string; at: Date }>();
+  for (const i of d.journey.items) if (i.kind === "order" && !i.cancelled && !i.test) for (const l of d.lines.get(i.id) ?? []) if (!lastBuy.has(l.key)) lastBuy.set(l.key, { title: l.title, at: i.at });
+  const nextBuys = [...lastBuy].flatMap(([k, v]) => { const s = stats.get(k); return s ? [{ title: v.title, at: v.at, due: new Date(v.at.getTime() + s.median! * DAY), days: s.median! }] : []; })
+    .sort((a, b) => a.due.getTime() - b.due.getTime()).slice(0, 6);
 
   return (
     <Shell path="/customers" sp={searchParams}>
@@ -74,17 +85,42 @@ export default async function CustomerPage({ params, searchParams }: { params: {
             {orders.length >= 100 && <p className="muted mt-2 text-xs">Showing the latest 100 orders.</p>}
           </section>
 
-          <section className="card">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] px-3 py-2">
-              <h2 className="section">Website visits{d.visits.sessions.length ? ` (latest ${d.visits.sessions.length})` : ""}</h2>
-              {d.visits.sessions.length > 0 && <StripLegend />}
+          <section className="card flush min-w-0" id="journey">
+            <div className="panel-head flex-wrap gap-2">
+              <h2 className="section">Journey <span className="muted font-normal">· {[
+                plural(d.journey.counts.orders, "order"), plural(d.journey.counts.visits + d.journey.counts.shopifyVisits, "visit"),
+                plural(d.journey.counts.adClicks, "ad click"), plural(d.journey.counts.emailClicks, "email click"),
+              ].join(" · ")}</span></h2>
+              <Seg label="Show" options={Object.entries(JOURNEY_SHOW) as [string, string][]} on={show} href={(v) => `/customers/${c.id}${qs(f, { show: v === "all" ? null : v })}#journey`} />
             </div>
-            {d.visits.sessions.map((s) => <SessionRow key={s.id} s={s} strip={d.visits.strips.get(s.id) ?? []} href={`/site/sessions/${s.id}${qs(f, {})}`} showVisitor={d.visitorIds.length > 1} />)}
-            {!d.visits.sessions.length && <div className="muted p-4 text-sm">No website visits are linked to this customer. Visits link once an order carries the pixel&apos;s visitor id, or the shopper types their email on the site.</div>}
+            {items.length > 0 && <div className="px-3 pt-2"><StripLegend /></div>}
+            <Journey items={items} f={f} multiBrowser={d.visitorIds.length > 1} />
+            {!items.length && <div className="muted p-4 text-sm">Nothing to show here.</div>}
+            <p className="muted px-3 py-2 text-xs">
+              Visits come from the site&apos;s own tracking (since Dec 9, 2026) on every browser linked to this customer, plus the visits Shopify recorded before each order, which go back further.
+              An ad or email click is a visit that arrived from an ad or an email link. Email opens and emails that were not clicked are not shown.
+              {d.journey.sessionsCapped ? " Showing the latest 150 tracked visits." : ""}{d.journey.ordersCapped ? " Showing the latest 200 orders." : ""}
+            </p>
           </section>
         </div>
 
         <div className="space-y-6">
+          {nextBuys.length > 0 && (
+            <section className="card overflow-x-auto p-4">
+              <h2 className="section mb-2">When they usually run out</h2>
+              <table className="data">
+                <thead><tr><th>Product</th><th>Last bought</th><th>Likely again</th></tr></thead>
+                <tbody>
+                  {nextBuys.map((x) => {
+                    const left = Math.round((x.due.getTime() - Date.now()) / DAY);
+                    return <tr key={x.title}><td className="max-w-[11rem] truncate">{x.title}</td><td>{dateShort(x.at)}</td><td className={left < 0 ? "text-[var(--st-serious)]" : undefined}>{left === 0 ? "today" : left > 0 ? `in ${left} days` : `${-left} days ago`}</td></tr>;
+                  })}
+                </tbody>
+              </table>
+              <p className="muted mt-2 text-xs">Last purchase plus the usual days to reorder that product, from <Link className="rec-link" href={`/customers/reorder${qs(f, {})}`}>reorder timing</Link>.</p>
+            </section>
+          )}
+
           <section className="card overflow-x-auto p-4">
             <h2 className="section mb-2">What they buy</h2>
             <table className="data">
@@ -115,4 +151,8 @@ export default async function CustomerPage({ params, searchParams }: { params: {
       </div>
     </Shell>
   );
+}
+
+function plural(n: number, w: string) {
+  return `${n.toLocaleString("en-US")} ${w}${n === 1 ? "" : "s"}`;
 }
