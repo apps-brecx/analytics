@@ -8,6 +8,8 @@ import { channelLabel, MARKETING_CHANNELS } from "@/lib/channels";
 import { Prisma } from "@prisma/client";
 import { DateField } from "@/components/ui/DatePickers";
 import { Select } from "@/components/ui/Select";
+import { DIRECT, shippingCheck } from "@/lib/integrations/veeqo";
+import { veeqoKey } from "@/lib/connect/creds";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -22,6 +24,17 @@ export default async function Costs({ searchParams }: { searchParams: SP }) {
   const f = await getFilters(searchParams);
   const b = utcBounds(f.range);
   const ch = f.channels.length ? Prisma.sql`AND o."channelKey" IN (${Prisma.join(f.channels)})` : Prisma.sql`AND false`;
+  const [ship, check, veeqoOn, veeqoSync, veeqoLoaded] = await Promise.all([
+    prisma.$queryRaw<{ source: string | null; orders: number; cost: number; net: number }[]>`
+      SELECT o."shippingSource" source, COUNT(*)::int orders, COALESCE(SUM(o."shippingCost"), 0)::float8 cost, COALESCE(SUM(o."netSales"), 0)::float8 net
+        FROM "Order" o WHERE NOT o.test AND o."cancelledAt" IS NULL AND o."processedAt" >= ${b.gte} AND o."processedAt" < ${b.lt} ${ch} GROUP BY 1 ORDER BY 2 DESC`,
+    shippingCheck(),
+    veeqoKey().then(Boolean),
+    prisma.syncStatus.findUnique({ where: { source: "veeqo" } }),
+    prisma.setting.findUnique({ where: { key: "veeqo_history_loaded" } }),
+  ]);
+  const shipOrders = ship.reduce((a, r) => a + r.orders, 0), shipCost = ship.reduce((a, r) => a + r.cost, 0), shipNet = ship.reduce((a, r) => a + r.net, 0);
+  const SHIP_SOURCE = (v: string | null) => (v === DIRECT ? "Veeqo (read directly)" : v === "rule" ? "Shipping rule (estimate)" : v == null ? "No label cost" : `Inventory Hub (${v})`);
   const [skus, rules, spends, hub] = await Promise.all([
     prisma.$queryRaw<{ sku: string | null; title: string; units: number; revenue: unknown; cost: unknown; uncosted: number }[]>`
       SELECT l.sku, MIN(l.title) title, SUM(l.quantity)::int units, SUM(l.price * l.quantity - l.discount) revenue,
@@ -83,6 +96,59 @@ export default async function Costs({ searchParams }: { searchParams: SP }) {
             })}
           </tbody>
         </table>
+      </section>
+
+      <section id="shipping" className="card scroll-mt-20 space-y-3 overflow-x-auto p-4">
+        <div>
+          <h2 className="section">Shipping label cost ({f.range.from} to {f.range.to}, selected channels)</h2>
+          <p className="muted text-xs">
+            {veeqoOn
+              ? <>The price paid for each label is read from Veeqo itself{veeqoSync?.ranAt ? ` (last read ${veeqoSync.ranAt.toISOString().slice(0, 16).replace("T", " ")} UTC)` : ""}. {veeqoLoaded ? "" : `Veeqo's 24-month history is still loading${veeqoSync?.message ? ` (${veeqoSync.message.replace("Loading history: ", "")})` : ""}; until it finishes, older orders show Inventory Hub's figure. `}</>
+              : <>Veeqo is not connected yet, so label costs are the ones Inventory Hub reports. <a className="underline" href="/connections#veeqo">Connect Veeqo</a> to read them first-hand. </>}
+            Not included anywhere: carrier re-weigh adjustments billed weeks later, which Veeqo shows only on its billing page.
+          </p>
+        </div>
+        <table className="data">
+          <thead><tr><th>Where the cost comes from</th><th className="num">Orders</th><th className="num">Label cost</th><th className="num">Per order</th><th className="num">% of net sales</th></tr></thead>
+          <tbody>
+            {ship.map((r) => (
+              <tr key={r.source ?? "none"}><td>{SHIP_SOURCE(r.source)}</td><td className="num">{r.orders.toLocaleString()}</td><td className="num">{r.source == null ? "–" : fmt(r.cost, "money")}</td>
+                <td className="num">{r.source == null || !r.orders ? "–" : fmt(r.cost / r.orders, "money")}</td><td className="num">{r.source == null || !r.net ? "–" : fmt(r.cost / r.net, "pct")}</td></tr>
+            ))}
+            <tr className="font-medium"><td>All orders</td><td className="num">{shipOrders.toLocaleString()}</td><td className="num">{fmt(shipCost, "money")}</td><td className="num">{shipOrders ? fmt(shipCost / shipOrders, "money") : "–"}</td><td className="num">{shipNet ? fmt(shipCost / shipNet, "pct") : "–"}</td></tr>
+          </tbody>
+        </table>
+
+        {check.labels > 0 && (
+          <div className="space-y-2">
+            <h3 className="text-sm font-medium">Cross-check: Veeqo against Inventory Hub (all time)</h3>
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+              <div className="card p-3"><div className="muted text-xs">Orders both report</div><div className="text-xl font-semibold">{check.both.toLocaleString()}</div><div className="muted text-xs">{check.same.toLocaleString()} agree to the cent, {check.differ.toLocaleString()} differ</div></div>
+              <div className="card p-3"><div className="muted text-xs">Total on those orders</div><div className="text-xl font-semibold">{fmt(check.veeqoTotal, "money")}</div><div className="muted text-xs">Inventory Hub says {fmt(check.hubTotal, "money")} ({check.hubTotal ? `${check.veeqoTotal >= check.hubTotal ? "+" : ""}${(((check.veeqoTotal - check.hubTotal) / check.hubTotal) * 100).toFixed(2)}%` : "–"})</div></div>
+              <div className="card p-3"><div className="muted text-xs">Only Veeqo has a cost</div><div className="text-xl font-semibold">{check.onlyVeeqo.toLocaleString()}</div><div className="muted text-xs">{fmt(check.onlyVeeqoTotal, "money")} of labels the hub did not report</div></div>
+              <div className="card p-3"><div className="muted text-xs">Only Inventory Hub has a cost</div><div className="text-xl font-semibold">{check.onlyHub.toLocaleString()}</div><div className="muted text-xs">{fmt(check.onlyHubTotal, "money")}{veeqoLoaded ? "" : " (shrinks as the history loads)"}</div></div>
+            </div>
+            <p className="muted text-xs">
+              {check.labels.toLocaleString()} labels read from Veeqo{check.first && check.last ? ` (${check.first.toISOString().slice(0, 10)} to ${check.last.toISOString().slice(0, 10)})` : ""}; {check.matchedLabels.toLocaleString()} belong to a Shopify order here.
+              {check.unpriced > 0 && <> Labels with no price in Veeqo (bought outside Veeqo&apos;s rates): {check.unpriced.toLocaleString()}.</>}
+              {check.otherCurrency > 0 && <> Labels priced in another currency and left out: {check.otherCurrency.toLocaleString()}.</>}
+            </p>
+            {check.biggest.length > 0 && (
+              <details>
+                <summary className="muted cursor-pointer text-xs">Largest differences</summary>
+                <table className="data mt-1"><thead><tr><th>Order</th><th>Date</th><th className="num">Veeqo</th><th className="num">Inventory Hub</th><th className="num">Difference</th></tr></thead>
+                  <tbody>{check.biggest.map((x) => <tr key={x.name}><td>{x.name}</td><td>{x.day}</td><td className="num">{fmt(x.veeqo, "money")}</td><td className="num">{fmt(x.hub, "money")}</td><td className="num">{fmt(x.veeqo - x.hub, "money")}</td></tr>)}</tbody></table>
+              </details>
+            )}
+            {check.unmatched.length > 0 && (
+              <details>
+                <summary className="muted cursor-pointer text-xs">Veeqo labels that are not on a Shopify order here (other sales channels)</summary>
+                <table className="data mt-1"><thead><tr><th>Veeqo channel</th><th className="num">Labels</th><th className="num">Cost</th></tr></thead>
+                  <tbody>{check.unmatched.map((x) => <tr key={x.channel}><td>{x.channel}</td><td className="num">{x.labels.toLocaleString()}</td><td className="num">{fmt(x.cost, "money")}</td></tr>)}</tbody></table>
+              </details>
+            )}
+          </div>
+        )}
       </section>
 
       <section className="card p-4">

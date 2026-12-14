@@ -70,6 +70,10 @@ export async function hubCreds() {
   return { url: pick(c.secrets.url, env("INVENTORY_HUB_URL")).replace(/\/$/, ""), apiKey: pick(c.secrets.apiKey, env("INVENTORY_HUB_API_KEY")) };
 }
 
+export async function veeqoKey() {
+  return pick((await getConn("veeqo")).secrets.apiKey, env("VEEQO_API_KEY"));
+}
+
 export async function anthropicKey() {
   return pick((await getConn("anthropic")).secrets.apiKey, env("ANTHROPIC_API_KEY"));
 }

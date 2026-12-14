@@ -64,6 +64,21 @@ export async function backfillUnitCosts(months = 24) {
   await syncUnitCosts(t);
 }
 
+type LabelState = { shippingCost: unknown; shippingSource: string | null; hubShippingCost: unknown };
+/**
+ * What to write when Inventory Hub reports a label cost for an order. Its figure always goes to
+ * hubShippingCost. It becomes the order's shipping cost too, unless Veeqo itself has already given
+ * one (source veeqo_api): the first-hand figure wins and the hub's stays beside it as a cross-check.
+ * Returns null when nothing would change.
+ */
+export function hubLabelUpdate(o: LabelState, shipping: number, source: string | null): { hubShippingCost?: number; shippingCost?: number; shippingSource?: string | null } | null {
+  const same = (v: unknown) => v != null && Math.abs(Number(v) - shipping) < 0.005;
+  const data: { hubShippingCost?: number; shippingCost?: number; shippingSource?: string | null } = {};
+  if (!same(o.hubShippingCost)) data.hubShippingCost = shipping;
+  if (o.shippingSource !== "veeqo_api" && !(same(o.shippingCost) && o.shippingSource === source)) { data.shippingCost = shipping; data.shippingSource = source; }
+  return Object.keys(data).length ? data : null;
+}
+
 /**
  * Actual shipping label cost per order (Veeqo, FBM app fallback). Inventory
  * Hub keys Shopify orders by its own order id; we match on our order id,
@@ -80,7 +95,7 @@ export async function syncShippingCosts(from: string, to: string) {
     // one lookup per order by name was far too slow for two years of history.
     const ours = await prisma.order.findMany({
       where: { processedAt: { gte: new Date(new Date(a).getTime() - 14 * 86_400_000), lt: new Date(new Date(b).getTime() + 15 * 86_400_000) } },
-      select: { id: true, name: true, shippingCost: true, shippingSource: true },
+      select: { id: true, name: true, shippingCost: true, shippingSource: true, hubShippingCost: true },
     });
     const byKey = new Map<string, (typeof ours)[number]>();
     for (const o of ours) { byKey.set(o.id, o); byKey.set(o.name, o); byKey.set(o.name.replace(/^#/, ""), o); }
@@ -88,9 +103,10 @@ export async function syncShippingCosts(from: string, to: string) {
       if (h.shipping == null) continue;
       const o = byKey.get(h.orderId) ?? byKey.get(h.orderId.replace(/^#/, ""));
       if (!o) continue;
-      if (o.shippingCost != null && Math.abs(Number(o.shippingCost) - h.shipping) < 0.005 && o.shippingSource === h.shippingSource) continue;
-      await prisma.order.update({ where: { id: o.id }, data: { shippingCost: h.shipping, shippingSource: h.shippingSource } });
-      n++;
+      const data = hubLabelUpdate(o, h.shipping, h.shippingSource);
+      if (!data) continue;
+      await prisma.order.update({ where: { id: o.id }, data });
+      if ("shippingCost" in data) n++;
     }
   }
   return n;
@@ -135,7 +151,7 @@ export async function syncUnitCostsFast(asOf = todayKey()) {
 export async function syncShippingCostsRecent(days = 3) {
   const to = todayKey(), from = addDayKey(to, -days);
   const hubOrders = await orderCogs(from, to, "Shopify");
-  const ours = await prisma.order.findMany({ where: { processedAt: { gte: new Date(new Date(from).getTime() - 2 * 86_400_000) } }, select: { id: true, name: true, shippingCost: true, shippingSource: true } });
+  const ours = await prisma.order.findMany({ where: { processedAt: { gte: new Date(new Date(from).getTime() - 2 * 86_400_000) } }, select: { id: true, name: true, shippingCost: true, shippingSource: true, hubShippingCost: true } });
   const byKey = new Map<string, (typeof ours)[number]>();
   for (const o of ours) { byKey.set(o.id, o); byKey.set(o.name, o); byKey.set(o.name.replace(/^#/, ""), o); }
   const changed: string[] = [];
@@ -143,9 +159,10 @@ export async function syncShippingCostsRecent(days = 3) {
     if (h.shipping == null) continue;
     const o = byKey.get(h.orderId) ?? byKey.get(h.orderId.replace(/^#/, ""));
     if (!o) continue;
-    if (o.shippingCost != null && Math.abs(Number(o.shippingCost) - h.shipping) < 0.005 && o.shippingSource === h.shippingSource) continue;
-    await prisma.order.update({ where: { id: o.id }, data: { shippingCost: h.shipping, shippingSource: h.shippingSource } });
-    changed.push(o.id);
+    const data = hubLabelUpdate(o, h.shipping, h.shippingSource);
+    if (!data) continue;
+    await prisma.order.update({ where: { id: o.id }, data });
+    if ("shippingCost" in data) changed.push(o.id);
   }
   return changed;
 }
