@@ -16,7 +16,7 @@ const div = (a: number, b: number) => (b ? a / b : 0);
 export type StoreAgg = {
   orders: number; paidOrders: number; units: number; grossSales: number; discounts: number; returns: number; netSales: number;
   shippingCharged: number; taxes: number; totalSales: number; cogs: number; uncostedOrders: number; uncostedSales: number;
-  shippingCost: number; paymentFees: number; newCustomers: number; returningCustomers: number;
+  shippingCost: number; carrierAdjustment: number; paymentFees: number; newCustomers: number; returningCustomers: number;
   newRevenue: number; returningRevenue: number; refundedOrders: number; cancelled: number; customers: number;
 };
 
@@ -47,13 +47,15 @@ export async function storeAgg(r: Range, channels: string[]): Promise<StoreAgg> 
              COALESCE(SUM(cogs) FILTER (WHERE "cancelledAt" IS NULL),0) cogs,
              COUNT(*) FILTER (WHERE "cancelledAt" IS NULL AND (cogs IS NULL OR "uncostedLines" > 0) AND "netSales" > 0)::int "uncostedOrders",
              COALESCE(SUM("netSales") FILTER (WHERE "cancelledAt" IS NULL AND (cogs IS NULL OR "uncostedLines" > 0)),0) "uncostedSales",
-             COALESCE(SUM("shippingCost") FILTER (WHERE "cancelledAt" IS NULL),0) "shippingCost",
+             COALESCE(SUM(COALESCE("shippingCost",0) + COALESCE(a.amount,0)) FILTER (WHERE "cancelledAt" IS NULL),0) "shippingCost",
+             COALESCE(SUM(a.amount) FILTER (WHERE "cancelledAt" IS NULL),0) "carrierAdjustment",
              COALESCE(SUM("paymentFees") FILTER (WHERE "cancelledAt" IS NULL),0) "paymentFees",
              COUNT(DISTINCT "customerId") FILTER (WHERE "isFirstOrder")::int "newCustomers",
              COUNT(DISTINCT "customerId") FILTER (WHERE NOT "isFirstOrder")::int "returningCustomers",
              COUNT(DISTINCT "customerId")::int customers,
              COUNT(*) FILTER (WHERE "cancelledAt" IS NOT NULL)::int cancelled
-        FROM "Order" o WHERE NOT test AND "processedAt" >= ${b.gte} AND "processedAt" < ${b.lt} ${ch}`,
+        FROM "Order" o LEFT JOIN "ShippingAdjustment" a ON a."orderId" = o.id
+       WHERE NOT test AND "processedAt" >= ${b.gte} AND "processedAt" < ${b.lt} ${ch}`,
   ]);
   const o = {} as StoreAgg;
   for (const [k, v] of Object.entries({ ...sales, ...orders })) (o as Record<string, number>)[k] = n(v);
@@ -73,9 +75,10 @@ export async function dailyStore(r: Range, channels: string[]) {
        GROUP BY 1`,
     prisma.$queryRaw<{ day: string; cogs: unknown; ship: unknown; fees: unknown; newc: number }[]>`
       SELECT ${day(Prisma.sql`o."processedAt"`)} AS day, SUM(COALESCE(cogs,0)) FILTER (WHERE "cancelledAt" IS NULL) cogs,
-             SUM(COALESCE("shippingCost",0)) FILTER (WHERE "cancelledAt" IS NULL) ship, SUM(COALESCE("paymentFees",0)) FILTER (WHERE "cancelledAt" IS NULL) fees,
+             SUM(COALESCE("shippingCost",0) + COALESCE(a.amount,0)) FILTER (WHERE "cancelledAt" IS NULL) ship, SUM(COALESCE("paymentFees",0)) FILTER (WHERE "cancelledAt" IS NULL) fees,
              COUNT(*) FILTER (WHERE "isFirstOrder")::int newc
-        FROM "Order" o WHERE NOT test AND "processedAt" >= ${b.gte} AND "processedAt" < ${b.lt} ${ch}
+        FROM "Order" o LEFT JOIN "ShippingAdjustment" a ON a."orderId" = o.id
+       WHERE NOT test AND "processedAt" >= ${b.gte} AND "processedAt" < ${b.lt} ${ch}
        GROUP BY 1`,
   ]);
   const s = new Map(sales.map((x) => [x.day, x])), c = new Map(costs.map((x) => [x.day, x]));
@@ -256,7 +259,7 @@ export const CARDS: CardDef[] = [
   { section: "Profit", key: "cogs", label: "COGS", fmt: "money", good: "down", formula: "Unit cost x quantity, cost in effect on the order date (Inventory Hub); cancelled orders carry no cost" },
   { section: "Profit", key: "grossProfit", label: "Gross profit", fmt: "money", good: "up", formula: "Net sales + shipping charged - COGS" },
   { section: "Profit", key: "grossMargin", label: "Gross margin", fmt: "pct", good: "up", formula: "Gross profit / (net sales + shipping charged)" },
-  { section: "Profit", key: "shippingCost", label: "Shipping cost", fmt: "money", good: "down", formula: "Price paid for each label, read from Veeqo. Where Veeqo has none, Inventory Hub's figure, else the shipping rule" },
+  { section: "Profit", key: "shippingCost", label: "Shipping cost", fmt: "money", good: "down", formula: "Price paid for each label, read from Veeqo (where Veeqo has none, Inventory Hub's figure, else the shipping rule), plus each order's share of what UPS, Amazon Shipping and USPS billed above or below those label prices that month, from the carrier invoices in FBM" },
   { section: "Profit", key: "paymentFees", label: "Payment fees", fmt: "money", good: "down", formula: "Shopify Payments fees, else the gateway rule" },
   { section: "Profit", key: "adSpend", label: "Ad spend", fmt: "money", good: "neutral", formula: "Meta + Google Ads + TikTok + manual spend" },
   { section: "Profit", key: "contribution", label: "Contribution margin", fmt: "money", good: "up", formula: "Gross profit - shipping cost - payment fees - ad spend" },

@@ -12,6 +12,7 @@ import { prisma } from "../db";
 import { backfillUnitCosts, syncShippingCosts, syncUnitCosts } from "../integrations/inventoryHub";
 import { veeqoKey } from "../connect/creds";
 import { veeqoHistory, veeqoRecent } from "../integrations/veeqo";
+import { runFbmInvoices } from "../integrations/fbmInvoices";
 import { attributeOrders } from "./attribution";
 import { addDayKey, todayKey } from "../tz";
 import { pruneReplays } from "../site/replay";
@@ -77,6 +78,8 @@ export const JOBS = {
     for (let i = 0; i < r.changed.length; i += 200) await attributeOrders(r.changed.slice(i, i + 200));
     return { orders: r.orders, labels: r.labels, costsChanged: r.changed.length };
   } },
+  // What UPS, Amazon Shipping and USPS actually billed, from the invoices saved in FBM (through Inventory Hub).
+  "fbm-invoices": { every: "hourly", run: async () => runFbmInvoices() },
   "costs-backfill": { every: "manual", run: async (a: string[]) => { await backfillUnitCosts(Number(a[0]) || 24); return { ok: true }; } },
   "costs-apply": { every: "nightly", run: async () => ({ orders: await applyCosts() }) },
   insights: { every: "nightly 05:00 ET", run: async (a: string[]) => runInsights({ day: a[0] || undefined, ai: a[1] !== "no-ai" }) },
