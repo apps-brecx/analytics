@@ -83,7 +83,7 @@ export const ORDER_FIELDS = `
   customer { legacyResourceId createdAt numberOfOrders }
   customAttributes { key value }
   cartToken
-  customerJourneySummary { customerOrderIndex
+  customerJourneySummary { customerOrderIndex daysToConversion momentsCount { count }
     firstVisit { landingPage referrerUrl occurredAt utmParameters { source medium campaign content term } }
     lastVisit { landingPage referrerUrl occurredAt utmParameters { source medium campaign content term } } }
   shippingAddress { countryCodeV2 provinceCode }
@@ -115,7 +115,7 @@ export type ShopifyOrder = {
   customer?: { legacyResourceId: string; createdAt: string; numberOfOrders: string } | null;
   customAttributes: { key: string; value: string | null }[];
   cartToken?: string | null;
-  customerJourneySummary?: { customerOrderIndex?: number | null; firstVisit?: Visit; lastVisit?: Visit } | null;
+  customerJourneySummary?: { customerOrderIndex?: number | null; daysToConversion?: number | null; momentsCount?: { count?: number | null } | null; firstVisit?: Visit; lastVisit?: Visit } | null;
   shippingAddress?: { countryCodeV2?: string | null; provinceCode?: string | null } | null;
   totalDiscountsSet: MoneySet; totalShippingPriceSet: MoneySet; totalTaxSet: MoneySet; totalPriceSet: MoneySet;
   totalReceivedSet?: MoneySet; totalRefundedSet?: MoneySet; currentTotalPriceSet?: MoneySet;
@@ -273,7 +273,8 @@ export function mapOrder(o: ShopifyOrder) {
 }
 
 export type ShopifyVisit = { at: string; url: string | null; ref: string | null; utm: Record<string, string> | null };
-export type ShopifyVisits = { first: ShopifyVisit | null; last: ShopifyVisit | null };
+/** n = visits Shopify counted before the order (momentsCount); days = Shopify's daysToConversion (same day = 1). */
+export type ShopifyVisits = { first: ShopifyVisit | null; last: ShopifyVisit | null; n?: number | null; days?: number | null };
 
 /** Shopify's first and last visit before an order, kept small (no HTML, only set UTM tags). */
 export function shopifyVisits(j: ShopifyOrder["customerJourneySummary"]): ShopifyVisits | null {
@@ -283,7 +284,7 @@ export function shopifyVisits(j: ShopifyOrder["customerJourneySummary"]): Shopif
     return { at: v.occurredAt, url: v.landingPage ?? null, ref: v.referrerUrl ?? null, utm: Object.keys(utm).length ? utm : null };
   };
   const first = one(j?.firstVisit ?? null), last = one(j?.lastVisit ?? null);
-  return first || last ? { first, last } : null;
+  return first || last ? { first, last, n: j?.momentsCount?.count ?? null, days: j?.daysToConversion ?? null } : null;
 }
 
 /**
@@ -291,7 +292,7 @@ export function shopifyVisits(j: ShopifyOrder["customerJourneySummary"]): Shopif
  * newest first, in pages of 25, until done or out of time. Orders Shopify has no visits for
  * (marketplaces, drafts) get an empty record so they are not asked for again.
  */
-export async function fillOrderVisits(opts: { days: number; budgetMs?: number; firstOnly?: boolean }) {
+export async function fillOrderVisits(opts: { days: number; budgetMs?: number; countsBudgetMs?: number; firstOnly?: boolean }) {
   const stop = Date.now() + (opts.budgetMs ?? 8 * 60_000);
   const since = new Date(Date.now() - opts.days * 86_400_000);
   let filled = 0;
@@ -302,7 +303,7 @@ export async function fillOrderVisits(opts: { days: number; budgetMs?: number; f
     });
     if (!todo.length) break;
     const d = await shopifyGql<{ nodes: ({ legacyResourceId: string; customerJourneySummary: ShopifyOrder["customerJourneySummary"] } | null)[] }>(
-      `query($ids:[ID!]!){ nodes(ids:$ids){ ... on Order { legacyResourceId customerJourneySummary {
+      `query($ids:[ID!]!){ nodes(ids:$ids){ ... on Order { legacyResourceId customerJourneySummary { daysToConversion momentsCount { count }
         firstVisit { landingPage referrerUrl occurredAt utmParameters { source medium campaign content term } }
         lastVisit { landingPage referrerUrl occurredAt utmParameters { source medium campaign content term } } } } } }`,
       { ids: todo.map((o) => `gid://shopify/Order/${o.id}`) });
@@ -310,6 +311,23 @@ export async function fillOrderVisits(opts: { days: number; budgetMs?: number; f
     for (const o of todo) {
       const v = shopifyVisits(got.get(o.id) ?? null) ?? { first: null, last: null };
       await prisma.order.update({ where: { id: o.id }, data: { visits: v } });
+      filled++;
+    }
+  }
+  // Visit records stored before the visit count was kept: add Shopify's count (one-time catch-up).
+  const stopCounts = Math.min(stop, Date.now() + (opts.countsBudgetMs ?? 2 * 60_000));
+  while (Date.now() < stopCounts) {
+    const todo = await prisma.$queryRaw<{ id: string; visits: ShopifyVisits }[]>`
+      SELECT id, visits FROM "Order" WHERE "processedAt" >= ${since} AND visits IS NOT NULL AND visits->'first' <> 'null'::jsonb AND visits->'n' IS NULL
+       ORDER BY "processedAt" DESC LIMIT 50`;
+    if (!todo.length) break;
+    const d = await shopifyGql<{ nodes: ({ legacyResourceId: string; customerJourneySummary: ShopifyOrder["customerJourneySummary"] } | null)[] }>(
+      `query($ids:[ID!]!){ nodes(ids:$ids){ ... on Order { legacyResourceId customerJourneySummary { daysToConversion momentsCount { count } } } } }`,
+      { ids: todo.map((o) => `gid://shopify/Order/${o.id}`) });
+    const got = new Map(d.nodes.filter(Boolean).map((x) => [x!.legacyResourceId, x!.customerJourneySummary]));
+    for (const o of todo) {
+      const j = got.get(o.id);
+      await prisma.order.update({ where: { id: o.id }, data: { visits: { ...o.visits, n: j?.momentsCount?.count ?? null, days: j?.daysToConversion ?? null } } });
       filled++;
     }
   }
