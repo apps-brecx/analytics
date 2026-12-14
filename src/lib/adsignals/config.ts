@@ -35,9 +35,17 @@ export const DEFAULTS: AdSignalsConfig = {
 };
 
 export const CONFIG_KEY = "ad_signals_config";
+/**
+ * Starting choices set from the server (env AD_SIGNALS_INIT, JSON of the fields above), used only until
+ * the owner first presses Save on the Ad signals page. From then on the page's saved choices win.
+ */
+function initial(): Partial<AdSignalsConfig> {
+  try { return JSON.parse(process.env.AD_SIGNALS_INIT || "{}") as Partial<AdSignalsConfig>; } catch { return {}; }
+}
+
 export async function getConfig(): Promise<AdSignalsConfig> {
   const row = await prisma.setting.findUnique({ where: { key: CONFIG_KEY } });
-  const v = (row?.value ?? {}) as Partial<AdSignalsConfig>;
+  const v = (row?.value ?? initial()) as Partial<AdSignalsConfig>;
   return { ...DEFAULTS, ...v, feeds: { ...DEFAULTS.feeds, ...(v.feeds ?? {}) } };
 }
 export async function saveConfig(c: AdSignalsConfig) {
