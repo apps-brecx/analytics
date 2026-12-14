@@ -1,6 +1,6 @@
 // One status line per platform for the Connections page and Settings.
 import { getConn, env, type Conn } from "./store";
-import { anthropicKey, googleCreds, hubCreds, klaviyoKey, metaCreds, shopifyCreds, tiktokCreds } from "./creds";
+import { anthropicKey, googleCreds, hubCreds, klaviyoKey, metaCreds, shopifyCreds, tiktokCreds, veeqoKey } from "./creds";
 import { appCreds, type ProviderId } from "./providers";
 
 export type Status = { state: "connected" | "ready" | "setup" | "problem"; label: string; fromEnv?: boolean; conn: Conn };
@@ -38,11 +38,10 @@ export async function status(id: ProviderId): Promise<Status> {
       const c = await googleCreds();
       if (problem && s.refreshToken) return out("problem", problem);
       if (s.refreshToken) {
-        if (!c.developerToken) return out("problem", "Signed in; add the developer token");
         if (!c.customerIds.length) return out("problem", "No ad account ticked");
         return out("connected", "Connected");
       }
-      if (env("GOOGLE_ADS_REFRESH_TOKEN") && c.developerToken && c.customerIds.length) return out("connected", "Connected (set in Render)", true);
+      if (env("GOOGLE_ADS_REFRESH_TOKEN") && c.customerIds.length) return out("connected", "Connected (set in Render)", true);
       return out(appReady ? "ready" : "setup", appReady ? "Ready: press Connect" : notReady);
     }
     case "tiktok": {
@@ -56,6 +55,12 @@ export async function status(id: ProviderId): Promise<Status> {
       if (problem && (s.refreshToken || s.apiKey)) return out("problem", problem);
       if (s.refreshToken || (await klaviyoKey())) return out("connected", "Connected");
       return out(appReady ? "ready" : "setup", appReady ? "Ready: press Connect" : notReady);
+    }
+    case "veeqo": {
+      const saved = Boolean(s.apiKey);
+      if (problem && saved) return out("problem", problem);
+      if (await veeqoKey()) return out("connected", saved ? "Connected" : "Connected (set in Render)", !saved);
+      return out("ready", "Ready: paste the key");
     }
     case "anthropic":
     case "inventory_hub": {

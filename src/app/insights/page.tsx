@@ -50,7 +50,7 @@ export default async function Insights({ searchParams }: { searchParams: SP }) {
           <input name="q" required maxLength={500} placeholder="Why did mobile conversion drop this week? Which ads should I cut?" className="min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--surface-1)] px-3 py-2 text-sm" />
           <SubmitButton label="Ask" pending="Thinking…" />
         </form>
-        <p className="muted mt-1 text-xs">Answers use the dates and sales channels picked above ({f.range.from} to {f.range.to}). Only totals are sent to the AI, never customer details.{on ? "" : " Not connected yet: needs ANTHROPIC_API_KEY on the server."}</p>
+        <p className="muted mt-1 text-xs">Answers use the dates and sales channels picked above ({f.range.from} to {f.range.to}). Only totals are sent to the AI, never customer details.{on ? " For a back-and-forth that can look up any number, use Ask AI at the bottom right." : " Not switched on yet: open Ask AI at the bottom right and paste a Claude API key."}</p>
         {qas.length > 0 && (
           <ul className="mt-3 space-y-3">
             {qas.map((q) => (
@@ -85,7 +85,7 @@ export default async function Insights({ searchParams }: { searchParams: SP }) {
             </div>
           </>
         ) : (
-          <p className="muted text-sm">{on ? "The first digest is written tonight at 5 AM, or press Re-check above." : "The written digest needs the AI connection (ANTHROPIC_API_KEY). The unusual moves and leaks below work without it."}</p>
+          <p className="muted text-sm">{on ? "The first digest is written tonight at 5 AM, or press Re-check above." : "The written digest needs a Claude API key: open Ask AI at the bottom right to add one. The unusual moves and leaks below work without it."}</p>
         )}
       </section>
 

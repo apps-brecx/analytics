@@ -34,7 +34,7 @@ export default async function Connections({ searchParams }: { searchParams: SP }
     <Shell path="/connections" sp={searchParams}>
       <div>
         <h1 className="page">Connections</h1>
-        <p className="muted mt-1 text-sm">{connected} of {facing.length} connected. Press Connect, sign in on the platform&apos;s own page and approve. That&apos;s it.</p>
+        <p className="muted mt-1 text-sm">{connected} of {facing.length} connected. Press Connect, sign in on the platform&apos;s own page and approve. That&apos;s it. Veeqo has no sign-in page for this, so it takes a key pasted once.</p>
       </div>
 
       {err && <div role="alert" className="card border-[var(--bad-text)] p-3 text-sm text-[var(--bad-text)]">{err}</div>}
@@ -64,7 +64,7 @@ export default async function Connections({ searchParams }: { searchParams: SP }
             ))}
           </tbody>
         </table>
-        {setupMode && owner.isOwner && <div className="mt-3 grid gap-4 xl:grid-cols-2">{internal.map(({ p, s }) => <ProviderCard key={p.id} p={p} s={s} base={base} canEdit appReady={false} setupMode />)}</div>}
+        {setupMode && owner.isOwner && <div className="mt-3 grid gap-4 xl:grid-cols-2">{internal.map(({ p, s }) => <section key={p.id} id={p.id} className="card scroll-mt-20 space-y-2 p-4"><h2 className="section">{p.name}</h2><SetupForm p={p} s={s} fill={(t) => t} /></section>)}</div>}
       </section>
 
       {owner.isOwner && owner.claimed && owner.code && (
@@ -119,6 +119,27 @@ function ProviderCard({ p, s, base, canEdit, appReady, setupMode }: { p: Provide
         </div>
       )}
 
+      {!p.oauth && canEdit && (s.state === "connected" ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <form action={runCheck}><input type="hidden" name="provider" value={p.id} /><SubmitButton className="btn">Check now</SubmitButton></form>
+          <form action={disconnectProvider}><input type="hidden" name="provider" value={p.id} /><SubmitButton className="btn">Disconnect</SubmitButton></form>
+        </div>
+      ) : (
+        <form action={saveSetup} className="space-y-2">
+          <input type="hidden" name="provider" value={p.id} />
+          <Steps p={p} fill={fill} />
+          <div className="flex flex-wrap items-end gap-2">
+            {p.fields.map((f) => (
+              <label key={f.key} className="block min-w-[16rem] flex-1 text-xs">
+                <span className="muted">{f.label}</span>
+                <input name={f.key} type={f.secret ? "password" : "text"} placeholder={f.placeholder ?? ""} autoComplete="off" spellCheck={false} required={!f.optional} className="input mt-0.5 w-full" />
+              </label>
+            ))}
+            <SubmitButton className="btn btn-primary">Connect {p.name}</SubmitButton>
+          </div>
+        </form>
+      ))}
+
       {accounts.length > 0 && (
         <form action={chooseAccounts} className="space-y-2">
           <input type="hidden" name="provider" value={p.id} />
@@ -135,7 +156,7 @@ function ProviderCard({ p, s, base, canEdit, appReady, setupMode }: { p: Provide
         </form>
       )}
 
-      {setupMode && canEdit && (
+      {setupMode && canEdit && p.oauth && (
         <details open={!appReady && s.state !== "connected"}>
           <summary className="muted cursor-pointer text-xs">Setup (Claude only)</summary>
           <div className="mt-2"><SetupForm p={p} s={s} fill={fill} /></div>

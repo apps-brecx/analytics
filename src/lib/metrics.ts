@@ -239,7 +239,7 @@ export const CARDS: CardDef[] = [
   { section: "Profit", key: "cogs", label: "COGS", fmt: "money", good: "down", formula: "Unit cost x quantity, cost in effect on the order date (Inventory Hub)" },
   { section: "Profit", key: "grossProfit", label: "Gross profit", fmt: "money", good: "up", formula: "Net sales + shipping charged - COGS" },
   { section: "Profit", key: "grossMargin", label: "Gross margin", fmt: "pct", good: "up", formula: "Gross profit / (net sales + shipping charged)" },
-  { section: "Profit", key: "shippingCost", label: "Shipping cost", fmt: "money", good: "down", formula: "Actual label cost (Veeqo via Inventory Hub), else the shipping rule" },
+  { section: "Profit", key: "shippingCost", label: "Shipping cost", fmt: "money", good: "down", formula: "Price paid for each label, read from Veeqo. Where Veeqo has none, Inventory Hub's figure, else the shipping rule" },
   { section: "Profit", key: "paymentFees", label: "Payment fees", fmt: "money", good: "down", formula: "Shopify Payments fees, else the gateway rule" },
   { section: "Profit", key: "adSpend", label: "Ad spend", fmt: "money", good: "neutral", formula: "Meta + Google Ads + TikTok + manual spend" },
   { section: "Profit", key: "contribution", label: "Contribution margin", fmt: "money", good: "up", formula: "Gross profit - shipping cost - payment fees - ad spend" },
