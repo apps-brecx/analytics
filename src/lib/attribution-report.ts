@@ -3,6 +3,8 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "./db";
 import { utcBounds, type Range } from "./tz";
+import { status } from "./connect/status";
+import type { ProviderId } from "./connect/providers";
 
 export type Level = "channel" | "campaign" | "adset" | "ad";
 export const LEVELS: Level[] = ["channel", "campaign", "adset", "ad"];
@@ -96,6 +98,65 @@ export async function modelComparison(range: Range, channels: string[], window: 
      GROUP BY 1, 2`;
   const out: Record<string, Record<string, number>> = {};
   for (const r of rows) (out[r.channel] ??= {})[r.model] = n(r.revenue);
+  return out;
+}
+
+// ------------------------------------------------ what the platforms report
+
+/** Marketing channels whose platform sends us its own sales claim, and the connection that feeds it. */
+export const REPORTING_CHANNELS: Record<string, { provider: ProviderId; name: string }> = {
+  meta_paid: { provider: "meta", name: "Meta" },
+  google_paid: { provider: "google", name: "Google Ads" },
+  tiktok_paid: { provider: "tiktok", name: "TikTok" },
+  email: { provider: "klaviyo", name: "Klaviyo" },
+  sms: { provider: "klaviyo", name: "Klaviyo" },
+};
+
+export type PlatformClaim = { value: number; purchases: number; viewValue: number | null };
+
+/**
+ * Sales each platform itself claims in the range, by marketing channel.
+ * A channel is only present when the platform sent rows for these dates, so
+ * "reported $0" and "reported nothing at all" stay different things.
+ */
+export async function platformClaims(range: Range): Promise<Record<string, PlatformClaim>> {
+  const dateWhere = { gte: new Date(range.from), lte: new Date(range.to) };
+  const [ads, email] = await Promise.all([
+    prisma.adStatDaily.groupBy({ by: ["platform"], where: { date: dateWhere }, _sum: { platValue: true, platPurchases: true, platValueView: true }, _count: { platValueView: true } }),
+    prisma.emailStatDaily.groupBy({ by: ["channel"], where: { date: dateWhere }, _sum: { platRevenue: true, platOrders: true } }),
+  ]);
+  const out: Record<string, PlatformClaim> = {};
+  for (const a of ads) {
+    const ch = PLATFORM_CHANNEL[a.platform];
+    if (ch) out[ch] = { value: n(a._sum.platValue), purchases: n(a._sum.platPurchases), viewValue: a._count.platValueView ? n(a._sum.platValueView) : null };
+  }
+  for (const e of email) if (REPORTING_CHANNELS[e.channel]) out[e.channel] = { value: n(e._sum.platRevenue), purchases: n(e._sum.platOrders), viewValue: null };
+  return out;
+}
+
+export type ClaimCell =
+  | { kind: "value"; value: number; purchases: number; viewValue: number | null; platform: string }
+  | { kind: "missing"; state: ConnState; platform: string }  // the platform should report, but sent nothing for these dates
+  | { kind: "none" };                                         // nobody reports on this channel (direct, organic...)
+export type ConnState = "connected" | "problem" | "off";
+
+/** What the "Platform reports" cell shows for one channel. Never a made-up zero. */
+export function claimCell(channel: string, claims: Record<string, PlatformClaim>, conn: Partial<Record<ProviderId, ConnState>>): ClaimCell {
+  const rep = REPORTING_CHANNELS[channel];
+  if (!rep) return { kind: "none" };
+  const c = claims[channel];
+  if (c) return { kind: "value", ...c, platform: rep.name };
+  return { kind: "missing", state: conn[rep.provider] ?? "off", platform: rep.name };
+}
+
+/** Connection state of the platforms behind these channels (only asked for when a claim is missing). */
+export async function connectionStates(channels: string[]): Promise<Partial<Record<ProviderId, ConnState>>> {
+  const ids = [...new Set(channels.map((c) => REPORTING_CHANNELS[c]?.provider).filter((p): p is ProviderId => Boolean(p)))];
+  const out: Partial<Record<ProviderId, ConnState>> = {};
+  await Promise.all(ids.map(async (id) => {
+    try { const s = (await status(id)).state; out[id] = s === "connected" ? "connected" : s === "problem" ? "problem" : "off"; }
+    catch { out[id] = "off"; }
+  }));
   return out;
 }
 
