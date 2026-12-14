@@ -1,6 +1,8 @@
 /* Syruvia Analytics storefront pixel. Ours end to end: our script, our server, our database.
-   Loaded by the small loader in theme.liquid (storefront/theme-loader.html) from
-   https://t.syruvia.com/sv/l.js, or from our server's own Render address if that is blocked.
+   Loaded by the small loader in theme.liquid (storefront/theme-loader.html), first choice
+   https://syruvia.com/sv/l.js: the store's own site, through our Cloudflare worker (edge/worker.js),
+   so Safari keeps our server-set ID for 400 days and blockers can't block it without blocking the
+   store. Then t.syruvia.com/sv/l.js, then our server's Render address.
    Paths under /sv/ are deliberately plain so filter lists don't match them. */
 (function () {
   "use strict";
@@ -12,7 +14,7 @@
   var ENDPOINT = PLAIN ? BASE + "/e" : ORIGIN + "/api/collect";
   // A second address for the same server, used when the first is blocked or down.
   var FALLBACK = (ORIGIN === SUB ? RENDER : SUB) + "/sv/e";
-  var SAME_SITE = ORIGIN === location.origin; // only if ever served from the store's own site: then the server owns the ID cookie
+  var SAME_SITE = ORIGIN === location.origin; // served through syruvia.com itself: the server owns the ID cookie
   var VID = "_sa_vid", VBAK = "_sa_vb", SKEY = "_sa_s", QKEY = "_sa_q", IDLE = 30 * 60 * 1000;
   var CLICK_KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "utm_id", "fbclid", "gclid", "gbraid", "wbraid", "dclid", "ttclid", "ScCid", "sccid", "msclkid", "epik", "twclid", "li_fat_id", "rdt_cid", "irclickid", "_kx"];
 

@@ -2,8 +2,9 @@
 const nextConfig = {
   // src/instrumentation.ts starts the live sync when the server boots.
   experimental: { instrumentationHook: true },
-  // Plain paths for the storefront script, so filter lists don't match them
-  // (t.syruvia.com/sv/*, and the Render address as the fallback).
+  // Plain paths for the storefront script, so filter lists don't match them. Our Cloudflare
+  // worker on syruvia.com/sv/* forwards here unchanged; t.syruvia.com/sv/* and the Render
+  // address are the fallbacks.
   async rewrites() {
     return [
       { source: "/sv/l.js", destination: "/p.js" },

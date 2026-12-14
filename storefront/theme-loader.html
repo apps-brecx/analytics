@@ -1,4 +1,5 @@
 <!-- Syruvia Analytics: replaces the old <script src="https://t.syruvia.com/p.js" async></script>
-     line in theme.liquid. Loads our script from t.syruvia.com; if that is blocked or down, from our
-     server's Render address instead. -->
-<script>(function(){function l(u,f){var s=document.createElement("script");s.async=true;s.src=u;if(f)s.onerror=f;(document.head||document.documentElement).appendChild(s)}l("https://t.syruvia.com/sv/l.js",function(){l("https://syruvia-analytics-va4s.onrender.com/sv/l.js")})})();</script>
+     line in theme.liquid. Loads our script from the store's own site (syruvia.com/sv/, our
+     Cloudflare worker); if that is missing or blocked, from t.syruvia.com, then from our server's
+     Render address. -->
+<script>(function(){var u=["/sv/l.js","https://t.syruvia.com/sv/l.js","https://syruvia-analytics-va4s.onrender.com/sv/l.js"],i=0;function l(){var s=document.createElement("script");s.async=true;s.src=u[i++];if(i<u.length)s.onerror=l;(document.head||document.documentElement).appendChild(s)}l()})();</script>
