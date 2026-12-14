@@ -81,7 +81,7 @@ export async function applyCosts(where: Prisma.OrderWhereInput = {}, opts: { boo
         if (raw == null) { if (Number(l.price) > 0) uncosted++; continue; }
         const c = lineUnitCost(l.sku, Number(l.price), raw);
         cogs += c * l.quantity;
-        if (l.unitCost == null || Number(l.unitCost) !== c) await prisma.orderLine.update({ where: { id: l.id }, data: { unitCost: c } });
+        if (l.unitCost == null || Number(l.unitCost) !== Math.round(c * 10000) / 10000) await prisma.orderLine.update({ where: { id: l.id }, data: { unitCost: c } });
       }
       const data: Prisma.OrderUpdateInput = { cogs: Math.round(cogs * 100) / 100, uncostedLines: uncosted };
       if (o.paymentFees == null) {
@@ -96,7 +96,9 @@ export async function applyCosts(where: Prisma.OrderWhereInput = {}, opts: { boo
         if (fee !== now) { data.channelFees = fee; data.channelFeesSource = fee == null ? null : "rule"; }
       }
       if (o.shippingCost == null && shipRule && o.units > 0) { data.shippingCost = Number(shipRule.amount); data.shippingSource = "rule"; }
-      await prisma.order.update({ where: { id: o.id }, data });
+      // The hourly run goes over every order; most come out the same, and rewriting them all kept the database busy.
+      const same = Object.keys(data).length === 2 && o.cogs != null && Number(o.cogs) === data.cogs && o.uncostedLines === data.uncostedLines;
+      if (!same) await prisma.order.update({ where: { id: o.id }, data });
       n++;
     }
     cursor = orders[orders.length - 1].id;
