@@ -17,7 +17,7 @@ type Ev = { type: "text" | "status"; text: string } | { type: "done" } | { type:
 type Prefs = { model: string; effort: string };
 
 const STORE = "sa_chat_v1", OPEN = "sa_chat_open", PREFS = "sa_chat_prefs";
-const WIDE = 1280, WIDTH = 420, GAP = 8; // the panel floats GAP px in from the window's edges
+const WIDTH = 400; // the chat window floats over the page from the bottom-right corner; nothing on the page moves
 const STARTERS = ["Explain this page to me", "What changed compared with the previous period, and why?", "What here should I look into first?", "Can I rely on these numbers?"];
 const KIND_NAME: Record<Pick["kind"], string> = { card: "Card", chart: "Chart", table: "Table", row: "Row", section: "Section", text: "Text" };
 
@@ -54,7 +54,6 @@ export function ChatPanel() {
   const [status, setStatus] = useState("");
   const [picked, setPicked] = useState<Pick[]>([]);
   const [picking, setPicking] = useState(false);
-  const [narrow, setNarrow] = useState(false);
   const [prefs, setPrefs] = useState<Prefs>(DEFAULT_PREFS);
   const [info, setInfo] = useState<Info | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -102,14 +101,6 @@ export function ChatPanel() {
     window.addEventListener("ask:pick", pick);
     return () => { window.removeEventListener("ask:open", show); window.removeEventListener("ask:pick", pick); };
   }, []);
-
-  // On wide screens the page moves over instead of being covered.
-  useEffect(() => {
-    const apply = () => { setNarrow(window.innerWidth < WIDE); document.body.style.paddingRight = open && window.innerWidth >= WIDE ? `${WIDTH + GAP}px` : ""; };
-    apply();
-    window.addEventListener("resize", apply);
-    return () => { window.removeEventListener("resize", apply); document.body.style.paddingRight = ""; };
-  }, [open]);
 
   // Text the owner highlights on the page (not inside the panel) becomes one more picked piece.
   useEffect(() => {
@@ -207,7 +198,17 @@ export function ChatPanel() {
   const blocked = info && (!info.owner || !info.enabled);
   const dives = !busy && !blocked && !input.trim() ? deepDives(picked) : [];
 
-  if (!open) return null;
+  // The round button in the bottom-right corner opens and closes the chat window.
+  const launcher = (
+    <button type="button" data-ask-ui onClick={() => (open && !picking ? setOpen(false) : picking ? donePicking() : setOpen(true))}
+      className={`ask-launch ${open && !picking ? "open" : ""}`} aria-expanded={open && !picking} aria-label={open && !picking ? "Close the question window" : "Ask a question"}>
+      {open && !picking
+        ? <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4 6l4 4 4-4" /></svg>
+        : <ChatIcon />}
+      <span>{open && !picking ? "Close" : "Ask"}</span>
+    </button>
+  );
+  if (!open) return launcher;
 
   const pickBtn = (
     <button type="button" onClick={() => setPicking(true)} disabled={Boolean(blocked) || busy || picked.length >= MAX_PICKS} className="ask-icon" title="Pick a number, chart, table or row on the page" aria-label="Pick something on the page">
@@ -243,11 +244,12 @@ export function ChatPanel() {
 
   return (
     <>
-      {picking && <PickMode picked={pickedEls} count={picked.length} onPick={addPick} onUnpick={removePick} onDone={donePicking} bar={narrow} />}
-      {/* On narrow screens the panel steps aside while picking, so the page can be clicked. */}
+      {picking && <PickMode picked={pickedEls} count={picked.length} onPick={addPick} onUnpick={removePick} onDone={donePicking} bar />}
+      {/* The window steps aside while picking, so the whole page can be clicked. */}
       <aside data-ask-ui role="complementary" aria-label="Ask about this page" style={{ width: `min(100vw, ${WIDTH}px)` }}
-        className={`ask-panel fixed z-50 ${picking && narrow ? "hidden" : "flex"} flex-col overflow-hidden`}>
+        className={`ask-panel fixed z-50 ${picking ? "hidden" : "flex"} flex-col overflow-hidden`}>
         <header className="ask-head">
+          <span className="ask-avatar" aria-hidden><ChatIcon /></span>
           <div className="min-w-0 flex-1">
             <h2 className="text-[14px] font-semibold leading-5">Ask about this page</h2>
             {pageName && <div className="muted truncate text-xs leading-4">{pageName}</div>}
@@ -258,11 +260,11 @@ export function ChatPanel() {
             </button>
           )}
           <button type="button" onClick={() => setOpen(false)} aria-label="Close" title="Close (Esc)" className="ask-icon">
-            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden><path d="M4 4l8 8M12 4l-8 8" /></svg>
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4 6l4 4 4-4" /></svg>
           </button>
         </header>
 
-        <div ref={scroller} className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-4 text-[13.5px]">
+        <div ref={scroller} className="ask-body min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-4 text-[13.5px]">
           {info && !info.owner && (
             <Notice title="This browser can't ask questions yet">
               Questions cost money on the store&apos;s Claude account, so they need the dashboard password. <Link href="/signin" className="underline">Sign in</Link> to ask here.
@@ -327,8 +329,13 @@ export function ChatPanel() {
           <p className="muted text-center text-[11px]">Read-only: it looks at your data but can&apos;t change anything.{info && info.enabled && info.owner && info.left <= 20 ? ` ${info.left} questions left today.` : ""}</p>
         </form>
       </aside>
+      {launcher}
     </>
   );
+}
+
+function ChatIcon() {
+  return <svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" aria-hidden><path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z" /></svg>;
 }
 
 function Arrow() {
