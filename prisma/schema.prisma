@@ -51,6 +51,11 @@ model Customer {
   id            String    @id // shopify numeric id as string
   emailHash     String?
   phoneHash     String?
+  // Contact details from Shopify; shown and searchable only in the owner's browser.
+  email         String?
+  firstName     String?
+  lastName      String?
+  phone         String?
   createdAt     DateTime?
   firstOrderAt  DateTime?
   lastOrderAt   DateTime?
@@ -82,6 +87,7 @@ model Order {
   customerId         String?
   customer           Customer? @relation(fields: [customerId], references: [id])
   emailHash          String?
+  email              String?   // shown and searchable only in the owner's browser
   isFirstOrder       Boolean   @default(false)
   customerOrderIndex Int       @default(1)
 
@@ -92,6 +98,11 @@ model Order {
   shippingCharged    Decimal   @default(0) @db.Decimal(12, 2)
   taxes              Decimal   @default(0) @db.Decimal(12, 2)
   totalSales         Decimal   @default(0) @db.Decimal(12, 2) // net + shipping + taxes
+  // Money as Shopify's payments record it (not the sales report): received, refunded, refunds still pending, current total.
+  paidAmount         Decimal?  @db.Decimal(12, 2)
+  refundedAmount     Decimal?  @db.Decimal(12, 2)
+  refundPending      Decimal?  @db.Decimal(12, 2)
+  currentTotal       Decimal?  @db.Decimal(12, 2)
   units              Int       @default(0)
 
   cogs               Decimal?  @db.Decimal(12, 2)

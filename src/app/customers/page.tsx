@@ -8,6 +8,7 @@ import { adAgg } from "@/lib/metrics";
 import { channelLabel } from "@/lib/channels";
 import { MODEL_LABELS } from "@/lib/attribution";
 import { fmt } from "@/lib/format";
+import { CustomerTabs } from "@/components/customers/Tabs";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -32,9 +33,10 @@ export default async function Customers({ searchParams }: { searchParams: SP }) 
   return (
     <Shell path="/customers" sp={searchParams}>
       <div className="flex items-baseline justify-between">
-        <h1 className="page">Customers & lifetime value</h1>
+        <h1 className="page">Customers and lifetime value</h1>
         <span className="muted text-sm">Selected sales channels · {f.range.from} to {f.range.to}</span>
       </div>
+      <CustomerTabs f={f} active="/customers" />
 
       <section className="kpis grid-cols-2 md:grid-cols-4 xl:grid-cols-8">
         <Stat label="Customers who ordered" v={fmt(s.customers, "int")} />
@@ -126,7 +128,7 @@ export default async function Customers({ searchParams }: { searchParams: SP }) 
               {!byCh.length && <tr><td colSpan={5} className="muted">Needs customers whose first order is at least 90 days old, with attribution.</td></tr>}
             </tbody>
           </table>
-          <p className="muted mt-2 text-xs">Credit by the {MODEL_LABELS[f.model]} model. Customers whose first order was 90 days to 15 months ago.</p>
+          <p className="muted mt-2 text-xs">Credit by the {MODEL_LABELS[f.model]} model. Customers whose first order was 90 days to 15 months ago. For every order on record, by campaign and by first product, see <Link className="rec-link" href={`/customers/ltv${qs(f, {})}`}>Lifetime value by source</Link>.</p>
         </section>
       </div>
     </Shell>

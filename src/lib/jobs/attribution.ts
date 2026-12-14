@@ -162,8 +162,10 @@ function visitTouch(v: ShopifyVisit): Touch | null {
  * Touchpoints from Shopify's record of the visits before an order (first and last visit,
  * with times and UTM tags), added to what the pixel saw:
  *  - the pixel saw nothing for this person: Shopify's first and last visit;
- *  - the pixel saw something: only Shopify's first visit, when it is more than 30 minutes
- *    older than anything the pixel saw (before the pixel existed, or on another device).
+ *  - the pixel saw something: Shopify's first visit when it is more than 30 minutes older
+ *    than anything the pixel saw (before the pixel existed, or on another device), and its
+ *    last visit when it is more than 30 minutes newer than the pixel's last (the buying visit
+ *    happened where the pixel could not see it).
  * Orders loaded before Shopify's visits were stored keep the old fallback: the first
  * landing page and referrer, placed just before the order.
  */
@@ -180,5 +182,11 @@ export function shopifyTouches(o: OrderVisitFields, pixel: Touch[]): Touch[] {
   const ok = (t: Touch | null): t is Touch => !!t && t.ts <= orderTs;
   if (!pixel.length) return [first, last && first && last.ts === first.ts ? null : last].filter(ok);
   const earliest = Math.min(...pixel.map((t) => t.ts));
-  return ok(first) && first.ts < earliest - 30 * 60_000 ? [first] : [];
+  const latest = Math.max(...pixel.map((t) => t.ts));
+  const out: Touch[] = [];
+  if (ok(first) && first.ts < earliest - 30 * 60_000) out.push(first);
+  // The visit that led to the order, when the pixel's last visit is well before it (bought on
+  // another device or browser, or the pixel was blocked on that visit).
+  if (ok(last) && last.ts > latest + 30 * 60_000 && (!first || last.ts !== first.ts)) out.push(last);
+  return out;
 }

@@ -35,6 +35,19 @@ CREATE TABLE "CustomerPrivacy" (
     CONSTRAINT "CustomerPrivacy_pkey" PRIMARY KEY ("customerId")
 );
 
--- WebSession is busy (every page view writes to it): give up quickly instead of queueing behind writers.
-SET lock_timeout = '5s';
-ALTER TABLE "WebSession" ADD COLUMN "userAgent" TEXT;
+-- WebSession is busy (every page view writes to it): wait at most 3 seconds for the lock, then step aside and retry (up to 2 minutes).
+DO $$
+DECLARE tries int := 0;
+BEGIN
+  SET LOCAL lock_timeout = '3s';
+  LOOP
+    BEGIN
+      ALTER TABLE "WebSession" ADD COLUMN IF NOT EXISTS "userAgent" TEXT;
+      EXIT;
+    EXCEPTION WHEN lock_not_available THEN
+      tries := tries + 1;
+      IF tries >= 30 THEN RAISE; END IF;
+      PERFORM pg_sleep(1);
+    END;
+  END LOOP;
+END $$;

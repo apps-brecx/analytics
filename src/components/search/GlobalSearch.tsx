@@ -8,6 +8,9 @@ import { createPortal } from "react-dom";
 import type { Group, Hit, SearchResult } from "@/lib/search";
 import { KindIcon, Tag } from "./Bits";
 
+/** Counts stop at 10,000 per group (see COUNT_CAP in lib/search). */
+const many = (n: number) => (n >= 10_000 ? `${n.toLocaleString()}+` : n.toLocaleString());
+
 type Item = { key: string; href: string; node: React.ReactNode };
 export type Fetcher = (q: string, signal: AbortSignal) => Promise<SearchResult>;
 
@@ -96,7 +99,7 @@ export function GlobalSearch({ pages, fetcher = defaultFetch, go, compact = fals
     }
     for (const g of groups) for (const h of g.hits) out.push({ key: `${h.kind}:${h.id}`, href: h.href, node: <HitBody hit={h} /> });
     for (const [href, label] of pageHits) out.push({ key: `p:${href}`, href, node: <RowBody icon="page" title={label} sub="Dashboard page" /> });
-    if (groups.length) out.push({ key: "all", href: `/search?q=${encodeURIComponent(term)}`, node: <span className="srch-all">{(res?.count ?? 0) > 1 ? `See all ${res!.count.toLocaleString()} results` : "Open on the results page"} for &ldquo;{term}&rdquo;</span> });
+    if (groups.length) out.push({ key: "all", href: `/search?q=${encodeURIComponent(term)}`, node: <span className="srch-all">{(res?.count ?? 0) > 1 ? `See all ${many(res!.count)} results` : "Open on the results page"} for &ldquo;{term}&rdquo;</span> });
     return out;
   }, [groups, pageHits, past, term, res]);
 
@@ -130,7 +133,7 @@ export function GlobalSearch({ pages, fetcher = defaultFetch, go, compact = fals
           <div className="srch-panel" role="dialog" aria-modal="true" aria-label="Search" onKeyDown={onKeyDown}>
             <div className="srch-head">
               <SearchIcon />
-              <input ref={input} autoFocus value={q} onChange={(e) => setQ(e.target.value)} className="srch-input" placeholder="Order number, product, SKU, customer email, campaign, discount code…"
+              <input ref={input} autoFocus value={q} onChange={(e) => setQ(e.target.value)} className="srch-input" placeholder="Order number, customer name or email, product, SKU, campaign, code…"
                 autoComplete="off" autoCorrect="off" spellCheck={false} maxLength={80} role="combobox" aria-expanded="true" aria-controls="srch-list" aria-activedescendant={items[active] ? `srch-${active}` : undefined} aria-label="Search" />
               {(busy || going) && <span className="srch-spin" aria-hidden />}
               <button type="button" className="srch-esc" onClick={close}>Esc</button>
@@ -142,7 +145,7 @@ export function GlobalSearch({ pages, fetcher = defaultFetch, go, compact = fals
                   <ul className="mt-2 space-y-1">
                     <li><b>#48213</b> or a tracking number opens the order with its items, costs, profit and the visit that led to it</li>
                     <li><b>vanilla</b> or <b>SY-5514</b> opens the product with sales, margin, stock and cost history</li>
-                    <li><b>name@email.com</b> finds that customer and every order they placed</li>
+                    <li><b>sarah</b> or part of an email finds the customer and every order they placed</li>
                     <li><b>retargeting</b> finds campaigns, ad sets and ads; <b>WELCOME15</b> finds a discount code</li>
                   </ul>
                 </div>
@@ -151,7 +154,7 @@ export function GlobalSearch({ pages, fetcher = defaultFetch, go, compact = fals
               {!showGroups && items.map((it) => { const idx = i++; return <Opt key={it.key} it={it} idx={idx} active={active} setActive={setActive} visit={visit} />; })}
               {showGroups && groups.map((g) => (
                 <div key={g.kind}>
-                  <div className="srch-group"><span>{g.label}</span>{g.total > g.hits.length && <span className="tabular-nums">{g.hits.length} of {g.total.toLocaleString()}</span>}</div>
+                  <div className="srch-group"><span>{g.label}</span>{g.total > g.hits.length && <span className="tabular-nums">{g.hits.length} of {many(g.total)}</span>}</div>
                   {g.hits.map((h) => { const idx = i++; return <Opt key={`${h.kind}:${h.id}`} it={items[idx]} idx={idx} active={active} setActive={setActive} visit={visit} />; })}
                 </div>
               ))}
@@ -162,7 +165,7 @@ export function GlobalSearch({ pages, fetcher = defaultFetch, go, compact = fals
               {nothing && (
                 <div className="srch-empty">
                   <div className="font-medium text-[var(--text-primary)]">Nothing matches &ldquo;{term}&rdquo;</div>
-                  <p className="mt-1">Order numbers, tracking numbers and emails need to be typed in full. Products, SKUs and campaigns match on any part of the name.</p>
+                  <p className="mt-1">Names, emails, order numbers, products, SKUs and campaigns match on any part. Tracking numbers need to be typed in full.</p>
                 </div>
               )}
               {showGroups && failed && <div className="srch-empty">Search could not be reached. Check your connection and try again.</div>}

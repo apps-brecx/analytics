@@ -1,0 +1,97 @@
+import Link from "next/link";
+import { Shell } from "@/components/Shell";
+import { Stat } from "@/components/Stat";
+import { Panel } from "@/components/Panel";
+import { MiniBar, Note } from "@/components/site/Bits";
+import { CustomerTabs, Seg } from "@/components/customers/Tabs";
+import { getFilters, qs } from "@/lib/filters";
+import { fmt } from "@/lib/format";
+import { LTV_COHORTS, LTV_DIMS, LTV_WINDOWS, ltvBySource, type LtvCohort, type LtvDim, type LtvWindow } from "@/lib/ltv";
+
+export const dynamic = "force-dynamic";
+type SP = Record<string, string | string[] | undefined>;
+const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? null;
+const rate = (a: number, b: number) => (b ? a / b : 0);
+const day = (d: Date) => d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "America/New_York" });
+
+export default async function LtvPage({ searchParams }: { searchParams: SP }) {
+  const f = await getFilters(searchParams);
+  const dim = (one(searchParams.by) ?? "source") as LtvDim;
+  const by: LtvDim = dim in LTV_DIMS ? dim : "source";
+  const w = Number(one(searchParams.days));
+  const win: LtvWindow = (LTV_WINDOWS as readonly number[]).includes(w) ? (w as LtvWindow) : 180;
+  const c = one(searchParams.cohort) as LtvCohort | null;
+  const cohort: LtvCohort = c && c in LTV_COHORTS ? c : "12m";
+  const keep = { by: by === "source" ? null : by, days: win === 180 ? null : String(win), cohort: cohort === "12m" ? null : cohort };
+  const link = (over: Record<string, string | null>) => `/customers/ltv${qs(f, { ...keep, ...over })}`;
+
+  const r = await ltvBySource(f.channels, by, win, cohort);
+  const t = r.total;
+  const best = Math.max(1, ...r.groups.map((g) => rate(g.value, g.customers)));
+  const showCac = by === "source" && r.groups.some((g) => g.cac);
+
+  return (
+    <Shell path="/customers/ltv" sp={searchParams}>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h1 className="page">Customers and lifetime value</h1>
+        <span className="muted text-sm">Selected sales channels{r.start ? ` · first orders ${day(r.start)} to ${day(r.end)}` : ""}</span>
+      </div>
+      <CustomerTabs f={f} active="/customers/ltv" right={<>
+        <Seg label="Value after" options={LTV_WINDOWS.map((d) => [String(d), d === 365 ? "1 year" : `${d} days`])} on={String(win)} href={(v) => link({ days: v === "180" ? null : v })} />
+        <Seg label="Customers" options={Object.keys(LTV_COHORTS).map((k) => [k, k === "12m" ? "12 months" : k === "24m" ? "24 months" : "All"])} on={cohort} href={(v) => link({ cohort: v === "12m" ? null : v })} />
+      </>} />
+
+      {(by === "source" || by === "campaign") && r.noTags > 0 && (
+        <div className="banner warn">Still loading Shopify&apos;s visit records with ad tags for {fmt(r.noTags, "int")} of {fmt(r.web, "int")} first orders ({fmt(rate(r.noTags, r.web), "pct")}). Until then those are read from the landing page and referrer only, so a click on a Facebook or Instagram ad can show as organic social. This fills in on its own within a few hours.</div>
+      )}
+
+      <section className="kpis grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
+        <Stat label="New customers counted" v={fmt(t.customers, "int")} hint={`first order at least ${win} days ago`} />
+        <Stat label="First order" v={fmt(rate(t.firstNet, t.customers), "money")} hint="net sales, average" />
+        <Stat label={`Sales by day ${win}`} v={fmt(rate(t.value, t.customers), "money")} hint="per customer, first order included" />
+        <Stat label={`Profit by day ${win}`} v={fmt(rate(t.profit, t.customers), "money")} hint="before ad spend" />
+        <Stat label={`Ordered again by day ${win}`} v={fmt(rate(t.repeaters, t.customers), "pct")} hint={`${fmt(t.repeaters, "int")} customers`} />
+        <Stat label="Value vs first order" v={fmt(rate(t.value, t.firstNet), "ratio")} hint={`sales by day ${win} ÷ first order`} />
+      </section>
+
+      <Panel title={<span className="flex flex-wrap items-center gap-2">Group new customers by
+        <Seg label="Group by" options={Object.entries(LTV_DIMS).map(([k, l]) => [k, l])} on={by} href={(v) => link({ by: v === "source" ? null : v })} /></span>}>
+        <table className="data">
+          <thead><tr>
+            <th>{LTV_DIMS[by]}</th><th className="num">New customers</th><th className="num">First order</th>
+            <th className="num">Sales by day {win}</th><th className="num">Profit by day {win}</th><th className="num">Ordered again</th><th className="num">Orders each</th>
+            <th className="num">vs first order</th>{showCac && <th className="num" title="Ad spend on that platform ÷ new customers whose first visit came from its ads, over the same days">Ad spend per new customer</th>}
+          </tr></thead>
+          <tbody>
+            {r.groups.map((g) => (
+              <tr key={g.key}>
+                <td className="max-w-[22rem]">
+                  <div className="truncate font-medium">{g.href ? <Link className="rec-link" href={`${g.href}${qs(f, {})}`}>{g.label}</Link> : g.label}</div>
+                  {g.sub && <div className="muted truncate text-xs">{g.sub}</div>}
+                </td>
+                <td className="num">{fmt(g.customers, "int")}<div className="muted text-xs">{fmt(rate(g.customers, t.customers), "pct")}</div></td>
+                <td className="num">{fmt(rate(g.firstNet, g.customers), "money")}</td>
+                <td className="num"><span className="mr-2 hidden lg:inline"><MiniBar v={rate(rate(g.value, g.customers), best)} /></span>{fmt(rate(g.value, g.customers), "money")}</td>
+                <td className="num">{fmt(rate(g.profit, g.customers), "money")}{g.uncosted > 0 && <div className="muted text-xs" title="Customers with at least one order that has a product with no cost in Inventory Hub">{fmt(rate(g.uncosted, g.customers), "pct")} missing a cost</div>}</td>
+                <td className="num">{fmt(rate(g.repeaters, g.customers), "pct")}</td>
+                <td className="num">{rate(g.orders, g.customers).toFixed(2)}</td>
+                <td className="num">{fmt(rate(g.value, g.firstNet), "ratio")}</td>
+                {showCac && <td className="num">{g.cac ? <>{fmt(rate(g.cac.spend, g.cac.customers), "money")}<div className="muted text-xs">since {day(g.cac.from)}</div></> : <span className="muted">–</span>}</td>}
+              </tr>
+            ))}
+            {!r.groups.length && <tr><td colSpan={9} className="muted">No customers whose first order is at least {win} days old in the selected sales channels.</td></tr>}
+          </tbody>
+        </table>
+      </Panel>
+
+      <Note>
+        <b>How this is worked out.</b> A customer&apos;s first order is their earliest order that was not cancelled, on any sales channel; they count here when that order is on a selected sales channel and at least {win} days old.
+        Sales by day {win} adds net sales (after discounts and refunds, before shipping and tax) of all their orders on the selected channels in the {win} days from the first order, the first order included.
+        Profit takes off product cost, shipping labels and payment fees and adds shipping charged, the same as the customer page; products with no cost in Inventory Hub count as $0 cost, so profit is too high where the table says a cost is missing.
+        {by === "source" || by === "campaign" ? <> Where they came from is Shopify&apos;s record of the visit before the first order (its landing page, referrer and UTM tags), read with the same rules as the attribution page. Orders placed on a marketplace, like TikTok Shop or Target, have no website visit and are shown by that sales channel.</> : null}
+        {showCac ? <> Ad spend per new customer counts only customers and spend from the first day the dashboard has that platform&apos;s spend; it splits all of the platform&apos;s spend over the new customers whose first visit came from its ads, so it will read high when a platform also wins orders the store cannot trace to a click.</> : null}
+        {" "}Marketplace customers (TikTok Shop, Target, Temu) often get a new customer record per order, so their repeat rate reads lower than it is.
+      </Note>
+    </Shell>
+  );
+}
