@@ -43,8 +43,7 @@ export async function runAttribution(opts: { days?: number } = {}) {
   for (const o of orders) {
     const k = keyFor(o);
     const have = byKey.get(k) ?? [];
-    const extra = shopifyTouches(o, have).filter((t) => !have.some((h) => h.ts === t.ts && h.channel === t.channel));
-    if (extra.length) byKey.set(k, [...have, ...extra]);
+    byKey.set(k, withShopifyVisits(o, have));
   }
 
   // Markov paths: every journey in the window, converted or not.
@@ -142,7 +141,7 @@ async function touchesForOrder(o: OrderVisitFields & { id: string; visitorId: st
     const tps = await prisma.touchpoint.findMany({ where: { ts: { gte: new Date(o.processedAt.getTime() - 90 * DAY), lte: o.processedAt }, personKey: { in: keys } } });
     touches = tps.map((t) => ({ ts: t.ts.getTime(), channel: t.channel, platform: t.platform, campaignId: t.campaignId, adsetId: t.adsetId, adId: t.adId, isClick: t.isClick }));
   }
-  return [...touches, ...shopifyTouches(o, touches)];
+  return withShopifyVisits(o, touches);
 }
 
 type OrderVisitFields = { processedAt: Date; landingSite: string | null; referringSite: string | null; visits: unknown };
@@ -169,6 +168,26 @@ function visitTouch(v: ShopifyVisit): Touch | null {
  * Orders loaded before Shopify's visits were stored keep the old fallback: the first
  * landing page and referrer, placed just before the order.
  */
+/**
+ * The pixel's touchpoints merged with Shopify's visit record (see shopifyTouches). Also: when
+ * the pixel missed a visit's landing page (it starts recording on the second page, so the
+ * session has no source and looks "direct"), Shopify's record of that same visit, with its
+ * source, replaces the pixel's direct touch. "Same visit" = the pixel's direct session began
+ * between 2 minutes before and 30 minutes after Shopify's visit with a source.
+ */
+export function withShopifyVisits(o: OrderVisitFields, pixel: Touch[]): Touch[] {
+  const v = o.visits as ShopifyVisits | null;
+  const orderTs = o.processedAt.getTime();
+  const sourced = v ? [v.first, v.last].map((x) => (x ? visitTouch(x) : null)).filter((t): t is Touch => !!t && t.channel !== "direct" && t.ts <= orderTs) : [];
+  const out: Touch[] = [];
+  for (const t of pixel) {
+    const same = t.channel === "direct" ? sourced.find((s) => t.ts >= s.ts - 2 * 60_000 && t.ts <= s.ts + 30 * 60_000) : undefined;
+    out.push(same ? { ...same } : t);
+  }
+  for (const t of shopifyTouches(o, pixel)) if (!out.some((h) => h.ts === t.ts && h.channel === t.channel)) out.push(t);
+  return out;
+}
+
 export function shopifyTouches(o: OrderVisitFields, pixel: Touch[]): Touch[] {
   const v = o.visits as ShopifyVisits | null;
   const orderTs = o.processedAt.getTime();

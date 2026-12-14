@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("../db", () => ({ prisma: {} }));
-import { shopifyTouches } from "./attribution";
+import { shopifyTouches, withShopifyVisits } from "./attribution";
 
 const order = (visits: unknown, extra: Partial<{ landingSite: string; referringSite: string }> = {}) => ({
   processedAt: new Date("2026-12-10T00:57:08Z"), landingSite: extra.landingSite ?? null, referringSite: extra.referringSite ?? null, visits,
@@ -38,5 +38,26 @@ describe("shopifyTouches", () => {
   it("orders stored before visits were kept: old landing-page fallback", () => {
     const t = shopifyTouches(order(null, { landingSite: "https://syruvia.com/", referringSite: "https://www.google.com/" }), []);
     expect(t).toMatchObject([{ channel: "organic_search" }]);
+  });
+});
+
+describe("withShopifyVisits", () => {
+  // Real order 7794284953884: Shopify recorded a Google Shopping visit at 00:24:57; the pixel's
+  // session only began on the second page (00:25:43, referrer = our own product page), so it was "direct".
+  const shopping = { at: "2026-12-12T00:24:57Z", url: "https://syruvia.com/products/strawberry-boba", ref: "https://www.google.com/", utm: { source: "google", medium: "shopping", campaign: "24621953758" } };
+  const o = { processedAt: new Date("2026-12-12T00:26:18Z"), landingSite: null, referringSite: null, visits: { first: shopping, last: shopping } };
+  it("replaces the pixel's direct touch from the same visit with Shopify's sourced visit", () => {
+    const t = withShopifyVisits(o, [{ ts: Date.parse("2026-12-12T00:25:43Z"), channel: "direct" }]);
+    expect(t).toHaveLength(1);
+    expect(t[0]).toMatchObject({ channel: "google_paid", campaignId: "24621953758", ts: Date.parse(shopping.at) });
+  });
+  it("keeps a direct visit that came back more than 30 minutes later", () => {
+    const later = { ...o, processedAt: new Date("2026-12-12T01:30:00Z") };
+    const t = withShopifyVisits(later, [{ ts: Date.parse("2026-12-12T01:10:00Z"), channel: "direct" }]);
+    expect(t.map((x) => x.channel)).toEqual(["direct", "google_paid"]);
+  });
+  it("leaves sourced pixel touches alone", () => {
+    const t = withShopifyVisits(o, [{ ts: Date.parse("2026-12-12T00:25:43Z"), channel: "email" }]);
+    expect(t.map((x) => x.channel)).toEqual(["email"]);
   });
 });
