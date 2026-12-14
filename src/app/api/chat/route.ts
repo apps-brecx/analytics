@@ -13,7 +13,8 @@ import { ownerState, requireOwner } from "@/lib/connect/owner";
 import { saveConn } from "@/lib/connect/store";
 import { getFilters } from "@/lib/filters";
 import { pageContext } from "@/lib/chat/prompt";
-import { chatClient, EFFORTS, MODELS, runChat, type ChatEvent, type Usage } from "@/lib/chat/run";
+import { prefetchNumbers } from "@/lib/chat/prefetch";
+import { chatClient, EFFORTS, MODELS, runChat, SPEEDS, type ChatEvent, type Usage } from "@/lib/chat/run";
 import { todayKey } from "@/lib/tz";
 
 export const dynamic = "force-dynamic";
@@ -29,6 +30,7 @@ const Body = z.object({
   messages: z.array(z.object({ role: z.enum(["user", "assistant"]), text: z.string().max(20_000) })).min(1).max(60),
   model: z.enum(Object.keys(MODELS) as [keyof typeof MODELS]).optional(),
   effort: z.enum(EFFORTS).optional(),
+  speed: z.enum(SPEEDS).optional(),
   page: z.object({ path: z.string().max(300).optional(), search: z.string().max(2000).optional(), title: z.string().max(300).optional(), text: z.string().max(60_000).optional(), selected: z.string().max(6000).optional(), picked: z.array(Pick).max(8).optional() }).default({}),
 });
 
@@ -105,10 +107,19 @@ export async function POST(req: Request) {
       const emit = (e: ChatEvent) => {
         if (!open) return;
         try { controller.enqueue(enc.encode(`${JSON.stringify(e)}\n`)); } catch { open = false; }
-        if (e.type === "done") addUsage({ usage: e.usage }).catch(() => {});
+        if (e.type === "done") {
+          addUsage({ usage: e.usage }).catch(() => {});
+          // One line per question in the server log: where the time went (no question text, no data).
+          const t = e.timing;
+          console.log(`[chat] ${JSON.stringify({ model: parsed.data.model ?? "opus", effort: parsed.data.effort ?? "medium", speed: parsed.data.speed ?? "standard", path: page.path, prefetchMs, prefetched: Boolean(numbers), firstTextMs: t.firstTextMs, totalMs: t.totalMs, usage: e.usage,
+            steps: t.steps.map((s) => ({ ms: s.end - s.start, firstToken: s.firstToken == null ? null : s.firstToken - s.start, firstText: s.firstText == null ? null : s.firstText - s.start, out: s.output, in: s.input, cacheRead: s.cacheRead, cacheWrite: s.cacheWrite, speed: s.speed, stop: s.stop, tools: s.tools })) })}`);
+        }
       };
-      await runChat({ client, history, question: question.text.slice(0, 4000), context: pageContext(page, filters), ctx: { filters }, emit, signal: req.signal,
-        model: parsed.data.model ? MODELS[parsed.data.model] : undefined, effort: parsed.data.effort });
+      // The page's own numbers go in with the question, so most answers need no lookup round first.
+      emit({ type: "status", text: page.picked?.length ? "Looking at what you picked" : "Reading the page" });
+      const at = Date.now(), numbers = await prefetchNumbers(filters), prefetchMs = Date.now() - at;
+      await runChat({ client, history, question: question.text.slice(0, 4000), context: [pageContext(page, filters), numbers].filter(Boolean).join("\n"), ctx: { filters }, emit, signal: req.signal,
+        model: parsed.data.model ? MODELS[parsed.data.model] : undefined, effort: parsed.data.effort, speed: parsed.data.speed });
       open = false;
       try { controller.close(); } catch { /* the browser went away */ }
     },
