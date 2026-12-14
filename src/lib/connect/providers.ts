@@ -3,10 +3,10 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { env, getConn, saveConn, type Meta, type Secrets } from "./store";
-import { hubCreds, klaviyoAuth, shopifyCreds, googleCreds, metaCreds, tiktokCreds, anthropicKey } from "./creds";
+import { hubCreds, klaviyoAuth, shopifyCreds, googleCreds, metaCreds, tiktokCreds, anthropicKey, veeqoKey } from "./creds";
 import { GOOGLE_ADS_BASE, googleAccessToken, googleAdsError, googleHeaders } from "../integrations/google";
 
-export type ProviderId = "shopify" | "meta" | "google" | "tiktok" | "klaviyo" | "anthropic" | "inventory_hub";
+export type ProviderId = "shopify" | "meta" | "google" | "tiktok" | "klaviyo" | "veeqo" | "anthropic" | "inventory_hub";
 
 export const SHOPIFY_SCOPES = "read_orders,read_all_orders,read_products,read_customers,read_reports,read_analytics";
 const META_V = process.env.META_API_VERSION || "v26.0";
@@ -100,6 +100,19 @@ export const PROVIDERS: Provider[] = [
     keep: ["clientId", "clientSecret"],
   },
   {
+    // Veeqo has no sign-in button for a private connection (its OAuth is only for apps listed
+    // on its app store), so this one is a key: made once in Veeqo and pasted here.
+    id: "veeqo", name: "Veeqo", brings: "Shipping label cost per order, straight from Veeqo", oauth: false,
+    fields: [{ key: "apiKey", label: "Veeqo API key", secret: true, placeholder: "Vqt/..." }],
+    setup: [
+      "In Veeqo open Settings, then Employees, and press New Employee. Name it Syruvia Analytics (any email of yours).",
+      "Open that employee, press Refresh API Key and copy the key. Use a new employee so the key your other tools use keeps working.",
+      "Paste the key here and press Connect Veeqo.",
+    ],
+    setupLink: { href: "https://app.veeqo.com/employees", label: "Open Veeqo employees" },
+    keep: [],
+  },
+  {
     id: "anthropic", name: "AI analyst (Claude)", brings: "Daily digest and questions", oauth: false,
     fields: [{ key: "apiKey", label: "Claude API key", secret: true, placeholder: "sk-ant-..." }],
     setup: ["In the Claude Console: Settings, API keys, Create key. Paste it here."],
@@ -119,7 +132,7 @@ export const PROVIDERS: Provider[] = [
 
 export const provider = (id: string) => PROVIDERS.find((p) => p.id === id);
 /** Platforms Meilech connects with a button. The rest are run by us behind the scenes. */
-export const USER_FACING: ProviderId[] = ["shopify", "meta", "google", "tiktok", "klaviyo"];
+export const USER_FACING: ProviderId[] = ["shopify", "meta", "google", "tiktok", "klaviyo", "veeqo"];
 
 const APP_ENV: Record<string, [string, string]> = {
   shopify: ["SHOPIFY_CLIENT_ID", "SHOPIFY_CLIENT_SECRET"],
@@ -333,6 +346,11 @@ export async function check(id: ProviderId): Promise<void> {
     } else if (id === "anthropic") {
       const key = await anthropicKey();
       await new Anthropic({ apiKey: key }).models.list({ limit: 1 });
+    } else if (id === "veeqo") {
+      const key = await veeqoKey();
+      if (!key) throw new Error("Paste the Veeqo API key");
+      const { veeqoCheck } = await import("../integrations/veeqo");
+      who = (await veeqoCheck(key)).who ?? undefined;
     } else if (id === "inventory_hub") {
       const { url, apiKey } = await hubCreds();
       if (!/^https?:\/\//.test(url)) throw new Error("The address should start with https://");

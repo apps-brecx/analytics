@@ -97,7 +97,8 @@ model Order {
   cogs               Decimal?  @db.Decimal(12, 2)
   uncostedLines      Int       @default(0)
   shippingCost       Decimal?  @db.Decimal(12, 2)
-  shippingSource     String?
+  shippingSource     String?   // veeqo_api (read from Veeqo directly) | veeqo, fbm... (as Inventory Hub reports it) | rule
+  hubShippingCost    Decimal?  @db.Decimal(12, 2) // what Inventory Hub reports, kept beside the Veeqo figure as a cross-check
   paymentFees        Decimal?  @db.Decimal(12, 2)
   gateway            String?
 
@@ -192,6 +193,31 @@ model UnitCost {
 
   @@unique([sku, effectiveFrom, source])
   @@index([sku, effectiveFrom])
+}
+
+// One row per shipping label bought in Veeqo (a shipment on an order's allocation),
+// read from Veeqo's own API. `orderId` is our Shopify order when the Veeqo order
+// number matches one; labels of other channels stay here unmatched.
+model ShippingLabel {
+  id             String    @id // Veeqo shipment id
+  veeqoOrderId   String
+  orderNumber    String
+  channel        String?
+  channelType    String?
+  orderId        String?
+  cost           Decimal?  @db.Decimal(12, 2) // null: bought outside Veeqo's rates, Veeqo has no price for it
+  currency       String?
+  carrier        String?
+  service        String?
+  tracking       String?
+  shippedAt      DateTime?
+  orderCreatedAt DateTime?
+  orderStatus    String?
+  syncedAt       DateTime  @default(now())
+
+  @@index([veeqoOrderId])
+  @@index([orderId])
+  @@index([shippedAt])
 }
 
 // Custom expenses and cost rules.
