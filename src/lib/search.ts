@@ -5,7 +5,7 @@ import { createHash } from "crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "./db";
 import { STORE_TZ } from "./tz";
-import { searchIndexReady } from "./search-index";
+import { searchCustomersReady, searchIndexReady } from "./search-index";
 
 export type Kind = "order" | "product" | "customer" | "ad" | "email" | "code" | "visitor" | "channel";
 export type Hit = { kind: Kind; id: string; title: string; sub: string; meta?: string; flag?: string; href: string };
@@ -156,14 +156,18 @@ async function findProducts(p: Parsed, limit: number, deep: boolean): Promise<{ 
 // ---------------------------------------------------------------- customers
 
 async function findCustomers(p: Parsed, limit: number): Promise<{ hits: Hit[]; total: number }> {
-  const where: Prisma.CustomerWhereInput | null = p.email ? { emailHash: emailFingerprint(p.email) } : p.digits && p.digits.length >= 6 ? { id: p.digits } : null;
+  // Until every customer is in the index: exact email (fingerprint or kept email), id, or any part of a kept name, email or phone.
+  const part = { contains: p.term, mode: "insensitive" as const };
+  const where: Prisma.CustomerWhereInput | null = p.email ? { OR: [{ emailHash: emailFingerprint(p.email) }, { email: { equals: p.email, mode: "insensitive" } }] }
+    : p.digits && p.digits.length >= 6 ? { OR: [{ id: p.digits }, { phone: { contains: p.digits } }] }
+    : p.term.length >= 2 ? { OR: [{ firstName: part }, { lastName: part }, { email: part }] } : null;
   if (!where) return { hits: [], total: 0 };
   const [rows, total] = await Promise.all([prisma.customer.findMany({ where, orderBy: { totalSpent: "desc" }, take: limit }), prisma.customer.count({ where })]);
   return {
     total,
     hits: rows.map((c) => ({
-      kind: "customer" as const, id: c.id, title: p.email ? p.email : `Customer ${c.id}`, href: customerHref(c.id), meta: usd(c.totalSpent),
-      sub: `${plural(c.ordersCount, "order")}${c.firstOrderAt ? ` · first on ${dateShort(c.firstOrderAt)}` : ""}${c.lastOrderAt && c.ordersCount > 1 ? ` · last on ${dateShort(c.lastOrderAt)}` : ""}`,
+      kind: "customer" as const, id: c.id, title: [c.firstName, c.lastName].filter(Boolean).join(" ") || c.email || (p.email ? p.email : `Customer ${c.id}`), href: customerHref(c.id), meta: usd(c.totalSpent),
+      sub: `${[c.firstName || c.lastName ? c.email : null, c.phone].filter(Boolean).map((x) => `${x} · `).join("")}${plural(c.ordersCount, "order")}${c.firstOrderAt ? ` · first on ${dateShort(c.firstOrderAt)}` : ""}${c.lastOrderAt && c.ordersCount > 1 ? ` · last on ${dateShort(c.lastOrderAt)}` : ""}`,
     })),
   };
 }
@@ -249,16 +253,19 @@ async function findChannels(p: Parsed, limit: number): Promise<{ hits: Hit[]; to
 
 // ---------------------------------------------------------------- the index (fast path)
 
+/** Group counts stop here; the box shows "10,000+". */
+export const COUNT_CAP = 10_000;
 type Doc = { kind: Kind; key: string; title: string; sub: string | null; extra: string | null; flag: string | null; at: Date | null; amount: unknown; n: number | null; total: number };
-const INDEXED: Kind[] = ["order", "product", "ad", "email", "code"];
+const INDEXED: Kind[] = ["order", "product", "ad", "email", "code"]; // plus "customer" once every customer has a row
 
 function docHit(d: Doc, p: Parsed): Hit {
   const t = p.term.toLowerCase();
   switch (d.kind) {
     case "order": {
-      const why = p.email ? null : d.key === p.term ? "Shopify order id" : d.title.toLowerCase().includes(t) ? null : "matched a discount code, tag or tracking number";
+      const who = d.extra?.toLowerCase() ?? "";
+      const why = p.email ? null : d.key === p.term ? "Shopify order id" : d.title.toLowerCase().includes(t) || who.includes(t) ? null : "matched a discount code, tag, phone or tracking number";
       return { kind: "order", id: d.key, title: d.title, href: orderHref(d.key), meta: usd(d.amount), flag: d.flag ?? undefined,
-        sub: [d.at ? dateShort(d.at) : null, d.sub, plural(n(d.n), "item"), why].filter(Boolean).join(" · ") };
+        sub: [d.at ? dateShort(d.at) : null, d.extra, d.sub, plural(n(d.n), "item"), why].filter(Boolean).join(" · ") };
     }
     case "product": {
       if (d.key.startsWith("sold:")) return { kind: "product", id: d.key, title: d.title, flag: d.flag ?? undefined, href: productHref({ sku: d.extra, title: d.title }),
@@ -281,6 +288,9 @@ function docHit(d: Doc, p: Parsed): Hit {
         sub: `${channel === "sms" ? "SMS" : "Email"} ${kind === "flow" ? "flow" : "campaign"}${d.at ? ` · last sent ${dateShort(d.at)}` : ""} · ${n(d.n).toLocaleString("en-US")} recipients`,
         meta: n(d.amount) > 0 ? `${usd(d.amount)} claimed by Klaviyo` : undefined };
     }
+    case "customer":
+      return { kind: "customer", id: d.key, title: d.title, href: customerHref(d.key), meta: usd(d.amount),
+        sub: [d.sub, plural(n(d.n), "order"), d.at ? `last on ${dateShort(d.at)}` : null].filter(Boolean).join(" · ") };
     default:
       return { kind: "code", id: d.key, title: d.title, href: `/search?q=${encodeURIComponent(d.title)}&in=order`, meta: `${usd(d.extra)} net sales`,
         sub: `Used on ${plural(n(d.n), "order")} · ${usd(d.amount)} given away${d.at ? ` · last used ${dateShort(d.at)}` : ""}` };
@@ -291,22 +301,24 @@ function docHit(d: Doc, p: Parsed): Hit {
 async function findIndexed(p: Parsed, kinds: Kind[], limit: number): Promise<Map<Kind, { hits: Hit[]; total: number }>> {
   const out = new Map<Kind, { hits: Hit[]; total: number }>();
   if (!kinds.length) return out;
-  const t = p.email ? emailFingerprint(p.email) : p.term.toLowerCase();
-  const like = `%${t.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-  const start = `${t.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-  const word = `% ${t.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-  const text = p.email ? Prisma.empty : Prisma.sql`OR d.words LIKE ${like}`;
-  const rows = await prisma.$queryRaw<(Doc & { rn: number })[]>`
-    WITH m AS (
-      SELECT d.kind, d.key, d.title, d.sub, d.extra, d.flag, d.at, d.amount, d.n, d.sort,
-             (d.keys @> ARRAY[${t}]::text[]) exact, (d.words LIKE ${start} OR d.words LIKE ${word}) starts
-        FROM "SearchDoc" d
-       WHERE d.kind IN (${Prisma.join(kinds)}) AND (d.keys @> ARRAY[${t}]::text[] ${text})
-    )
-    SELECT m.*, row_number() OVER (PARTITION BY m.kind ORDER BY m.exact DESC, m.starts DESC, m.sort DESC, m.title) rn, COUNT(*) OVER (PARTITION BY m.kind)::int total
-      FROM m ORDER BY m.kind, rn`;
+  // A full email matches its fingerprint (rows from before emails were kept) or the email itself; anything else matches keys and words.
+  const w = p.term.toLowerCase();
+  const t = p.email ? emailFingerprint(p.email) : w;
+  const esc = w.replace(/[\\%_]/g, (c) => `\\${c}`);
+  const like = `%${esc}%`, start = `${esc}%`, word = `% ${esc}%`;
+  const text = Prisma.sql`OR d.keys @> ARRAY[${w}]::text[] OR d.words LIKE ${like}`;
+  const match = Prisma.sql`(d.keys @> ARRAY[${t}]::text[] ${text})`;
+  // Per kind: the best few by a top-N sort, and a count that stops at COUNT_CAP, so a term that matches
+  // most rows (two letters, "gmail") costs about the same as a precise one.
+  const rows = await prisma.$queryRaw<Doc[]>`
+    SELECT x.*, c.total FROM unnest(ARRAY[${Prisma.join(kinds)}]::text[]) k(kind)
+    CROSS JOIN LATERAL (
+      SELECT d.kind, d.key, d.title, d.sub, d.extra, d.flag, d.at, d.amount, d.n
+        FROM "SearchDoc" d WHERE d.kind = k.kind AND ${match}
+       ORDER BY (d.keys @> ARRAY[${t}]::text[] OR d.keys @> ARRAY[${w}]::text[]) DESC, (d.words LIKE ${start} OR d.words LIKE ${word}) DESC, d.sort DESC, d.title
+       LIMIT ${limit}) x
+    CROSS JOIN LATERAL (SELECT COUNT(*)::int total FROM (SELECT 1 FROM "SearchDoc" d WHERE d.kind = k.kind AND ${match} LIMIT ${COUNT_CAP}) z) c`;
   for (const r of rows) {
-    if (Number(r.rn) > limit) continue;
     const g = out.get(r.kind) ?? { hits: [], total: Number(r.total) };
     g.hits.push(docHit(r, p));
     out.set(r.kind, g);
@@ -314,9 +326,13 @@ async function findIndexed(p: Parsed, kinds: Kind[], limit: number): Promise<Map
   return out;
 }
 
-let ready: { v: boolean; at: number } = { v: false, at: 0 };
-async function indexReady() {
-  if (Date.now() - ready.at > 60_000) ready = { v: await searchIndexReady().catch(() => false), at: Date.now() };
+let ready: { v: Kind[]; at: number } = { v: [], at: 0 };
+/** The kinds the index can answer for: none until every order is in it, customers once every customer is. */
+async function indexedKinds(): Promise<Kind[]> {
+  if (Date.now() - ready.at > 60_000) {
+    const [orders, customers] = await Promise.all([searchIndexReady().catch(() => false), searchCustomersReady().catch(() => false)]);
+    ready = { v: orders ? (customers ? [...INDEXED, "customer"] : INDEXED) : [], at: Date.now() };
+  }
   return ready.v;
 }
 
@@ -325,7 +341,7 @@ async function indexReady() {
 const FINDERS: Record<Kind, (p: Parsed, limit: number, deep: boolean) => Promise<{ hits: Hit[]; total: number }>> = {
   order: findOrders, product: findProducts, customer: findCustomers, ad: findAds, email: findEmail, code: findCodes, visitor: findVisitors, channel: findChannels,
 };
-const ORDER: Kind[] = ["order", "product", "customer", "ad", "email", "code", "visitor", "channel"];
+const ORDER: Kind[] = ["customer", "order", "product", "ad", "email", "code", "visitor", "channel"];
 
 /**
  * Search every record type. `owner` says whether this browser may see single shoppers' records; when it
@@ -338,7 +354,8 @@ export async function search(input: string | null | undefined, opts: { owner: bo
   const limit = opts.limit ?? 5;
   const kinds = ORDER.filter((k) => (!opts.only || k === opts.only) && (opts.owner || !PRIVATE_KINDS.includes(k)));
   // Once every order is in the index, the big kinds come from it in one query; the rest are direct indexed lookups.
-  const fromIndex = (await indexReady()) ? kinds.filter((k) => INDEXED.includes(k)) : [];
+  const canIndex = await indexedKinds();
+  const fromIndex = kinds.filter((k) => canIndex.includes(k));
   const [indexed, direct] = await Promise.all([
     findIndexed(p, fromIndex, limit).catch(() => new Map<Kind, { hits: Hit[]; total: number }>()),
     Promise.all(kinds.filter((k) => !fromIndex.includes(k)).map(async (k) => [k, await FINDERS[k](p, limit, Boolean(opts.deep)).catch(() => ({ hits: [] as Hit[], total: 0 }))] as const)),

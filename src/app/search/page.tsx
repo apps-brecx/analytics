@@ -4,6 +4,9 @@ import { HitRow, KindIcon } from "@/components/search/Bits";
 import { ownerState } from "@/lib/connect/owner";
 import { GROUP_LABEL, search, type Kind } from "@/lib/search";
 
+/** Counts stop at 10,000 per group (see COUNT_CAP in lib/search). */
+const many = (n: number) => (n >= 10_000 ? `${n.toLocaleString()}+` : n.toLocaleString());
+
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
@@ -21,7 +24,7 @@ export default async function SearchPage({ searchParams }: { searchParams: SP })
       <div>
         <h1 className="page">Search</h1>
         <form action="/search" method="get" className="mt-3 flex max-w-3xl gap-2" role="search">
-          <input name="q" defaultValue={q} className="input flex-1 !py-2 !text-sm" placeholder="Order number, product, SKU, customer email, campaign, discount code" aria-label="Search" autoComplete="off" maxLength={80} autoFocus={short} />
+          <input name="q" defaultValue={q} className="input flex-1 !py-2 !text-sm" placeholder="Order number, customer name or email, product, SKU, campaign, discount code" aria-label="Search" autoComplete="off" maxLength={80} autoFocus={short} />
           <button className="btn btn-primary">Search</button>
         </form>
       </div>
@@ -43,7 +46,7 @@ export default async function SearchPage({ searchParams }: { searchParams: SP })
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-2 text-sm">
-            <span className="muted">{res.count.toLocaleString()} result{res.count === 1 ? "" : "s"} for <span className="font-medium text-[var(--text-primary)]">&ldquo;{res.q}&rdquo;</span></span>
+            <span className="muted">{many(res.count)} result{res.count === 1 ? "" : "s"} for <span className="font-medium text-[var(--text-primary)]">&ldquo;{res.q}&rdquo;</span></span>
             {only && <Link href={href(null)} className="rec-link">Show every type</Link>}
           </div>
           {res.locked && (
@@ -53,7 +56,7 @@ export default async function SearchPage({ searchParams }: { searchParams: SP })
             <section key={g.kind} className="card max-w-3xl overflow-hidden">
               <div className="flex items-center justify-between border-b border-[var(--border)] px-3.5 py-2.5">
                 <h2 className="section flex items-center gap-2"><KindIcon kind={g.kind} size={14} />{g.label}</h2>
-                <span className="muted text-xs tabular-nums">{g.total > g.hits.length ? <>{g.hits.length} of {g.total.toLocaleString()} · {!only && <Link href={href(g.kind)} className="rec-link">See all</Link>}{only && "showing the first 100"}</> : `${g.total.toLocaleString()}`}</span>
+                <span className="muted text-xs tabular-nums">{g.total > g.hits.length ? <>{g.hits.length} of {many(g.total)} · {!only && <Link href={href(g.kind)} className="rec-link">See all</Link>}{only && "showing the first 100"}</> : `${many(g.total)}`}</span>
               </div>
               {g.hits.map((h) => <HitRow key={`${h.kind}:${h.id}`} hit={h} />)}
             </section>
@@ -61,7 +64,7 @@ export default async function SearchPage({ searchParams }: { searchParams: SP })
           {!res.groups.length && !res.locked && (
             <div className="card max-w-3xl p-8 text-center">
               <div className="text-sm font-medium">Nothing matches &ldquo;{res.q}&rdquo;</div>
-              <p className="muted mx-auto mt-1 max-w-md text-sm">Order numbers, tracking numbers and emails need to be typed in full. Products, SKUs, campaigns and discount codes match on any part of the name.</p>
+              <p className="muted mx-auto mt-1 max-w-md text-sm">Names, emails, order numbers, products, SKUs, campaigns and discount codes match on any part. Tracking numbers need to be typed in full.</p>
             </div>
           )}
         </>

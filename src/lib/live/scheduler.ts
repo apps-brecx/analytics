@@ -19,6 +19,7 @@ import { finishOrder } from "./order";
 import { live } from "./state";
 import { ensureWebhooks } from "./webhooks";
 import { searchIndexPass } from "../search-index";
+import { syncContacts } from "../integrations/shopify-contacts";
 
 const MIN = 60_000;
 const every = (name: string, fallbackMin: number) => (Number(process.env[`LIVE_${name}_MIN`]) || fallbackMin) * MIN;
@@ -114,6 +115,7 @@ const TASKS: Task[] = [
   { name: "klaviyo", everyMs: every("KLAVIYO", 15), firstMs: 135_000, run: klaviyo },
   { name: "veeqo", everyMs: every("VEEQO", 5), firstMs: 165_000, run: veeqo },
   { name: "search-index", everyMs: every("SEARCH", 5), firstMs: 20_000, run: () => searchIndexPass() },
+  { name: "contacts", everyMs: every("CONTACTS", 5), firstMs: 40_000, run: () => syncContacts() },
 ];
 
 async function runTask(t: Task) {

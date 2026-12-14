@@ -16,6 +16,7 @@ import { attributeOrders } from "./attribution";
 import { addDayKey, todayKey } from "../tz";
 import { pruneReplays } from "../site/replay";
 import { searchIndexPass } from "../search-index";
+import { syncContacts } from "../integrations/shopify-contacts";
 import { runChecks } from "../verify";
 
 export const JOBS = {
@@ -109,6 +110,7 @@ export const JOBS = {
     return out;
   } },
   "search-index": { every: "every 5 min inside the web service", run: async () => searchIndexPass({ budgetMs: 10 * 60_000 }) },
+  "shopify-contacts": { every: "every 5 min inside the web service", run: async () => syncContacts({ budgetMs: 30 * 60_000 }) },
   // Also runs by itself about once an hour inside the web service while recordings arrive.
   "replay-prune": { every: "hourly (automatic)", run: async () => pruneReplays() },
   klaviyo: { every: "every 3 hours", run: async (a: string[]) => syncKlaviyo(a[0] || addDayKey(todayKey(), -30), todayKey()) },
