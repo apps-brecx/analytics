@@ -1,7 +1,7 @@
 -- Per-product sales lines (Shopify's sales data by product), for the Products page and its check against Shopify.
 -- The foreign key needs a short lock on "Order" that only waits for writes in progress (reads carry on).
--- Give up after 30 seconds rather than queue for longer; the job runner marks a failed run rolled back so the next deploy retries.
-SET lock_timeout = '30s';
+-- Give up after 5 seconds rather than queue (a queued lock holds up writes behind it); the job runner marks a failed run rolled back so the next deploy retries.
+SET lock_timeout = '5s';
 
 CREATE TABLE "SaleLine" (
     "id" TEXT NOT NULL,

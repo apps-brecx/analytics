@@ -319,14 +319,17 @@ export async function syncOrders(opts: { since?: string; max?: number; onOrder?:
   const mv = await prisma.setting.findUnique({ where: { key: "orders_map_version" } });
   const remap = mv?.value !== ORDER_MAP_VERSION && !opts.max && !opts.since;
   const place = remap ? ((await prisma.setting.findUnique({ where: { key: "orders_remap" } }))?.value as { v?: number; cursor?: string } | null) : null;
-  const since = remap ? (place?.v === ORDER_MAP_VERSION && place.cursor ? place.cursor : "2019-01-01T00:00:00Z") : opts.since ?? status?.cursor ?? "2024-01-01T00:00:00Z";
-  let after: string | null = null, n = 0, last = since, size = 50;
-  const q = `query($n:Int!,$after:String,$q:String){ orders(first:$n, after:$after, query:$q, sortKey:UPDATED_AT){ pageInfo{hasNextPage endCursor} nodes{ updatedAt ${ORDER_FIELDS} } } }`;
+  // A re-read goes newest first, so the figures people look at most (recent days) are right soonest;
+  // its place is the oldest update time reached so far.
+  const since = remap ? (place?.v === ORDER_MAP_VERSION && place.cursor ? place.cursor : null) : opts.since ?? status?.cursor ?? "2024-01-01T00:00:00Z";
+  let after: string | null = null, n = 0, last = since ?? "", oldest = since ?? "9999", size = 50;
+  const q = `query($n:Int!,$after:String,$q:String,$rev:Boolean){ orders(first:$n, after:$after, query:$q, sortKey:UPDATED_AT, reverse:$rev){ pageInfo{hasNextPage endCursor} nodes{ updatedAt ${ORDER_FIELDS} } } }`;
+  const filter = remap ? (since ? `updated_at:<='${since}'` : null) : `updated_at:>='${since}'`;
   type Page = { orders: { pageInfo: { hasNextPage: boolean; endCursor: string }; nodes: (ShopifyOrder & { updatedAt: string })[] } };
   try {
     for (;;) {
       let d: Page;
-      try { d = await shopifyGql<Page>(q, { n: size, after, q: `updated_at:>='${since}'` }); } catch (e) {
+      try { d = await shopifyGql<Page>(q, { n: size, after, q: filter, rev: remap }); } catch (e) {
         // Shopify prices a query by how much it could return; if a page is priced too high, ask for smaller pages.
         if (size > 5 && /cost/i.test((e as Error).message)) { size = Math.max(5, Math.floor(size / 2)); continue; }
         throw e;
@@ -335,17 +338,19 @@ export async function syncOrders(opts: { since?: string; max?: number; onOrder?:
         const m = await upsertOrder(o);
         if (m.journey && opts.onJourney) await opts.onJourney(m.order.id, m.journey);
         if (opts.onOrder) await opts.onOrder(m.order.id, o.updatedAt);
-        n++; if (o.updatedAt > last) last = o.updatedAt;
+        n++; if (o.updatedAt > last) last = o.updatedAt; if (o.updatedAt < oldest) oldest = o.updatedAt;
       }
       if (!d.orders.pageInfo.hasNextPage || (opts.max && n >= opts.max)) break;
       after = d.orders.pageInfo.endCursor;
       // Checkpoint during a long history load, so a restart resumes instead of starting over.
-      if (remap) { const value = { v: ORDER_MAP_VERSION, cursor: last }; await prisma.setting.upsert({ where: { key: "orders_remap" }, create: { key: "orders_remap", value }, update: { value } }); }
+      if (remap) { const value = { v: ORDER_MAP_VERSION, cursor: oldest }; await prisma.setting.upsert({ where: { key: "orders_remap" }, create: { key: "orders_remap", value }, update: { value } }); }
       else if (n % 1000 === 0) await prisma.syncStatus.upsert({ where: { source: "shopify-orders" }, create: { source: "shopify-orders", ranAt: new Date(), ok: true, cursor: last, rows: n, message: "loading history" }, update: { ranAt: new Date(), cursor: last, rows: n, message: "loading history" } });
     }
     if (n) await refreshChannelCounts();
     if (remap) await prisma.setting.upsert({ where: { key: "orders_map_version" }, create: { key: "orders_map_version", value: ORDER_MAP_VERSION }, update: { value: ORDER_MAP_VERSION } });
-    await prisma.syncStatus.upsert({ where: { source: "shopify-orders" }, create: { source: "shopify-orders", ranAt: new Date(), ok: true, cursor: last, rows: n }, update: { ranAt: new Date(), ok: true, cursor: last, rows: n, message: null } });
+    // A re-read leaves the everyday place (newest update seen) where it was.
+    const cursor = remap ? (status?.cursor ?? last) : last;
+    await prisma.syncStatus.upsert({ where: { source: "shopify-orders" }, create: { source: "shopify-orders", ranAt: new Date(), ok: true, cursor, rows: n }, update: { ranAt: new Date(), ok: true, cursor, rows: n, message: null } });
   } catch (e) {
     await prisma.syncStatus.upsert({ where: { source: "shopify-orders" }, create: { source: "shopify-orders", ranAt: new Date(), ok: false, message: String(e) }, update: { ranAt: new Date(), ok: false, message: String(e) } });
     throw e;
