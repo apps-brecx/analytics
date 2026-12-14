@@ -138,3 +138,14 @@ describe("orderPayments and the sales report agree on a pending refund", () => {
     expect(o.shippingCharged).toBe(0);
   });
 });
+
+describe("throttleWaitMs", () => {
+  it("waits until the bucket holds the query's cost", async () => {
+    const { throttleWaitMs } = await import("./shopify");
+    // needs 500, has 100, refills 50/s -> 8 s, plus 1 s on the first try
+    expect(throttleWaitMs({ requestedQueryCost: 500, throttleStatus: { maximumAvailable: 1000, currentlyAvailable: 100, restoreRate: 50 } }, 0)).toBe(9000);
+    // a cost above the bucket size never waits longer than a full refill (capped at 60 s)
+    expect(throttleWaitMs({ requestedQueryCost: 5000, throttleStatus: { maximumAvailable: 1000, currentlyAvailable: 0, restoreRate: 50 } }, 2)).toBe(23000);
+    expect(throttleWaitMs(undefined, 1)).toBe(4000);
+  });
+});

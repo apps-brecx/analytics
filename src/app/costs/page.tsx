@@ -13,6 +13,7 @@ import { DateField } from "@/components/ui/DatePickers";
 import { Select } from "@/components/ui/Select";
 import { DIRECT, shippingCheck } from "@/lib/integrations/veeqo";
 import { veeqoKey } from "@/lib/connect/creds";
+import { invoiceMonths, STORE_CHANNELS } from "@/lib/integrations/fbmInvoices";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -27,7 +28,7 @@ export default async function Costs({ searchParams }: { searchParams: SP }) {
   const f = await getFilters(searchParams);
   const b = utcBounds(f.range);
   const ch = f.channels.length ? Prisma.sql`AND o."channelKey" IN (${Prisma.join(f.channels)})` : Prisma.sql`AND false`;
-  const [ship, check, veeqoOn, veeqoSync, veeqoLoaded] = await Promise.all([
+  const [ship, check, veeqoOn, veeqoSync, veeqoLoaded, adj, invMonths, invSync] = await Promise.all([
     prisma.$queryRaw<{ source: string | null; orders: number; cost: number; net: number }[]>`
       SELECT o."shippingSource" source, COUNT(*)::int orders, COALESCE(SUM(o."shippingCost"), 0)::float8 cost, COALESCE(SUM(o."netSales"), 0)::float8 net
         FROM "Order" o WHERE NOT o.test AND o."cancelledAt" IS NULL AND o."processedAt" >= ${b.gte} AND o."processedAt" < ${b.lt} ${ch} GROUP BY 1 ORDER BY 2 DESC`,
@@ -35,6 +36,12 @@ export default async function Costs({ searchParams }: { searchParams: SP }) {
     veeqoKey().then(Boolean),
     prisma.syncStatus.findUnique({ where: { source: "veeqo" } }),
     prisma.setting.findUnique({ where: { key: "veeqo_history_loaded" } }),
+    prisma.$queryRaw<{ orders: number; amount: number }[]>`
+      SELECT COUNT(*)::int orders, COALESCE(SUM(a.amount), 0)::float8 amount
+        FROM "ShippingAdjustment" a JOIN "Order" o ON o.id = a."orderId"
+       WHERE NOT o.test AND o."cancelledAt" IS NULL AND o."processedAt" >= ${b.gte} AND o."processedAt" < ${b.lt} ${ch}`.then((r) => r[0]),
+    invoiceMonths(),
+    prisma.syncStatus.findUnique({ where: { source: "fbm-invoices" } }),
   ]);
   const shipOrders = ship.reduce((a, r) => a + r.orders, 0), shipCost = ship.reduce((a, r) => a + r.cost, 0), shipNet = ship.reduce((a, r) => a + r.net, 0);
   const SHIP_SOURCE = (v: string | null) => (v === DIRECT ? "Veeqo (read directly)" : v === "rule" ? "Shipping rule (estimate)" : v == null ? "No label cost" : `Inventory Hub (${v})`);
@@ -108,7 +115,7 @@ export default async function Costs({ searchParams }: { searchParams: SP }) {
             {veeqoOn
               ? <>The price paid for each label is read from Veeqo itself{veeqoSync?.ranAt ? ` (last read ${veeqoSync.ranAt.toISOString().slice(0, 16).replace("T", " ")} UTC)` : ""}. {veeqoLoaded ? "" : `Veeqo's 24-month history is still loading${veeqoSync?.message ? ` (${veeqoSync.message.replace("Loading history: ", "")})` : ""}; until it finishes, older orders show Inventory Hub's figure. `}</>
               : <>Veeqo is not connected yet, so label costs are the ones Inventory Hub reports. <a className="underline" href="/connections#veeqo">Connect Veeqo</a> to read them first-hand. </>}
-            Not included anywhere: carrier re-weigh adjustments billed weeks later, which Veeqo shows only on its billing page.
+            What the carriers billed above or below those label prices (re-weighs, address corrections, surcharges, credits) is added from the carrier invoices saved in FBM; see the table by month below.
           </p>
         </div>
         <table className="data">
@@ -118,9 +125,32 @@ export default async function Costs({ searchParams }: { searchParams: SP }) {
               <tr key={r.source ?? "none"}><td>{SHIP_SOURCE(r.source)}</td><td className="num">{r.orders.toLocaleString()}</td><td className="num">{r.source == null ? "–" : fmt(r.cost, "money")}</td>
                 <td className="num">{r.source == null || !r.orders ? "–" : fmt(r.cost / r.orders, "money")}</td><td className="num">{r.source == null || !r.net ? "–" : fmt(r.cost / r.net, "pct")}</td></tr>
             ))}
-            <tr className="font-medium"><td>All orders</td><td className="num">{shipOrders.toLocaleString()}</td><td className="num">{fmt(shipCost, "money")}</td><td className="num">{shipOrders ? fmt(shipCost / shipOrders, "money") : "–"}</td><td className="num">{shipNet ? fmt(shipCost / shipNet, "pct") : "–"}</td></tr>
+            <tr className="font-medium"><td>Label prices, all orders</td><td className="num">{shipOrders.toLocaleString()}</td><td className="num">{fmt(shipCost, "money")}</td><td className="num">{shipOrders ? fmt(shipCost / shipOrders, "money") : "–"}</td><td className="num">{shipNet ? fmt(shipCost / shipNet, "pct") : "–"}</td></tr>
+            <tr><td>Carrier invoices vs label prices (FBM)</td><td className="num">{adj.orders.toLocaleString()}</td><td className="num">{adj.orders ? fmt(adj.amount, "money") : "–"}</td><td className="num">–</td><td className="num">{shipNet && adj.orders ? fmt(adj.amount / shipNet, "pct") : "–"}</td></tr>
+            <tr className="font-medium"><td>Shipping cost used in profit</td><td className="num">{shipOrders.toLocaleString()}</td><td className="num">{fmt(shipCost + adj.amount, "money")}</td><td className="num">{shipOrders ? fmt((shipCost + adj.amount) / shipOrders, "money") : "–"}</td><td className="num">{shipNet ? fmt((shipCost + adj.amount) / shipNet, "pct") : "–"}</td></tr>
           </tbody>
         </table>
+
+        <div className="space-y-2">
+          <h3 className="text-sm font-medium">Carrier invoices against label prices, by month</h3>
+          <p className="muted text-xs">
+            UPS, Amazon Shipping and USPS (Veeqo) invoices saved on FBM&apos;s Shipping report, read through Inventory Hub every hour{invSync?.ranAt ? ` (last read ${invSync.ranAt.toISOString().slice(0, 16).replace("T", " ")} UTC)` : " (not read yet)"}.
+            FBM matches each billed line to a label by tracking number. Counted here: labels for this store&apos;s orders (FBM channels {STORE_CHANNELS.join(", ")}). Each month&apos;s difference, less this store&apos;s share of credits, is spread over that month&apos;s labelled orders by label cost.
+            Invoices saved in FBM before it kept per-label breakdowns have no label side and count nothing. Billed lines FBM could not match to any label are shown but not counted.
+          </p>
+          {invMonths.length === 0 ? <p className="muted text-xs">No invoices read yet.</p> : (
+            <table className="data">
+              <thead><tr><th>Month</th><th className="num">Invoices</th><th className="num">Labels billed</th><th className="num">Billed</th><th className="num">Label prices</th><th className="num">Credits share</th><th className="num">Difference added</th><th className="num">Unmatched lines</th><th className="num">Other channels billed</th></tr></thead>
+              <tbody>{invMonths.map((m) => (
+                <tr key={m.month}><td>{m.month}</td><td className="num">{m.invoices}{m.partialInvoices ? ` (${m.partialInvoices} without breakdown)` : ""}</td>
+                  <td className="num">{m.labels.toLocaleString()}{m.recordedLabels !== m.labels ? ` (${m.recordedLabels.toLocaleString()} priced)` : ""}</td>
+                  <td className="num">{fmt(m.billed, "money")}</td><td className="num">{fmt(m.recorded, "money")}</td><td className="num">{m.refundShare ? fmt(-m.refundShare, "money") : "–"}</td>
+                  <td className="num font-medium">{fmt(m.adjustment, "money")}{m.recorded ? ` (${m.adjustment >= 0 ? "+" : ""}${((m.adjustment / m.recorded) * 100).toFixed(1)}%)` : ""}</td>
+                  <td className="num">{m.unmatched ? fmt(m.unmatched, "money") : "–"}</td><td className="num">{fmt(m.otherChannelsBilled, "money")}</td></tr>
+              ))}</tbody>
+            </table>
+          )}
+        </div>
 
         {check.labels > 0 && (
           <div className="space-y-2">

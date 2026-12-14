@@ -27,17 +27,35 @@ async function token(): Promise<{ shop: string; token: string }> {
   return { shop: c.shop, token: cached.token };
 }
 
+type GqlCost = { requestedQueryCost?: number; throttleStatus?: { maximumAvailable?: number; currentlyAvailable?: number; restoreRate?: number } };
+const sleep = (ms: number) => new Promise((s) => setTimeout(s, ms));
+
+/** How long to wait before a throttled query can run: Shopify says what the query costs, how many points are
+ *  left in the bucket and how fast it refills. Without those numbers, back off a little more each time. */
+export function throttleWaitMs(cost: GqlCost | undefined, attempt: number): number {
+  const st = cost?.throttleStatus;
+  if (!st?.restoreRate || st.currentlyAvailable == null) return Math.min(30_000, 2000 * (attempt + 1));
+  const need = Math.min(cost?.requestedQueryCost ?? 100, st.maximumAvailable ?? Infinity);
+  return Math.min(60_000, Math.ceil((Math.max(0, need - st.currentlyAvailable) / st.restoreRate) * 1000) + 1000 * (attempt + 1));
+}
+
 export async function shopifyGql<T>(query: string, variables: Record<string, unknown> = {}): Promise<T> {
-  for (let attempt = 0; attempt < 5; attempt++) {
+  // Several jobs share one rate-limit bucket (the order re-read, live polling, the hourly checks), so a query
+  // can be throttled many times in a row while a big job runs; wait as long as Shopify says, up to ~5 minutes.
+  for (let attempt = 0; attempt < 10; attempt++) {
     const t = await token();
     const r = await fetch(`https://${t.shop}/admin/api/${API_VERSION}/graphql.json`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-shopify-access-token": t.token },
       body: JSON.stringify({ query, variables }),
     });
-    if (r.status === 429 || r.status >= 500) { await new Promise((s) => setTimeout(s, 1000 * 2 ** attempt)); continue; }
-    const j = (await r.json()) as { data?: T; errors?: { message: string; extensions?: { code?: string } }[] };
-    if (j.errors?.some((e) => e.extensions?.code === "THROTTLED")) { await new Promise((s) => setTimeout(s, 2000 * (attempt + 1))); continue; }
+    if (r.status === 429 || r.status >= 500) {
+      const ra = Number(r.headers.get("retry-after"));
+      await sleep(ra > 0 ? Math.min(60, ra) * 1000 : Math.min(30_000, 1000 * 2 ** attempt));
+      continue;
+    }
+    const j = (await r.json()) as { data?: T; errors?: { message: string; extensions?: { code?: string } }[]; extensions?: { cost?: GqlCost } };
+    if (j.errors?.some((e) => e.extensions?.code === "THROTTLED")) { await sleep(throttleWaitMs(j.extensions?.cost, attempt)); continue; }
     if (j.errors?.length) throw new Error(`Shopify: ${j.errors.map((e) => e.message).join("; ")}`);
     return j.data as T;
   }

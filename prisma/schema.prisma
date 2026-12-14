@@ -678,3 +678,36 @@ model CustomerPrivacy {
   dataSaleOptOut Boolean  @default(false)
   checkedAt      DateTime @default(now())
 }
+
+// Carrier invoices (UPS, Amazon Shipping, Veeqo/USPS) saved in the FBM app, read through Inventory Hub.
+// byChannel: [{channel, labels, invoiced, recorded, recordedLabels}] where invoiced is the carrier's bill
+// for labels matched by tracking number and recorded is FBM's own label price (Veeqo's) for the same labels.
+model ShippingInvoice {
+  id            String    @id // FBM invoice id
+  source        String
+  invoiceNumber String
+  invoiceDate   DateTime? @db.Date
+  periodFrom    DateTime? @db.Date
+  periodTo      DateTime? @db.Date // first day after the billed period
+  month         String // accounting month in FBM, YYYY-MM
+  total         Decimal   @db.Decimal(12, 2)
+  refund        Decimal   @db.Decimal(12, 2)
+  unmatched     Decimal   @db.Decimal(12, 2)
+  shipments     Int?
+  matched       Int?
+  partial       Boolean // saved in FBM before breakdowns were kept: the recorded side is unknown
+  byChannel     Json
+  syncedAt      DateTime  @default(now())
+
+  @@index([month])
+}
+
+// Each order's share of its month's carrier-invoice difference (billed minus label prices), spread by label cost.
+// Added to the label price in shipping cost. Rebuilt from ShippingInvoice after every invoice sync.
+model ShippingAdjustment {
+  orderId String  @id
+  month   String
+  amount  Decimal @db.Decimal(12, 4)
+
+  @@index([month])
+}

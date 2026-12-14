@@ -8,6 +8,7 @@ import { SB_COOKIE, readSideMenu } from "./shell/sideMenuState";
 import { SyncStatus } from "./shell/SyncStatus";
 import { GlobalSearch } from "./search/GlobalSearch";
 import { freshness } from "@/lib/live/freshness";
+import { ORDER_MAP_VERSION } from "@/lib/integrations/shopify";
 
 type Item = [href: string, label: string, icon: string];
 /** The side menu, in groups. Website health keeps its own sub-tabs; Recordings is listed on its own because it is used daily. */
@@ -33,10 +34,11 @@ function activeHref(path: string) {
 
 export async function Shell({ path, sp, children }: { path: string; sp: SP; children: React.ReactNode }) {
   const f = await getFilters(sp);
-  const [sets, demo, last] = await Promise.all([
+  const [sets, demo, last, reread] = await Promise.all([
     prisma.channelSet.findMany({ orderBy: { name: "asc" } }),
     prisma.setting.findUnique({ where: { key: "demo_data" } }),
     freshness(),
+    rereadState(),
   ]);
   const newest = last.reduce<Date | null>((m, x) => (x.at && (!m || x.at > m) ? x.at : m), null);
   const synced = <SyncStatus items={last.map((x) => ({ key: x.key, label: x.label, state: x.state, age: x.at ? ago(x.at) : "nothing yet", note: x.note }))} newest={newest ? ago(newest) : "–"} />;
@@ -47,6 +49,10 @@ export async function Shell({ path, sp, children }: { path: string; sp: SP; chil
       <SideMenu groups={NAV_GROUPS} on={on} initial={menu} />
       <div className="min-w-0 flex-1">
         {demo?.value === true && <div className="border-b border-[color-mix(in_srgb,var(--st-warn)_45%,var(--border))] bg-[color-mix(in_srgb,var(--st-warn)_10%,var(--surface-1))] px-6 py-1.5 text-xs">Sample data: these numbers are made up so the pages can be checked. They are replaced when the real Shopify sync runs.</div>}
+        {reread && <div className="border-b border-[color-mix(in_srgb,var(--st-warn)_45%,var(--border))] bg-[color-mix(in_srgb,var(--st-warn)_10%,var(--surface-1))] px-6 py-1.5 text-xs" role="status">
+          <b>Sales figures are still updating.</b> Every order is being read again from Shopify with corrected math, newest first ({reread.pct}% done).{" "}
+          {reread.since ? <>Orders placed since <b>{reread.since}</b> are done. Sales, returns and profit for earlier dates (Summary, Products, Customers, Attribution, order pages) may still show the old figures.</> : <>Until it finishes, sales, returns and profit may still show the old figures.</>}
+        </div>}
         <div className="sticky top-0 z-30">
           <FilterBar preset={f.preset} range={f.range} compare={f.compare} compareRange={f.compareRange} today={f.today} model={f.model} window={f.window}
             channels={f.allChannels} sets={sets} showAttribution={ATTR_PAGES.has(path)}
@@ -57,6 +63,23 @@ export async function Shell({ path, sp, children }: { path: string; sp: SP; chil
       </div>
     </div>
   );
+}
+
+/** While the scheduled job re-reads every order after a change to the money math, say how far it has got.
+ *  The re-read goes newest first by Shopify's update time, so every order placed after its place is done. */
+async function rereadState(): Promise<{ since: string | null; pct: number } | null> {
+  const [mv, place] = await Promise.all([
+    prisma.setting.findUnique({ where: { key: "orders_map_version" } }),
+    prisma.setting.findUnique({ where: { key: "orders_remap" } }),
+  ]);
+  if (!mv || mv.value === ORDER_MAP_VERSION) return null; // first load has not finished, or nothing to re-read
+  const p = place?.value as { v?: number; cursor?: string } | null;
+  const at = p?.v === ORDER_MAP_VERSION && p.cursor ? new Date(p.cursor) : null;
+  if (!at || isNaN(at.getTime())) return { since: null, pct: 0 };
+  const [{ done, all }] = await prisma.$queryRaw<{ done: number; all: number }[]>`
+    SELECT COUNT(*) FILTER (WHERE "processedAt" >= ${at})::int AS done, COUNT(*)::int AS "all" FROM "Order"`;
+  const since = at.toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", year: "numeric" });
+  return { since, pct: all ? Math.min(99, Math.floor((done / all) * 100)) : 0 };
 }
 
 export function ago(d: Date) {

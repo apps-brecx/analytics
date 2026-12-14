@@ -9,16 +9,20 @@
 // Rules that keep two real people apart:
 // - Two persons with different emails are never merged. A shared device moves to whoever
 //   identified on it most recently.
-// - Shopify's browser id ("client") is a weak key: it only joins anonymous visitors or an
+// - Shopify's browser id ("client") and our own earlier id for the same browser ("browser") are weak keys: it only joins anonymous visitors or an
 //   anonymous visitor to a known person, never two known people.
 import { createHash } from "node:crypto";
 import { prisma } from "./db";
 
-export type KeyKind = "email" | "phone" | "customer" | "client" | "kx";
+export type KeyKind = "email" | "phone" | "customer" | "client" | "kx" | "browser";
 export type Key = { kind: KeyKind; value: string };
 
 const HEX64 = /^[a-f0-9]{64}$/;
 const SAFE = /^[A-Za-z0-9_.:-]{6,128}$/;
+/** Our own earlier visitor id for this browser, recovered from a backup copy in the browser. */
+const BROWSER = /^[A-Za-z0-9_-]{8,64}$/;
+/** Weak keys only join anonymous visitors, or an anonymous visitor to a known person. */
+export const WEAK: KeyKind[] = ["client", "browser"];
 
 export const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 export const hashEmail = (e?: string | null) => (e && /@/.test(e) ? sha256(e.trim().toLowerCase()) : null);
@@ -36,7 +40,7 @@ export function cleanKeys(keys: (Key | null | undefined | false)[]): Key[] {
   for (const k of keys) {
     if (!k || typeof k.value !== "string") continue;
     const v = k.kind === "email" || k.kind === "phone" || k.kind === "kx" ? k.value.toLowerCase() : k.value;
-    const ok = k.kind === "email" || k.kind === "phone" || k.kind === "kx" ? HEX64.test(v) : k.kind === "customer" ? /^\d{1,20}$/.test(v) : k.kind === "client" ? SAFE.test(v) : false;
+    const ok = k.kind === "email" || k.kind === "phone" || k.kind === "kx" ? HEX64.test(v) : k.kind === "customer" ? /^\d{1,20}$/.test(v) : k.kind === "client" ? SAFE.test(v) : k.kind === "browser" ? BROWSER.test(v) : false;
     if (ok) out.set(`${k.kind}:${v}`, { kind: k.kind, value: v });
   }
   return [...out.values()];
@@ -97,7 +101,7 @@ export async function linkVisitor(visitorId: string, raw: (Key | null | undefine
   const otherVisitors = [...new Set(rows.filter((r) => !r.personId && r.visitorId && r.visitorId !== visitorId).map((r) => r.visitorId!))];
   const ov = otherVisitors.length ? await prisma.visitor.findMany({ where: { id: { in: otherVisitors } }, select: { id: true, personId: true } }) : [];
   const personIds = new Set([v.personId, ...rows.map((r) => r.personId), ...legacy.map((p) => p.id), ...ov.map((o) => o.personId)].filter(Boolean) as string[]);
-  const onlyWeak = keys.every((k) => k.kind === "client");
+  const onlyWeak = keys.every((k) => WEAK.includes(k.kind));
   const now = new Date();
 
   // First sighting of a weak key on a browser with no person: just remember which browser had it.

@@ -78,9 +78,14 @@ describe("visitProperties", () => {
 
 import { DEFAULT_CONFIG, normalizeConfig } from "./tracking-config";
 describe("tracking switches", () => {
-  it("start with every Shopify signal and Klaviyo off", () => {
+  it("start with every Shopify signal off and Klaviyo sync on", () => {
     expect(normalizeConfig(undefined)).toEqual(DEFAULT_CONFIG);
-    expect(DEFAULT_CONFIG.shopifyBrowserId || DEFAULT_CONFIG.shopifyCheckouts || DEFAULT_CONFIG.shopifyOrders || DEFAULT_CONFIG.klaviyo.sendVisits || DEFAULT_CONFIG.klaviyo.recognizeClicks).toBe(false);
+    expect(DEFAULT_CONFIG.shopifyBrowserId || DEFAULT_CONFIG.shopifyCheckouts || DEFAULT_CONFIG.shopifyOrders).toBe(false);
+    expect(DEFAULT_CONFIG.klaviyo.sendVisits && DEFAULT_CONFIG.klaviyo.recognizeClicks).toBe(true);
+  });
+  it("keep Klaviyo off once the owner switched it off", () => {
+    const c = normalizeConfig({ klaviyo: { sendVisits: false, recognizeClicks: false } });
+    expect(c.klaviyo.sendVisits || c.klaviyo.recognizeClicks).toBe(false);
   });
   it("drop unknown fields and odd values", () => {
     const c = normalizeConfig({ shopifyOrders: "yes", klaviyo: { sendVisits: true, fields: ["source", "secret"], backfillDays: 5 } });
@@ -93,5 +98,22 @@ describe("tracking switches", () => {
       device: "mobile", browser: "Safari", country: "US", pageviews: 1, engagedMs: 0, maxStep: 1, orderId: null };
     const p = visitProperties(s, [], new Map(), ["source"]);
     expect(Object.keys(p).sort()).toEqual(["Source", "Source Detail", "Campaign", "Ad Content", "Ad ID", "Visit Ended"].sort());
+  });
+});
+
+describe("browser backup ids", () => {
+  it("turn a recovered earlier id into a weak browser key", async () => {
+    const { batchKeys } = await import("./collector");
+    const keys = batchKeys({ v: "newvisitor123", s: "s1", e: [{ t: "link", ts: 1, p: { prev: "oldvisitor456" } }] } as never);
+    expect(keys).toEqual([{ kind: "browser", value: "oldvisitor456" }]);
+    expect(batchKeys({ v: "same12345", s: "s1", e: [{ t: "link", ts: 1, p: { prev: "same12345" } }] } as never)).toEqual([]);
+    expect(batchKeys({ v: "a12345678", s: "s1", e: [{ t: "link", ts: 1, p: { prev: "bad id!" } }] } as never)).toEqual([]);
+  });
+  it("never join two known people through a browser key", async () => {
+    const { planLink } = await import("./identity");
+    const a = { id: "A", emailHash: "a".repeat(64), createdAt: new Date(1) }, b = { id: "B", emailHash: "b".repeat(64), createdAt: new Date(2) };
+    const plan = planLink([a, b], "B", null, true);
+    expect(plan.target?.id).toBe("B");
+    expect(plan.mergeIds).toEqual([]);
   });
 });

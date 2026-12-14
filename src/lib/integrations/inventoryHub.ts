@@ -13,6 +13,18 @@ async function hub<T>(path: string): Promise<T> {
   return (await r.json()) as T;
 }
 
+// Carrier invoices saved in the FBM app, passed through by the hub (92 days per call).
+export type HubInvoiceChannel = { channel: string; labels: number; invoiced: number; recorded: number; recordedLabels: number };
+export type HubInvoice = {
+  id: string; source: string; invoiceNumber: string; invoiceDate: string | null; periodFrom: string | null; periodTo: string | null;
+  month: string | null; total: number; refund: number; unmatched: number; shipments: number | null; matched: number | null;
+  partial: boolean; byChannel: HubInvoiceChannel[];
+};
+export async function hubShippingInvoices(from: string, to: string): Promise<HubInvoice[]> {
+  const r = await hub<{ ok: boolean; invoices: HubInvoice[] }>(`/api/ppc/shipping-invoices?from=${from}&to=${to}`);
+  return r.invoices ?? [];
+}
+
 export type HubListing = { sku: string; unitCost: number; mapped: boolean; parts: { productSku: string; name: string | null; ups: number; unitCost: number; cogs?: Record<string, unknown> | null }[] };
 export type HubProductCogs = { ok: boolean; asOf: string; products: { sku: string; name: string | null; unitCost: number; cogs?: Record<string, unknown> | null }[]; listings: HubListing[] };
 export type HubOrder = { orderId: string; channel: string; units: number; cog: number; uncostedLines: number; shipping: number | null; shippingSource: string | null; lines: { sku: string; qty: number; unitCog: number | null; cog: number | null }[] };
