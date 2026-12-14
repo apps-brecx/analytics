@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import fixture from "./__fixtures__/order.json";
-import { mapAgreements, mapOrder, mapSaleLines, type ShopifyAgreement, type ShopifyOrder } from "./shopify";
+import { faireFees, mapAgreements, mapOrder, mapSaleLines, type ShopifyAgreement, type ShopifyOrder } from "./shopify";
 
 describe("mapOrder", () => {
   const m = mapOrder(fixture as unknown as ShopifyOrder);
@@ -159,5 +159,33 @@ describe("throttleWaitMs", () => {
     // a cost above the bucket size never waits longer than a full refill (capped at 60 s)
     expect(throttleWaitMs({ requestedQueryCost: 5000, throttleStatus: { maximumAvailable: 1000, currentlyAvailable: 0, restoreRate: 50 } }, 2)).toBe(23000);
     expect(throttleWaitMs(undefined, 1)).toBe(4000);
+  });
+});
+
+describe("faireFees", () => {
+  // Attributes exactly as a real Faire order carries them in Shopify (order #XAB8CCSFMB, 2026-12).
+  const attrs = [
+    { key: "Store name", value: "A store" },
+    { key: "Faire commission", value: "-$23.50 (15.0% + $10.00 new customer fee)" },
+    { key: "Faire payment processing fee", value: "-$2.46 (2.4% + $0.30)" },
+  ];
+  it("reads the commission and the processing fee as positive dollars", () => {
+    expect(faireFees(attrs)).toEqual({ commission: 23.5, processing: 2.46 });
+  });
+  it("keeps a 0% commission (Faire Direct) as $0, not unknown", () => {
+    expect(faireFees([{ key: "Faire commission", value: "-$0.00 (0.0%)" }])).toEqual({ commission: 0, processing: null });
+  });
+  it("reads amounts over $1,000", () => {
+    expect(faireFees([{ key: "Faire commission", value: "-$1,234.56 (15.0%)" }]).commission).toBe(1234.56);
+  });
+  it("is null for orders that aren't from Faire", () => {
+    expect(faireFees([{ key: "_sa_vid", value: "v-1" }])).toEqual({ commission: null, processing: null });
+  });
+  it("puts Faire's fees on the mapped order", () => {
+    const o = { ...(fixture as unknown as ShopifyOrder), transactions: [], customAttributes: attrs };
+    const m = mapOrder(o).order;
+    expect(m.channelFees).toBe(23.5);
+    expect(m.channelFeesSource).toBe("faire");
+    expect(m.paymentFees).toBe(2.46);
   });
 });

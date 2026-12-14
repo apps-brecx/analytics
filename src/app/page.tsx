@@ -34,7 +34,7 @@ export default async function Summary({ searchParams }: { searchParams: SP }) {
   };
   const chart = days.map((d, i) => {
     const spend = spendDays[i]?.spend ?? 0;
-    return { day: d.day, net: Math.round(d.netSales), spend: Math.round(spend), profit: Math.round(d.netSales - d.cogs - d.shippingCost - d.paymentFees - spend) };
+    return { day: d.day, net: Math.round(d.netSales), spend: Math.round(spend), profit: Math.round(d.netSales - d.cogs - d.shippingCost - d.paymentFees - d.channelFees - spend) };
   });
   const spendBy: Record<string, number> = {};
   for (const a of ads) {
