@@ -12,15 +12,20 @@ import { status as connStatus } from "@/lib/connect/status";
 import type { ProviderId } from "@/lib/connect/providers";
 import { getFilters, qs } from "@/lib/filters";
 import { fmt } from "@/lib/format";
-import { ACTIVE, ROW_CAP, adTable, channelCredits, channelOverview, orderRows, sourceTable, type AdLevel, type AdRow, type OrderRow, type SourceRow } from "@/lib/marketing";
+import { ACTIVE, ROW_CAP, adTable, channelCredits, channelOverview, journeyStats, orderRows, sourceTable, type AdLevel, type AdRow, type OrderRow, type SourceRow } from "@/lib/marketing";
 import { pageBySlug, pathOf, sourceHref, type ChannelPage } from "@/lib/marketing-links";
 import { adHref, customerHref, dateShort, orderHref, usd } from "@/lib/search";
+import { InfoTip } from "@/components/ui/InfoTip";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? null;
 const rate = (a: number, b: number) => (b ? a / b : 0);
 const PER = 50;
+const ordinal = (k: number) => `${k}${k % 100 >= 11 && k % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][k % 10] ?? "th"}`;
+/** 0.3 -> "same day", 2.6 -> "3 days" (days from first visit to order). */
+const daysWord = (d: number | null, exact = false) => (d == null ? "–" : d < 1 ? "same day" : `${exact ? d.toFixed(1) : Math.round(d)} day${!exact && Math.round(d) === 1 ? "" : "s"}`);
+const agoWord = (h: number) => (h < 1 ? `${Math.max(1, Math.round(h * 60))} min` : h < 48 ? `${Math.round(h)} h` : `${Math.round(h / 24)} days`);
 const statusWord = (s: string | null) => (s ? s.charAt(0).toUpperCase() + s.slice(1).toLowerCase().replace(/_/g, " ") : null);
 const PROVIDER: Record<string, ProviderId> = { meta: "meta", google: "google", tiktok: "tiktok" };
 const LEVEL_WORDS = (platform?: string): Record<AdLevel, [string, string]> => ({
@@ -62,6 +67,7 @@ export default async function ChannelPageView({ params, searchParams }: { params
   const words = LEVEL_WORDS(page.platform);
   const noAdIds = isAds ? data.credits.filter((c) => !c.adId).reduce((a, c) => a + c.weight, 0) : 0;
   const creditedOrders = data.credits.reduce((a, c) => a + c.weight, 0);
+  const jAll = journeyStats([...data.orders.values()]), jList = journeyStats(orders);
   const seenOrders = sources.reduce((a, r) => a + r.seenOrders, 0), seenVisits = sources.reduce((a, r) => a + r.visits, 0);
 
   return (
@@ -74,28 +80,30 @@ export default async function ChannelPageView({ params, searchParams }: { params
       </div>
 
       {isAds || t.spend > 0 ? (
-        <section className="kpis grid-cols-2 md:grid-cols-4 xl:grid-cols-7">
-          <Tile label="Spend" value={fmt(t.spend, "money")} sub={t.clicks ? `${fmt(t.clicks, "int")} clicks, ${usd(rate(t.spend, t.clicks))} each` : t.manualSpend ? "typed in on the Costs page" : undefined} />
-          <Tile label="Sales (our model)" value={fmt(t.revenue, "money")} sub={`${t.orders.toFixed(1)} orders credited`} />
-          <Tile label="ROAS (our model)" value={t.spend ? fmt(roas, "ratio") : "–"} sub="sales credited ÷ spend" />
-          <Tile label={`${page.label.replace(/ Ads$/, "")} says`} value={platformReports ? fmt(t.platValue, "money") : "–"} sub={platformReports ? `${t.spend ? fmt(rate(t.platValue, t.spend), "ratio") + " ROAS, " : ""}${t.platPurchases.toFixed(0)} purchases${t.platViewValue ? `, ${fmt(t.platViewValue, "money")} from views` : ""}` : "nothing reported for these dates"} />
-          <Tile label="New customers" value={t.newOrders.toFixed(1)} sub={`${fmt(t.newRevenue, "money")} of the sales`} />
-          <Tile label="Cost per new customer" value={t.newOrders >= 0.5 ? usd(t.spend / t.newOrders) : "–"} sub={t.orders ? `${usd(t.spend / t.orders)} per order` : undefined} />
-          <Tile label="Profit after spend" value={fmt(t.profit - t.spend, "money")} sub="credited profit − spend" status={t.spend && t.profit - t.spend < 0 ? "bad" : null} statusLabel="Losing money" />
+        <section className="kpis grid-cols-2 md:grid-cols-4 xl:grid-cols-8">
+          <Tile label="Spend" info="spend" value={fmt(t.spend, "money")} sub={t.clicks ? `${fmt(t.clicks, "int")} clicks, ${usd(rate(t.spend, t.clicks))} each` : t.manualSpend ? "typed in on the Costs page" : undefined} />
+          <Tile label="Sales (our model)" info="creditedRevenue" value={fmt(t.revenue, "money")} sub={`${t.orders.toFixed(1)} orders credited`} />
+          <Tile label="ROAS (our model)" info="roas" value={t.spend ? fmt(roas, "ratio") : "–"} sub="sales credited ÷ spend" />
+          <Tile label={`${page.label.replace(/ Ads$/, "")} says`} info="platformClaim" value={platformReports ? fmt(t.platValue, "money") : "–"} sub={platformReports ? `${t.spend ? fmt(rate(t.platValue, t.spend), "ratio") + " ROAS, " : ""}${t.platPurchases.toFixed(0)} purchases${t.platViewValue ? `, ${fmt(t.platViewValue, "money")} from views` : ""}` : "nothing reported for these dates"} />
+          <Tile label="New customers" info="newOrdersCredited" value={t.newOrders.toFixed(1)} sub={`${fmt(t.newRevenue, "money")} of the sales`} />
+          <Tile label="Cost per new customer" info="costPerNewCustomer" value={t.newOrders >= 0.5 ? usd(t.spend / t.newOrders) : "–"} sub={t.orders ? `${usd(t.spend / t.orders)} per order` : undefined} />
+          <Tile label="Profit after spend" info="profitAfterAds" value={fmt(t.profit - t.spend, "money")} sub="credited profit − spend" status={t.spend && t.profit - t.spend < 0 ? "bad" : null} statusLabel="Losing money" />
+          <Tile label="Time to order" info="timeToOrder" value={daysWord(jAll.medianDays)} sub={jAll.known ? `median · average ${daysWord(jAll.avgDays, true)}` : "no visits found"} />
         </section>
       ) : (
-        <section className="kpis grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
-          <Tile label="Visits" value={fmt(t.visits, "int")} sub="our tracking, people only" />
-          <Tile label="Sales (our model)" value={fmt(t.revenue, "money")} sub={`${t.orders.toFixed(1)} orders credited`} />
-          <Tile label="New customers" value={t.newOrders.toFixed(1)} sub={`${fmt(t.newRevenue, "money")} of the sales`} />
-          <Tile label="Orders per visit" value={seenVisits ? fmt(rate(seenOrders, seenVisits), "pct") : "–"} sub="only visits and orders our tracking saw" />
-          <Tile label="Average order credited" value={t.orders ? usd(t.revenue / t.orders) : "–"} />
-          {page.kind === "email" ? <Tile label="Klaviyo says" value={platformReports ? fmt(t.platValue, "money") : "–"} sub={platformReports ? `${fmt(t.emailRecipients, "int")} sent, ${t.platPurchases.toFixed(0)} orders` : "Klaviyo sent nothing in these dates"} />
-            : <Tile label="Profit credited" value={fmt(t.profit, "money")} sub="after COGS, shipping, fees" />}
+        <section className="kpis grid-cols-2 md:grid-cols-4 xl:grid-cols-7">
+          <Tile label="Visits" info="visits" value={fmt(t.visits, "int")} sub="our tracking, people only" />
+          <Tile label="Sales (our model)" info="creditedRevenue" value={fmt(t.revenue, "money")} sub={`${t.orders.toFixed(1)} orders credited`} />
+          <Tile label="New customers" info="newOrdersCredited" value={t.newOrders.toFixed(1)} sub={`${fmt(t.newRevenue, "money")} of the sales`} />
+          <Tile label="Orders per visit" info="ordersPerVisit" value={seenVisits ? fmt(rate(seenOrders, seenVisits), "pct") : "–"} sub="only visits and orders our tracking saw" />
+          <Tile label="Average order credited" info="avgOrderCredited" value={t.orders ? usd(t.revenue / t.orders) : "–"} />
+          <Tile label="Time to order" info="timeToOrder" value={daysWord(jAll.medianDays)} sub={jAll.known ? `median · average ${daysWord(jAll.avgDays, true)}` : "no visits found"} />
+          {page.kind === "email" ? <Tile label="Klaviyo says" info="klaviyoClaim" value={platformReports ? fmt(t.platValue, "money") : "–"} sub={platformReports ? `${fmt(t.emailRecipients, "int")} sent, ${t.platPurchases.toFixed(0)} orders` : "Klaviyo sent nothing in these dates"} />
+            : <Tile label="Profit credited" info="creditedProfit" value={fmt(t.profit, "money")} sub="after COGS, shipping, fees" />}
         </section>
       )}
 
-      <Panel title="By day" pad>
+      <Panel title="By day" info="byDay" pad>
         <TrendChart data={series} series={isAds || t.spend ? [{ key: "spend", label: "Spend", color: "var(--series-2)" }, { key: "revenue", label: "Sales (our model)", color: "var(--series-1)" }] : [{ key: "revenue", label: "Sales (our model)", color: "var(--series-1)" }]} height={220} />
       </Panel>
 
@@ -116,6 +124,14 @@ export default async function ChannelPageView({ params, searchParams }: { params
         {filterLabel && <Link href={here({ src: null, rl: null, row: null, page: null }) + "#orders"} className="rec-link">Show all</Link>}
         <span>{fmt(orders.length, "int")} orders</span>
       </>}>
+        {jList.known > 0 && (
+          <p className="panel-body muted text-xs" title="From each order's first known visit (our tracking or Shopify's record, whichever is earlier; for a returning customer, since their previous order) to the order">
+            <b className="text-[var(--text)]">Time to order:</b> median {daysWord(jList.medianDays)}, average {daysWord(jList.avgDays, true)}
+            {" · "}{jList.buckets.filter((b) => b.n).map((b) => `${b.label} ${Math.round((b.n / jList.known) * 100)}%`).join(", ")}
+            {jList.medianVisits != null && <>{" · "}median {fmt(jList.medianVisits, "int")} visit{jList.medianVisits === 1 ? "" : "s"} before buying (average {jList.avgVisits!.toFixed(1)})</>}
+            {jList.known < jList.orders && <>{" · "}{fmt(jList.orders - jList.known, "int")} orders with no visit found</>}
+          </p>
+        )}
         {isOwner ? <OrdersView rows={shown} page={page} keep={keep} entName={entName} /> : <p className="panel-body muted text-sm"><Link href="/signin" className="rec-link">Sign in</Link> to see single orders and customers.</p>}
         {isOwner && orders.length > PER && (
           <div className="panel-body flex items-center gap-3 text-sm">
@@ -142,9 +158,9 @@ function AdTableView({ rows, level, words, keep, rowHref, showParent, platform }
     <table className="data">
       <thead><tr>
         <th>{words[level][1]}</th>{showParent && <th>Campaign</th>}<th>Status</th>
-        <th className="num">Spend</th><th className="num">Impressions</th><th className="num">Clicks</th><th className="num">CTR</th><th className="num">CPC</th>
-        <th className="num">Orders</th><th className="num">New cust.</th><th className="num" title="Spend ÷ new customers credited">Cost / new cust.</th>
-        <th className="num">Sales (ours)</th><th className="num">ROAS (ours)</th><th className="num" title={`What ${platform} says it drove`}>{platform} says</th><th className="num">{platform} ROAS</th>
+        <th className="num">Spend<InfoTip term="spend" /></th><th className="num">Impressions<InfoTip label="Impressions" text="How many times the ads were shown, as the platform reports it." /></th><th className="num">Clicks<InfoTip term="clicks" /></th><th className="num">CTR<InfoTip term="ctr" /></th><th className="num">CPC<InfoTip term="cpc" /></th>
+        <th className="num">Orders<InfoTip term="creditedOrders" /></th><th className="num">New cust.<InfoTip term="newOrdersCredited" /></th><th className="num">Cost / new cust.<InfoTip term="costPerNewCustomer" /></th>
+        <th className="num">Sales (ours)<InfoTip term="creditedRevenue" /></th><th className="num">ROAS (ours)<InfoTip term="roas" /></th><th className="num">{platform} says<InfoTip term="platformClaim" /></th><th className="num">{platform} ROAS<InfoTip term="platformRoas" /></th>
       </tr></thead>
       <tbody>
         {rows.map((r) => (
@@ -192,8 +208,8 @@ function SourceTableView({ rows, kind, channel, keep, on, isOwner }: { rows: Sou
     <table className="data">
       <thead><tr>
         <th>{SOURCE_WORDS[kind]?.[1] ?? "Source"}</th>{grouped && <th>{kind === "email" ? "Sent with" : "Network"}</th>}
-        {kind !== "direct" && <th className="num">Visits</th>}<th className="num">Orders</th><th className="num">New cust.</th><th className="num">Sales (ours)</th>
-        {kind !== "direct" && <th className="num">Orders per visit</th>}<th className="num">Profit credited</th><th>Discount codes used</th>
+        {kind !== "direct" && <th className="num">Visits<InfoTip term="visits" /></th>}<th className="num">Orders<InfoTip term="creditedOrders" /></th><th className="num">New cust.<InfoTip term="newOrdersCredited" /></th><th className="num">Sales (ours)<InfoTip term="creditedRevenue" /></th>
+        {kind !== "direct" && <th className="num">Orders per visit<InfoTip term="ordersPerVisit" /></th>}<th className="num">Time to order<InfoTip term="timeToOrder" /></th><th className="num">Profit credited<InfoTip term="creditedProfit" /></th><th>Discount codes used</th>
       </tr></thead>
       <tbody>
         {rows.map((r) => (
@@ -211,6 +227,7 @@ function SourceTableView({ rows, kind, channel, keep, on, isOwner }: { rows: Sou
             <td className="num">{r.newOrders.toFixed(1)}</td>
             <td className="num">{fmt(r.revenue, "money")}</td>
             {kind !== "direct" && <td className="num" title="Orders whose visit our tracking saw ÷ visits our tracking saw">{r.visits ? fmt(rate(r.seenOrders, r.visits), "pct") : "–"}</td>}
+            <td className="num whitespace-nowrap">{daysWord(r.medianDays)}</td>
             <td className="num">{fmt(r.profit, "money")}</td>
             <td className="text-xs">{r.codes.map(([c, k]) => `${c}${k > 1 ? ` ×${k}` : ""}`).join(", ") || <span className="muted">none</span>}</td>
           </tr>
@@ -226,8 +243,8 @@ function OrdersView({ rows, page, keep, entName }: { rows: OrderRow[]; page: Cha
   return (
     <table className="data">
       <thead><tr>
-        <th>Order</th><th>Date</th><th>Customer</th><th className="num">Order net sales</th><th className="num" title="The share of this order the model gives this channel">Credit</th>
-        <th>{page.kind === "ads" ? "Campaign › ad set › ad" : "Came from"}</th><th>Visit before the order</th><th>Codes</th>
+        <th>Order</th><th>Date</th><th>Customer</th><th className="num">Order net sales</th><th className="num">Credit<InfoTip label="Credit" text="The share of this order the model picked at the top gives this channel." /></th>
+        <th>{page.kind === "ads" ? "Campaign › ad set › ad" : "Came from"}</th><th>Visits before the order</th><th>Codes</th>
       </tr></thead>
       <tbody>
         {rows.map((o) => {
@@ -239,7 +256,7 @@ function OrdersView({ rows, page, keep, entName }: { rows: OrderRow[]; page: Cha
               <td className="whitespace-nowrap">{dateShort(o.processedAt)}</td>
               <td className="max-w-[12rem] truncate">
                 {o.customerId ? <Link className="rec-link" href={customerHref(o.customerId)}>{o.customerName || "Customer"}</Link> : <span className="muted">Guest</span>}
-                <span className="muted ml-1.5 text-xs">{o.isFirstOrder ? "New" : "Returning"}</span>
+                <span className="muted block text-xs">{o.orderIndex && o.customerOrders ? (o.customerOrders === 1 ? "1st order" : `${ordinal(o.orderIndex)} of ${o.customerOrders} orders`) : o.isFirstOrder ? "1st order" : "Returning"}</span>
               </td>
               <td className="num">{usd(o.net)}</td>
               <td className="num" title={`${fmt(o.weight, "pct")} of the order${o.touches > 1 ? `, from ${o.touches} clicks` : ""}`}>{usd(o.revenue)}{o.weight < 0.999 && <span className="muted block text-xs">{fmt(o.weight, "pct")}</span>}</td>
@@ -260,9 +277,12 @@ function OrdersView({ rows, page, keep, entName }: { rows: OrderRow[]; page: Cha
               </td>
               <td className="text-xs">
                 {o.visit ? <>
-                  <span className="whitespace-nowrap">{lag != null && lag < 1 ? `${Math.max(1, Math.round(lag * 60))} min before` : lag != null && lag < 48 ? `${Math.round(lag)} h before` : `${Math.round((lag ?? 0) / 24)} days before`}</span>
+                  <span className="whitespace-nowrap">{agoWord(lag ?? 0)} before</span>
                   <span className="muted block max-w-[14rem] truncate" title={o.visit.url ?? undefined}>{pathOf(o.visit.url) ?? "/"}{o.visit.from === "shopify" ? " (Shopify's record)" : ""}</span>
                 </> : <span className="muted">not found</span>}
+                {o.firstVisitAt && (o.visitsBefore ?? 0) > 1 && (
+                  <span className="muted block whitespace-nowrap">First visit {agoWord((+o.processedAt - +o.firstVisitAt) / 3_600_000)} before · {o.visitsBefore} visits</span>
+                )}
               </td>
               <td className="text-xs">{o.codes.join(", ") || <span className="muted">–</span>}</td>
             </tr>

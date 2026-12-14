@@ -237,9 +237,9 @@ export async function checkMeta(): Promise<Check[]> {
 }
 
 /** 20 random ads that spent in the last 30 days: our stored totals against Meta's for each ad. */
-export async function checkMetaAds(): Promise<Check[]> {
+export async function checkMetaAds(): Promise<{ checks: Check[]; note: string }> {
   const { token, accounts } = await metaCreds();
-  if (!token || !accounts.length) return [];
+  if (!token || !accounts.length) return { checks: [], note: "" };
   const to = addDayKey(todayKey(), -1), from = addDayKey(to, -29);
   const ads = await prisma.$queryRaw<{ adId: string; name: string | null; spend: unknown; impressions: unknown; clicks: unknown; purchases: unknown; value: unknown }[]>`
     WITH pick AS (SELECT "adId" FROM "AdStatDaily" WHERE platform = 'meta' AND date >= ${new Date(from)} AND date <= ${new Date(to)} AND "adId" IS NOT NULL
@@ -247,7 +247,7 @@ export async function checkMetaAds(): Promise<Check[]> {
     SELECT s."adId", MAX(a.name) name, SUM(s.spend) spend, SUM(s.impressions) impressions, SUM(s.clicks) clicks, SUM(s."platPurchases") purchases, SUM(s."platValue") value
       FROM "AdStatDaily" s JOIN pick USING ("adId") LEFT JOIN "AdEntity" a ON a.id = 'meta:ad:' || s."adId"
      WHERE s.platform = 'meta' AND s.date >= ${new Date(from)} AND s.date <= ${new Date(to)} GROUP BY 1`;
-  if (!ads.length) return [];
+  if (!ads.length) return { checks: [], note: "" };
   const theirs = await metaAdTotals(ads.map((a) => a.adId), from, to);
   const out: Check[] = [], area = `Meta: ${ads.length} random ads, last 30 days`, period = `${from} to ${to}`;
   for (const a of ads) {
@@ -258,7 +258,26 @@ export async function checkMetaAds(): Promise<Check[]> {
     out.push(check(area, `${p}: purchases (Meta's claim)`, period, "money", Number(a.purchases ?? 0), t?.purchases ?? 0, 0.02));
     out.push(check(area, `${p}: purchase value (Meta's claim)`, period, "money", Number(a.value ?? 0), t?.value ?? 0, 0.02));
   }
-  return out;
+  // For an ad whose spend or impressions differ, find the days that differ, so the cause can be traced.
+  const off = ads.filter((a) => { const t = theirs.find((x) => x.adId === a.adId); return !t || !matches("money", Number(a.spend ?? 0), t.spend) || Math.round(Number(a.impressions ?? 0)) !== Math.round(t.impressions); }).slice(0, 3);
+  const notes: string[] = [];
+  if (off.length) {
+    const days = await metaAdTotals(off.map((a) => a.adId), from, to, true);
+    const mine = await prisma.$queryRaw<{ adId: string; day: string; spend: unknown; impressions: unknown }[]>`
+      SELECT "adId", to_char(date, 'YYYY-MM-DD') AS day, SUM(spend) spend, SUM(impressions) impressions FROM "AdStatDaily"
+       WHERE platform = 'meta' AND "adId" IN (${Prisma.join(off.map((a) => a.adId))}) AND date >= ${new Date(from)} AND date <= ${new Date(to)} GROUP BY 1, 2`;
+    for (const a of off) {
+      const ds = new Set([...days.filter((d) => d.adId === a.adId).map((d) => d.date), ...mine.filter((m) => m.adId === a.adId).map((m) => m.day)]);
+      const diffs: string[] = [];
+      for (const d of [...ds].sort()) {
+        const t = days.find((x) => x.adId === a.adId && x.date === d), m = mine.find((x) => x.adId === a.adId && x.day === d);
+        const ms = Number(m?.spend ?? 0), mi = Number(m?.impressions ?? 0), ts = t?.spend ?? 0, ti = t?.impressions ?? 0;
+        if (!matches("money", ms, ts) || Math.round(mi) !== Math.round(ti)) diffs.push(`${d} ours $${ms.toFixed(2)}/${mi} impr, Meta $${ts.toFixed(2)}/${ti}`);
+      }
+      notes.push(`ad ${a.adId}: ${diffs.length ? diffs.slice(0, 5).join("; ") : "no single day differs (Meta's range total differs from its own days)"}`);
+    }
+  }
+  return { checks: out, note: `${ads.length} ads picked at random that spent in the last 30 days.${notes.length ? ` Days that differ: ${notes.join(" | ")}` : ""}` };
 }
 
 // ---------- Klaviyo (Klaviyo's report allows few calls a day: checked once a day) ----------
@@ -288,9 +307,9 @@ export async function checkKlaviyo(): Promise<Check[] | null> {
 // ---------- Inventory Hub and Veeqo ----------
 
 /** The last 7 days of orders: Inventory Hub's own cost for each order against the cost we put on it; and every SKU's cost today. */
-export async function checkHubCosts(): Promise<Check[]> {
+export async function checkHubCosts(): Promise<{ checks: Check[]; note: string }> {
   const { url, apiKey } = await hubCreds();
-  if (!url || !apiKey) return [];
+  if (!url || !apiKey) return { checks: [], note: "" };
   const to = addDayKey(todayKey(), -1), from = addDayKey(to, -6);
   const hub = await orderCogs(from, to, "Shopify");
   const ours = await prisma.order.findMany({
@@ -300,6 +319,7 @@ export async function checkHubCosts(): Promise<Check[]> {
   const byKey = new Map<string, (typeof ours)[number]>();
   for (const o of ours) { byKey.set(o.id, o); byKey.set(o.name, o); byKey.set(o.name.replace(/^#/, ""), o); }
   let n = 0, mine = 0, theirs = 0, same = 0, shipMine = 0, shipTheirs = 0, caseOrders = 0;
+  const offOrders: string[] = [];
   for (const h of hub) {
     const o = byKey.get(h.orderId) ?? byKey.get(h.orderId.replace(/^#/, ""));
     if (!o || o.cogs == null) continue;
@@ -314,6 +334,7 @@ export async function checkHubCosts(): Promise<Check[]> {
     if (h.lines.some((l) => /-case-\d+$/i.test(l.sku) && l.unitCog != null && lineUnitCost(l.sku, price.get(l.sku.toLowerCase()) ?? 0, l.unitCog) !== l.unitCog)) caseOrders++;
     n++; mine += Number(o.cogs); theirs += hubCog;
     if (Math.abs(Number(o.cogs) - hubCog) <= 0.02) same++;
+    else if (offOrders.length < 5) offOrders.push(`${o.name} ours $${Number(o.cogs).toFixed(2)}, hub $${hubCog.toFixed(2)} (hub SKUs: ${h.lines.map((l) => `${l.sku} x${l.qty} @ ${l.unitCog ?? "none"}`).join(", ").slice(0, 200)})`);
   }
   const period = `${from} to ${to}`, area = "Inventory Hub costs";
   // Every SKU's unit cost today: the hub's figure against the latest one we stored.
@@ -326,12 +347,12 @@ export async function checkHubCosts(): Promise<Check[]> {
   const st = new Map(stored.map((r) => [r.sku, r.cost]));
   let skuSame = 0;
   for (const [sku, c] of hubSku) if (st.has(sku) && Math.round(st.get(sku)! * 1e4) === Math.round(c * 1e4)) skuSame++;
-  return [
+  return { note: offOrders.length ? `Orders that differ: ${offOrders.join(" | ")}` : "Last 7 days of Shopify orders, compared order by order.", checks: [
     check(area, `COGS of ${n.toLocaleString("en-US")} fully costed orders${caseOrders ? ` (${caseOrders} wholesale orders' case SKUs costed per bottle on both sides)` : ""}`, period, "money", mine, theirs, 0.005),
     check(area, "Orders whose COGS equals the hub's to the cent", period, "int", same, n),
     check(area, "Inventory Hub's shipping label cost of the matched orders", period, "money", shipMine, shipTheirs),
     check(area, "SKUs whose stored unit cost equals the hub's today", todayKey(), "int", skuSame, hubSku.size),
-  ];
+  ] };
 }
 
 /** 15 random orders with a label read from Veeqo in the last 30 days: the label cost we show against Veeqo's order now. */

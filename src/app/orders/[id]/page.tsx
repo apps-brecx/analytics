@@ -14,6 +14,7 @@ import { fmt } from "@/lib/format";
 import { livePayments, orderDetail, orderProfit } from "@/lib/records";
 import { adHref, customerHref, dateShort, orderHref, productHref, usd } from "@/lib/search";
 import { clock, visitorName } from "@/lib/site/common";
+import { InfoTip } from "@/components/ui/InfoTip";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -63,19 +64,19 @@ export default async function OrderPage({ params, searchParams }: { params: { id
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         {pay ? (
           <>
-            <Tile label="Customer paid" value={usd(pay.paidAmount)} sub={`${o.units} item${o.units === 1 ? "" : "s"}${N(o.discounts) ? `, after ${usd(o.discounts)} discount` : ""}${N(o.taxes) ? `, incl. ${usd(o.taxes)} tax` : ""}`} />
-            <Tile label="Refunded" value={usd(pay.refundedAmount)} sub={pending > 0 ? `${usd(pending)} more is pending: Shopify has recorded the refund, the money has not gone back yet` : pay.refundedAmount > 0 ? "paid back to the customer" : "no refunds"} status={pending > 0 ? "warn" : null} statusLabel="Pending" />
-            <Tile label="Net payment" value={usd(netPay)} sub={pending > 0 ? `paid less refunded; ${usd(netPay - pending)} once the pending refund goes out` : "paid less refunded, as Shopify shows it"} />
+            <Tile label="Customer paid" info="customerPaid" value={usd(pay.paidAmount)} sub={`${o.units} item${o.units === 1 ? "" : "s"}${N(o.discounts) ? `, after ${usd(o.discounts)} discount` : ""}${N(o.taxes) ? `, incl. ${usd(o.taxes)} tax` : ""}`} />
+            <Tile label="Refunded" info="refunded" value={usd(pay.refundedAmount)} sub={pending > 0 ? `${usd(pending)} more is pending: Shopify has recorded the refund, the money has not gone back yet` : pay.refundedAmount > 0 ? "paid back to the customer" : "no refunds"} status={pending > 0 ? "warn" : null} statusLabel="Pending" />
+            <Tile label="Net payment" info="netPayment" value={usd(netPay)} sub={pending > 0 ? `paid less refunded; ${usd(netPay - pending)} once the pending refund goes out` : "paid less refunded, as Shopify shows it"} />
           </>
         ) : (
           <>
-            <Tile label="Total sales" value={usd(o.totalSales)} sub="Shopify could not be reached for payments; sales-report figure" />
-            <Tile label="Net sales" value={usd(o.netSales)} sub={N(o.discounts) ? `after ${usd(o.discounts)} discount` : "no discount"} />
-            <Tile label="Refunded" value={usd(refunded)} sub="as stored" />
+            <Tile label="Total sales" info="totalSales" value={usd(o.totalSales)} sub="Shopify could not be reached for payments; sales-report figure" />
+            <Tile label="Net sales" info="netSales" value={usd(o.netSales)} sub={N(o.discounts) ? `after ${usd(o.discounts)} discount` : "no discount"} />
+            <Tile label="Refunded" info="refunded" value={usd(refunded)} sub="as stored" />
           </>
         )}
-        <Tile label="Costs on this order" value={usd(costs)} sub={o.channelFees != null ? "product, shipping label, payment and marketplace fees" : "product, shipping label, payment fee"} />
-        <Tile label="Profit" value={usd(profit)} sub={costed ? `${income > 0 ? `${fmt(profit / income, "pct")} margin, ` : ""}before ad spend and overheads` : "product cost missing"} status={!costed || o.uncostedLines > 0 ? "warn" : profit < 0 ? "bad" : null} statusLabel={!costed || o.uncostedLines > 0 ? "Cost missing" : "Loss"} />
+        <Tile label="Costs on this order" info="orderCosts" value={usd(costs)} sub={o.channelFees != null ? "product, shipping label, payment and marketplace fees" : "product, shipping label, payment fee"} />
+        <Tile label="Profit" info="orderProfit" value={usd(profit)} sub={costed ? `${income > 0 ? `${fmt(profit / income, "pct")} margin, ` : ""}before ad spend and overheads` : "product cost missing"} status={!costed || o.uncostedLines > 0 ? "warn" : profit < 0 ? "bad" : null} statusLabel={!costed || o.uncostedLines > 0 ? "Cost missing" : "Loss"} />
       </section>
 
       <div className="grid gap-6 xl:grid-cols-3">
@@ -108,7 +109,7 @@ export default async function OrderPage({ params, searchParams }: { params: { id
           </section>
 
           <section className="card p-4">
-            <h2 className="section mb-3">Money in and out</h2>
+            <h2 className="section mb-3">Money in and out<InfoTip label="Money in and out" text="Left: this order's sales the way Shopify's sales report counts them. Right: what it cost (product cost from Inventory Hub on the order date, the shipping label, the payment fee) and what was left." /></h2>
             <div className="grid gap-x-10 gap-y-6 md:grid-cols-2">
               <div>
                 <div className="mb-1 text-sm font-medium">Sales report view <span className="muted text-xs font-normal">the same lines Shopify&apos;s sales reports count for this order</span></div>
@@ -144,7 +145,7 @@ export default async function OrderPage({ params, searchParams }: { params: { id
 
           <section className="card overflow-x-auto p-4">
             <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="section">Where this order came from</h2>
+              <h2 className="section">Where this order came from<InfoTip label="Where this order came from" text="How the model picked at the top shares this order between the channels, campaigns and ads clicked before it. Sales credited = the order's net sales × its share." /></h2>
               <span className="muted text-xs">{MODEL_LABELS[f.model]} model, {f.window}-day window</span>
             </div>
             {credits.length ? (

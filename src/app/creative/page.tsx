@@ -7,6 +7,7 @@ import { getFilters, qs } from "@/lib/filters";
 import { creatives, type CreativeRow } from "@/lib/creative";
 import { MODEL_LABELS } from "@/lib/attribution";
 import { fmt } from "@/lib/format";
+import { InfoTip } from "@/components/ui/InfoTip";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -56,12 +57,12 @@ export default async function Creative({ searchParams }: { searchParams: SP }) {
       </div>
 
       <section className="kpis grid-cols-2 md:grid-cols-6">
-        <Stat label="Ads with spend" v={fmt(rows.filter((r) => r.spend > 0).length, "int")} />
-        <Stat label="Spend" v={fmt(tot.spend, "money")} />
-        <Stat label="Credited ROAS" v={fmt(avgRoas, "ratio")} />
-        <Stat label="CTR" v={fmt(rate(tot.clk, tot.imp), "pct")} />
-        <Stat label="Winners" v={fmt(verdicts.filter((v) => v.tone === "good").length, "int")} />
-        <Stat label="Tiring or losing" v={fmt(verdicts.filter((v) => v.tone === "bad").length, "int")} hint={`${fmt(rows.filter((_, i) => verdicts[i].tone === "bad").reduce((s, r) => s + r.spend, 0), "money")} spend`} />
+        <Stat label="Ads with spend" v={fmt(rows.filter((r) => r.spend > 0).length, "int")} info="adsWithSpend" />
+        <Stat label="Spend" v={fmt(tot.spend, "money")} info="spend" />
+        <Stat label="Credited ROAS" v={fmt(avgRoas, "ratio")} info="creditedRoas" />
+        <Stat label="CTR" v={fmt(rate(tot.clk, tot.imp), "pct")} info="ctr" />
+        <Stat label="Winners" v={fmt(verdicts.filter((v) => v.tone === "good").length, "int")} info="winners" />
+        <Stat label="Tiring or losing" v={fmt(verdicts.filter((v) => v.tone === "bad").length, "int")} hint={`${fmt(rows.filter((_, i) => verdicts[i].tone === "bad").reduce((s, r) => s + r.spend, 0), "money")} spend`} info="tiring" />
       </section>
 
       <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -96,8 +97,8 @@ export default async function Creative({ searchParams }: { searchParams: SP }) {
         <h2 className="section mb-2">All ads</h2>
         <table className="data">
           <thead>
-            <tr><th>Ad</th><th>Platform</th><th className="num">Spend</th><th className="num">CPM</th><th className="num">CTR</th><th className="num">Hook rate</th><th className="num">Watched to end</th>
-              <th className="num">Orders</th><th className="num">Revenue</th><th className="num">ROAS</th><th className="num">NC ROAS</th><th className="num">Platform ROAS</th><th>Verdict</th></tr>
+            <tr><th>Ad</th><th>Platform</th><th className="num">Spend<InfoTip term="spend" /></th><th className="num">CPM<InfoTip term="cpm" /></th><th className="num">CTR<InfoTip term="ctr" /></th><th className="num">Hook rate<InfoTip term="hookRate" /></th><th className="num">Watched to end<InfoTip term="watchedToEnd" /></th>
+              <th className="num">Orders<InfoTip term="creditedOrders" /></th><th className="num">Revenue<InfoTip term="creditedRevenue" /></th><th className="num">ROAS<InfoTip term="roas" /></th><th className="num">NC ROAS<InfoTip term="ncRoas" /></th><th className="num">Platform ROAS<InfoTip term="platformRoas" /></th><th>Verdict<InfoTip term="verdict" /></th></tr>
           </thead>
           <tbody>
             {rows.map((r, i) => (

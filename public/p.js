@@ -15,6 +15,9 @@
   // A second address for the same server, used when the first is blocked or down.
   var FALLBACK = (ORIGIN === SUB ? RENDER : SUB) + "/sv/e";
   var SAME_SITE = ORIGIN === location.origin; // served through syruvia.com itself: the server owns the ID cookie
+  // Recordings go straight to our server, not through the store's Cloudflare route, so they never
+  // use up its free daily request allowance (the visitor ID depends on that route).
+  var REC_BASE = PLAIN && SAME_SITE ? SUB + "/sv" : BASE;
   var VID = "_sa_vid", VBAK = "_sa_vb", SKEY = "_sa_s", QKEY = "_sa_q", IDLE = 30 * 60 * 1000;
   var CLICK_KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "utm_id", "fbclid", "gclid", "gbraid", "wbraid", "dclid", "ttclid", "ScCid", "sccid", "msclkid", "epik", "twclid", "li_fat_id", "rdt_cid", "irclickid", "_kx"];
 
@@ -118,7 +121,7 @@
   }
   setInterval(function () { flush(false); }, 4000);
 
-  window.__sa = { track: track, flush: flush, vid: vid, sid: function () { return sess.id; }, origin: ORIGIN, page: sess.pi, recUrl: PLAIN ? BASE + "/re" : ORIGIN + "/api/rec" };
+  window.__sa = { track: track, flush: flush, vid: vid, sid: function () { return sess.id; }, origin: ORIGIN, page: sess.pi, recUrl: PLAIN ? REC_BASE + "/re" : ORIGIN + "/api/rec" };
 
   // ---- consent (Shopify Customer Privacy API): skip if analytics is declined
   function allowed() {
@@ -340,14 +343,20 @@
   // ---- session recording: loaded separately so the page is never slowed down. The server
   // decides whether recording is on; account and checkout pages are never recorded.
   if (!/^\/(account|challenge|checkouts?|orders|tools|\d+\/(checkouts|orders))(\/|$)/i.test(path) && window.MutationObserver && window.fetch) {
+    var recStarted = false;
     var startRec = function () {
+      if (recStarted) return; recStarted = true;
       var sc = document.createElement("script");
-      sc.src = PLAIN ? BASE + "/r.js" : ORIGIN + "/rec.js"; sc.async = true;
+      sc.src = PLAIN ? REC_BASE + "/r.js" : ORIGIN + "/rec.js"; sc.async = true;
       (document.head || document.documentElement).appendChild(sc);
     };
     // wait for a quiet moment so the recorder never competes with the page's own loading
-    var idle = function () { if (window.requestIdleCallback) requestIdleCallback(startRec, { timeout: 1500 }); else setTimeout(startRec, 400); };
-    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", idle); else idle();
+    var idle = function () { if (window.requestIdleCallback) requestIdleCallback(startRec, { timeout: 2000 }); else setTimeout(startRec, 400); };
+    // Only record people who actually do something: the first scroll, tap or key press starts it,
+    // so bots and visitors who leave straight away cost nothing. Later pages of the visit start at once.
+    var INT = "_sa_int", acts = ["scroll", "pointerdown", "touchstart", "keydown"];
+    var go = function () { acts.forEach(function (a) { window.removeEventListener(a, go, true); }); sstore(INT, "1"); idle(); };
+    if (sstore(INT)) idle(); else acts.forEach(function (a) { window.addEventListener(a, go, { capture: true, passive: true }); });
   }
 
   try {
@@ -360,6 +369,7 @@
       if (document.visibilityState !== "hidden") return;
       document.removeEventListener("visibilitychange", once);
       if (nav) { vitals.ttfb = Math.round(nav.responseStart); vitals.load = Math.round(nav.loadEventEnd); }
+      vitals.rec = window.__sa && window.__sa.recording ? 1 : 0; // to compare speed with and without recording
       track("web_vitals", vitals); flush(true);
     });
   } catch (e) {}
