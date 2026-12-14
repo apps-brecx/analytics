@@ -6,7 +6,7 @@ import { Crumbs, Facts, Ledger, Locked, ShareBar, Tag } from "@/components/searc
 import { Tile } from "@/components/site/Bits";
 import { SessionRow } from "@/components/site/SessionRow";
 import { StripLegend } from "@/components/site/SessionStrip";
-import { MODEL_LABELS } from "@/lib/attribution";
+import { modelTitle } from "@/lib/attribution";
 import { channelLabel, classifyLanding } from "@/lib/channels";
 import { ownerState } from "@/lib/connect/owner";
 import { getFilters, qs } from "@/lib/filters";
@@ -138,7 +138,7 @@ export default async function OrderPage({ params, searchParams }: { params: { id
                     : []),
                   { label: "Profit on this order", value: profit, kind: "total" },
                 ]} />
-                <p className="muted mt-2 text-xs">Ad spend and fixed costs are not tied to single orders, so they are not taken off here. They are on the Summary page.</p>
+                <p className="muted mt-2 text-xs">Ad spend and fixed costs are not tied to single orders, so they are not taken off here. They are on the Home page.</p>
               </div>
             </div>
           </section>
@@ -146,7 +146,7 @@ export default async function OrderPage({ params, searchParams }: { params: { id
           <section className="card overflow-x-auto p-4">
             <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="section">Where this order came from<InfoTip label="Where this order came from" text="How the model picked at the top shares this order between the channels, campaigns and ads clicked before it. Sales credited = the order's net sales × its share." /></h2>
-              <span className="muted text-xs">{MODEL_LABELS[f.model]} model, {f.window}-day window</span>
+              <span className="muted text-xs">{modelTitle(f.model)}, {f.window}-day window</span>
             </div>
             {credits.length ? (
               <table className="data">

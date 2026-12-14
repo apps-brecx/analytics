@@ -6,7 +6,7 @@ import { BarChart } from "@/components/BarChart";
 import { getFilters, qs } from "@/lib/filters";
 import { RFM_SEGMENTS, cohorts, customerSummary, ltvByChannel, ltvCurve, rfm } from "@/lib/customers";
 import { adAgg } from "@/lib/metrics";
-import { MODEL_LABELS } from "@/lib/attribution";
+import { byModel } from "@/lib/attribution";
 import { fmt } from "@/lib/format";
 import { CustomerTabs } from "@/components/customers/Tabs";
 import { InfoTip } from "@/components/ui/InfoTip";
@@ -34,7 +34,7 @@ export default async function Customers({ searchParams }: { searchParams: SP }) 
   return (
     <Shell path="/customers" sp={searchParams}>
       <div className="flex items-baseline justify-between">
-        <h1 className="page">Customers and lifetime value</h1>
+        <h1 className="page">Customers</h1>
         <span className="muted text-sm">Selected sales channels · {f.range.from} to {f.range.to}</span>
       </div>
       <CustomerTabs f={f} active="/customers" />
@@ -45,7 +45,7 @@ export default async function Customers({ searchParams }: { searchParams: SP }) 
         <Stat label="Returning customers" v={fmt(s.returning, "int")} hint={`${fmt(rate(s.returningSales, s.sales), "pct")} of sales`} info="returningCustomers" infoExtra="The share of sales below it = net sales of repeat orders ÷ net sales of all orders in these dates (cancelled orders left out)." />
         <Stat label="Repeat rate (all time)" v={fmt(rate(s.repeatCustomers, s.allCustomers), "pct")} hint="customers with 2+ orders" info="repeatRateAllTime" />
         <Stat label="Days to 2nd order" v={s.daysTo2nd ? s.daysTo2nd.toFixed(0) : "–"} hint="median" info="daysTo2nd" />
-        <Stat label="New customer cost (CAC)" v={cac ? fmt(cac, "money") : "–"} hint="all ad spend / new customers" info="customerCac" />
+        <Stat label="Ad cost per new customer" v={cac ? fmt(cac, "money") : "–"} hint="all ad spend / new customers" info="customerCac" />
         <Stat label="Expected 1-year value" v={fmt(oneYear, "money")} hint={curve.n365 >= 50 ? "from customers over a year old" : "estimate from 90-day value"} info="expectedYearValue" />
         <Stat label="1-year profit : CAC" v={cac ? fmt(oneYearGp / cac, "ratio") : "–"} hint="profit after COGS, shipping and fees" info="yearProfitToCac" />
       </section>
@@ -129,7 +129,7 @@ export default async function Customers({ searchParams }: { searchParams: SP }) 
               {!byCh.length && <tr><td colSpan={5} className="muted">Needs customers whose first order is at least 90 days old, with attribution.</td></tr>}
             </tbody>
           </table>
-          <p className="muted mt-2 text-xs">Credit by the {MODEL_LABELS[f.model]} model. Customers whose first order was 90 days to 15 months ago. For every order on record, by campaign and by first product, see <Link className="rec-link" href={`/customers/ltv${qs(f, {})}`}>Lifetime value by source</Link>.</p>
+          <p className="muted mt-2 text-xs">Credit by {byModel(f.model)}. Customers whose first order was 90 days to 15 months ago. For every order on record, by campaign and by first product, see <Link className="rec-link" href={`/customers/ltv${qs(f, {})}`}>Lifetime value by source</Link>.</p>
         </section>
       </div>
     </Shell>

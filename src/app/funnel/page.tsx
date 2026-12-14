@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? null;
 const rate = (a: number, b: number) => (b ? a / b : 0);
-const BOTS_ONLY = "On this page only known bots are left out (one-page scraper visits stay in), so it can read a little higher than the Summary.";
+const BOTS_ONLY = "On this page only known bots are left out (one-page scraper visits stay in), so it can read a little higher than Home.";
 
 
 export default async function Funnel({ searchParams }: { searchParams: SP }) {
@@ -29,8 +29,8 @@ export default async function Funnel({ searchParams }: { searchParams: SP }) {
   if (!all || !all.steps[0]) {
     return (
       <Shell path="/funnel" sp={searchParams}>
-        <h1 className="page">Funnel & drop-off</h1>
-        <div className="card p-4 text-sm">No visits recorded for these dates. The funnel fills once the storefront and checkout pixels are installed (see Data health).</div>
+        <h1 className="page">Funnel details</h1>
+        <div className="card p-4 text-sm">No visits recorded for these dates. The funnel fills once the storefront and checkout pixels are installed (see Data quality).</div>
       </Shell>
     );
   }
@@ -43,7 +43,7 @@ export default async function Funnel({ searchParams }: { searchParams: SP }) {
   return (
     <Shell path="/funnel" sp={searchParams}>
       <div className="flex items-baseline justify-between">
-        <h1 className="page">Breakdown tables</h1>
+        <h1 className="page">Funnel details</h1>
         <span className="muted text-sm">Online store visits (bots removed) · {f.range.from} to {f.range.to}</span>
       </div>
       <SiteTabs f={f} active="/funnel" device="all" showDevice={false} />

@@ -56,7 +56,7 @@ export default async function Summary({ searchParams }: { searchParams: SP }) {
   const own = mine ? cleanLayout(get(mine), known) : null;
 
   const platformsPanel = (
-    <Panel title="Ad platforms" right={<span>Our model: {MODEL_LABELS.house}. Platform-reported figures come from each platform and overlap.</span>}>
+    <Panel title="Ad platforms" right={<span>Revenue and ROAS use our model. Platform-reported figures come from each platform and overlap.</span>}>
       <table className="data min-w-[860px]">
         <thead><tr><th>Platform</th><th className="num">Spend</th><th className="num">Revenue (our model)</th><th className="num">ROAS (our model)</th><th className="num">Revenue (platform-reported)</th><th className="num">ROAS (platform-reported)</th><th className="num">CPM</th><th className="num">CTR</th><th className="num">CPC</th></tr></thead>
         <tbody>
@@ -76,7 +76,7 @@ export default async function Summary({ searchParams }: { searchParams: SP }) {
   );
 
   const attributionPanel = (
-    <Panel title={`Attributed revenue by channel (${MODEL_LABELS[f.model]}, ${f.window}-day window)`} right={<Link className="link font-medium" href={`/attribution${qs(f)}`}>Open attribution</Link>}>
+    <Panel title={`Attributed revenue by channel (${MODEL_LABELS[f.model]}, ${f.window}-day window)`} right={<Link className="link font-medium" href={`/attribution${qs(f)}`}>See who gets credit</Link>}>
       <table className="data min-w-[760px]">
         <thead>
           <tr><th>Channel</th><th className="num">Spend</th><th className="num">Orders</th><th className="num">Revenue</th><th>Share of revenue</th><th className="num">ROAS</th><th className="num">Platform-reported</th><th className="num">Over-reported</th></tr>
@@ -119,7 +119,7 @@ export default async function Summary({ searchParams }: { searchParams: SP }) {
         fixed={{ platforms: platformsPanel, attribution: attributionPanel }}
         head={
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <h1 className="page">Summary</h1>
+            <h1 className="page">Home</h1>
             <span className="muted">
               {f.range.from} to {f.range.to}
               {f.compareRange ? `, compared with ${f.compareRange.from} to ${f.compareRange.to}` : ""}

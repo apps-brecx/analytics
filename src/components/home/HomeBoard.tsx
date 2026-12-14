@@ -198,10 +198,10 @@ export function HomeBoard(p: Props) {
       )}
 
       {editing && drawer && (
-        <aside className="hb-drawer" aria-label="Customize Summary">
+        <aside className="hb-drawer" aria-label="Customize Home">
           <div className="hb-drawer-top">
             <div className="flex items-center justify-between gap-2">
-              <strong className="text-[13px]">Customize Summary</strong>
+              <strong className="text-[13px]">Customize Home</strong>
               <span className="flex items-center gap-2">
                 <span className="muted text-xs">{dirty ? "Unsaved changes" : "No changes"}</span>
                 <button type="button" className="hb-tool" aria-label="Close panel" title="Close this panel (you stay in editing)" onClick={() => setDrawer(false)}>
@@ -216,7 +216,7 @@ export function HomeBoard(p: Props) {
             <p className="muted mt-1.5 text-xs">
               Saved for you only; other people keep their own.{" "}
               <button type="button" className="link" disabled={busy} onClick={() => save("everyone")}
-                title="New people, and anyone who hasn't arranged their own Summary, will start with this layout. Layouts people saved for themselves stay as they are.">
+                title="New people, and anyone who hasn't arranged their own Home page, will start with this layout. Layouts people saved for themselves stay as they are.">
                 Make it the default for everyone
               </button>
             </p>

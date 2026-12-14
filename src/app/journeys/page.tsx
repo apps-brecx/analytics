@@ -69,7 +69,7 @@ export default async function Journeys({ searchParams }: { searchParams: SP }) {
   return (
     <Shell path="/journeys" sp={searchParams}>
       <div className="flex items-baseline justify-between">
-        <h1 className="page">Customer journeys</h1>
+        <h1 className="page">Customer paths</h1>
         <span className="muted text-sm">Touchpoints in the {f.window} days before each order · {f.range.from} to {f.range.to}</span>
       </div>
 
@@ -243,7 +243,7 @@ async function Timeline({ sp, orderId, visitorId, back }: { sp: SP; orderId: str
           <Panel title="Items" pad>
             <ul className="space-y-1 text-sm">{o.lines.map((l) => <li key={l.id}>{l.quantity} × <Link className="rec-link" href={productHref(l)}>{l.title}</Link>{l.variant ? <span className="muted"> · {l.variant}</span> : ""}</li>)}</ul>
           </Panel>
-          <Panel title={<>Credit for this order<InfoTip label="House model credit" text="How this order is shared between the channels clicked in the 30 days before it, by the House model. The shares add up to 100%." /></>} right={<span>House model, 30-day window</span>} pad>
+          <Panel title={<>Credit for this order<InfoTip label="Our model's credit" text="How this order is shared between the channels clicked in the 30 days before it, by our model. The shares add up to 100%." /></>} right={<span>Our model, 30-day window</span>} pad>
             <ul className="space-y-1 text-sm">{o.credits.sort((a, b) => b.weight - a.weight).map((c) => <li key={c.id} className="flex flex-wrap items-baseline gap-x-1"><ChannelLink channel={c.channel} keep={keep} /><SourceBits x={lastSource.get(c.channel)} /><span className="-ml-1">: {fmt(c.weight, "pct")}</span> <span className="muted">({fmt(Number(c.revenue), "money")})</span></li>)}</ul>
             {!o.credits.length && <div className="muted text-sm">Not credited yet.</div>}
           </Panel>

@@ -32,7 +32,7 @@ export function SyncStatus({ items, newest }: { items: SyncItem[]; newest: strin
           ))}
           {!items.length && <li className="muted text-sm">Nothing has synced yet.</li>}
         </ul>
-        <div className="mt-2 border-t border-[var(--border)] pt-2 text-xs"><Link className="ui-link" href="/health" onClick={() => setOpen(false)}>Open Data health</Link></div>
+        <div className="mt-2 border-t border-[var(--border)] pt-2 text-xs"><Link className="ui-link" href="/health" onClick={() => setOpen(false)}>Open Data quality</Link></div>
       </Popover>
     </>
   );

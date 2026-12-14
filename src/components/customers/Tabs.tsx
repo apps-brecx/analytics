@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { qs, type Filters } from "@/lib/filters";
 
-export const CUSTOMER_TABS: [string, string][] = [["/customers", "Overview"], ["/customers/ltv", "Lifetime value by source"], ["/customers/reorder", "Reorder timing"]];
+export const CUSTOMER_TABS: [string, string][] = [["/customers", "Overview"], ["/customers/ltv", "Lifetime value"], ["/customers/reorder", "Due to reorder"]];
 
 /** Sub-navigation for the customers section, with optional switches on the right. */
 export function CustomerTabs({ f, active, right }: { f: Filters; active: string; right?: React.ReactNode }) {

@@ -24,7 +24,7 @@ export default async function SiteHealth({ searchParams }: { searchParams: SP })
   const head = (
     <>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="page">Website health</h1>
+        <h1 className="page">Website</h1>
         <span className="muted text-sm">Real visitors only · {f.range.from} to {f.range.to}{o.botsHidden ? ` · ${o.botsHidden.toLocaleString()} bot visits hidden` : ""}</span>
       </div>
       <SiteTabs f={f} active="/site" device={device} />

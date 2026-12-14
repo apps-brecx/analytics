@@ -33,7 +33,7 @@ export default async function ReorderPage({ searchParams }: { searchParams: SP }
   return (
     <Shell path="/customers/reorder" sp={searchParams}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="page">Customers and lifetime value</h1>
+        <h1 className="page">Due to reorder</h1>
         <span className="muted text-sm">Selected sales channels · all orders on record</span>
       </div>
       <CustomerTabs f={f} active="/customers/reorder" />

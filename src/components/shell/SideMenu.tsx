@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { NavIcon } from "./NavIcon";
 import { SB_COOKIE, SB_DEFAULT, SB_MAX, SB_MIN, SB_MINI } from "./sideMenuState";
 
-type Item = [href: string, label: string, icon: string];
+import type { NavSection } from "../Shell";
 function save(mini: boolean, width: number) {
   document.cookie = `${SB_COOKIE}=${mini ? "mini" : Math.round(width)}; path=/; max-age=31536000; samesite=lax`;
 }
@@ -14,7 +14,7 @@ function save(mini: boolean, width: number) {
  * double-click the edge to reset, or use the button at the bottom (or Ctrl+\) to switch between full and icons only.
  * The choice is kept in a cookie so the server draws it the same way on the next page.
  */
-export function SideMenu({ groups, on, initial }: { groups: [string, Item[]][]; on: string; initial: { mini: boolean; width: number } }) {
+export function SideMenu({ main, setup, on, initial }: { main: NavSection[]; setup: NavSection[]; on: string; initial: { mini: boolean; width: number } }) {
   const [mini, setMini] = useState(initial.mini);
   const [width, setWidth] = useState(initial.width);
   const [drag, setDrag] = useState(false);
@@ -50,16 +50,9 @@ export function SideMenu({ groups, on, initial }: { groups: [string, Item[]][]; 
           <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-[var(--accent)] text-[12px] font-bold text-white" aria-hidden>S</span>
           <span className="sb-label text-sm font-semibold">Syruvia Analytics</span>
         </Link>
-        {groups.map(([group, items]) => (
-          <div key={group}>
-            <div className="group"><span className="sb-label">{group}</span></div>
-            {items.map(([href, label, icon]) => (
-              <Link key={href} href={href} title={mini ? label : undefined} className={`item ${on === href ? "on" : ""}`} aria-current={on === href ? "page" : undefined}>
-                <NavIcon name={icon} /><span className="sb-label">{label}</span>
-              </Link>
-            ))}
-          </div>
-        ))}
+        <Sections list={main} on={on} mini={mini} />
+        <div className="group"><span className="sb-label">Setup</span></div>
+        <Sections list={setup} on={on} mini={mini} small />
         <button type="button" className="item sb-toggle mt-auto" onClick={toggle} title={mini ? "Expand menu (Ctrl+\\)" : "Collapse menu (Ctrl+\\)"} aria-label={mini ? "Expand menu" : "Collapse menu"} aria-expanded={!mini}>
           <NavIcon name="sidebar" /><span className="sb-label">Collapse menu</span>
         </button>
@@ -68,5 +61,31 @@ export function SideMenu({ groups, on, initial }: { groups: [string, Item[]][]; 
         onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
         onDoubleClick={() => { setMini(false); setWidth(SB_DEFAULT); save(false, SB_DEFAULT); }} />
     </div>
+  );
+}
+
+/** A list of menu sections. The section you are in shows its pages underneath (not in the icons-only menu). */
+function Sections({ list, on, mini, small = false }: { list: NavSection[]; on: string; mini: boolean; small?: boolean }) {
+  return (
+    <>
+      {list.map((sec) => {
+        const inside = sec.href === on || Boolean(sec.subs?.some(([h]) => h === on));
+        const open = inside && !mini && (sec.subs?.length ?? 0) > 1;
+        return (
+          <div key={sec.href}>
+            <Link href={sec.href} title={mini ? sec.label : undefined} className={`item ${small ? "small" : ""} ${inside ? "on" : ""}`} aria-current={!open && inside ? "page" : undefined}>
+              <NavIcon name={sec.icon} /><span className="sb-label">{sec.label}</span>
+            </Link>
+            {open && (
+              <div className="sb-subs">
+                {sec.subs!.map(([href, label]) => (
+                  <Link key={href} href={href} className={`sub ${href === on ? "on" : ""}`} aria-current={href === on ? "page" : undefined}><span className="sb-label">{label}</span></Link>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </>
   );
 }

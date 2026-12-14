@@ -24,7 +24,7 @@ const base = {
   netSales: { label: "Net sales", what: "Product sales after discounts and returns, before shipping and tax.", how: "Gross sales − discounts − returns. Gift cards are not sales.", from: LEDGER },
   grossSales: { label: "Gross sales", what: "Product sales at full price, before discounts and returns.", how: "Each line's price × quantity.", from: LEDGER },
   orders: { label: "Orders", what: "Orders that sold at least one product, counted the way Shopify counts them.", how: "Orders placed in these dates with a product on them. An order cancelled later still counts here; its refund shows under Returns.", from: LEDGER },
-  aov: { label: "AOV (average order value)", what: "The average net sales per order.", how: "Net sales ÷ orders worth more than $0 placed in these dates.", from: LEDGER },
+  aov: { label: "Average order (AOV)", what: "The average net sales per order.", how: "Net sales ÷ orders worth more than $0 placed in these dates.", from: LEDGER },
   unitsPerOrder: { label: "Units per order", what: "How many items an average order has.", how: "Units sold ÷ orders.", from: LEDGER },
   units: { label: "Units sold", what: "Items sold, less items returned.", how: "Sum of quantities sold − quantities refunded.", from: LEDGER },
   newCustomers: { label: "New customers", what: "Customers placing their first order with the store.", how: "Customers whose order in these dates is their first order on any sales channel (Shopify's own count).", from: ORDER_DAY },
@@ -38,7 +38,7 @@ const base = {
   taxes: { label: "Taxes", what: "Sales tax collected. It is passed on to the state, so it is not counted in profit.", how: "Taxes on orders, less refunded tax.", from: LEDGER },
 
   // ------------------------------------------------------------ profit
-  cogs: { label: "COGS (product cost)", what: "What the products sold cost the business.", how: "Each line's unit cost × quantity, using the cost that was in effect on the order date.", from: `Costs from Inventory Hub (or entered on the Costs page). ${ORDER_DAY}` },
+  cogs: { label: "Product cost (COGS)", what: "What the products sold cost the business.", how: "Each line's unit cost × quantity, using the cost that was in effect on the order date.", from: `Costs from Inventory Hub (or entered on the Costs page). ${ORDER_DAY}` },
   grossProfit: { label: "Gross profit", what: "What is left of sales after product cost.", how: "Net sales + shipping charged − COGS.", from: "Sales counted on the day they happened, costs on the order date." },
   grossMargin: { label: "Gross margin", what: "Gross profit as a share of what was charged for products and shipping.", how: "Gross profit ÷ (net sales + shipping charged)." },
   shippingCost: { label: "Shipping cost", what: "What the store paid for shipping labels.", how: "The price paid for each label in Veeqo (else Inventory Hub's figure, else the shipping rule on the Costs page), plus each order's share of what UPS, Amazon Shipping and USPS billed above or below those prices that month (carrier invoices in FBM).", from: ORDER_DAY },
@@ -46,19 +46,19 @@ const base = {
   channelFees: { label: "Marketplace fees", what: "What marketplaces such as Faire, Target+, Temu, Shein and Etsy kept from each sale as their commission.", how: "Faire's commission as written on each Faire order; for other marketplaces, the marketplace fee % rule on the Costs page.", from: ORDER_DAY },
   adSpend: { label: "Ad spend", what: "Total spent on advertising.", how: "Meta + Google Ads + TikTok spend + Impact affiliate commissions + spend typed in on the Costs page.", from: ADS },
   cmBeforeAds: { label: "Contribution before ads", what: "Profit from orders before any ad spend.", how: "Gross profit − shipping cost − payment fees − marketplace fees." },
-  contribution: { label: "Contribution margin", what: "Profit after the costs that come with every order and after ads, before overheads.", how: "Gross profit − shipping cost − payment fees − marketplace fees − ad spend." },
+  contribution: { label: "Contribution profit", what: "Profit after the costs that come with every order and after ads, before overheads.", how: "Gross profit − shipping cost − payment fees − marketplace fees − ad spend." },
   expenses: { label: "Custom expenses", what: "Overheads and other costs entered on the Costs page.", how: "Monthly costs spread evenly by day, one-time costs on their date, % of revenue, per-order and per-item costs." },
-  netProfit: { label: "Net profit", what: "What the business kept after every cost the dashboard knows about.", how: "Contribution margin − custom expenses." },
+  netProfit: { label: "Net profit", what: "What the business kept after every cost the dashboard knows about.", how: "Contribution profit − custom expenses." },
   netMargin: { label: "Net margin", what: "Net profit as a share of net sales.", how: "Net profit ÷ net sales." },
   profitPerOrder: { label: "Profit per order", what: "Net profit spread over every order.", how: "Net profit ÷ orders." },
-  costCoverage: { label: "COGS coverage", what: "How much of the sales have a product cost on file. Below 100% means profit reads too high.", how: "1 − (net sales of orders with a line that has no cost ÷ net sales)." },
+  costCoverage: { label: "Product cost coverage", what: "How much of the sales have a product cost on file. Below 100% means profit reads too high.", how: "1 − (net sales of orders with a line that has no cost ÷ net sales)." },
 
   // ------------------------------------------------------------ marketing efficiency
-  mer: { label: "MER (marketing efficiency)", what: "Sales for every $1 of ad spend, from all sources together.", how: "Net sales (picked sales channels) ÷ total ad spend.", from: "Not attribution: it doesn't matter which ad gets credit." },
+  mer: { label: "Sales per ad dollar (MER)", what: "Sales for every $1 of ad spend, from all sources together.", how: "Net sales (picked sales channels) ÷ total ad spend.", from: "Not attribution: it doesn't matter which ad gets credit." },
   ncroas: { label: "New-customer ROAS", what: "First-order sales for every $1 of ad spend.", how: "New-customer revenue ÷ ad spend." },
-  cac: { label: "CAC (cost per customer)", what: "Ad spend for every customer who ordered.", how: "Ad spend ÷ customers who ordered in these dates (new and returning)." },
-  ncac: { label: "New-customer CAC", what: "Ad spend for every new customer.", how: "Ad spend ÷ new customers." },
-  poas: { label: "POAS (profit on ad spend)", what: "Order profit for every $1 of ad spend. Above 1 means ads paid for themselves.", how: "(Gross profit − shipping cost − payment fees − marketplace fees) ÷ ad spend." },
+  cac: { label: "Ad cost per customer (CAC)", what: "Ad spend for every customer who ordered.", how: "Ad spend ÷ customers who ordered in these dates (new and returning)." },
+  ncac: { label: "Ad cost per new customer", what: "Ad spend for every new customer.", how: "Ad spend ÷ new customers." },
+  poas: { label: "Profit per ad dollar (POAS)", what: "Order profit for every $1 of ad spend. Above 1 means ads paid for themselves.", how: "(Gross profit − shipping cost − payment fees − marketplace fees) ÷ ad spend." },
   breakEvenRoas: { label: "Break-even ROAS", what: "The ROAS needed for ads to pay for themselves, given today's margins.", how: "Net sales ÷ contribution before ads (that is, 1 ÷ the margin left after product, shipping and fees)." },
 
   // ------------------------------------------------------------ website (Summary cards)
@@ -125,7 +125,7 @@ const base = {
   customersOrdered: { label: "Customers who ordered", what: "Different customers with an order in these dates.", how: "Unique Shopify customers with an order placed in these dates (orders without a customer record are left out).", from: ORDER_DAY },
   repeatRateAllTime: { label: "Repeat rate (all time)", what: "The share of all customers who ever ordered twice or more.", how: "Customers with a 2nd order ÷ all customers, all time, picked sales channels, cancelled orders left out." },
   daysTo2nd: { label: "Days to 2nd order", what: "The typical wait between a customer's first and second order.", how: "Median days from first to second order, over every customer who has a second order (all time)." },
-  customerCac: { label: "New customer cost (CAC)", what: "Ad spend for every new customer.", how: "All ad spend in these dates ÷ new customers in these dates.", from: ADS },
+  customerCac: { label: "Ad cost per new customer", what: "Ad spend for every new customer.", how: "All ad spend in these dates ÷ new customers in these dates.", from: ADS },
   expectedYearValue: { label: "Expected 1-year value", what: "Average net sales a customer brings in their first year, first order included.", how: "From customers whose first order is over a year old (needs 50). Until there are 50, the 90-day value × 1.6." },
   yearProfitToCac: { label: "1-year profit : CAC", what: "Whether a new customer earns back what it cost to win them within a year.", how: "1-year profit per customer ÷ CAC. Profit here = net sales − product cost − shipping label − payment fee (shipping charged not added). Same 1-year rule as Expected 1-year value." },
   salesCurve: { label: "Sales per customer over time", what: "Average net sales a customer has brought by each point after their first order.", how: "Each point only counts customers whose first order is at least that long ago, so young customers don't pull it down." },
@@ -284,7 +284,7 @@ const platform = Object.fromEntries(Object.entries(PLATFORMS).flatMap(([p, L]) =
   const own = `Every order placed in these dates, credited from our tracking's visits (or Shopify's record of the visit when our tracking missed it). Counted on the order date; refreshed every hour.`;
   return [
     [`${p}Spend`, { label: `${L} spend`, what: `What was spent on ${L} ads.`, how: `Spend reported by ${L}.`, from: ADS }],
-    [`${p}Revenue`, { label: `${L} revenue (our model)`, what: `Real sales our House model credits to ${L} ads.`, how: `Each order's net sales × the share of credit ${L} ads get (House model, 30-day clicks).`, from: own }],
+    [`${p}Revenue`, { label: `${L} revenue (our model)`, what: `Real sales our model credits to ${L} ads.`, how: `Each order's net sales × the share of credit ${L} ads get (our model, 30-day clicks).`, from: own }],
     [`${p}Roas`, { label: `${L} ROAS (our model)`, what: `Sales our model credits to ${L} for every $1 spent there.`, how: `${L} revenue (our model) ÷ ${L} spend in these dates.`, from: own }],
     [`${p}PlatRevenue`, { label: `${L} revenue (platform-reported)`, what: `Purchase value ${L} reports for its own ads.`, how: p === "meta" ? "Meta's purchase value, 7-day click + 1-day view." : p === "google" ? "Google's purchase conversion value, by conversion date." : "TikTok's complete-payment value.", from: PLAT_CLAIM }],
     [`${p}PlatRoas`, { label: `${L} ROAS (platform-reported)`, what: `ROAS as ${L} reports it. Usually higher than ours; compare models on the Attribution page.`, how: `${L}'s own purchase value ÷ ${L} spend.`, from: PLAT_CLAIM }],

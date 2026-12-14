@@ -6,7 +6,7 @@ import { TrendChart } from "@/components/TrendChart";
 import { Crumbs, Tag } from "@/components/search/Bits";
 import { Tile } from "@/components/site/Bits";
 import { NameSource } from "@/components/marketing/NameSource";
-import { MODEL_LABELS } from "@/lib/attribution";
+import { MODEL_LABELS, byModel } from "@/lib/attribution";
 import { ownerState } from "@/lib/connect/owner";
 import { status as connStatus } from "@/lib/connect/status";
 import type { ProviderId } from "@/lib/connect/providers";
@@ -72,7 +72,7 @@ export default async function ChannelPageView({ params, searchParams }: { params
 
   return (
     <Shell path="/marketing" sp={searchParams}>
-      <Crumbs items={[["Channels", `/marketing${keep}`], [page.label, null]]} />
+      <Crumbs items={[["Marketing", `/marketing${keep}`], [page.label, null]]} />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <h1 className="page">{page.label}</h1>
         {conn && <Tag tone={conn === "connected" ? "good" : conn === "problem" ? "bad" : undefined}>{conn === "connected" ? "Connected" : conn === "problem" ? "Connection problem" : "Not connected"}</Tag>}
@@ -143,7 +143,7 @@ export default async function ChannelPageView({ params, searchParams }: { params
       </Panel>
 
       <section className="card p-4 text-xs muted space-y-1">
-        <p>Sales (our model) = the share of each order the {MODEL_LABELS[f.model]} model gives {page.label}, so every order counts once across all channels. Change the model at the top. &quot;{page.label.replace(/ Ads$/, "")} says&quot; is the platform&apos;s own count, which includes people who only saw an ad and overlaps with other platforms.</p>
+        <p>Sales (our model) = the share of each order {byModel(f.model)} gives {page.label}, so every order counts once across all channels. Change the model at the top. &quot;{page.label.replace(/ Ads$/, "")} says&quot; is the platform&apos;s own count, which includes people who only saw an ad and overlaps with other platforms.</p>
         <p>Each order shows the latest {page.label} visit before it (our tracking first, Shopify&apos;s visit record when our tracking missed it).{isAds && creditedOrders > 0 && noAdIds / creditedOrders > 0.3 ? ` ${fmt(noAdIds / creditedOrders, "pct")} of these orders came through links that don't say which ad was clicked; adding the ad id to the ads' link tags (for Meta: ad_id={{ad.id}}&adset_id={{adset.id}}) would fix that from now on.` : ""}</p>
         {data.capped && <p>Very many orders in these dates: the tables use the first {fmt(ROW_CAP, "int")} credits. The headline numbers above cover all of them.</p>}
       </section>
