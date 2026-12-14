@@ -216,7 +216,7 @@ export default async function OrderPage({ params, searchParams }: { params: { id
                 )}
               </>
             ) : <p className="muted text-sm">No customer account on this order (guest checkout or a marketplace order).{o.email ? ` Email: ${o.email}` : ""}</p>}
-            <p className="muted mt-3 text-xs">Name, email and phone come from Shopify and show only in the owner&apos;s browser. Street addresses are not stored.</p>
+            <p className="muted mt-3 text-xs">Name, email and phone come from Shopify and show only to signed-in browsers. Street addresses are not stored.</p>
           </section>
 
           <section className="card p-4">

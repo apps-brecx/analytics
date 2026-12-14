@@ -1,4 +1,4 @@
-// Switches for the tracking set-up, changed on the Tracking page (owner's browser only).
+// Switches for the tracking set-up, changed on the Tracking page (signed-in browsers only).
 // Our own collection (the script on syruvia.com, our server, our database) is always on.
 // Everything that leans on Shopify or sends data out is a switch, and starts OFF.
 import { prisma } from "./db";

@@ -39,8 +39,8 @@ export default async function ReorderPage({ searchParams }: { searchParams: SP }
       <section className="kpis grid-cols-2 md:grid-cols-4">
         <Stat label="Products with reorder timing" v={fmt(reliable.length, "int")} hint="at least 20 reorders seen" />
         <Stat label="Typical days to reorder" v={days(median(reliable.map((s) => s.median!).filter((x) => x != null)))} hint="middle product, by median" />
-        <Stat label={`Due in the next ${ahead} days`} v={due ? fmt(due.length - overdue, "int") : "–"} hint={due ? "customers" : "owner's browser only"} />
-        <Stat label="Overdue up to 30 days" v={due ? fmt(overdue, "int") : "–"} hint={due ? "customers past their usual time" : "owner's browser only"} />
+        <Stat label={`Due in the next ${ahead} days`} v={due ? fmt(due.length - overdue, "int") : "–"} hint={due ? "customers" : "sign in to see"} />
+        <Stat label="Overdue up to 30 days" v={due ? fmt(overdue, "int") : "–"} hint={due ? "customers past their usual time" : "sign in to see"} />
       </section>
 
       <Panel title="How long each product lasts" right={<span>Products bought by at least 20 customers</span>}>
@@ -99,7 +99,7 @@ export default async function ReorderPage({ searchParams }: { searchParams: SP }
           </table>
         </Panel>
       ) : (
-        <Note>The list of customers due to reorder can only be opened from the owner&apos;s browser.</Note>
+        <Note>The list of customers due to reorder needs a signed-in browser. <a href="/signin" className="underline">Sign in</a></Note>
       )}
 
       <Note>

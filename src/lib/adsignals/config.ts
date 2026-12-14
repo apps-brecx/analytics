@@ -1,5 +1,5 @@
 // Ad signals: what we may send to Meta and Google. Meilech turns each feed on or off on the
-// Ad signals page (owner's browser only). Everything starts OFF; with a feed off nothing is sent
+// Ad signals page (signed-in browsers only). Everything starts OFF; with a feed off nothing is sent
 // to that platform, though the job still works out the audiences and checks the connections
 // so the page can show exactly what would be sent.
 import { prisma } from "../db";

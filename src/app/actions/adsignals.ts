@@ -15,7 +15,7 @@ export async function checkAdSignals() {
   revalidatePath("/ad-signals");
 }
 
-/** Save the switches and choices. Only the owner's browser can change them. */
+/** Save the switches and choices. Needs a signed-in browser. */
 export async function saveAdSignals(fd: FormData) {
   try { await requireOwner(); } catch (e) { back(`err=${encodeURIComponent((e as Error).message)}`); }
   const cur = await getConfig();

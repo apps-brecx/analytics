@@ -66,7 +66,7 @@ export default async function AdSignals({ searchParams }: { searchParams: SP }) 
               <h2 className="section">Feeds</h2>
               <SubmitButton label="Save" pending="Saving…" />
             </div>
-            {!owner.isOwner && <p className="mb-2 text-xs text-[var(--bad-text)]">Only the owner&apos;s browser can change these. Enter the owner code on the Connections page.</p>}
+            {!owner.isOwner && <p className="mb-2 text-xs text-[var(--bad-text)]"><a href="/signin?next=/ad-signals" className="underline">Sign in</a> to change these.</p>}
             <table className="data">
               <thead><tr><th>On</th><th>Feed</th><th>What it sends</th></tr></thead>
               <tbody>

@@ -1,48 +1,70 @@
-// The dashboard has no login (v1). To stop anyone with the link from swapping
-// the store's ad accounts or keys, the first browser that saves a connection
-// becomes the owner (a long-lived cookie). Other devices join with the owner
-// code shown on the Connections page.
+// Who may change settings and see single-shopper records.
+//
+// There used to be an "owner browser" lock here: the first browser to save a
+// connection became the only one allowed to make changes, and clearing cookies
+// lost that for good. That is gone. Now:
+// - If DASHBOARD_PASSWORD is set on the server, any browser or phone signs in
+//   once with that password (/signin) and stays signed in for 400 days.
+//   Clearing cookies only means typing the password again. Changing the
+//   password signs every browser out.
+// - If DASHBOARD_PASSWORD is not set, there is no lock at all.
+//
+// The exported names (ownerState, requireOwner) are kept so callers need no change.
 import { cookies } from "next/headers";
-import { prisma } from "../db";
-import { open, seal, sha256, token } from "./crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { sha256 } from "./crypto";
 
-const COOKIE = "sa_owner";
-const KEY = "connections_owner";
-type Owner = { hash: string; sealed: string; at: string };
+const COOKIE = "sa_auth";
+const MAX_AGE = 60 * 60 * 24 * 400; // the longest browsers allow
 
-async function read(): Promise<Owner | null> {
-  const s = await prisma.setting.findUnique({ where: { key: KEY } });
-  return (s?.value as Owner) ?? null;
+function password(): string {
+  return (process.env.DASHBOARD_PASSWORD ?? "").trim();
 }
 
-function setCookie(v: string) {
-  cookies().set(COOKIE, v, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 365 * 5 });
+/** True when a password is set on the server, i.e. browsers need to sign in. */
+export function passwordRequired() {
+  return password().length > 0;
+}
+
+// The cookie holds a value derived from the password, never the password itself.
+function ticket(pw: string) {
+  return createHmac("sha256", sha256(pw)).update("syruvia-analytics-signin-v1").digest("base64url");
+}
+
+function same(a: string, b: string) {
+  const x = Buffer.from(a), y = Buffer.from(b);
+  return x.length === y.length && timingSafeEqual(x, y);
+}
+
+function signedIn() {
+  const pw = password();
+  if (!pw) return true;
+  const c = cookies().get(COOKIE)?.value;
+  return Boolean(c) && same(c!, ticket(pw));
 }
 
 export async function ownerState() {
-  const o = await read();
-  const c = cookies().get(COOKIE)?.value;
-  const isOwner = !o || (Boolean(c) && sha256(c!) === o.hash);
-  return { claimed: Boolean(o), isOwner, code: o && isOwner ? open(o.sealed) : null };
+  const ok = signedIn();
+  return { claimed: passwordRequired(), isOwner: ok, code: null as string | null };
 }
 
-/** Throws unless this browser may change connections; claims ownership on first use. */
+/** Throws unless this browser is signed in (or no password is set). */
 export async function requireOwner() {
-  const o = await read();
-  if (!o) {
-    const t = token(18);
-    const value: Owner = { hash: sha256(t), sealed: seal(t), at: new Date().toISOString() };
-    await prisma.setting.create({ data: { key: KEY, value } });
-    setCookie(t);
-    return;
-  }
-  const c = cookies().get(COOKIE)?.value;
-  if (!c || sha256(c) !== o.hash) throw new Error("Only the owner's browser can change connections. Enter the owner code first.");
+  if (!signedIn()) throw new Error("Sign in first: open the Sign in page and type the dashboard password.");
 }
 
-export async function joinWithCode(code: string) {
-  const o = await read();
-  if (!o || sha256(code.trim()) !== o.hash) return false;
-  setCookie(code.trim());
+/** Checks the password and, if right, keeps this browser signed in. */
+export async function signInWithPassword(input: string) {
+  const pw = password();
+  if (!pw) return true;
+  if (!same(sha256(input.trim()), sha256(pw))) {
+    await new Promise((r) => setTimeout(r, 800)); // slow down guessing
+    return false;
+  }
+  cookies().set(COOKIE, ticket(pw), { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: MAX_AGE });
   return true;
+}
+
+export async function signOut() {
+  cookies().delete(COOKIE);
 }

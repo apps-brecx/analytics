@@ -4,7 +4,7 @@ import { origin } from "@/lib/connect/origin";
 import { ownerState } from "@/lib/connect/owner";
 import { PROVIDERS, USER_FACING, appCreds, check, redirectUrl, type Provider } from "@/lib/connect/providers";
 import { status, type Status } from "@/lib/connect/status";
-import { chooseAccounts, disconnectProvider, joinOwner, runCheck, saveSetup } from "../actions/connections";
+import { chooseAccounts, disconnectProvider, runCheck, saveSetup } from "../actions/connections";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -41,14 +41,10 @@ export default async function Connections({ searchParams }: { searchParams: SP }
       {ok && <div className="card p-3 text-sm text-[var(--good-text)]">{PROVIDERS.find((p) => p.id === ok)?.name} is connected.</div>}
 
       {!owner.isOwner && (
-        <form action={joinOwner} className="card flex flex-wrap items-end gap-3 p-4">
-          <div className="min-w-[16rem] flex-1">
-            <h2 className="section">This browser can look but not change connections</h2>
-            <p className="muted mt-1 text-xs">Connections were set up from another browser. Enter the owner code shown there to make changes here.</p>
-          </div>
-          <input name="code" className="input w-64" placeholder="Owner code" autoComplete="off" aria-label="Owner code" />
-          <SubmitButton>Use code</SubmitButton>
-        </form>
+        <div className="card p-4 text-sm">
+          <h2 className="section">This browser is not signed in</h2>
+          <p className="muted mt-1 text-xs"><a href="/signin?next=/connections" className="underline">Sign in</a> with the dashboard password to change connections here.</p>
+        </div>
       )}
 
       <div className="grid gap-4 xl:grid-cols-2">
@@ -67,13 +63,6 @@ export default async function Connections({ searchParams }: { searchParams: SP }
         {setupMode && owner.isOwner && <div className="mt-3 grid gap-4 xl:grid-cols-2">{internal.map(({ p, s }) => <section key={p.id} id={p.id} className="card scroll-mt-20 space-y-2 p-4"><h2 className="section">{p.name}</h2><SetupForm p={p} s={s} fill={(t) => t} /></section>)}</div>}
       </section>
 
-      {owner.isOwner && owner.claimed && owner.code && (
-        <details className="card p-4 text-sm">
-          <summary className="cursor-pointer font-medium">Change connections from another device</summary>
-          <p className="muted mt-2 text-xs">Only this browser can change connections. To allow another browser, open this page there and enter this owner code. Keep it private.</p>
-          <code className="mt-2 inline-block rounded bg-[var(--grid)] px-2 py-1 text-xs">{owner.code}</code>
-        </details>
-      )}
     </Shell>
   );
 }

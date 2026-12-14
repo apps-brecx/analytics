@@ -99,7 +99,7 @@ export default async function ProductPage({ params, searchParams }: { params: { 
                   {!d.recent.length && <tr><td colSpan={5} className="muted">Not sold yet.</td></tr>}
                 </tbody>
               </table>
-            ) : <p className="muted text-sm">Single orders are only listed in the owner&apos;s browser. Enter the owner code on <Link href="/connections" className="rec-link">Connections</Link> to see them here.</p>}
+            ) : <p className="muted text-sm"><Link href="/signin" className="rec-link">Sign in</Link> to see single orders here.</p>}
           </section>
         </div>
 

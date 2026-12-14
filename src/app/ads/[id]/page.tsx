@@ -93,7 +93,7 @@ export default async function AdPage({ params, searchParams }: { params: { id: s
                   {!d.orders.length && <tr><td colSpan={7} className="muted">No orders credited for these dates.</td></tr>}
                 </tbody>
               </table>
-            ) : <p className="muted text-sm">Single orders are only listed in the owner&apos;s browser. Enter the owner code on <Link href="/connections" className="rec-link">Connections</Link> to see them here.</p>}
+            ) : <p className="muted text-sm"><Link href="/signin" className="rec-link">Sign in</Link> to see single orders here.</p>}
             {isOwner && d.orders.length >= 25 && <p className="muted mt-2 text-xs">Showing the latest 25.</p>}
           </section>
         </div>
