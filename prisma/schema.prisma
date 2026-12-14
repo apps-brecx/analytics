@@ -105,6 +105,7 @@ model Order {
   discountCodes      String[]
   landingSite        String?
   referringSite      String?
+  visits             Json?     // Shopify's first and last visit before the order: {first,last} with at, url, ref, utm
   visitorId          String?   // from our pixel's cart attribute
   checkoutToken      String?
   country            String?

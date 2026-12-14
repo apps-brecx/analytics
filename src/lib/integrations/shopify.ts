@@ -1,6 +1,7 @@
 // Shopify Admin GraphQL: orders, customers, products, sessions.
 // Auth: the token from Connect Shopify (Connections page), or SHOPIFY_ADMIN_TOKEN,
 // or the app's client id + secret (Dev Dashboard app, client-credentials grant).
+import { Prisma } from "@prisma/client";
 import { createHash } from "node:crypto";
 import { shopifyCreds } from "../connect/creds";
 import { prisma } from "../db";
@@ -204,6 +205,7 @@ export function mapOrder(o: ShopifyOrder) {
       discountCodes: o.discountCodes, tags: o.tags,
       landingSite: o.customerJourneySummary?.firstVisit?.landingPage ?? null,
       referringSite: o.customerJourneySummary?.firstVisit?.referrerUrl ?? null,
+      visits: shopifyVisits(o.customerJourneySummary) ?? { first: null, last: null },
       visitorId, checkoutToken: o.cartToken ?? null,
       country: o.shippingAddress?.countryCodeV2 ?? null, province: o.shippingAddress?.provinceCode ?? null,
     },
@@ -215,6 +217,50 @@ export function mapOrder(o: ShopifyOrder) {
     customer: o.customer ? { id: o.customer.legacyResourceId, createdAt: new Date(o.customer.createdAt) } : null,
     journey: o.customerJourneySummary ?? null,
   };
+}
+
+export type ShopifyVisit = { at: string; url: string | null; ref: string | null; utm: Record<string, string> | null };
+export type ShopifyVisits = { first: ShopifyVisit | null; last: ShopifyVisit | null };
+
+/** Shopify's first and last visit before an order, kept small (no HTML, only set UTM tags). */
+export function shopifyVisits(j: ShopifyOrder["customerJourneySummary"]): ShopifyVisits | null {
+  const one = (v: Visit): ShopifyVisit | null => {
+    if (!v?.occurredAt) return null;
+    const utm = Object.fromEntries(Object.entries(v.utmParameters ?? {}).filter(([, x]) => typeof x === "string" && x)) as Record<string, string>;
+    return { at: v.occurredAt, url: v.landingPage ?? null, ref: v.referrerUrl ?? null, utm: Object.keys(utm).length ? utm : null };
+  };
+  const first = one(j?.firstVisit ?? null), last = one(j?.lastVisit ?? null);
+  return first || last ? { first, last } : null;
+}
+
+/**
+ * Orders stored before Shopify's visits were kept: read just their visit record from Shopify,
+ * newest first, in pages of 25, until done or out of time. Orders Shopify has no visits for
+ * (marketplaces, drafts) get an empty record so they are not asked for again.
+ */
+export async function fillOrderVisits(opts: { days: number; budgetMs?: number }) {
+  const stop = Date.now() + (opts.budgetMs ?? 8 * 60_000);
+  const since = new Date(Date.now() - opts.days * 86_400_000);
+  let filled = 0;
+  while (Date.now() < stop) {
+    const todo = await prisma.order.findMany({
+      where: { processedAt: { gte: since }, visits: { equals: Prisma.AnyNull }, OR: [{ sourceName: "web" }, { landingSite: { not: null } }, { visitorId: { not: null } }] },
+      select: { id: true }, orderBy: { processedAt: "desc" }, take: 25,
+    });
+    if (!todo.length) break;
+    const d = await shopifyGql<{ nodes: ({ legacyResourceId: string; customerJourneySummary: ShopifyOrder["customerJourneySummary"] } | null)[] }>(
+      `query($ids:[ID!]!){ nodes(ids:$ids){ ... on Order { legacyResourceId customerJourneySummary {
+        firstVisit { landingPage referrerUrl occurredAt utmParameters { source medium campaign content term } }
+        lastVisit { landingPage referrerUrl occurredAt utmParameters { source medium campaign content term } } } } } }`,
+      { ids: todo.map((o) => `gid://shopify/Order/${o.id}`) });
+    const got = new Map(d.nodes.filter(Boolean).map((n) => [n!.legacyResourceId, n!.customerJourneySummary]));
+    for (const o of todo) {
+      const v = shopifyVisits(got.get(o.id) ?? null) ?? { first: null, last: null };
+      await prisma.order.update({ where: { id: o.id }, data: { visits: v } });
+      filled++;
+    }
+  }
+  return filled;
 }
 
 /** An order with more agreements or sales lines than one page holds (very rare): read them all. */

@@ -37,3 +37,38 @@ describe("classifyLanding", () => {
     expect(c("https://syruvia.com/")).toBe("direct");
   });
 });
+
+describe("classifyLanding on real Syruvia landing addresses (Dec 2026)", () => {
+  const k = (url: string, referrer?: string) => classifyLanding({ url, referrer });
+  it("Google Shopping link with the feed's tags first and the ad's tags appended: paid, ad's campaign", () => {
+    const r = k("https://syruvia.com/products/banana-syrup?utm_medium=product_sync&utm_source=google&utm_content=sag_organic&utm_campaign=sag_organic&utm_source=google&utm_medium=shopping&utm_campaign=24331529437&utm_content=206496405728&gad_source=1&gad_campaignid=24331529437&gbraid=x&gclid=y", "https://syruvia.com/");
+    expect(r.channel).toBe("google_paid");
+    expect(r.medium).toBe("shopping");
+    expect(r.campaign).toBe("24331529437");
+    expect(r.campaignId).toBe("24331529437");
+  });
+  it("Google free listing (feed tags, no ad parameters) is organic, not referral", () => {
+    expect(k("https://syruvia.com/products/x?utm_medium=product_sync&utm_source=google&utm_campaign=sag_organic", "https://www.google.com/").channel).toBe("organic_search");
+  });
+  it("Google ad without a click id still counts as paid (shopping medium or gad_ parameters)", () => {
+    expect(k("https://syruvia.com/pages/custom-pack?utm_source=google&utm_medium=shopping&utm_campaign=24471796043").channel).toBe("google_paid");
+    expect(k("https://syruvia.com/?gad_source=1&gad_campaignid=24481120039").channel).toBe("google_paid");
+  });
+  it("an affiliate's own Google ad through an Impact link stays affiliate", () => {
+    expect(k("https://syruvia.com/?irpid=4785823&utm_source=affiliate&utm_medium=impact&utm_campaign=Online+Tracking+Link&gad_source=1&gad_campaignid=23879455599&gclid=z", "https://www.google.com/").channel).toBe("affiliate");
+  });
+  it("Meta sources are matched as words", () => {
+    expect(k("https://syruvia.com/?utm_source=fb&utm_medium=paid_social&fbclid=a").channel).toBe("meta_paid");
+    expect(k("https://syruvia.com/?utm_source=meta%20ads&utm_medium=sales&fbclid=a").channel).toBe("meta_paid");
+    expect(k("https://syruvia.com/?utm_source=th&utm_medium=paid_social&fbclid=a").channel).toBe("meta_paid");
+    expect(k("https://syruvia.com/?utm_source=instagram&utm_medium=bio%20link&fbclid=a").channel).toBe("organic_social");
+    expect(k("https://syruvia.com/?utm_source=igshopping&utm_medium=social").channel).toBe("organic_social");
+    // "shop_campaigns" contains "an" but is Shopify's Shop Campaigns, not Meta
+    expect(k("https://syruvia.com/?utm_source=shop_campaigns&utm_medium=paid").channel).toBe("other_paid");
+  });
+  it("Gmail is email, not search", () => {
+    expect(k("https://syruvia.com/pages/bfcm-live", "android-app://com.google.android.gm/").channel).toBe("email");
+    expect(k("https://syruvia.com/", "https://mail.google.com/").channel).toBe("email");
+  });
+});
+

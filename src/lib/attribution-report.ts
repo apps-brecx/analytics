@@ -5,6 +5,7 @@ import { prisma } from "./db";
 import { utcBounds, type Range } from "./tz";
 import { status } from "./connect/status";
 import type { ProviderId } from "./connect/providers";
+import { ALL_MODELS } from "./attribution";
 
 export type Level = "channel" | "campaign" | "adset" | "ad";
 export const LEVELS: Level[] = ["channel", "campaign", "adset", "ad"];
@@ -88,6 +89,23 @@ export async function attributionTable(opts: { range: Range; channels: string[];
   return [...rows.values()].sort((a, b) => b.spend - a.spend || b.revenue - a.revenue);
 }
 
+/**
+ * Models still being worked out for these dates: a model that has credited fewer orders than
+ * the most complete model (a new model before its first full run, for example). Its column
+ * would show $0 or a part, so the page shows "pending" instead.
+ */
+export async function pendingModels(range: Range, channels: string[], window: number): Promise<string[]> {
+  const b = utcBounds(range);
+  const rows = await prisma.$queryRaw<{ model: string; orders: bigint }[]>`
+    SELECT c.model, COUNT(DISTINCT c."orderId") orders
+      FROM "AttributionCredit" c JOIN "Order" o ON o.id = c."orderId"
+     WHERE c.window = ${window} AND o."processedAt" >= ${b.gte} AND o."processedAt" < ${b.lt} AND o."cancelledAt" IS NULL ${chFilter(channels)}
+     GROUP BY 1`;
+  const n = new Map(rows.map((r) => [r.model, Number(r.orders)]));
+  const most = Math.max(0, ...n.values());
+  return most ? ALL_MODELS.filter((m) => (n.get(m) ?? 0) < most) : [];
+}
+
 /** Revenue credited to each channel under every model, for the comparison grid. */
 export async function modelComparison(range: Range, channels: string[], window: number) {
   const b = utcBounds(range);
@@ -112,7 +130,8 @@ export const REPORTING_CHANNELS: Record<string, { provider: ProviderId; name: st
   sms: { provider: "klaviyo", name: "Klaviyo" },
 };
 
-export type PlatformClaim = { value: number; purchases: number; viewValue: number | null };
+/** loadedFrom is set only when the platform's numbers start after the range does (history still loading). */
+export type PlatformClaim = { value: number; purchases: number; viewValue: number | null; loadedFrom?: string };
 
 /**
  * Sales each platform itself claims in the range, by marketing channel.
@@ -128,14 +147,23 @@ export async function platformClaims(range: Range): Promise<Record<string, Platf
   const out: Record<string, PlatformClaim> = {};
   for (const a of ads) {
     const ch = PLATFORM_CHANNEL[a.platform];
-    if (ch) out[ch] = { value: n(a._sum.platValue), purchases: n(a._sum.platPurchases), viewValue: a._count.platValueView ? n(a._sum.platValueView) : null };
+    if (!ch) continue;
+    out[ch] = { value: n(a._sum.platValue), purchases: n(a._sum.platPurchases), viewValue: a._count.platValueView ? n(a._sum.platValueView) : null };
+    // Until a platform's history has loaded, its numbers start on the day it was connected:
+    // say so, rather than show a few days of the platform next to the whole range of ours.
+    const loaded = await prisma.setting.findUnique({ where: { key: `ads_backfilled_${a.platform}` }, select: { key: true } });
+    if (!loaded) {
+      const first = await prisma.adStatDaily.findFirst({ where: { platform: a.platform }, orderBy: { date: "asc" }, select: { date: true } });
+      const from = first?.date.toISOString().slice(0, 10);
+      if (from && from > range.from) out[ch].loadedFrom = from;
+    }
   }
   for (const e of email) if (REPORTING_CHANNELS[e.channel]) out[e.channel] = { value: n(e._sum.platRevenue), purchases: n(e._sum.platOrders), viewValue: null };
   return out;
 }
 
 export type ClaimCell =
-  | { kind: "value"; value: number; purchases: number; viewValue: number | null; platform: string }
+  | { kind: "value"; value: number; purchases: number; viewValue: number | null; platform: string; loadedFrom?: string }
   | { kind: "missing"; state: ConnState; platform: string }  // the platform should report, but sent nothing for these dates
   | { kind: "none" };                                         // nobody reports on this channel (direct, organic...)
 export type ConnState = "connected" | "problem" | "off";
