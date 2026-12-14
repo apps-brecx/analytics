@@ -177,10 +177,12 @@ function Claim({ cell }: { cell: ClaimCell }) {
     return <Link href="/connections" className="muted text-xs underline" title={why}>{text}</Link>;
   }
   const view = cell.viewValue ? `, of which ${fmt(cell.viewValue, "money")} from people who saw an ad without clicking` : "";
+  const partial = cell.loadedFrom ? ` Only days from ${cell.loadedFrom} are loaded so far (the rest of ${cell.platform}'s history is still loading), so this covers part of the range.` : "";
   return (
-    <span title={`${cell.platform} reports ${fmt(cell.value, "money")} from ${fmt(cell.purchases, "int")} purchases${view}`}>
+    <span title={`${cell.platform} reports ${fmt(cell.value, "money")} from ${fmt(cell.purchases, "int")} purchases${view}.${partial}`}>
       {fmt(cell.value, "money")}
       <span className="muted block text-xs font-normal">{fmt(cell.purchases, "int")} purchases</span>
+      {cell.loadedFrom && <span className="block text-xs font-normal" style={{ color: "var(--warn-text)" }}>only from {cell.loadedFrom}</span>}
     </span>
   );
 }

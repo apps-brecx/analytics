@@ -3,8 +3,10 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../db";
 import { ALL_MODELS, WINDOWS, creditsFor, houseFactors, markovWeights, type Path, type Touch } from "../attribution";
-import { classifyLanding } from "../channels";
+import { classifyLanding, platformOf } from "../channels";
+import { fillOrderVisits, type ShopifyVisit, type ShopifyVisits } from "../integrations/shopify";
 import { surveyChannel } from "../survey";
+import { reclassifySessions } from "./reclassify";
 
 const DAY = 86_400_000;
 
@@ -12,10 +14,14 @@ export async function runAttribution(opts: { days?: number } = {}) {
   const days = opts.days ?? 120;
   const since = new Date(Date.now() - days * DAY);
   const lookback = new Date(since.getTime() - 90 * DAY);
+  // Shopify's visit record for orders stored before it was kept (one-time catch-up, then a no-op).
+  const visitsFilled = await fillOrderVisits({ days, budgetMs: 8 * 60_000 }).catch((e) => { console.error("fillOrderVisits", e); return 0; });
+  // Visits stored under older channel rules: re-read once with the current rules.
+  const reclassified = await reclassifySessions({ budgetMs: 5 * 60_000 }).catch((e) => ({ error: String(e) }));
 
   const orders = await prisma.order.findMany({
     where: { processedAt: { gte: since }, test: false, cancelledAt: null },
-    select: { id: true, processedAt: true, netSales: true, shippingCharged: true, cogs: true, shippingCost: true, paymentFees: true, isFirstOrder: true, visitorId: true, customerId: true, emailHash: true, landingSite: true, referringSite: true, discountCodes: true },
+    select: { id: true, processedAt: true, netSales: true, shippingCharged: true, cogs: true, shippingCost: true, paymentFees: true, isFirstOrder: true, visitorId: true, customerId: true, emailHash: true, landingSite: true, referringSite: true, visits: true, discountCodes: true },
   });
 
   // person keys: visitor -> person, so all devices of one person count together
@@ -32,12 +38,13 @@ export async function runAttribution(opts: { days?: number } = {}) {
     list.push({ ts: t.ts.getTime(), channel: t.channel, platform: t.platform, campaignId: t.campaignId, adsetId: t.adsetId, adId: t.adId, isClick: t.isClick });
     byKey.set(k, list);
   }
-  // Orders the pixel never saw: fall back to Shopify's own first-visit data.
+  // Shopify's own visit record fills what the pixel could not see: orders it never saw, and
+  // first visits from before the pixel existed or on another device.
   for (const o of orders) {
     const k = keyFor(o);
-    if (byKey.get(k)?.length || !o.landingSite) continue;
-    const c = classifyLanding({ url: o.landingSite, referrer: o.referringSite });
-    byKey.set(k, [{ ts: o.processedAt.getTime() - 60_000, channel: c.channel, platform: c.channel.split("_")[0], campaignId: c.campaign }]);
+    const have = byKey.get(k) ?? [];
+    const extra = shopifyTouches(o, have).filter((t) => !have.some((h) => h.ts === t.ts && h.channel === t.channel));
+    if (extra.length) byKey.set(k, [...have, ...extra]);
   }
 
   // Markov paths: every journey in the window, converted or not.
@@ -85,7 +92,7 @@ export async function runAttribution(opts: { days?: number } = {}) {
   }
   await flush();
   await prisma.syncStatus.upsert({ where: { source: "attribution" }, create: { source: "attribution", ranAt: new Date(), rows: orders.length }, update: { ranAt: new Date(), ok: true, rows: orders.length, message: null } });
-  return { orders: orders.length, paths: pathCounts.size, markov, house };
+  return { orders: orders.length, paths: pathCounts.size, visitsFilled, reclassified, markov, house };
 }
 
 /**
@@ -97,7 +104,7 @@ export async function attributeOrders(ids: string[]) {
   if (!ids.length) return 0;
   const orders = await prisma.order.findMany({
     where: { id: { in: ids } },
-    select: { id: true, processedAt: true, netSales: true, shippingCharged: true, cogs: true, shippingCost: true, paymentFees: true, isFirstOrder: true, visitorId: true, landingSite: true, referringSite: true, test: true, cancelledAt: true },
+    select: { id: true, processedAt: true, netSales: true, shippingCharged: true, cogs: true, shippingCost: true, paymentFees: true, isFirstOrder: true, visitorId: true, landingSite: true, referringSite: true, visits: true, test: true, cancelledAt: true },
   });
   const saved = ((await prisma.setting.findUnique({ where: { key: "attribution_model" } }))?.value ?? {}) as { markov?: Record<string, number>; house?: Record<string, number> };
   const weights = { markov: saved.markov ?? {}, house: saved.house ?? saved.markov ?? {} };
@@ -125,7 +132,7 @@ export async function attributeOrders(ids: string[]) {
 }
 
 /** One order's touchpoints: every visit by the same person (all their devices) in the 90 days before it. */
-async function touchesForOrder(o: { id: string; processedAt: Date; visitorId: string | null; landingSite: string | null; referringSite: string | null }): Promise<Touch[]> {
+async function touchesForOrder(o: OrderVisitFields & { id: string; visitorId: string | null }): Promise<Touch[]> {
   let touches: Touch[] = [];
   if (o.visitorId) {
     const v = await prisma.visitor.findUnique({ where: { id: o.visitorId }, select: { personId: true } });
@@ -135,10 +142,43 @@ async function touchesForOrder(o: { id: string; processedAt: Date; visitorId: st
     const tps = await prisma.touchpoint.findMany({ where: { ts: { gte: new Date(o.processedAt.getTime() - 90 * DAY), lte: o.processedAt }, personKey: { in: keys } } });
     touches = tps.map((t) => ({ ts: t.ts.getTime(), channel: t.channel, platform: t.platform, campaignId: t.campaignId, adsetId: t.adsetId, adId: t.adId, isClick: t.isClick }));
   }
-  // The pixel never saw this order: fall back to Shopify's own first-visit data.
-  if (!touches.length && o.landingSite) {
+  return [...touches, ...shopifyTouches(o, touches)];
+}
+
+type OrderVisitFields = { processedAt: Date; landingSite: string | null; referringSite: string | null; visits: unknown };
+
+/** One of Shopify's recorded visits as a touchpoint, at the time it happened, with its UTM tags. */
+function visitTouch(v: ShopifyVisit): Touch | null {
+  const ts = Date.parse(v.at);
+  if (!Number.isFinite(ts)) return null;
+  let u: URL;
+  try { u = new URL(v.url || "https://syruvia.com/"); } catch { u = new URL("https://syruvia.com/"); }
+  for (const [k, x] of Object.entries(v.utm ?? {})) u.searchParams.set(`utm_${k}`, x);
+  const c = classifyLanding({ url: u.toString(), referrer: v.ref });
+  return { ts, channel: c.channel, platform: platformOf(c.channel), campaignId: c.campaignId ?? c.campaign };
+}
+
+/**
+ * Touchpoints from Shopify's record of the visits before an order (first and last visit,
+ * with times and UTM tags), added to what the pixel saw:
+ *  - the pixel saw nothing for this person: Shopify's first and last visit;
+ *  - the pixel saw something: only Shopify's first visit, when it is more than 30 minutes
+ *    older than anything the pixel saw (before the pixel existed, or on another device).
+ * Orders loaded before Shopify's visits were stored keep the old fallback: the first
+ * landing page and referrer, placed just before the order.
+ */
+export function shopifyTouches(o: OrderVisitFields, pixel: Touch[]): Touch[] {
+  const v = o.visits as ShopifyVisits | null;
+  const orderTs = o.processedAt.getTime();
+  if (!v) {
+    if (pixel.length || !o.landingSite) return [];
     const c = classifyLanding({ url: o.landingSite, referrer: o.referringSite });
-    touches = [{ ts: o.processedAt.getTime() - 60_000, channel: c.channel, platform: c.channel.split("_")[0], campaignId: c.campaign }];
+    return [{ ts: orderTs - 60_000, channel: c.channel, platform: platformOf(c.channel), campaignId: c.campaignId ?? c.campaign }];
   }
-  return touches;
+  const first = v.first ? visitTouch(v.first) : null;
+  const last = v.last ? visitTouch(v.last) : null;
+  const ok = (t: Touch | null): t is Touch => !!t && t.ts <= orderTs;
+  if (!pixel.length) return [first, last && first && last.ts === first.ts ? null : last].filter(ok);
+  const earliest = Math.min(...pixel.map((t) => t.ts));
+  return ok(first) && first.ts < earliest - 30 * 60_000 ? [first] : [];
 }

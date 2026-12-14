@@ -47,6 +47,11 @@ export const MARKETING_CHANNELS = {
 } as const;
 export type MarketingChannel = keyof typeof MARKETING_CHANNELS;
 
+/** The ad or messaging platform behind a marketing channel (meta_paid -> meta, email -> klaviyo). */
+export function platformOf(channel: string): string | null {
+  return channel.endsWith("_paid") ? channel.replace("_paid", "") : channel === "email" || channel === "sms" ? "klaviyo" : null;
+}
+
 export function channelLabel(c: string): string {
   return (MARKETING_CHANNELS as Record<string, { label: string }>)[c]?.label ?? c;
 }
@@ -73,12 +78,21 @@ export type Classified = {
   clickIdType: string | null;
   clickId: string | null;
   adId: string | null;
+  /** The ad platform's campaign id when the link carries one (campaign_id, utm_campaign_id, gad_campaignid). */
+  campaignId: string | null;
 };
 
 const SEARCH = /(^|\.)(google|bing|yahoo|duckduckgo|ecosia|baidu|yandex|brave)\./;
 const SOCIAL = /(^|\.)(facebook|fb|instagram|messenger|tiktok|pinterest|snapchat|reddit|youtube|twitter|x|t|linkedin|threads)\.(com|co|me|net)$/;
 const AI = /(chatgpt\.com|openai\.com|perplexity\.ai|claude\.ai|gemini\.google\.com|copilot\.microsoft\.com|meta\.ai)/;
-const EMAIL_REF = /(mail\.google|outlook\.|mail\.yahoo|klaviyo|klclick|ctrk\.klclick)/;
+// Webmail and mail apps (Gmail's Android app sends "android-app://com.google.android.gm").
+const EMAIL_REF = /(mail\.google|com\.google\.android\.gm$|outlook\.|mail\.yahoo|klaviyo|klclick|ctrk\.klclick)/;
+// utm_source values that mean Meta, as whole words: "fb", "ig", "an" (Audience Network), "th" (Threads), "meta ads"...
+// Matched as a word so that e.g. "shop_campaigns" (contains "an") is not taken for Meta.
+const META_SOURCE = /^(facebook|fb|instagram|ig|meta|an|msg|messenger|th|threads|audience_network)([\s_.\-]|$)/;
+const GOOGLE_SOURCE = /^(google|youtube)([\s_.\-]|$)/;
+// Google Ads auto-tagging and its "gad_" parameters are only added to clicks on Google ads.
+const GOOGLE_AD_PARAMS = ["gclid", "gbraid", "wbraid", "gad_source", "gad_campaignid"];
 
 function host(u: string | null | undefined): string | null {
   if (!u) return null;
@@ -89,22 +103,29 @@ function host(u: string | null | undefined): string | null {
 export function classifyLanding(l: Landing, ownHosts: string[] = ["syruvia.com", "syruvia.myshopify.com", "1afd15-57.myshopify.com", "checkout.syruvia.com"]): Classified {
   let q: URLSearchParams;
   try { q = new URL(l.url).searchParams; } catch { q = new URLSearchParams(); }
-  const g = (k: string) => q.get(k) || null;
-  const source = g("utm_source")?.toLowerCase() ?? null;
-  const medium = g("utm_medium")?.toLowerCase() ?? null;
+  // When a parameter appears twice, the LAST one wins: ad platforms append their tracking
+  // suffix after the link's own parameters. Google Shopping links, for example, carry the
+  // product feed's "utm_medium=product_sync&utm_campaign=sag_organic" first and the ad's
+  // "utm_medium=shopping&utm_campaign=<campaign id>" after it.
+  const g = (k: string) => { const all = q.getAll(k).filter(Boolean); return all.length ? all[all.length - 1] : null; };
+  const source = g("utm_source")?.toLowerCase().trim() ?? null;
+  const medium = g("utm_medium")?.toLowerCase().trim() ?? null;
+  const campaign = g("utm_campaign");
   const out: Classified = {
     channel: "direct", source, medium,
-    campaign: g("utm_campaign"), content: g("utm_content"), term: g("utm_term"),
+    campaign, content: g("utm_content"), term: g("utm_term"),
     clickIdType: null, clickId: null,
     adId: g("ad_id") || g("utm_id") || null,
+    campaignId: g("campaign_id") || g("utm_campaign_id") || g("gad_campaignid") || (campaign && /^\d{6,}$/.test(campaign) ? campaign : null),
   };
   for (const [k] of CLICK_IDS) {
-    const v = q.get(k);
+    const v = g(k);
     if (v) { out.clickIdType = k.toLowerCase(); out.clickId = v; break; }
   }
   if (q.get("_kx")) { out.clickIdType = out.clickIdType ?? "_kx"; }
 
-  const paidMedium = medium && /(cpc|ppc|paid|cpm|ads?|display|paidsocial|paid_social|retargeting)/.test(medium);
+  const paidMedium = !!medium && /(cpc|ppc|paid|cpm|ads?\b|display|paidsocial|paid_social|retargeting|shopping|pmax)/.test(medium);
+  const googleAd = GOOGLE_AD_PARAMS.some((k) => g(k));
   const s = source ?? "";
 
   // 1. UTMs win when present.
@@ -112,11 +133,21 @@ export function classifyLanding(l: Landing, ownHosts: string[] = ["syruvia.com",
     if (medium === "sms" || s === "attentive" || s === "postscript" || (s === "klaviyo" && medium === "sms")) out.channel = "sms";
     else if (medium === "email" || s === "klaviyo" || s === "email" || s === "newsletter") out.channel = "email";
     else if (/(affiliate|influencer|creator|partner|impact)/.test(medium ?? "") || /(affiliate|influencer|shopmy|impact|refersion|social_snowball|goaffpro|awin)/.test(s)) out.channel = "affiliate";
-    else if (/(facebook|fb|instagram|ig|meta|an|msg)/.test(s) && (paidMedium || out.clickIdType === "fbclid" || !!g("fbclid"))) out.channel = paidMedium || s === "facebook" || s === "fb" || s === "meta" || s === "ig" || s === "instagram" ? "meta_paid" : "organic_social";
-    else if (/(google|youtube)/.test(s) && (paidMedium || out.clickIdType?.match(/gclid|gbraid|wbraid/))) out.channel = "google_paid";
+    else if (META_SOURCE.test(s)) {
+      // Facebook and Instagram add fbclid to every outbound link, ads or not, so fbclid alone
+      // does not make a visit paid. Paid = a paid medium, a source that says "ads", or a bare
+      // Meta source with fbclid and no medium at all.
+      const paid = paidMedium || /\bads?\b/.test(s) || (!medium && out.clickIdType === "fbclid");
+      out.channel = paid ? "meta_paid" : "organic_social";
+    }
+    else if (GOOGLE_SOURCE.test(s)) {
+      // Paid when Google's ad parameters are on the link or the medium is a paid one. Without
+      // them it is Google's free side: free Shopping listings ("product_sync"), organic results.
+      out.channel = googleAd || paidMedium ? "google_paid" : "organic_search";
+    }
     else if (/tiktok/.test(s)) out.channel = paidMedium || out.clickIdType === "ttclid" ? "tiktok_paid" : "organic_social";
     else if (/snap/.test(s)) out.channel = paidMedium || out.clickIdType === "sccid" ? "snapchat_paid" : "organic_social";
-    else if (/(bing|microsoft)/.test(s) && paidMedium) out.channel = "microsoft_paid";
+    else if (/(bing|microsoft)/.test(s) && (paidMedium || out.clickIdType === "msclkid")) out.channel = "microsoft_paid";
     else if (/pinterest/.test(s)) out.channel = paidMedium ? "pinterest_paid" : "organic_social";
     else if (/(shop_app|shop\.app)/.test(s)) out.channel = "shop_app";
     else if (/(chatgpt|openai|perplexity|claude|gemini|copilot)/.test(s)) out.channel = "ai_assistant";
@@ -133,6 +164,7 @@ export function classifyLanding(l: Landing, ownHosts: string[] = ["syruvia.com",
     if (hit) { out.channel = hit[1]; out.source = hit[1].replace("_paid", ""); out.medium = "cpc"; }
     return out;
   }
+  if (googleAd) { out.channel = "google_paid"; out.source = "google"; out.medium = "cpc"; return out; }
   if (out.clickIdType === "_kx") { out.channel = "email"; out.source = "klaviyo"; out.medium = "email"; return out; }
 
   // 3. Referrer.
@@ -140,9 +172,9 @@ export function classifyLanding(l: Landing, ownHosts: string[] = ["syruvia.com",
   if (!h || ownHosts.some((o) => h === o || h.endsWith("." + o))) { out.channel = "direct"; return out; }
   out.source = h;
   if (AI.test(h)) { out.channel = "ai_assistant"; out.medium = "referral"; }
+  else if (EMAIL_REF.test(h)) { out.channel = "email"; out.medium = "email"; }
   else if (SEARCH.test(h)) { out.channel = "organic_search"; out.medium = "organic"; }
   else if (SOCIAL.test(h) || /(^|\.)(l\.facebook|lm\.facebook|l\.instagram)\.com$/.test(h)) { out.channel = "organic_social"; out.medium = "social"; }
-  else if (EMAIL_REF.test(h)) { out.channel = "email"; out.medium = "email"; }
   else if (/shop\.app$/.test(h)) { out.channel = "shop_app"; out.medium = "referral"; }
   else { out.channel = "referral"; out.medium = "referral"; }
   return out;

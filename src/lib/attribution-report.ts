@@ -112,7 +112,8 @@ export const REPORTING_CHANNELS: Record<string, { provider: ProviderId; name: st
   sms: { provider: "klaviyo", name: "Klaviyo" },
 };
 
-export type PlatformClaim = { value: number; purchases: number; viewValue: number | null };
+/** loadedFrom is set only when the platform's numbers start after the range does (history still loading). */
+export type PlatformClaim = { value: number; purchases: number; viewValue: number | null; loadedFrom?: string };
 
 /**
  * Sales each platform itself claims in the range, by marketing channel.
@@ -128,14 +129,23 @@ export async function platformClaims(range: Range): Promise<Record<string, Platf
   const out: Record<string, PlatformClaim> = {};
   for (const a of ads) {
     const ch = PLATFORM_CHANNEL[a.platform];
-    if (ch) out[ch] = { value: n(a._sum.platValue), purchases: n(a._sum.platPurchases), viewValue: a._count.platValueView ? n(a._sum.platValueView) : null };
+    if (!ch) continue;
+    out[ch] = { value: n(a._sum.platValue), purchases: n(a._sum.platPurchases), viewValue: a._count.platValueView ? n(a._sum.platValueView) : null };
+    // Until a platform's history has loaded, its numbers start on the day it was connected:
+    // say so, rather than show a few days of the platform next to the whole range of ours.
+    const loaded = await prisma.setting.findUnique({ where: { key: `ads_backfilled_${a.platform}` }, select: { key: true } });
+    if (!loaded) {
+      const first = await prisma.adStatDaily.findFirst({ where: { platform: a.platform }, orderBy: { date: "asc" }, select: { date: true } });
+      const from = first?.date.toISOString().slice(0, 10);
+      if (from && from > range.from) out[ch].loadedFrom = from;
+    }
   }
   for (const e of email) if (REPORTING_CHANNELS[e.channel]) out[e.channel] = { value: n(e._sum.platRevenue), purchases: n(e._sum.platOrders), viewValue: null };
   return out;
 }
 
 export type ClaimCell =
-  | { kind: "value"; value: number; purchases: number; viewValue: number | null; platform: string }
+  | { kind: "value"; value: number; purchases: number; viewValue: number | null; platform: string; loadedFrom?: string }
   | { kind: "missing"; state: ConnState; platform: string }  // the platform should report, but sent nothing for these dates
   | { kind: "none" };                                         // nobody reports on this channel (direct, organic...)
 export type ConnState = "connected" | "problem" | "off";
