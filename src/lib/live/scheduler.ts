@@ -48,7 +48,7 @@ async function adsToday() {
     else out.meta = await syncMeta(from, to, { light: true }).catch((e) => (e as Error).message);
   }
   const g = await googleCreds();
-  if (g.refreshToken && g.developerToken && g.customerIds.length) out.google = await syncGoogle(from, to).catch((e) => (e as Error).message);
+  if (g.refreshToken && g.customerIds.length) out.google = await syncGoogle(from, to).catch((e) => (e as Error).message);
   const t = await tiktokCreds();
   if (t.token && t.advertiserIds.length) out.tiktok = await syncTikTok(from, to).catch((e) => (e as Error).message);
   return out;

@@ -4,7 +4,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { env, getConn, saveConn, type Meta, type Secrets } from "./store";
 import { hubCreds, klaviyoAuth, shopifyCreds, googleCreds, metaCreds, tiktokCreds, anthropicKey } from "./creds";
-import { GOOGLE_ADS_BASE, googleAccessToken, googleHeaders } from "../integrations/google";
+import { GOOGLE_ADS_BASE, googleAccessToken, googleAdsError, googleHeaders } from "../integrations/google";
 
 export type ProviderId = "shopify" | "meta" | "google" | "tiktok" | "klaviyo" | "anthropic" | "inventory_hub";
 
@@ -64,14 +64,13 @@ export const PROVIDERS: Provider[] = [
     fields: [
       { key: "clientId", label: "OAuth client ID" },
       { key: "clientSecret", label: "OAuth client secret", secret: true },
-      { key: "developerToken", label: "Developer token", secret: true },
       { key: "loginCustomerId", label: "Manager account ID (only if you use one)", optional: true, placeholder: "123-456-7890" },
     ],
     setup: [
       "In Google Cloud (signed in with your syruvia.com Google account) create a project and enable the Google Ads API.",
       "OAuth consent screen: user type Internal. Then Credentials, Create OAuth client ID, type Web application, redirect URL {redirect}.",
-      "In Google Ads go to Tools, API Center, and apply for a developer token (Basic access). Google approves it in 1 to 3 days.",
-      "Paste the client ID, secret and developer token here, then press Connect.",
+      "In Google Cloud open the Google Ads API Overview page for that project and apply for Explorer access (Google retired developer tokens in September 2026).",
+      "Paste the client ID and secret here, then press Connect.",
     ],
     setupLink: { href: "https://console.cloud.google.com/apis/credentials", label: "Open Google Cloud credentials" },
     keep: ["clientId", "clientSecret", "developerToken", "loginCustomerId"],
@@ -268,15 +267,16 @@ export async function refreshAccounts(id: ProviderId): Promise<void> {
       accounts = (a.data ?? []).map((x: { account_id: string; name: string }) => ({ id: x.account_id, name: x.name }));
     } else if (id === "google") {
       const g = await googleCreds();
-      if (!g.developerToken) throw new Error("Signed in. Add the developer token to list the ad accounts.");
       const t = await googleAccessToken(g);
       const base = { ...g, loginCustomerId: "" };
       const r = await json(await fetch(`${GOOGLE_ADS_BASE}/customers:listAccessibleCustomers`, { headers: googleHeaders(base, t) }));
-      if (r.error) throw new Error(r.error.message);
+      if (r.error) throw new Error(googleAdsError(r.error));
       const ids: string[] = (r.resourceNames ?? []).map((n: string) => n.split("/")[1]);
       for (const cid of ids) {
         const q = await json(await fetch(`${GOOGLE_ADS_BASE}/customers/${cid}/googleAds:search`, { method: "POST", headers: googleHeaders(base, t),
           body: JSON.stringify({ query: "SELECT customer_client.id, customer_client.descriptive_name, customer_client.manager, customer_client.level FROM customer_client WHERE customer_client.level <= 1" }) })).catch(() => null);
+        // A project Google has not approved yet can list the logins but not read them: say so instead of listing nameless accounts.
+        if (q?.error && /not yet approved/.test(googleAdsError(q.error))) throw new Error(googleAdsError(q.error));
         const rows: { customerClient: { id: string; descriptiveName?: string; manager?: boolean; level?: string } }[] = q?.results ?? [];
         const self = rows.find((x) => String(x.customerClient.level ?? "0") === "0");
         if (self?.customerClient.manager) {
