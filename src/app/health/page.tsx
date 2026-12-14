@@ -2,8 +2,6 @@ import { Shell, ago } from "@/components/Shell";
 import { BarChart } from "@/components/BarChart";
 import { prisma } from "@/lib/db";
 import { fmt } from "@/lib/format";
-import { JOBS } from "@/lib/jobs";
-import { CADENCE } from "@/lib/live/cadence";
 import { HUMAN } from "@/lib/site/common";
 import type { Check, CheckRun } from "@/lib/verify";
 import { InfoTip } from "@/components/ui/InfoTip";
@@ -14,8 +12,7 @@ type SP = Record<string, string | string[] | undefined>;
 export default async function Health({ searchParams }: { searchParams: SP }) {
   const since48 = new Date(Date.now() - 48 * 3600_000);
   const since7 = new Date(Date.now() - 7 * 86_400_000);
-  const [statuses, hourly, types, coverage, devices, sessCompare, botShare, checksRow] = await Promise.all([
-    prisma.syncStatus.findMany({ orderBy: { source: "asc" } }),
+  const [hourly, types, coverage, devices, sessCompare, botShare, checksRow] = await Promise.all([
     prisma.$queryRaw<{ hour: string; n: number }[]>`SELECT to_char(date_trunc('hour', (ts AT TIME ZONE 'UTC') AT TIME ZONE 'America/New_York'), 'MM-DD HH24:00') AS hour, COUNT(*)::int n FROM "Event" WHERE ts >= ${since48} GROUP BY 1 ORDER BY 1`,
     prisma.$queryRaw<{ type: string; n: number }[]>`SELECT type, COUNT(*)::int n FROM "Event" WHERE ts >= ${since7} GROUP BY 1 ORDER BY 2 DESC`,
     prisma.$queryRaw<{ total: number; matched: number }[]>`SELECT COUNT(*)::int total, COUNT(*) FILTER (WHERE "visitorId" IS NOT NULL)::int matched FROM "Order" WHERE "channelKey" = 'online_store' AND NOT test AND "processedAt" >= ${since7}`,
@@ -30,7 +27,6 @@ export default async function Health({ searchParams }: { searchParams: SP }) {
   const cov = coverage[0]?.total ? coverage[0].matched / coverage[0].total : null;
   const shop = (sessCompare?.value ?? []) as { day: string; sessions: number }[];
   const ours = await prisma.$queryRaw<{ day: string; n: number }[]>`SELECT to_char(("startedAt" AT TIME ZONE 'UTC') AT TIME ZONE 'America/New_York', 'YYYY-MM-DD') AS day, COUNT(*)::int n FROM "WebSession" s WHERE "startedAt" >= ${since7} AND ${HUMAN} GROUP BY 1 ORDER BY 1`;
-  const origin = process.env.PIXEL_PUBLIC_ORIGIN || "https://t.syruvia.com";
 
   return (
     <Shell path="/health" sp={searchParams}>
@@ -75,29 +71,10 @@ export default async function Health({ searchParams }: { searchParams: SP }) {
 
       <section className="card p-4">
         <h2 className="section mb-2">Pixel events per hour (last 48 hours, Eastern)</h2>
-        {hourly.length ? <BarChart data={hourly} x="hour" y="n" label="Events" /> : <p className="muted text-sm">No events yet. Install the pixel (below).</p>}
+        {hourly.length ? <BarChart data={hourly} x="hour" y="n" label="Events" /> : <p className="muted text-sm">No events yet. Install steps are on Connections.</p>}
       </section>
 
-      <div className="grid gap-4 md:grid-cols-2">
-        <section className="card overflow-x-auto p-4">
-          <h2 className="section mb-2">Integrations</h2>
-          <table className="data">
-            <thead><tr><th>Source</th><th>Last run</th><th>Status</th><th className="num">Rows</th></tr></thead>
-            <tbody>
-              {statuses.map((s) => (
-                <tr key={s.source}><td>{s.source}</td><td>{s.ranAt ? ago(s.ranAt) : "never"}</td><td className={s.ok ? "" : "text-[var(--bad-text)]"}>{s.ok ? "✓ OK" : `✕ ${s.message?.slice(0, 120)}`}</td><td className="num">{s.rows}</td></tr>
-              ))}
-              {!statuses.length && <tr><td colSpan={4} className="muted">Nothing has run yet.</td></tr>}
-            </tbody>
-          </table>
-          <h3 className="mt-4 mb-1 text-sm font-medium">How live each source is</h3>
-          <table className="data">
-            <tbody>
-              {CADENCE.map((c) => <tr key={c.source}><td className="whitespace-nowrap align-top">{c.label}</td><td className="muted">{c.how}</td></tr>)}
-            </tbody>
-          </table>
-          <p className="muted mt-2 text-xs">Scheduled jobs behind the live sync: {Object.entries(JOBS).map(([k, v]) => `${k} (${v.every})`).join(" · ")}</p>
-        </section>
+      <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
         <section className="card overflow-x-auto p-4">
           <h2 className="section mb-2">Our sessions vs Shopify&apos;s</h2>
           <table className="data">
@@ -108,9 +85,6 @@ export default async function Health({ searchParams }: { searchParams: SP }) {
           </table>
           <p className="muted mt-2 text-xs">Our count leaves out known bots and one-page visits from unrecognised browsers that never scrolled or clicked (scrapers). Shopify filters bots its own way and also misses visitors who block its tracking, so the two never match exactly; within about 15% is expected.</p>
         </section>
-      </div>
-
-      <div className="grid gap-4 md:grid-cols-2">
         <section className="card overflow-x-auto p-4">
           <h2 className="section mb-2">Event types (7 days)</h2>
           <table className="data"><tbody>{types.map((t) => <tr key={t.type}><td>{t.type}</td><td className="num">{t.n.toLocaleString()}</td></tr>)}</tbody></table>
@@ -121,13 +95,6 @@ export default async function Health({ searchParams }: { searchParams: SP }) {
         </section>
       </div>
 
-      <section className="card space-y-3 p-4 text-sm">
-        <h2 className="section">Install</h2>
-        <p><b>1. Storefront:</b> add this line to <code>layout/theme.liquid</code> just before <code>&lt;/head&gt;</code>:</p>
-        <pre className="overflow-x-auto rounded bg-[var(--grid)] p-2 text-xs">{`<script src="${origin}/p.js" async></script>`}</pre>
-        <p><b>2. Checkout:</b> Shopify admin, Settings, Customer events, Add custom pixel &quot;Syruvia Analytics&quot;, paste the code from <a className="underline" href="/checkout-pixel.js" target="_blank" rel="noopener">checkout-pixel.js</a>, save and connect.</p>
-        <p><b>3. DNS:</b> a CNAME record <code>t.syruvia.com</code> pointing to the collector service on Render.</p>
-      </section>
     </Shell>
   );
 }

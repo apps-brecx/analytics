@@ -45,7 +45,7 @@ export default async function Visitors({ searchParams }: { searchParams: SP }) {
   const maxHour = Math.max(1, ...mix.byHour.map((h) => h.n));
 
   return (
-    <Shell path="/site" sp={searchParams}>
+    <Shell path="/site/visitors" sp={searchParams}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h1 className="page">Visitors</h1>
         <span className="muted text-sm">Every person who came to the site · {f.range.from} to {f.range.to}</span>

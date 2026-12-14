@@ -23,7 +23,7 @@ export default async function Heatmaps({ searchParams }: { searchParams: SP }) {
   const anyClicks = pages.some((p) => p.clicks > 0);
 
   return (
-    <Shell path="/site" sp={searchParams}>
+    <Shell path="/site/heatmaps" sp={searchParams}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h1 className="page">Heat maps</h1>
         <span className="muted text-sm">{f.range.from} to {f.range.to}</span>
