@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Shell } from "@/components/Shell";
 import { Empty, Note, SiteTabs } from "@/components/site/Bits";
 import { HeatmapView, type HeatMode } from "@/components/site/HeatmapView";
+import { PagePicker } from "@/components/site/PagePicker";
 import { getFilters, qs } from "@/lib/filters";
 import { heatPages } from "@/lib/site/queries";
 
@@ -31,17 +32,7 @@ export default async function Heatmaps({ searchParams }: { searchParams: SP }) {
       {!page ? <Empty title="No page views recorded for these dates" /> : (
         <section className="card min-w-0 p-4">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <details className="relative">
-              <summary className="btn flex cursor-pointer list-none items-center gap-2"><span className="muted text-xs">Page</span><span className="max-w-[22rem] truncate font-medium">{page}</span><span aria-hidden>▾</span></summary>
-              <div className="absolute left-0 top-full z-20 mt-1 max-h-[70vh] w-[26rem] overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--surface-1)] p-1 shadow-lg">
-                {pages.map((p) => (
-                  <Link key={p.path} href={link({ page: p.path })} className={`block rounded-md px-2 py-1.5 text-sm ${p.path === page ? "bg-[var(--grid)] font-medium" : "hover:bg-[var(--grid)]"}`}>
-                    <div className="truncate" title={p.path}>{p.path}</div>
-                    <div className="muted text-xs">{p.views.toLocaleString()} views · {p.clicks.toLocaleString()} clicks{p.rage ? ` · ${p.rage} rage` : ""}{p.dead ? ` · ${p.dead} dead` : ""}</div>
-                  </Link>
-                ))}
-              </div>
-            </details>
+            <PagePicker page={page} options={pages.map((p) => ({ value: link({ page: p.path }), label: p.path, hint: `${p.views.toLocaleString()} views · ${p.clicks.toLocaleString()} clicks${p.rage ? ` · ${p.rage} rage` : ""}${p.dead ? ` · ${p.dead} dead` : ""}` }))} current={link({ page })} />
             <div className="flex flex-wrap gap-1 rounded-[10px] bg-[var(--grid)] p-1">
               {MODES.map(([k, label]) => <Link key={k} href={link({ mode: k === "click" ? null : k })} className={`tab ${k === mode ? "on" : ""}`}>{label}</Link>)}
             </div>

@@ -1,12 +1,14 @@
 import { prisma } from "./db";
-import { PRESETS, presetRange, previousPeriod, previousYear, type Preset, type Range } from "./tz";
+import { PRESETS, presetRange, previousPeriod, previousYear, todayKey, type Preset, type Range } from "./tz";
+import { isDayKey } from "./days";
 import { ALL_MODELS, WINDOWS, type Model } from "./attribution";
 
 export type Filters = {
   preset: Preset;
   range: Range;
-  compare: "previous_period" | "previous_year" | "none";
-  compareRange: Range | null;
+  compare: "previous_period" | "previous_year" | "custom" | "none";
+  compareRange: Range | null;  // for "custom" these are the dates picked on the calendar (cfrom / cto in the URL)
+  today: string;               // today's day key in the store's time zone
   channels: string[];          // included sales channel keys
   allChannels: { key: string; name: string; included: boolean; orderCount: number }[];
   model: Model;
@@ -19,11 +21,13 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 export async function getFilters(sp: SP): Promise<Filters> {
   const p = one(sp.range) as Preset | undefined;
   const preset: Preset = p && (PRESETS as readonly string[]).includes(p) ? p : "30d";
+  const ordered = (a: string, b: string): Range => (a <= b ? { from: a, to: b } : { from: b, to: a });
   const from = one(sp.from), to = one(sp.to);
-  const range: Range = preset === "custom" && from && to && /^\d{4}-\d{2}-\d{2}$/.test(from) && /^\d{4}-\d{2}-\d{2}$/.test(to) ? { from, to } : presetRange(preset === "custom" ? "30d" : preset);
-  const c = one(sp.compare);
-  const compare = c === "previous_year" || c === "none" ? c : "previous_period";
-  const compareRange = compare === "none" ? null : compare === "previous_year" ? previousYear(range) : previousPeriod(range);
+  const range: Range = preset === "custom" && isDayKey(from) && isDayKey(to) ? ordered(from, to) : presetRange(preset === "custom" ? "30d" : preset);
+  const c = one(sp.compare), cfrom = one(sp.cfrom), cto = one(sp.cto);
+  const customCompare = c === "custom" && isDayKey(cfrom) && isDayKey(cto) ? ordered(cfrom, cto) : null;
+  const compare = customCompare ? "custom" : c === "previous_year" || c === "none" ? c : "previous_period";
+  const compareRange = customCompare ?? (compare === "none" ? null : compare === "previous_year" ? previousYear(range) : previousPeriod(range));
   const allChannels = await prisma.salesChannel.findMany({ orderBy: { orderCount: "desc" } });
   const ch = one(sp.ch);
   const channels = ch ? ch.split(",").filter(Boolean) : allChannels.filter((x) => x.included).map((x) => x.key);
@@ -31,7 +35,7 @@ export async function getFilters(sp: SP): Promise<Filters> {
   const model: Model = m && (ALL_MODELS as readonly string[]).includes(m) ? m : "house";
   const w = Number(one(sp.window));
   const window = WINDOWS.includes(w) ? w : 30;
-  return { preset, range, compare, compareRange, channels, allChannels, model, window };
+  return { preset, range, compare, compareRange, today: todayKey(), channels, allChannels, model, window };
 }
 
 /** Rebuild a query string for links that keep the current filters. */
@@ -40,6 +44,7 @@ export function qs(f: Filters, over: Record<string, string | null> = {}): string
   p.set("range", f.preset);
   if (f.preset === "custom") { p.set("from", f.range.from); p.set("to", f.range.to); }
   if (f.compare !== "previous_period") p.set("compare", f.compare);
+  if (f.compare === "custom" && f.compareRange) { p.set("cfrom", f.compareRange.from); p.set("cto", f.compareRange.to); }
   if (f.model !== "house") p.set("model", f.model);
   if (f.window !== 30) p.set("window", String(f.window));
   for (const [k, v] of Object.entries(over)) { if (v == null) p.delete(k); else p.set(k, v); }

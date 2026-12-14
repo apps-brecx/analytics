@@ -1,5 +1,6 @@
 import { setRecording } from "@/app/actions/site";
 import { SubmitButton } from "@/components/SubmitButton";
+import { Select } from "@/components/ui/Select";
 import { ownerState } from "@/lib/connect/owner";
 import { replayConfig, replayStorage } from "@/lib/site/replay";
 
@@ -23,7 +24,7 @@ export async function RecordingSettings() {
         <div className="flex flex-wrap items-center gap-2">
           <form action={setRecording} className="flex items-center gap-1.5">
             <label className="muted text-xs" htmlFor="rec-days">Keep for</label>
-            <select id="rec-days" name="days" defaultValue={cfg.retentionDays} className="input">{[3, 7, 14, 30].map((d) => <option key={d} value={d}>{d} days</option>)}</select>
+            <Select id="rec-days" name="days" ariaLabel="Keep recordings for" defaultValue={String(cfg.retentionDays)} options={[3, 7, 14, 30].map((d) => ({ value: String(d), label: `${d} days` }))} />
             <SubmitButton className="btn">Save</SubmitButton>
           </form>
           <form action={setRecording}>
