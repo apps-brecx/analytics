@@ -26,9 +26,14 @@ describe("shopifyTouches", () => {
   });
   it("adds only an older first visit when the pixel saw the person", () => {
     const pixel = [{ ts: Date.parse("2026-12-09T20:00:00Z"), channel: "meta_paid" }];
-    expect(shopifyTouches(order(metaVisits), pixel).map((x) => x.ts)).toEqual([Date.parse("2026-11-30T14:58:25Z")]);
-    const recent = { first: { ...metaVisits.first, at: "2026-12-09T19:45:00Z" }, last: metaVisits.last };
+    expect(shopifyTouches(order(metaVisits), pixel).map((x) => x.ts)).toEqual([Date.parse("2026-11-30T14:58:25Z"), Date.parse("2026-12-10T00:56:06Z")]);
+    const recent = { first: { ...metaVisits.first, at: "2026-12-09T19:45:00Z" }, last: { ...metaVisits.last, at: "2026-12-09T20:10:00Z" } };
     expect(shopifyTouches(order(recent), pixel)).toEqual([]);
+  });
+  it("adds Shopify's last visit when the buying visit came well after anything the pixel saw", () => {
+    const pixel = [{ ts: Date.parse("2026-12-09T20:00:00Z"), channel: "organic_search" }];
+    const t = shopifyTouches(order({ first: null, last: metaVisits.last }), pixel);
+    expect(t).toMatchObject([{ channel: "meta_paid", ts: Date.parse("2026-12-10T00:56:06Z") }]);
   });
   it("orders stored before visits were kept: old landing-page fallback", () => {
     const t = shopifyTouches(order(null, { landingSite: "https://syruvia.com/", referringSite: "https://www.google.com/" }), []);
