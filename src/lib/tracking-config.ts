@@ -1,6 +1,7 @@
 // Switches for the tracking set-up, changed on the Tracking page (signed-in browsers only).
 // Our own collection (the script on syruvia.com, our server, our database) is always on.
-// Everything that leans on Shopify or sends data out is a switch, and starts OFF.
+// Shopify signals are switches and start OFF (we do not rely on Shopify).
+// Klaviyo sync starts ON: visits go to Klaviyo; nothing is built in Klaviyo with them.
 import { prisma } from "./db";
 
 export const KLAVIYO_FIELDS = [
@@ -35,7 +36,7 @@ export type TrackingConfig = {
 
 export const DEFAULT_CONFIG: TrackingConfig = {
   shopifyBrowserId: false, shopifyCheckouts: false, shopifyOrders: false,
-  klaviyo: { sendVisits: false, recognizeClicks: false, fields: KLAVIYO_FIELDS.map((f) => f.key), backfillDays: 30 },
+  klaviyo: { sendVisits: true, recognizeClicks: true, fields: KLAVIYO_FIELDS.map((f) => f.key), backfillDays: 30 },
 };
 export const BACKFILL_CHOICES = [0, 7, 30, 90];
 const KEY = "tracking_config";
@@ -50,8 +51,8 @@ export function normalizeConfig(v: unknown): TrackingConfig {
     shopifyCheckouts: x.shopifyCheckouts === true,
     shopifyOrders: x.shopifyOrders === true,
     klaviyo: {
-      sendVisits: k.sendVisits === true,
-      recognizeClicks: k.recognizeClicks === true,
+      sendVisits: typeof k.sendVisits === "boolean" ? k.sendVisits : DEFAULT_CONFIG.klaviyo.sendVisits,
+      recognizeClicks: typeof k.recognizeClicks === "boolean" ? k.recognizeClicks : DEFAULT_CONFIG.klaviyo.recognizeClicks,
       fields: Array.isArray(k.fields) ? (k.fields.filter((f) => known.has(f)) as KlaviyoField[]) : DEFAULT_CONFIG.klaviyo.fields,
       backfillDays: BACKFILL_CHOICES.includes(Number(k.backfillDays)) ? Number(k.backfillDays) : DEFAULT_CONFIG.klaviyo.backfillDays,
     },
