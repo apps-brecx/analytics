@@ -32,7 +32,7 @@ export async function RecordingSettings() {
             <SubmitButton className="btn">{cfg.enabled ? "Pause recording" : "Turn recording on"}</SubmitButton>
           </form>
         </div>
-      ) : <div className="muted text-xs">Settings can be changed from the owner&apos;s browser.</div>}
+      ) : <div className="muted text-xs"><a href="/signin" className="underline">Sign in</a> to change these settings.</div>}
     </section>
   );
 }

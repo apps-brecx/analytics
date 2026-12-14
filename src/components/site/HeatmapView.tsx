@@ -186,7 +186,7 @@ export function HeatmapView({ path, device, mode, from, to }: { path: string; de
           <span>
             {snapState === "ok" && takenAt ? `Page as a visitor saw it on ${new Date(takenAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}. Scroll inside the frame.`
               : snapState === "none" ? "No saved copy of this page yet, so the clicks are drawn on a blank page. It appears after the next recorded visit."
-              : snapState === "locked" ? "Page picture is only shown in the owner's browser (enter the owner code on Connections)." : ""}
+              : snapState === "locked" ? "Sign in to see the page picture." : ""}
           </span>
         </div>
         <div ref={outer} onScroll={onScroll} className="heat-stage mx-auto overflow-y-auto overflow-x-hidden rounded-lg border border-[var(--border)] bg-white" style={{ width: Math.round(dims.w * dims.scale) + 2, height: Math.min(viewH, 760) }}>

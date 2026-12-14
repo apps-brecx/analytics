@@ -170,7 +170,7 @@ export function GlobalSearch({ pages, fetcher = defaultFetch, go, compact = fals
               )}
               {showGroups && failed && <div className="srch-empty">Search could not be reached. Check your connection and try again.</div>}
               {showGroups && res?.locked && !failed && (
-                <div className="srch-note">Orders, customers and visitors are only searchable from the owner&apos;s browser. <a href="/connections" className="underline">Enter the owner code</a> to search them here.</div>
+                <div className="srch-note">Orders, customers and visitors show up once you <a href="/signin" className="underline">sign in</a>.</div>
               )}
             </div>
             {going && <div className="srch-going" role="status">Opening&hellip;</div>}
