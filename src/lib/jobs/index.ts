@@ -15,6 +15,7 @@ import { veeqoHistory, veeqoRecent } from "../integrations/veeqo";
 import { attributeOrders } from "./attribution";
 import { addDayKey, todayKey } from "../tz";
 import { pruneReplays } from "../site/replay";
+import { runChecks } from "../verify";
 
 export const JOBS = {
   "shopify-orders": { every: "every 15 min, safety net behind the webhooks", run: async (a: string[]) => { const n = await syncOrders({ since: a[0] }); await rebuildCustomers(); await applyCosts({ syncedAt: { gte: new Date(Date.now() - 3_600_000) } });
@@ -109,6 +110,8 @@ export const JOBS = {
   // Also runs by itself about once an hour inside the web service while recordings arrive.
   "replay-prune": { every: "hourly (automatic)", run: async () => pruneReplays() },
   klaviyo: { every: "every 3 hours", run: async (a: string[]) => syncKlaviyo(a[0] || addDayKey(todayKey(), -30), todayKey()) },
+  // Compares what is stored with each source's own totals; the result is on the Data health page.
+  verify: { every: "hourly", run: async () => { const r = await runChecks(); return { checks: r.checks.length, off: r.checks.filter((c) => !c.ok).length, errors: r.errors }; } },
   "shopify-sessions": { every: "nightly", run: async () => {
     const rows = await shopifySessionsByDay(90);
     await prisma.setting.upsert({ where: { key: "shopify_sessions" }, create: { key: "shopify_sessions", value: rows }, update: { value: rows } });

@@ -52,9 +52,13 @@ const money = (s?: { shopMoney?: { amount?: string } } | null) => Number(s?.shop
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const num = (gid?: string | null) => (gid ? gid.split("/").pop()! : null);
 
-export const ORDER_MAP_VERSION = 2;
+export const ORDER_MAP_VERSION = 3;
+/** One sales agreement of an order: the order itself, an edit or a refund, with the sales lines Shopify's reports are built from. */
+const AGREEMENT_FIELDS = (sales: number) => `pageInfo { hasNextPage endCursor } nodes { id happenedAt reason
+    sales(first: ${sales}) { pageInfo { hasNextPage } nodes { actionType lineType quantity
+      totalAmount { shopMoney { amount } } totalDiscountAmountBeforeTaxes { shopMoney { amount } } totalTaxAmount { shopMoney { amount } } } } }`;
 export const ORDER_FIELDS = `
-  id legacyResourceId name createdAt processedAt updatedAt cancelledAt test sourceName tags discountCodes
+  id legacyResourceId name createdAt processedAt updatedAt cancelledAt test sourceName tags discountCodes taxesIncluded
   displayFinancialStatus displayFulfillmentStatus email
   attribution { handle displayName }
   customer { legacyResourceId createdAt numberOfOrders }
@@ -71,17 +75,21 @@ export const ORDER_FIELDS = `
   transactions(first: 10) { gateway kind status fees { amount { amount } } }
   refunds(first: 20) { id createdAt totalRefundedSet { shopMoney { amount } }
     refundLineItems(first: 50) { nodes { quantity restockType subtotalSet { shopMoney { amount } } } } }
-  lineItems(first: 100) { nodes { id sku title variantTitle quantity
+  lineItems(first: 100) { nodes { id sku title variantTitle quantity isGiftCard
     originalUnitPriceSet { shopMoney { amount } } totalDiscountSet { shopMoney { amount } }
     discountAllocations { allocatedAmountSet { shopMoney { amount } } }
     product { legacyResourceId } variant { legacyResourceId } } }
+  agreements(first: 20) { ${AGREEMENT_FIELDS(100)} }
 `;
 
 type MoneySet = { shopMoney?: { amount?: string } } | null;
 type Visit = { landingPage?: string | null; referrerUrl?: string | null; occurredAt?: string | null; utmParameters?: { source?: string | null; medium?: string | null; campaign?: string | null; content?: string | null; term?: string | null } | null } | null;
+export type ShopifySale = { actionType: string; lineType: string; quantity: number | null; totalAmount: MoneySet; totalDiscountAmountBeforeTaxes: MoneySet; totalTaxAmount: MoneySet };
+export type ShopifyAgreement = { id: string; happenedAt: string; reason: string; sales: { pageInfo?: { hasNextPage: boolean }; nodes: ShopifySale[] } };
 export type ShopifyOrder = {
   id: string; legacyResourceId: string; name: string; createdAt: string; processedAt: string; cancelledAt: string | null;
-  test: boolean; sourceName: string | null; tags: string[]; discountCodes: string[];
+  test: boolean; sourceName: string | null; tags: string[]; discountCodes: string[]; taxesIncluded?: boolean;
+  agreements?: { pageInfo?: { hasNextPage: boolean; endCursor?: string | null }; nodes: ShopifyAgreement[] } | null;
   displayFinancialStatus: string | null; displayFulfillmentStatus: string | null; email?: string | null;
   attribution?: { handle: string; displayName: string } | null;
   customer?: { legacyResourceId: string; createdAt: string; numberOfOrders: string } | null;
@@ -92,29 +100,87 @@ export type ShopifyOrder = {
   totalDiscountsSet: MoneySet; totalShippingPriceSet: MoneySet; totalTaxSet: MoneySet; totalPriceSet: MoneySet;
   transactions: { gateway: string; kind: string; status: string; fees: { amount: { amount: string } }[] }[];
   refunds: { id: string; createdAt: string; totalRefundedSet: MoneySet; refundLineItems: { nodes: { quantity: number; restockType: string; subtotalSet: MoneySet }[] } }[];
-  lineItems: { nodes: { id: string; sku: string | null; title: string; variantTitle: string | null; quantity: number; originalUnitPriceSet: MoneySet; totalDiscountSet: MoneySet; discountAllocations?: { allocatedAmountSet: MoneySet }[]; product?: { legacyResourceId: string } | null; variant?: { legacyResourceId: string } | null }[] };
+  lineItems: { nodes: { id: string; sku: string | null; title: string; variantTitle: string | null; quantity: number; isGiftCard?: boolean; originalUnitPriceSet: MoneySet; totalDiscountSet: MoneySet; discountAllocations?: { allocatedAmountSet: MoneySet }[]; product?: { legacyResourceId: string } | null; variant?: { legacyResourceId: string } | null }[] };
 };
 
 /** The pixel writes this cart attribute; it rides onto the order. */
 export const VISITOR_ATTR = "_sa_vid";
 
+export type LedgerEntry = {
+  id: string; happenedAt: Date; kind: "order" | "edit" | "refund" | "other";
+  gross: number; discounts: number; returns: number; shipping: number; taxes: number; other: number; giftCards: number; units: number; counted: boolean;
+};
+
+const KIND: Record<string, LedgerEntry["kind"]> = { ORDER: "order", ORDER_EDIT: "edit", REFUND: "refund", RETURN: "refund" };
+
+/**
+ * Shopify's sales agreements -> ledger rows, with Shopify's own report definitions (checked order by order
+ * against its sales reports): a sale's totalAmount is after discounts and after tax, so
+ *   net = totalAmount - tax, gross sales = net + discount, discounts = the discount;
+ *   returns = returned products at what was paid for them, plus refund adjustments (a refund with no item);
+ *   shipping = shipping charged less shipping refunded; gift cards are money owed, not a sale; tips are not sales.
+ * Sums are kept in cents so thousands of lines never drift by a cent.
+ */
+export function mapAgreements(agreements: ShopifyAgreement[]): LedgerEntry[] {
+  const cents = (s: MoneySet) => Math.round(money(s) * 100);
+  return agreements.map((a) => {
+    let gross = 0, discounts = 0, returns = 0, shipping = 0, taxes = 0, other = 0, giftCards = 0, units = 0, products = 0;
+    for (const s of a.sales.nodes) {
+      const tax = cents(s.totalTaxAmount), net = cents(s.totalAmount) - tax, disc = cents(s.totalDiscountAmountBeforeTaxes);
+      if (s.lineType === "GIFT_CARD") { giftCards += net; continue; }
+      if (s.lineType === "PRODUCT") {
+        if (s.actionType === "RETURN") returns -= net;
+        else { gross += net + disc; discounts += disc; units += s.quantity ?? 0; products++; }
+      } else if (s.lineType === "ADJUSTMENT") returns -= net;
+      else if (s.lineType === "SHIPPING") shipping += net;
+      else if (s.lineType === "DUTY" || s.lineType === "FEE" || s.lineType === "ADDITIONAL_FEE") other += net;
+      else continue; // tips and line types we don't know are not sales
+      taxes += tax;
+    }
+    const kind = KIND[a.reason] ?? "other";
+    return {
+      id: num(a.id)!, happenedAt: new Date(a.happenedAt), kind,
+      gross: gross / 100, discounts: discounts / 100, returns: returns / 100, shipping: shipping / 100, taxes: taxes / 100, other: other / 100, giftCards: giftCards / 100,
+      units, counted: kind === "order" && products > 0,
+    };
+  });
+}
+
 /** Shopify order -> our row. Pure; tested with a real order shape. */
 export function mapOrder(o: ShopifyOrder) {
-  const lines = o.lineItems.nodes.map((l) => ({
+  // Gift cards are not product sales (Shopify's sales reports leave them out), so they are not order lines here.
+  const lines = o.lineItems.nodes.filter((l) => !l.isGiftCard).map((l) => ({
     id: num(l.id)!, sku: l.sku, title: l.title, variant: l.variantTitle, quantity: l.quantity,
     price: money(l.originalUnitPriceSet),
     // Allocations include order-level codes (e.g. BFCM26); totalDiscountSet alone misses them.
     discount: l.discountAllocations?.length ? r2(l.discountAllocations.reduce((a, d) => a + money(d.allocatedAmountSet), 0)) : money(l.totalDiscountSet),
     productId: l.product?.legacyResourceId ?? null, variantId: l.variant?.legacyResourceId ?? null,
   }));
-  const grossSales = r2(lines.reduce((a, l) => a + l.price * l.quantity, 0));
-  const lineDiscounts = r2(lines.reduce((a, l) => a + l.discount, 0));
-  const totalDiscounts = money(o.totalDiscountsSet);
-  const shippingDiscount = Math.max(0, r2(totalDiscounts - lineDiscounts)); // free-shipping codes
-  const returns = r2(o.refunds.reduce((a, r) => a + r.refundLineItems.nodes.reduce((b, n) => b + money(n.subtotalSet), 0), 0));
+  let sales = mapAgreements(o.agreements?.nodes ?? []);
+  let grossSales: number, lineDiscounts: number, returns: number, shippingCharged: number, taxes: number, other = 0;
+  if (sales.length) {
+    // The order's own totals are the sums of its ledger, so order lists and the dated sales cards always agree.
+    const sum = (f: (e: LedgerEntry) => number) => r2(sales.reduce((a, e) => a + f(e), 0));
+    grossSales = sum((e) => e.gross); lineDiscounts = sum((e) => e.discounts); returns = sum((e) => e.returns);
+    shippingCharged = sum((e) => e.shipping); taxes = sum((e) => e.taxes); other = sum((e) => e.other);
+  } else {
+    // No agreements on the order (not expected): work the figures out from its lines and refunds.
+    grossSales = r2(lines.reduce((a, l) => a + l.price * l.quantity, 0));
+    lineDiscounts = r2(lines.reduce((a, l) => a + l.discount, 0));
+    const allDiscounts = r2(o.lineItems.nodes.reduce((a, l) => a + (l.discountAllocations?.length ? l.discountAllocations.reduce((b, d) => b + money(d.allocatedAmountSet), 0) : money(l.totalDiscountSet)), 0));
+    const shippingDiscount = Math.max(0, r2(money(o.totalDiscountsSet) - allDiscounts)); // free-shipping codes
+    shippingCharged = Math.max(0, r2(money(o.totalShippingPriceSet) - shippingDiscount));
+    taxes = money(o.totalTaxSet);
+    if (o.taxesIncluded) grossSales = r2(grossSales - taxes); // prices that include tax: the tax is not a sale
+    const refunds = o.refunds.map((r) => ({ r, value: r2(r.refundLineItems.nodes.reduce((b, n) => b + money(n.subtotalSet), 0)) }));
+    returns = r2(refunds.reduce((a, x) => a + x.value, 0));
+    const zero = { gross: 0, discounts: 0, returns: 0, shipping: 0, taxes: 0, other: 0, giftCards: 0, units: 0, counted: false };
+    sales = [
+      { ...zero, id: `calc-o-${o.legacyResourceId}`, happenedAt: new Date(o.processedAt), kind: "order", gross: grossSales, discounts: lineDiscounts, shipping: shippingCharged, taxes, units: lines.reduce((a, l) => a + l.quantity, 0), counted: lines.length > 0 },
+      ...refunds.filter((x) => x.value).map((x) => ({ ...zero, id: `calc-r-${num(x.r.id)}`, happenedAt: new Date(x.r.createdAt), kind: "refund" as const, returns: x.value })),
+    ];
+  }
   const netSales = r2(grossSales - lineDiscounts - returns);
-  const shippingCharged = Math.max(0, r2(money(o.totalShippingPriceSet) - shippingDiscount));
-  const taxes = money(o.totalTaxSet);
   const ok = o.transactions.filter((t) => t.status === "SUCCESS" && (t.kind === "SALE" || t.kind === "CAPTURE"));
   const fees = ok.flatMap((t) => t.fees.map((f) => Number(f.amount.amount)));
   const channelName = o.attribution?.displayName || (o.sourceName === "web" ? "Online Store" : o.sourceName === "shopify_draft_order" ? "Draft Orders" : o.sourceName || "Unknown");
@@ -131,7 +197,7 @@ export function mapOrder(o: ShopifyOrder) {
       isFirstOrder: idx != null ? idx === 1 : o.customer ? Number(o.customer.numberOfOrders) <= 1 : true,
       customerOrderIndex: idx ?? 1,
       grossSales, discounts: lineDiscounts, returns, netSales, shippingCharged, taxes,
-      totalSales: r2(netSales + shippingCharged + taxes),
+      totalSales: r2(netSales + shippingCharged + taxes + other),
       units: lines.reduce((a, l) => a + l.quantity, 0),
       paymentFees: fees.length ? r2(fees.reduce((a, b) => a + b, 0)) : null,
       gateway: ok[0]?.gateway ?? o.transactions[0]?.gateway ?? null,
@@ -141,7 +207,7 @@ export function mapOrder(o: ShopifyOrder) {
       visitorId, checkoutToken: o.cartToken ?? null,
       country: o.shippingAddress?.countryCodeV2 ?? null, province: o.shippingAddress?.provinceCode ?? null,
     },
-    lines,
+    lines, sales,
     refunds: o.refunds.map((r) => ({
       id: num(r.id)!, createdAt: new Date(r.createdAt), amount: money(r.totalRefundedSet),
       restocked: r.refundLineItems.nodes.some((n) => n.restockType && n.restockType !== "NO_RESTOCK"),
@@ -151,7 +217,25 @@ export function mapOrder(o: ShopifyOrder) {
   };
 }
 
+/** An order with more agreements or sales lines than one page holds (very rare): read them all. */
+async function completeAgreements(o: ShopifyOrder) {
+  const a = o.agreements;
+  if (!a || !(a.pageInfo?.hasNextPage || a.nodes.some((n) => n.sales.pageInfo?.hasNextPage))) return;
+  const all: ShopifyAgreement[] = [];
+  let after: string | null = null;
+  for (let page = 0; page < 40; page++) {
+    const d: { order: { agreements: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: ShopifyAgreement[] } } | null } =
+      await shopifyGql(`query($id:ID!,$after:String){ order(id:$id){ agreements(first: 10, after:$after) { ${AGREEMENT_FIELDS(250)} } } }`, { id: o.id, after });
+    if (!d.order) return;
+    all.push(...d.order.agreements.nodes);
+    if (!d.order.agreements.pageInfo.hasNextPage) break;
+    after = d.order.agreements.pageInfo.endCursor;
+  }
+  o.agreements = { nodes: all };
+}
+
 export async function upsertOrder(o: ShopifyOrder) {
+  await completeAgreements(o);
   const m = mapOrder(o);
   // The webhook, the 2-minute check and the scheduled job can reach the same order at once; the loser retries.
   for (let attempt = 0; ; attempt++) {
@@ -180,6 +264,9 @@ async function writeOrder(m: ReturnType<typeof mapOrder>) {
     if (m.lines.length) await tx.orderLine.createMany({ data: m.lines.map((l) => ({ ...l, orderId: order.id, unitCost: cost.get(l.id) ?? undefined })) });
     await tx.refund.deleteMany({ where: { orderId: order.id } });
     if (m.refunds.length) await tx.refund.createMany({ data: m.refunds.map((r) => ({ ...r, orderId: order.id })) });
+    // The ledger rows are Shopify's own, so each read replaces the order's rows (and the stand-in rows from before).
+    await tx.saleEntry.deleteMany({ where: { orderId: order.id } });
+    if (m.sales.length) await tx.saleEntry.createMany({ data: m.sales.map((e) => ({ ...e, orderId: order.id })), skipDuplicates: true });
   });
 }
 
@@ -202,16 +289,24 @@ export async function rebuildCustomer(customerId: string) {
 /** Pull every order updated since the cursor. Used hourly and for backfill. */
 export async function syncOrders(opts: { since?: string; max?: number; onOrder?: (orderId: string, updatedAt: string) => Promise<void> | void; onJourney?: (orderId: string, j: NonNullable<ReturnType<typeof mapOrder>["journey"]>) => Promise<void> } = {}) {
   const status = await prisma.syncStatus.findUnique({ where: { source: "shopify-orders" } });
-  // Bump ORDER_MAP_VERSION when mapOrder changes money fields: the next run reloads every order.
+  // Bump ORDER_MAP_VERSION when mapOrder changes money fields: the scheduled job then re-reads every order once.
+  // That re-read keeps its own place (so a run that is cut short picks up where it stopped) and leaves the
+  // everyday cursor alone, so new orders keep arriving through the webhooks and the 2-minute check meanwhile.
   const mv = await prisma.setting.findUnique({ where: { key: "orders_map_version" } });
-  const remap = mv?.value !== ORDER_MAP_VERSION;
-  const since = opts.since ?? (remap ? undefined : status?.cursor) ?? "2024-01-01T00:00:00Z";
-  let after: string | null = null, n = 0, last = since;
-  const q = `query($after:String,$q:String){ orders(first:50, after:$after, query:$q, sortKey:UPDATED_AT){ pageInfo{hasNextPage endCursor} nodes{ updatedAt ${ORDER_FIELDS} } } }`;
+  const remap = mv?.value !== ORDER_MAP_VERSION && !opts.max && !opts.since;
+  const place = remap ? ((await prisma.setting.findUnique({ where: { key: "orders_remap" } }))?.value as { v?: number; cursor?: string } | null) : null;
+  const since = remap ? (place?.v === ORDER_MAP_VERSION && place.cursor ? place.cursor : "2019-01-01T00:00:00Z") : opts.since ?? status?.cursor ?? "2024-01-01T00:00:00Z";
+  let after: string | null = null, n = 0, last = since, size = 50;
+  const q = `query($n:Int!,$after:String,$q:String){ orders(first:$n, after:$after, query:$q, sortKey:UPDATED_AT){ pageInfo{hasNextPage endCursor} nodes{ updatedAt ${ORDER_FIELDS} } } }`;
+  type Page = { orders: { pageInfo: { hasNextPage: boolean; endCursor: string }; nodes: (ShopifyOrder & { updatedAt: string })[] } };
   try {
     for (;;) {
-      const d: { orders: { pageInfo: { hasNextPage: boolean; endCursor: string }; nodes: (ShopifyOrder & { updatedAt: string })[] } } =
-        await shopifyGql(q, { after, q: `updated_at:>='${since}'` });
+      let d: Page;
+      try { d = await shopifyGql<Page>(q, { n: size, after, q: `updated_at:>='${since}'` }); } catch (e) {
+        // Shopify prices a query by how much it could return; if a page is priced too high, ask for smaller pages.
+        if (size > 5 && /cost/i.test((e as Error).message)) { size = Math.max(5, Math.floor(size / 2)); continue; }
+        throw e;
+      }
       for (const o of d.orders.nodes) {
         const m = await upsertOrder(o);
         if (m.journey && opts.onJourney) await opts.onJourney(m.order.id, m.journey);
@@ -221,10 +316,11 @@ export async function syncOrders(opts: { since?: string; max?: number; onOrder?:
       if (!d.orders.pageInfo.hasNextPage || (opts.max && n >= opts.max)) break;
       after = d.orders.pageInfo.endCursor;
       // Checkpoint during a long history load, so a restart resumes instead of starting over.
-      if (n % 1000 === 0 && !remap) await prisma.syncStatus.upsert({ where: { source: "shopify-orders" }, create: { source: "shopify-orders", ranAt: new Date(), ok: true, cursor: last, rows: n, message: "loading history" }, update: { ranAt: new Date(), cursor: last, rows: n, message: "loading history" } });
+      if (remap) { const value = { v: ORDER_MAP_VERSION, cursor: last }; await prisma.setting.upsert({ where: { key: "orders_remap" }, create: { key: "orders_remap", value }, update: { value } }); }
+      else if (n % 1000 === 0) await prisma.syncStatus.upsert({ where: { source: "shopify-orders" }, create: { source: "shopify-orders", ranAt: new Date(), ok: true, cursor: last, rows: n, message: "loading history" }, update: { ranAt: new Date(), cursor: last, rows: n, message: "loading history" } });
     }
     if (n) await refreshChannelCounts();
-    if (remap && !opts.max) await prisma.setting.upsert({ where: { key: "orders_map_version" }, create: { key: "orders_map_version", value: ORDER_MAP_VERSION }, update: { value: ORDER_MAP_VERSION } });
+    if (remap) await prisma.setting.upsert({ where: { key: "orders_map_version" }, create: { key: "orders_map_version", value: ORDER_MAP_VERSION }, update: { value: ORDER_MAP_VERSION } });
     await prisma.syncStatus.upsert({ where: { source: "shopify-orders" }, create: { source: "shopify-orders", ranAt: new Date(), ok: true, cursor: last, rows: n }, update: { ranAt: new Date(), ok: true, cursor: last, rows: n, message: null } });
   } catch (e) {
     await prisma.syncStatus.upsert({ where: { source: "shopify-orders" }, create: { source: "shopify-orders", ranAt: new Date(), ok: false, message: String(e) }, update: { ranAt: new Date(), ok: false, message: String(e) } });
