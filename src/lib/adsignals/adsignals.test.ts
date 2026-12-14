@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { diff } from "./segments";
 import { metaPayload, metaPurchaseEvent } from "./meta";
-import { audienceBody, purchaseBody } from "./google";
+import { audienceBody, dmErrorText, purchaseBody } from "./google";
 
 const h = (c: string) => c.repeat(64);
 const creds = { clientId: "", clientSecret: "", refreshToken: "r", developerToken: "", customerIds: ["8167140842"], loginCustomerId: "" };
@@ -31,5 +31,17 @@ describe("ad signals", () => {
     expect(p.destinations[0].loginAccount).toEqual({ accountType: "GOOGLE_ADS", accountId: "3646831456" });
     expect(p.events[0]).toMatchObject({ transactionId: "42", conversionValue: 10, currency: "USD", adIdentifiers: { gclid: "g" } });
     expect(p.events[0]).not.toHaveProperty("userData");
+  });
+});
+
+describe("dmErrorText", () => {
+  it("keeps Google's reasons and fields, not just 'invalid argument'", () => {
+    const t = dmErrorText({ message: "Request contains an invalid argument.", details: [
+      { reason: "INVALID_ARGUMENT" },
+      { fieldViolations: [{ field: "displayName", description: "must be unique" }] },
+      { errors: [{ errorCode: { userListError: "CUSTOMER_NOT_ALLOWLISTED" }, message: "Not allowed" }] },
+    ] });
+    expect(t).toContain("displayName: must be unique");
+    expect(t).toContain("CUSTOMER_NOT_ALLOWLISTED: Not allowed");
   });
 });
