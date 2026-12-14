@@ -3,7 +3,7 @@ import { Shell } from "@/components/Shell";
 import { Stat } from "@/components/Stat";
 import { BarChart } from "@/components/BarChart";
 import { getFilters, qs } from "@/lib/filters";
-import { attributionTable, channelPlatform, modelComparison, surveyComparison, timeToConvert, LEVELS, type Level, type AttrRow } from "@/lib/attribution-report";
+import { attributionTable, channelPlatform, claimCell, connectionStates, modelComparison, platformClaims, surveyComparison, timeToConvert, LEVELS, type ClaimCell, type Level, type AttrRow, type PlatformClaim } from "@/lib/attribution-report";
 import { ALL_MODELS, MODEL_LABELS } from "@/lib/attribution";
 import { channelLabel } from "@/lib/channels";
 import { surveyChannel } from "@/lib/survey";
@@ -20,12 +20,17 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
   const channel = one(searchParams.channel);
   const platform = channel ? channelPlatform(channel) : null;
   const level: Level = platform && LEVELS.includes(one(searchParams.level) as Level) ? (one(searchParams.level) as Level) : "channel";
-  const [rows, grid, ttc, survey] = await Promise.all([
+  const [rows, grid, ttc, survey, claims] = await Promise.all([
     attributionTable({ range: f.range, channels: f.channels, model: f.model, window: f.window, level, channel }),
     level === "channel" ? modelComparison(f.range, f.channels, f.window) : Promise.resolve(null),
     level === "channel" ? timeToConvert(f.range, f.channels) : Promise.resolve([]),
     level === "channel" ? surveyComparison(f.range, f.channels, f.window) : Promise.resolve(null),
+    level === "channel" ? platformClaims(f.range) : Promise.resolve({} as Record<string, PlatformClaim>),
   ]);
+  // Model grid rows: every channel with credit, plus any channel a platform claims sales for.
+  const gridRows = grid ? [...new Set([...Object.keys(grid), ...Object.keys(claims)])].map((ch) => ({ ch, by: grid[ch] ?? {} })).sort((a, b) => (b.by.house ?? 0) - (a.by.house ?? 0)) : [];
+  const conn = await connectionStates(gridRows.map((r) => r.ch).filter((ch) => !(ch in claims)));
+  const claimTotal = Object.values(claims).reduce((s, c) => s + c.value, 0);
   const answered = survey ? survey.answers.reduce((s, a) => s + a.n, 0) : 0;
   const sv = new Map<string, { said: number; answers: string[]; last: number; house: number }>();
   const svGet = (c: string) => { if (!sv.has(c)) sv.set(c, { said: 0, answers: [], last: 0, house: 0 }); return sv.get(c)!; };
@@ -66,26 +71,43 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
         </p>
       </section>
 
-      {grid && Object.keys(grid).length > 0 && (
+      {gridRows.length > 0 && (
         <section className="card overflow-x-auto p-4">
           <h2 className="section mb-2">Same sales, every model</h2>
           <table className="data">
-            <thead><tr><th>Channel</th>{ALL_MODELS.map((m) => <th key={m} className="num"><Link href={`/attribution${qs(f, { model: m })}`} className={m === f.model ? "font-semibold underline" : "underline"}>{MODEL_LABELS[m]}</Link></th>)}</tr></thead>
+            <thead>
+              <tr>
+                <th>Channel</th>
+                <th className="num" style={CLAIM_COL} title="What Meta, Google Ads, TikTok and Klaviyo each say they drove. Their own count, not ours.">Platform reports</th>
+                {ALL_MODELS.map((m) => <th key={m} className="num"><Link href={`/attribution${qs(f, { model: m })}`} className={m === f.model ? "font-semibold underline" : "underline"}>{MODEL_LABELS[m]}</Link></th>)}
+              </tr>
+            </thead>
             <tbody>
-              {Object.entries(grid).sort((a, b) => (b[1].house ?? 0) - (a[1].house ?? 0)).map(([ch, by]) => {
+              {gridRows.map(({ ch, by }) => {
                 const vals = ALL_MODELS.map((m) => by[m] ?? 0), max = Math.max(...vals), min = Math.min(...vals);
                 return (
                   <tr key={ch}>
                     <td>{channelLabel(ch)}</td>
+                    <td className="num" style={CLAIM_COL}><Claim cell={claimCell(ch, claims, conn)} /></td>
                     {ALL_MODELS.map((m, i) => (
                       <td key={m} className={`num ${vals[i] === max && max !== min ? "font-semibold" : ""}`}>{fmt(vals[i], "money")}</td>
                     ))}
                   </tr>
                 );
               })}
+              <tr>
+                <td className="font-medium">Total</td>
+                <td className="num font-medium" style={CLAIM_COL} title="Sum of the platforms that reported for these dates">{Object.keys(claims).length ? fmt(claimTotal, "money") : "–"}</td>
+                {ALL_MODELS.map((m) => <td key={m} className="num font-medium">{fmt(gridRows.reduce((s, r) => s + (r.by[m] ?? 0), 0), "money")}</td>)}
+              </tr>
             </tbody>
           </table>
-          <p className="muted mt-2 text-xs">Bold = the model that gives this channel the most credit. A channel that only looks good under first click starts journeys; one that only looks good under last click closes them.</p>
+          <p className="muted mt-2 text-xs">
+            Platform reports = the sales each platform says it drove on these dates, by its own count (Meta, Google Ads and TikTok include people who only saw an ad; Klaviyo counts opens).
+            Platforms don&apos;t know about each other, so one order can be claimed more than once and their total can be higher than real sales. Their numbers cover every sales channel. Our model columns each add up to real net sales.
+            &quot;–&quot; = no platform reports on that channel.
+            Bold = the model that gives this channel the most credit. A channel that only looks good under first click starts journeys; one that only looks good under last click closes them.
+          </p>
         </section>
       )}
 
@@ -133,6 +155,25 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
         </ol>
       </section>
     </Shell>
+  );
+}
+
+const CLAIM_COL = { borderRight: "1px solid var(--border)", background: "color-mix(in srgb, var(--text-secondary) 6%, transparent)" } as const;
+
+/** One "Platform reports" cell: the platform's own number, or why there is none. */
+function Claim({ cell }: { cell: ClaimCell }) {
+  if (cell.kind === "none") return <span className="muted" title="No platform reports sales for this channel">–</span>;
+  if (cell.kind === "missing") {
+    const text = cell.state === "connected" ? "No data for these dates" : cell.state === "problem" ? "Connection problem" : "Not connected";
+    const why = cell.state === "connected" ? `${cell.platform} is connected but has sent nothing for these dates yet` : cell.state === "problem" ? `${cell.platform} needs attention on the Connections page` : `${cell.platform} is not connected yet, so there is no number to compare`;
+    return <Link href="/connections" className="muted text-xs underline" title={why}>{text}</Link>;
+  }
+  const view = cell.viewValue ? `, of which ${fmt(cell.viewValue, "money")} from people who saw an ad without clicking` : "";
+  return (
+    <span title={`${cell.platform} reports ${fmt(cell.value, "money")} from ${fmt(cell.purchases, "int")} purchases${view}`}>
+      {fmt(cell.value, "money")}
+      <span className="muted block text-xs font-normal">{fmt(cell.purchases, "int")} purchases</span>
+    </span>
   );
 }
 
