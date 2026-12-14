@@ -16,6 +16,8 @@ const PATHS: Record<string, React.ReactNode> = {
   connections: <path d="M6 10l4-4M5 7L3.5 8.5a2.1 2.1 0 003 3L8 10M11 9l1.5-1.5a2.1 2.1 0 00-3-3L8 6" />,
   settings: <><path d="M2 5h7M13 5h1M2 11h1M7 11h7" /><circle cx="11" cy="5" r="2" /><circle cx="5" cy="11" r="2" /></>,
   ask: <path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z" />,
+  pick: <><circle cx="8" cy="8" r="4.5" /><path d="M8 1v3M8 12v3M1 8h3M12 8h3" /></>,
+  sidebar: <><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" /><path d="M6 2.5v11" /></>,
 };
 
 export function NavIcon({ name, size = 16 }: { name: string; size?: number }) {
