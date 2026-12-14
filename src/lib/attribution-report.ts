@@ -5,6 +5,7 @@ import { prisma } from "./db";
 import { utcBounds, type Range } from "./tz";
 import { status } from "./connect/status";
 import type { ProviderId } from "./connect/providers";
+import { ALL_MODELS } from "./attribution";
 
 export type Level = "channel" | "campaign" | "adset" | "ad";
 export const LEVELS: Level[] = ["channel", "campaign", "adset", "ad"];
@@ -86,6 +87,23 @@ export async function attributionTable(opts: { range: Range; channels: string[];
     r.spend += n(a._sum.spend); r.impressions += n(a._sum.impressions); r.clicks += n(a._sum.clicks); r.platPurchases += n(a._sum.platPurchases); r.platValue += n(a._sum.platValue);
   }
   return [...rows.values()].sort((a, b) => b.spend - a.spend || b.revenue - a.revenue);
+}
+
+/**
+ * Models still being worked out for these dates: a model that has credited fewer orders than
+ * the most complete model (a new model before its first full run, for example). Its column
+ * would show $0 or a part, so the page shows "pending" instead.
+ */
+export async function pendingModels(range: Range, channels: string[], window: number): Promise<string[]> {
+  const b = utcBounds(range);
+  const rows = await prisma.$queryRaw<{ model: string; orders: bigint }[]>`
+    SELECT c.model, COUNT(DISTINCT c."orderId") orders
+      FROM "AttributionCredit" c JOIN "Order" o ON o.id = c."orderId"
+     WHERE c.window = ${window} AND o."processedAt" >= ${b.gte} AND o."processedAt" < ${b.lt} AND o."cancelledAt" IS NULL ${chFilter(channels)}
+     GROUP BY 1`;
+  const n = new Map(rows.map((r) => [r.model, Number(r.orders)]));
+  const most = Math.max(0, ...n.values());
+  return most ? ALL_MODELS.filter((m) => (n.get(m) ?? 0) < most) : [];
 }
 
 /** Revenue credited to each channel under every model, for the comparison grid. */
