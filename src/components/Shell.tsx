@@ -16,7 +16,7 @@ export const NAV_GROUPS: [string, Item[]][] = [
   ["Analytics", [["/", "Summary", "summary"], ["/live", "Live", "live"], ["/attribution", "Attribution", "attribution"], ["/journeys", "Journeys", "journeys"],
     ["/products", "Products", "products"], ["/customers", "Customers and LTV", "customers"], ["/creative", "Creative", "creative"], ["/email", "Email and SMS", "email"], ["/insights", "Insights", "insights"]]],
   ["Website", [["/site", "Website health", "site"], ["/site/sessions", "Recordings", "recordings"]]],
-  ["Data", [["/costs", "Costs", "costs"], ["/health", "Data health", "health"], ["/tracking", "Tracking", "tracking"], ["/connections", "Connections", "connections"], ["/settings", "Settings", "settings"]]],
+  ["Data", [["/costs", "Costs", "costs"], ["/health", "Data health", "health"], ["/tracking", "Tracking", "tracking"], ["/connections", "Connections", "connections"], ["/ad-signals", "Ad signals", "attribution"], ["/settings", "Settings", "settings"]]],
 ];
 export const NAV: [string, string][] = NAV_GROUPS.flatMap(([, items]) => items.map(([h, l]) => [h, l] as [string, string]));
 const ATTR_PAGES = new Set(["/", "/attribution", "/journeys", "/creative", "/email", "/customers"]);

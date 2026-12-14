@@ -464,6 +464,7 @@ model WebSession {
   deadClicks   Int       @default(0)
   errors       Int       @default(0)
   exitPath     String?   // last page seen
+  userAgent    String?   // browser user agent, for Meta Conversions API purchases (lib/adsignals)
   marketing    Boolean?  // Shopify's marketing consent for this browser at the time (null = not reported)
   klaviyoAt    DateTime? // when this visit was sent to the shopper's Klaviyo profile
 
@@ -631,4 +632,49 @@ model Connection {
   secret    String?
   meta      Json     @default("{}")
   updatedAt DateTime @updatedAt
+}
+
+// ---------------------------------------------------------------- ad signals
+
+// An audience we keep in an ad platform (Meta custom audience, Google Customer Match list),
+// one per segment and ad account. Members are SHA-256 email fingerprints (the platforms'
+// own format); AdAudienceMember is what was last sent, so each sync sends only the change.
+model AdAudience {
+  id         String             @id // "<platform>:<accountId>:<segment>"
+  platform   String             // meta | google
+  accountId  String
+  segment    String
+  externalId String?            // the platform's audience / user list id
+  size       Int                @default(0) // members we have sent
+  syncedAt   DateTime?
+  error      String?
+  members    AdAudienceMember[]
+}
+
+model AdAudienceMember {
+  audienceId String
+  audience   AdAudience @relation(fields: [audienceId], references: [id], onDelete: Cascade)
+  hash       String
+
+  @@id([audienceId, hash])
+}
+
+// Purchases sent to an ad platform as an extra data source (Google: matched to the tag's
+// own purchase by transaction id), so no order is sent twice.
+model AdConversionSent {
+  platform String
+  orderId  String
+  sentAt   DateTime @default(now())
+  ok       Boolean  @default(true)
+  error    String?
+
+  @@id([platform, orderId])
+}
+
+// Shopify's "do not sell or share my data" flag per customer, checked before a customer
+// is put in any ad audience. Refreshed weekly.
+model CustomerPrivacy {
+  customerId     String   @id
+  dataSaleOptOut Boolean  @default(false)
+  checkedAt      DateTime @default(now())
 }
