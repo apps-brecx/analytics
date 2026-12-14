@@ -280,18 +280,20 @@ export async function adTable(page: ChannelPage, level: AdLevel, o: Opts, data: 
 
 // ---------------------------------------------------------------- partners / senders / sites
 
-export type SourceRow = { key: string; label: string; group?: string; note?: string; visits: number; orders: number; newOrders: number; revenue: number; profit: number; codes: [string, number][] };
+export type SourceRow = { key: string; label: string; group?: string; note?: string; visits: number; seenOrders: number; orders: number; newOrders: number; revenue: number; profit: number; codes: [string, number][] };
 
 export async function sourceTable(page: ChannelPage, o: Opts, data: Awaited<ReturnType<typeof channelCredits>>): Promise<SourceRow[]> {
   const rows = new Map<string, SourceRow & { codeMap: Map<string, number> }>();
   const get = (s: Source) => {
-    if (!rows.has(s.key)) rows.set(s.key, { key: s.key, label: s.label, group: s.group, note: s.note, visits: 0, orders: 0, newOrders: 0, revenue: 0, profit: 0, codes: [], codeMap: new Map() });
+    if (!rows.has(s.key)) rows.set(s.key, { key: s.key, label: s.label, group: s.group, note: s.note, visits: 0, seenOrders: 0, orders: 0, newOrders: 0, revenue: 0, profit: 0, codes: [], codeMap: new Map() });
     return rows.get(s.key)!;
   };
   const counted = new Set<string>();
   for (const c of data.credits) {
     const r = get(c.source);
     r.orders += c.weight; r.revenue += c.revenue; r.profit += c.profit; if (c.isNew) r.newOrders += c.weight;
+    // Orders whose visit our own tracking saw: the only ones comparable with the visits counted below.
+    if (data.orders.get(c.orderId)?.visit?.from === "pixel") r.seenOrders += c.weight;
     if (!counted.has(c.orderId)) { counted.add(c.orderId); for (const code of data.orders.get(c.orderId)?.codes ?? []) r.codeMap.set(code.toUpperCase(), (r.codeMap.get(code.toUpperCase()) ?? 0) + 1); }
   }
   // Visits per source, from our pixel (not for direct: one row per landing page says little).
