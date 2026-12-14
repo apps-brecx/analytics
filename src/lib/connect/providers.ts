@@ -281,8 +281,10 @@ export async function refreshAccounts(id: ProviderId): Promise<void> {
         const self = rows.find((x) => String(x.customerClient.level ?? "0") === "0");
         if (self?.customerClient.manager) {
           // A manager account: list its client accounts and sign in through it.
-          for (const x of rows) if (!x.customerClient.manager) accounts.push({ id: String(x.customerClient.id), name: x.customerClient.descriptiveName || String(x.customerClient.id) });
-          if (!g.loginCustomerId) secrets = { loginCustomerId: cid };
+          const clients = rows.filter((x) => !x.customerClient.manager);
+          for (const x of clients) accounts.push({ id: String(x.customerClient.id), name: x.customerClient.descriptiveName || String(x.customerClient.id) });
+          // Go through the manager only for accounts this login cannot open directly.
+          if (!g.loginCustomerId && clients.some((x) => !ids.includes(String(x.customerClient.id)))) secrets = { loginCustomerId: cid };
         } else {
           accounts.push({ id: cid, name: self?.customerClient.descriptiveName || cid });
         }
