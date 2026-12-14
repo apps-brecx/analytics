@@ -2,6 +2,7 @@ import { prisma } from "./db";
 import { PRESETS, presetRange, previousPeriod, previousYear, todayKey, type Preset, type Range } from "./tz";
 import { isDayKey } from "./days";
 import { ALL_MODELS, WINDOWS, type Model } from "./attribution";
+import { savedDates } from "./users";
 
 export type Filters = {
   preset: Preset;
@@ -18,7 +19,13 @@ export type Filters = {
 type SP = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
-export async function getFilters(sp: SP): Promise<Filters> {
+export async function getFilters(input: SP): Promise<Filters> {
+  // Dates in the address win. Without them, use the dates this person picked last (remembered per person and browser).
+  let sp = input;
+  if (one(input.range) === undefined && one(input.compare) === undefined) {
+    const saved = await savedDates();
+    if (saved) sp = { ...input, ...saved };
+  }
   const p = one(sp.range) as Preset | undefined;
   const preset: Preset = p && (PRESETS as readonly string[]).includes(p) ? p : "30d";
   const ordered = (a: string, b: string): Range => (a <= b ? { from: a, to: b } : { from: b, to: a });

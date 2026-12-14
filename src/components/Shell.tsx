@@ -6,6 +6,9 @@ import { cookies } from "next/headers";
 import { SideMenu } from "./shell/SideMenu";
 import { SB_COOKIE, readSideMenu } from "./shell/sideMenuState";
 import { SyncStatus } from "./shell/SyncStatus";
+import { UserMenu } from "./shell/UserMenu";
+import { currentUser, signinRequired } from "@/lib/users";
+import { redirect } from "next/navigation";
 import { GlobalSearch } from "./search/GlobalSearch";
 import { freshness } from "@/lib/live/freshness";
 import { ORDER_MAP_VERSION } from "@/lib/integrations/shopify";
@@ -33,6 +36,8 @@ function activeHref(path: string) {
 }
 
 export async function Shell({ path, sp, children }: { path: string; sp: SP; children: React.ReactNode }) {
+  const [me, required] = await Promise.all([currentUser(), signinRequired()]);
+  if (required && !me) redirect(`/signin?next=${encodeURIComponent(path)}`);
   const f = await getFilters(sp);
   const [sets, demo, last, reread] = await Promise.all([
     prisma.channelSet.findMany({ orderBy: { name: "asc" } }),
@@ -56,7 +61,7 @@ export async function Shell({ path, sp, children }: { path: string; sp: SP; chil
         <div className="sticky top-0 z-30">
           <FilterBar preset={f.preset} range={f.range} compare={f.compare} compareRange={f.compareRange} today={f.today} model={f.model} window={f.window}
             channels={f.allChannels} sets={sets} showAttribution={ATTR_PAGES.has(path)}
-            lead={<div className="hdr-search"><GlobalSearch pages={NAV} compact /></div>} trail={<span className="hidden sm:inline-flex">{synced}</span>} />
+            lead={<div className="hdr-search"><GlobalSearch pages={NAV} compact /></div>} trail={<><span className="hidden sm:inline-flex">{synced}</span><UserMenu me={me} /></>} userId={me?.id ?? null} />
         </div>
         {AUTO_REFRESH.has(path) && <AutoRefresh seconds={60} />}
         <main className="space-y-4 px-4 py-4 sm:px-6">{children}</main>

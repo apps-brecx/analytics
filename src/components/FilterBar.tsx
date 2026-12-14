@@ -8,11 +8,13 @@ import { Chevron, Popover } from "./ui/Popover";
 import { Select } from "./ui/Select";
 import { MODEL_HELP, type Model } from "@/lib/attribution";
 
+const DATE_KEYS = ["range", "from", "to", "compare", "cfrom", "cto"];
+
 type Ch = { key: string; name: string; included: boolean; orderCount: number };
 const MODELS = [["house", "House"], ["markov", "Data-driven"], ["first_click", "First click"], ["last_click", "Last click"], ["last_non_direct", "Last non-direct"], ["linear", "Linear"], ["linear_paid", "Linear paid"], ["time_decay", "Time decay"], ["position", "Position based"], ["triple", "Triple Attribution"]].map(([value, label]) => ({ value, label, tip: MODEL_HELP[value as Model] }));
 const WINDOWS = [1, 7, 30, 90].map((w) => ({ value: String(w), label: `${w}-day` }));
 
-export function FilterBar(props: { preset: Preset; range: Range; compare: "previous_period" | "previous_year" | "custom" | "none"; compareRange: Range | null; today: string; model: string; window: number; channels: Ch[]; sets: { id: string; name: string; keys: string[] }[]; showAttribution: boolean; lead?: React.ReactNode; trail?: React.ReactNode }) {
+export function FilterBar(props: { preset: Preset; range: Range; compare: "previous_period" | "previous_year" | "custom" | "none"; compareRange: Range | null; today: string; model: string; window: number; channels: Ch[]; sets: { id: string; name: string; keys: string[] }[]; showAttribution: boolean; lead?: React.ReactNode; trail?: React.ReactNode; userId?: string | null }) {
   const router = useRouter();
   const path = usePathname();
   const sp = useSearchParams();
@@ -26,6 +28,15 @@ export function FilterBar(props: { preset: Preset; range: Range; compare: "previ
   const go = (over: Record<string, string | null>) => {
     const p = new URLSearchParams(sp.toString());
     for (const [k, v] of Object.entries(over)) { if (v == null || v === "") p.delete(k); else p.set(k, v); }
+    if (DATE_KEYS.some((k) => k in over)) {
+      // Spell out both the range and the comparison so the remembered dates never mix with the address.
+      if (!p.has("range")) { p.set("range", props.preset); if (props.preset === "custom") { p.set("from", props.range.from); p.set("to", props.range.to); } }
+      if (!p.has("compare")) p.set("compare", "previous_period");
+      const d = Object.fromEntries(DATE_KEYS.filter((k) => p.has(k)).map((k) => [k, p.get(k)!]));
+      // Remembered per person and per browser (cookie), and per person on the server for new browsers.
+      document.cookie = `sa_d_${props.userId ?? "_"}=${encodeURIComponent(new URLSearchParams(d).toString())}; path=/; max-age=34560000; samesite=lax`;
+      if (props.userId) fetch("/api/me/dates", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(d), keepalive: true }).catch(() => {});
+    }
     start(() => router.push(`${path}?${p.toString()}`));
   };
   const included = props.channels.filter((c) => c.included);

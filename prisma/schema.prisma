@@ -19,6 +19,17 @@ model Setting {
   updatedAt DateTime @updatedAt
 }
 
+// People who may sign in to the dashboard (Google, or a code sent to their email). No passwords.
+// Personal settings live in Setting under "user:<id>:<name>" and "home_layout:<id>".
+model TeamMember {
+  id         String    @id @default(cuid())
+  name       String
+  email      String    @unique // stored lowercase
+  createdAt  DateTime  @default(now())
+  lastSeenAt DateTime?
+  signOutAt  DateTime? // "Sign out everywhere": sessions made before this stop working
+}
+
 model SyncStatus {
   source    String   @id // shopify-orders | inventory-hub | meta | google | tiktok | klaviyo | ...
   ranAt     DateTime?
