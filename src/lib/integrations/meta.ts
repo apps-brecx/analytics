@@ -71,6 +71,38 @@ export async function metaAccountMonthly(from: string, to: string) {
   return out;
 }
 
+/** Meta's own totals for the given ads over a date range (one row per ad), for spot-checking stored ad stats. */
+export async function metaAdTotals(adIds: string[], from: string, to: string) {
+  const { token, accounts } = await metaCreds();
+  if (!token || !accounts.length || !adIds.length) return [];
+  const out: { adId: string; spend: number; impressions: number; clicks: number; purchases: number; value: number }[] = [];
+  for (const acct of accounts) {
+    const q = new URLSearchParams({ access_token: token, level: "ad", fields: "ad_id,spend,impressions,inline_link_clicks,actions,action_values", limit: "500",
+      time_range: JSON.stringify({ since: from, until: to }), use_unified_attribution_setting: "true",
+      filtering: JSON.stringify([{ field: "ad.id", operator: "IN", value: adIds }]) });
+    type Row = Record<string, string> & { actions?: Action[]; action_values?: Action[] };
+    for (const r of await all<Row>(`${G}/act_${acct}/insights?${q}`)) {
+      out.push({ adId: r.ad_id, spend: num(r.spend), impressions: num(r.impressions), clicks: num(r.inline_link_clicks), purchases: pick(r.actions), value: pick(r.action_values) });
+    }
+  }
+  return out;
+}
+
+/** Each selected ad account as Meta reports it now: whether the token can read it and its status. */
+export async function metaAccountsStatus() {
+  const { token, accounts } = await metaCreds();
+  if (!token) return null;
+  const STATUS: Record<number, string> = { 1: "active", 2: "disabled", 3: "unsettled (payment due)", 7: "pending risk review", 8: "pending settlement", 9: "in grace period", 100: "pending closure", 101: "closed" };
+  const out: { id: string; name: string; status: string; ok: boolean }[] = [];
+  for (const acct of accounts) {
+    try {
+      const a = await get<{ name: string; account_status: number }>(`${G}/act_${acct}?${new URLSearchParams({ access_token: token, fields: "name,account_status" })}`);
+      out.push({ id: acct, name: a.name, status: STATUS[a.account_status] ?? `status ${a.account_status}`, ok: true });
+    } catch (e) { out.push({ id: acct, name: acct, status: (e as Error).message.slice(0, 150), ok: false }); }
+  }
+  return out;
+}
+
 /**
  * `light` is for the every-few-minutes refresh: spend and results only, and
  * names/creatives are fetched just for campaigns and ads we haven't seen before.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import fixture from "./__fixtures__/order.json";
-import { mapAgreements, mapOrder, type ShopifyAgreement, type ShopifyOrder } from "./shopify";
+import { mapAgreements, mapOrder, mapSaleLines, type ShopifyAgreement, type ShopifyOrder } from "./shopify";
 
 describe("mapOrder", () => {
   const m = mapOrder(fixture as unknown as ShopifyOrder);
@@ -76,5 +76,25 @@ describe("mapOrder with a sales ledger", () => {
     const r = mapOrder(o);
     expect(r.order).toMatchObject({ grossSales: 31.18, discounts: 10, returns: 10.59, netSales: 10.59, totalSales: 10.59 });
     expect(r.sales.map((e) => e.kind)).toEqual(["order", "refund"]);
+  });
+});
+
+describe("mapSaleLines", () => {
+  const m = (v: number) => ({ shopMoney: { amount: v.toFixed(2) } });
+  it("gives each product line its sale and its return on the refund day", () => {
+    const rows = mapSaleLines([
+      { id: "gid://shopify/SalesAgreement/1", reason: "ORDER", happenedAt: "2026-12-14T14:35:22Z", sales: { nodes: [
+        { id: "gid://shopify/Sale/11", lineItem: { id: "gid://shopify/LineItem/77" }, lineType: "PRODUCT", actionType: "ORDER", quantity: 1, totalAmount: m(7.99), totalDiscountAmountBeforeTaxes: m(5), totalTaxAmount: m(0) },
+        { id: "gid://shopify/Sale/12", lineType: "SHIPPING", actionType: "ORDER", quantity: null, totalAmount: m(4.95), totalDiscountAmountBeforeTaxes: m(0), totalTaxAmount: m(0) },
+      ] } },
+      { id: "gid://shopify/SalesAgreement/2", reason: "REFUND", happenedAt: "2026-12-14T16:18:42Z", sales: { nodes: [
+        { id: "gid://shopify/Sale/21", lineItem: { id: "gid://shopify/LineItem/77" }, lineType: "PRODUCT", actionType: "RETURN", quantity: -1, totalAmount: m(-7.99), totalDiscountAmountBeforeTaxes: m(-5), totalTaxAmount: m(0) },
+        { id: "gid://shopify/Sale/22", lineType: "ADJUSTMENT", actionType: "RETURN", quantity: null, totalAmount: m(12.94), totalDiscountAmountBeforeTaxes: m(0), totalTaxAmount: m(0) },
+      ] } },
+    ] as ShopifyAgreement[]);
+    expect(rows).toEqual([
+      { id: "11", lineId: "77", happenedAt: new Date("2026-12-14T14:35:22Z"), kind: "order", quantity: 1, gross: 12.99, discounts: 5, returns: 0 },
+      { id: "21", lineId: "77", happenedAt: new Date("2026-12-14T16:18:42Z"), kind: "refund", quantity: -1, gross: 0, discounts: 0, returns: 7.99 },
+    ]);
   });
 });

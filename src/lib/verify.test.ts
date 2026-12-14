@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matches } from "./verify";
+import { lineKey, matches } from "./verify";
 
 describe("matches", () => {
   it("needs counts to be equal", () => {
@@ -15,5 +15,13 @@ describe("matches", () => {
   it("takes a wider allowance when asked", () => {
     expect(matches("money", 101, 100, 0.02)).toBe(true);
     expect(matches("money", 103, 100, 0.02)).toBe(false);
+  });
+});
+
+describe("lineKey", () => {
+  it("compares items regardless of order, case and split lines", () => {
+    expect(lineKey([{ sku: "SY-1", quantity: 1 }, { sku: "sy-2", quantity: 2 }, { sku: "SY-1", quantity: 1 }])).toBe(lineKey([{ sku: "SY-2", quantity: 2 }, { sku: "sy-1", quantity: 2 }]));
+    expect(lineKey([{ sku: "SY-1", quantity: 1 }])).not.toBe(lineKey([{ sku: "SY-1", quantity: 2 }]));
+    expect(lineKey([{ sku: null, quantity: 1 }])).toBe("(no sku) x1");
   });
 });

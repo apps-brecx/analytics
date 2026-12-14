@@ -44,7 +44,13 @@ export default async function Health({ searchParams }: { searchParams: SP }) {
 
       <section className="card overflow-x-auto p-4">
         <h2 className="section mb-1">Checked against the source</h2>
-        <p className="muted mb-2 text-xs">Every hour the stored numbers are compared with totals asked for separately from each source: Shopify&apos;s own sales report by month, Meta&apos;s account totals by month, and Inventory Hub&apos;s cost for each order of the last 7 days.{run ? ` Last checked ${ago(new Date(run.ranAt))}.` : ""}</p>
+        <p className="muted mb-2 text-xs">Every hour the dashboard&apos;s numbers are compared with figures asked for separately from each source: the Summary sales cards by month and sales by channel against Shopify&apos;s sales report, 25 random orders field by field against Shopify, the Products and Customers pages against Shopify, Meta by account and month and 20 random ads, Klaviyo campaigns (once a day), Inventory Hub&apos;s cost for every order of the last 7 days and every SKU, and 15 random orders&apos; label cost against Veeqo. Money must match to the cent (Meta and Klaviyo purchase claims within 2%, because they keep adding late conversions).{run ? ` Last checked ${ago(new Date(run.ranAt))}.` : ""}</p>
+        {run?.connections && (
+          <table className="data mb-3">
+            <thead><tr><th>Connection</th><th>Works</th><th>Detail</th></tr></thead>
+            <tbody>{run.connections.map((c) => <tr key={c.name}><td>{c.name}</td><td className={c.ok ? "" : "text-[var(--bad-text)]"}>{c.ok ? "✓" : "✕"}</td><td className="muted">{c.detail}</td></tr>)}</tbody>
+          </table>
+        )}
         {!run && <p className="muted text-sm">No check has run yet.</p>}
         {run?.note && <p className="mb-2 text-sm text-[var(--bad-text)]">{run.note}</p>}
         {run && Object.entries(run.errors).map(([k, v]) => <p key={k} className="mb-2 text-sm text-[var(--bad-text)]">Could not check {k}: {v}</p>)}
@@ -55,7 +61,7 @@ export default async function Health({ searchParams }: { searchParams: SP }) {
               {areas.map((a) => {
                 const all = run.checks.filter((c) => c.area === a), off = all.filter((c) => !c.ok);
                 return [
-                  <tr key={a}><td className="font-medium">{a}</td><td className={off.length ? "text-[var(--bad-text)]" : ""}>{off.length ? `✕ ${off.length} of ${all.length} figures differ` : `✓ all ${all.length} figures match`}</td><td colSpan={5} /></tr>,
+                  <tr key={a}><td className="font-medium">{a}</td><td className={off.length ? "text-[var(--bad-text)]" : ""}>{off.length ? `✕ ${off.length} of ${all.length} figures differ` : `✓ all ${all.length} figures match`}</td><td colSpan={5} className="muted text-xs">{run.areas?.[a] ?? ""}</td></tr>,
                   ...off.slice(0, 40).map((c, i) => (
                     <tr key={`${a}-${i}`}><td /><td /><td>{c.label}</td><td>{c.period}</td><td className="num">{show(c, c.ours)}</td><td className="num">{show(c, c.theirs)}</td><td className="num text-[var(--bad-text)]">{show(c, c.ours - c.theirs)}</td></tr>
                   )),

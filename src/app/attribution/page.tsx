@@ -3,7 +3,7 @@ import { Shell } from "@/components/Shell";
 import { Stat } from "@/components/Stat";
 import { BarChart } from "@/components/BarChart";
 import { getFilters, qs } from "@/lib/filters";
-import { attributionTable, channelPlatform, claimCell, connectionStates, modelComparison, platformClaims, surveyComparison, timeToConvert, LEVELS, type ClaimCell, type Level, type AttrRow, type PlatformClaim } from "@/lib/attribution-report";
+import { attributionTable, channelPlatform, claimCell, connectionStates, modelComparison, pendingModels, platformClaims, surveyComparison, timeToConvert, LEVELS, type ClaimCell, type Level, type AttrRow, type PlatformClaim } from "@/lib/attribution-report";
 import { ALL_MODELS, MODEL_HELP, MODEL_LABELS, OVERLAPPING_MODELS } from "@/lib/attribution";
 import { Tip } from "@/components/ui/Tip";
 import { channelLabel } from "@/lib/channels";
@@ -28,6 +28,8 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
     level === "channel" ? surveyComparison(f.range, f.channels, f.window) : Promise.resolve(null),
     level === "channel" ? platformClaims(f.range) : Promise.resolve({} as Record<string, PlatformClaim>),
   ]);
+  const pending = level === "channel" ? await pendingModels(f.range, f.channels, f.window) : [];
+  const PENDING = <span className="muted text-xs" title="This model has not been worked out for all orders in these dates yet. It fills in after the next hourly attribution run.">pending</span>;
   // Model grid rows: every channel with credit, plus any channel a platform claims sales for.
   const gridRows = grid ? [...new Set([...Object.keys(grid), ...Object.keys(claims)])].map((ch) => ({ ch, by: grid[ch] ?? {} })).sort((a, b) => (b.by.house ?? 0) - (a.by.house ?? 0)) : [];
   const conn = await connectionStates(gridRows.map((r) => r.ch).filter((ch) => !(ch in claims)));
@@ -89,15 +91,15 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
             <tbody>
               {gridRows.map(({ ch, by }) => {
                 const vals = ALL_MODELS.map((m) => by[m] ?? 0);
-                const split = vals.filter((_, i) => !OVERLAPPING_MODELS.includes(ALL_MODELS[i])), max = Math.max(...split), min = Math.min(...split);
+                const split = vals.filter((_, i) => !OVERLAPPING_MODELS.includes(ALL_MODELS[i]) && !pending.includes(ALL_MODELS[i])), max = Math.max(...split), min = Math.min(...split);
                 return (
                   <tr key={ch}>
                     <td>{channelLabel(ch)}</td>
                     <td className="num" style={CLAIM_COL}><Claim cell={claimCell(ch, claims, conn)} /></td>
                     {ALL_MODELS.map((m, i) => (
                       OVERLAPPING_MODELS.includes(m)
-                        ? <td key={m} className="num" style={OVERLAP_COL}>{fmt(vals[i], "money")}</td>
-                        : <td key={m} className={`num ${vals[i] === max && max !== min ? "font-semibold" : ""}`}>{fmt(vals[i], "money")}</td>
+                        ? <td key={m} className="num" style={OVERLAP_COL}>{pending.includes(m) ? PENDING : fmt(vals[i], "money")}</td>
+                        : <td key={m} className={`num ${vals[i] === max && max !== min ? "font-semibold" : ""}`}>{pending.includes(m) ? PENDING : fmt(vals[i], "money")}</td>
                     ))}
                   </tr>
                 );
@@ -105,7 +107,7 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
               <tr>
                 <td className="font-medium">Total</td>
                 <td className="num font-medium" style={CLAIM_COL} title="Sum of the platforms that reported for these dates">{Object.keys(claims).length ? fmt(claimTotal, "money") : "–"}</td>
-                {ALL_MODELS.map((m) => <td key={m} className="num font-medium" style={OVERLAPPING_MODELS.includes(m) ? OVERLAP_COL : undefined}>{fmt(gridRows.reduce((s, r) => s + (r.by[m] ?? 0), 0), "money")}</td>)}
+                {ALL_MODELS.map((m) => <td key={m} className="num font-medium" style={OVERLAPPING_MODELS.includes(m) ? OVERLAP_COL : undefined}>{pending.includes(m) ? PENDING : fmt(gridRows.reduce((s, r) => s + (r.by[m] ?? 0), 0), "money")}</td>)}
               </tr>
             </tbody>
           </table>
@@ -177,10 +179,12 @@ function Claim({ cell }: { cell: ClaimCell }) {
     return <Link href="/connections" className="muted text-xs underline" title={why}>{text}</Link>;
   }
   const view = cell.viewValue ? `, of which ${fmt(cell.viewValue, "money")} from people who saw an ad without clicking` : "";
+  const partial = cell.loadedFrom ? ` Only days from ${cell.loadedFrom} are loaded so far (the rest of ${cell.platform}'s history is still loading), so this covers part of the range.` : "";
   return (
-    <span title={`${cell.platform} reports ${fmt(cell.value, "money")} from ${fmt(cell.purchases, "int")} purchases${view}`}>
+    <span title={`${cell.platform} reports ${fmt(cell.value, "money")} from ${fmt(cell.purchases, "int")} purchases${view}.${partial}`}>
       {fmt(cell.value, "money")}
       <span className="muted block text-xs font-normal">{fmt(cell.purchases, "int")} purchases</span>
+      {cell.loadedFrom && <span className="block text-xs font-normal" style={{ color: "var(--warn-text)" }}>only from {cell.loadedFrom}</span>}
     </span>
   );
 }

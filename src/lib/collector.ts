@@ -1,6 +1,6 @@
 // Turns pixel batches into visitors, sessions, events and touchpoints.
 import { prisma } from "./db";
-import { classifyLanding } from "./channels";
+import { classifyLanding, platformOf } from "./channels";
 import { EVENT_TYPES, STEP_OF, type IncomingBatch } from "./events";
 
 const BOT = /(bot|crawl|spider|slurp|headless|lighthouse|pingdom|uptime|preview|facebookexternalhit|bingpreview|python|curl|wget|httpclient|phantom|selenium|puppeteer|playwright)/i;
@@ -45,11 +45,14 @@ export async function ingest(b: IncomingBatch, meta: { ua: string; country?: str
       clickIdType: c.clickIdType, clickId: clip(c.clickId, 300), adId: clip(q.get("ad_id") || (c.channel === "meta_paid" ? q.get("utm_id") : null), 64),
       device: ua.device, browser: ua.browser, os: ua.os, country: meta.country ?? null, region: meta.region ?? null, isBot: ua.isBot,
     } });
-    if (!ua.isBot) {
+    // One ad click is one touchpoint: a tab reopened hours later still carries the same
+    // gclid/fbclid in its address, which would otherwise count as a second click.
+    const repeat = c.clickId ? await prisma.webSession.findFirst({ where: { visitorId: b.v, clickId: c.clickId.slice(0, 300), id: { not: b.s } }, select: { id: true } }) : null;
+    if (!ua.isBot && !repeat) {
       await prisma.touchpoint.create({ data: {
         personKey: b.v, visitorId: b.v, sessionId: b.s, ts: first.ts, channel: c.channel,
-        platform: c.channel.endsWith("_paid") ? c.channel.replace("_paid", "") : c.channel === "email" || c.channel === "sms" ? "klaviyo" : null,
-        campaignId: clip(q.get("campaign_id") || q.get("utm_campaign_id") || c.campaign, 200), adsetId: clip(q.get("adset_id"), 64), adId: session.adId,
+        platform: platformOf(c.channel),
+        campaignId: clip(c.campaignId || c.campaign, 200), adsetId: clip(q.get("adset_id"), 64), adId: session.adId,
       } });
       const v = await prisma.visitor.findUnique({ where: { id: b.v }, select: { firstChannel: true } });
       if (!v?.firstChannel) await prisma.visitor.update({ where: { id: b.v }, data: { firstChannel: c.channel } });

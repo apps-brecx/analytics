@@ -51,6 +51,7 @@ export async function syncGoogle(from: string, to: string) {
   if (!ids.length || !c.refreshToken) throw new Error("Google Ads is not connected: press Connect Google Ads on the Connections page");
   const token = await googleAccessToken(c);
   let total = 0;
+  let purchaseNote: string | undefined;
   try {
     for (const cid of ids) {
       // ad_group level covers Search/Shopping; Performance Max has no ad groups, so campaigns are added separately.
@@ -64,11 +65,34 @@ export async function syncGoogle(from: string, to: string) {
       const toRow = (r: Record<string, Record<string, unknown>>, adsetId: string | null): StatRow => ({
         platform: "google", date: String(r.segments.date), accountId: cid, campaignId: String(r.campaign.id), adsetId, adId: null,
         spend: num(r.metrics.costMicros) / 1e6, impressions: num(r.metrics.impressions), clicks: num(r.metrics.clicks),
+        // Google's default "Conversions" column: every primary conversion action, on the day of the ad click.
         platPurchases: num(r.metrics.conversions), platValue: num(r.metrics.conversionsValue),
         platPurchasesClick: num(r.metrics.conversions), platValueClick: num(r.metrics.conversionsValue), platPurchasesView: num(r.metrics.viewThroughConversions), platValueView: null,
       });
       for (const r of ag) rows.push(toRow(r, String(r.adGroup.id)));
       for (const r of pmax) rows.push(toRow(r, null));
+      // What we compare with orders: PURCHASES only, on the day of the purchase (Google's
+      // "Conv. (by conv. time)"), like an order's date. Google's default column above puts a
+      // purchase on the day of the click instead, so a short date range would miss purchases
+      // whose click was before it, and it can include other conversion actions.
+      try {
+        const purchases = await googlePurchasesByConversionDate(c, cid, token, from, to);
+        const key = (camp: string, ag: string | null, d: string) => `${d}|${camp}|${ag ?? ""}`;
+        const byKey = new Map(rows.map((r) => [key(r.campaignId, r.adsetId, r.date), r]));
+        for (const r of rows) { r.platPurchases = 0; r.platValue = 0; }
+        for (const p of purchases) {
+          let r = byKey.get(key(p.campaignId, p.adsetId, p.date));
+          if (!r) {
+            // A purchase on a day the ad group had no impressions (the click was earlier).
+            r = { platform: "google", date: p.date, accountId: cid, campaignId: p.campaignId, adsetId: p.adsetId, adId: null, spend: 0, impressions: 0, clicks: 0, platPurchases: 0, platValue: 0, platPurchasesClick: 0, platValueClick: 0, platPurchasesView: 0, platValueView: null };
+            rows.push(r); byKey.set(key(p.campaignId, p.adsetId, p.date), r);
+          }
+          r.platPurchases += p.purchases; r.platValue += p.value;
+        }
+      } catch (e) {
+        // Keep Google's default column rather than nothing, and say so on the Data health page.
+        purchaseNote = `purchases by purchase date unavailable, showing Google's default conversions: ${(e as Error).message.slice(0, 200)}`;
+      }
       await replaceStats("google", cid, from, to, rows);
       const seen = new Set<string>();
       for (const r of [...ag, ...pmax]) {
@@ -78,7 +102,28 @@ export async function syncGoogle(from: string, to: string) {
       }
       total += rows.length;
     }
-    await markSync("google", true, total);
+    await markSync("google", true, total, purchaseNote);
   } catch (e) { await markSync("google", false, total, String(e)); throw e; }
   return total;
+}
+
+/**
+ * Purchases and their value per day of PURCHASE (not of click), for conversion actions in
+ * Google's "Purchase" category, per ad group (Search/Shopping) or campaign (Performance Max).
+ */
+export async function googlePurchasesByConversionDate(c: G, cid: string, token: string, from: string, to: string) {
+  const metrics = "metrics.conversions_by_conversion_date, metrics.conversions_value_by_conversion_date";
+  const ag = await search(c, cid, token, `SELECT segments.date, segments.conversion_action_category, campaign.id, ad_group.id, ${metrics}
+    FROM ad_group WHERE segments.date BETWEEN '${from}' AND '${to}' AND segments.conversion_action_category = 'PURCHASE'`);
+  const pmax = await search(c, cid, token, `SELECT segments.date, segments.conversion_action_category, campaign.id, ${metrics}
+    FROM campaign WHERE segments.date BETWEEN '${from}' AND '${to}' AND campaign.advertising_channel_type = 'PERFORMANCE_MAX' AND segments.conversion_action_category = 'PURCHASE'`);
+  const out: { date: string; campaignId: string; adsetId: string | null; purchases: number; value: number }[] = [];
+  for (const [list, withAg] of [[ag, true], [pmax, false]] as const) {
+    for (const r of list) {
+      if (String(r.segments.conversionActionCategory) !== "PURCHASE" || !num(r.metrics.conversionsByConversionDate)) continue;
+      out.push({ date: String(r.segments.date), campaignId: String(r.campaign.id), adsetId: withAg ? String(r.adGroup.id) : null,
+        purchases: num(r.metrics.conversionsByConversionDate), value: num(r.metrics.conversionsValueByConversionDate) });
+    }
+  }
+  return out;
 }

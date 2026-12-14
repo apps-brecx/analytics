@@ -8,7 +8,7 @@ const ch = (channels: string[]) => (channels.length ? Prisma.sql`AND o."channelK
 
 /** Each customer's orders in the selected channels, numbered 1..n by time. */
 const custOrders = (channels: string[]) => Prisma.sql`
-  SELECT o."customerId" cid, o.id, o."processedAt" ts, o."netSales" net,
+  SELECT o."customerId" cid, o.id, o."processedAt" ts, o."netSales" net, o."isFirstOrder" f,
          COALESCE(o."netSales",0) - COALESCE(o.cogs,0) - COALESCE(o."shippingCost",0) - COALESCE(o."paymentFees",0) gp,
          ROW_NUMBER() OVER (PARTITION BY o."customerId" ORDER BY o."processedAt") k,
          MIN(o."processedAt") OVER (PARTITION BY o."customerId") first
@@ -21,14 +21,21 @@ export async function customerSummary(range: Range, channels: string[]) {
     SELECT COUNT(DISTINCT cid) FILTER (WHERE ts >= ${b.gte} AND ts < ${b.lt}) customers,
            COUNT(DISTINCT cid) FILTER (WHERE ts >= ${b.gte} AND ts < ${b.lt} AND k = 1) "newCustomers",
            COUNT(DISTINCT cid) FILTER (WHERE ts >= ${b.gte} AND ts < ${b.lt} AND k > 1) "returning",
-           COALESCE(SUM(net) FILTER (WHERE ts >= ${b.gte} AND ts < ${b.lt} AND k > 1), 0) "returningSales",
+           COALESCE(SUM(net) FILTER (WHERE ts >= ${b.gte} AND ts < ${b.lt} AND NOT f), 0) "returningSales",
            COALESCE(SUM(net) FILTER (WHERE ts >= ${b.gte} AND ts < ${b.lt}), 0) sales,
            COUNT(DISTINCT cid) "allCustomers", COUNT(DISTINCT cid) FILTER (WHERE k = 2) "repeatCustomers",
            COUNT(*)::float / NULLIF(COUNT(DISTINCT cid), 0) "ordersPerCustomer",
            (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM (c2.ts - c1.ts)) / 86400)
               FROM co c1 JOIN co c2 ON c1.cid = c2.cid AND c1.k = 1 AND c2.k = 2) "daysTo2nd"
       FROM co`;
-  return Object.fromEntries(Object.entries(r).map(([k, v]) => [k, n(v)])) as Record<string, number>;
+  // New vs returning as Shopify counts them: a customer's first order with the store on any channel is new,
+  // every later one is returning (Shopify's own order index), cancelled orders included.
+  const [c] = await prisma.$queryRaw<Record<string, unknown>[]>`
+    SELECT COUNT(DISTINCT o."customerId") customers,
+           COUNT(DISTINCT o."customerId") FILTER (WHERE o."isFirstOrder") "newCustomers",
+           COUNT(DISTINCT o."customerId") FILTER (WHERE NOT o."isFirstOrder") "returning"
+      FROM "Order" o WHERE o."customerId" IS NOT NULL AND NOT o.test AND o."processedAt" >= ${b.gte} AND o."processedAt" < ${b.lt} ${ch(channels)}`;
+  return Object.fromEntries(Object.entries({ ...r, ...c }).map(([k, v]) => [k, n(v)])) as Record<string, number>;
 }
 
 /** Average value per customer N days after first order, for customers old enough to have N days. */
