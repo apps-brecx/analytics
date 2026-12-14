@@ -12,7 +12,7 @@ type Ch = { key: string; name: string; included: boolean; orderCount: number };
 const MODELS = [["house", "House"], ["markov", "Data-driven"], ["first_click", "First click"], ["last_click", "Last click"], ["last_non_direct", "Last non-direct"], ["linear", "Linear"], ["linear_paid", "Linear paid"], ["time_decay", "Time decay"], ["position", "Position based"], ["triple", "Triple Attribution"]].map(([value, label]) => ({ value, label, tip: MODEL_HELP[value as Model] }));
 const WINDOWS = [1, 7, 30, 90].map((w) => ({ value: String(w), label: `${w}-day` }));
 
-export function FilterBar(props: { preset: Preset; range: Range; compare: "previous_period" | "previous_year" | "custom" | "none"; compareRange: Range | null; today: string; model: string; window: number; channels: Ch[]; sets: { id: string; name: string; keys: string[] }[]; showAttribution: boolean }) {
+export function FilterBar(props: { preset: Preset; range: Range; compare: "previous_period" | "previous_year" | "custom" | "none"; compareRange: Range | null; today: string; model: string; window: number; channels: Ch[]; sets: { id: string; name: string; keys: string[] }[]; showAttribution: boolean; lead?: React.ReactNode; trail?: React.ReactNode }) {
   const router = useRouter();
   const path = usePathname();
   const sp = useSearchParams();
@@ -29,16 +29,17 @@ export function FilterBar(props: { preset: Preset; range: Range; compare: "previ
     start(() => router.push(`${path}?${p.toString()}`));
   };
   const included = props.channels.filter((c) => c.included);
-  const label = included.length === props.channels.length ? "All channels" : included.length === 0 ? "No channels" : included.length <= 2 ? included.map((c) => c.name).join(", ") : `${included.length} of ${props.channels.length} channels`;
+  const label = included.length === props.channels.length ? "All channels" : included.length === 0 ? "No channels" : included.length <= 2 ? included.map((c) => c.name).join(", ") : `${included.length} of ${props.channels.length}`;
 
   return (
     <div className="flex flex-wrap items-center gap-2 border-b border-[var(--border)] bg-[var(--surface-1)] px-4 py-2 sm:px-6">
+      {props.lead}
       <DateRangePicker preset={props.preset} range={props.range} today={props.today} go={go} />
       <ComparePicker compare={props.compare} compareRange={props.compareRange} range={props.range} today={props.today} go={go} />
 
       <span className="hdr-sep" aria-hidden />
       <button ref={chBtn} type="button" className={`input ui-trigger ${open ? "open" : ""}`} aria-haspopup="dialog" aria-expanded={open} onClick={() => { if (!open) setSel(saved); setOpen(!open); }}>
-        <span className="muted">Sales channels</span><span className="truncate font-medium">{label}</span><Chevron open={open} />
+        <span className="muted">Channels</span><span className="truncate font-medium">{label}</span><Chevron open={open} />
       </button>
       <Popover open={open} onClose={() => setOpen(false)} anchor={chBtn} label="Sales channels" className="ui-menu-pop">
         <div className="mb-2 flex items-center justify-between text-xs">
@@ -79,7 +80,10 @@ export function FilterBar(props: { preset: Preset; range: Range; compare: "previ
           <Select ariaLabel="Attribution window" prefix="Window" options={WINDOWS} value={String(props.window)} onChange={(v) => go({ window: v === "30" ? null : v })} />
         </>
       )}
-      {pending && <span className="hdr-ghost" aria-live="polite">Loading…</span>}
+      <span className="ml-auto flex items-center gap-2">
+        {pending && <span className="hdr-ghost" aria-live="polite">Loading…</span>}
+        {props.trail}
+      </span>
     </div>
   );
 }

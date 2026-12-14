@@ -16,9 +16,9 @@ export function SyncStatus({ items, newest }: { items: SyncItem[]; newest: strin
   const text = !items.length ? "Not synced yet" : failed ? `${failed} sync${failed > 1 ? "s" : ""} failed` : late ? `${late} source${late > 1 ? "s" : ""} late` : `Synced ${newest}`;
   return (
     <>
-      <button ref={btn} type="button" className="hdr-ghost" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button ref={btn} type="button" className="hdr-ghost" aria-haspopup="dialog" aria-expanded={open} aria-label={text} title={text} onClick={() => setOpen(!open)}>
         <span className="inline-block h-1.5 w-1.5 rounded-full" style={{ background: DOT[state] }} aria-hidden />
-        <span className={failed ? "text-[var(--bad-text)]" : ""}>{text}</span><Chevron open={open} />
+        <span className={`${failed ? "text-[var(--bad-text)]" : ""} ${failed || late ? "" : "hidden 2xl:inline"}`}>{text}</span><Chevron open={open} />
       </button>
       <Popover open={open} onClose={() => setOpen(false)} anchor={btn} label="Data sources" className="ui-menu-pop">
         <div className="muted mb-1.5 text-xs">Last update from each source</div>
