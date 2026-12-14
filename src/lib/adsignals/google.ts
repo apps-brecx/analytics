@@ -1,6 +1,6 @@
 // Google: Customer Match lists and purchases, through Google's Data Manager API
 // (Google stopped Customer Match uploads through the Google Ads API on 2026-04-01).
-// The list itself is created with the Google Ads API (no upload involved).
+// The lists are created through Data Manager too (the Google Ads API refused them).
 //
 // Needs: the Data Manager API enabled in the Google Cloud project that owns our OAuth client,
 // and the Google sign-in to include the datamanager permission (press Connect Google Ads again).
@@ -32,27 +32,67 @@ export async function gaql(c: GCreds, token: string, cid: string, query: string)
   do {
     const r = await fetch(`${GOOGLE_ADS_BASE}/customers/${cid}/googleAds:search`, { method: "POST", headers: googleHeaders(c, token), body: JSON.stringify({ query, pageToken }) });
     const j = await r.json();
-    if (j.error) throw new Error(`Google Ads: ${googleAdsError(j.error)}`);
+    if (j.error) throw new Error(`Google Ads: ${googleAdsError(j.error) === j.error.message ? dmErrorText(j.error) : googleAdsError(j.error)}`);
     out.push(...(j.results ?? []));
     pageToken = j.nextPageToken;
   } while (pageToken);
   return out;
 }
 
-/** The Customer Match list's id, creating it if it does not exist. */
-export async function ensureUserList(c: GCreds, token: string, cid: string, name: string, existing?: string | null) {
-  if (existing) {
-    const rows = await gaql(c, token, cid, `SELECT user_list.id FROM user_list WHERE user_list.id = ${Number(existing)}`);
-    if (rows.length) return { id: existing, created: false };
+/** Headers for Data Manager calls; login-account names the manager account when we sign in through one. */
+function dmHeaders(c: GCreds, token: string, cid: string) {
+  return {
+    authorization: `Bearer ${token}`,
+    "content-type": "application/json",
+    ...(c.loginCustomerId && c.loginCustomerId !== cid ? { "login-account": `accountTypes/GOOGLE_ADS/accounts/${c.loginCustomerId}` } : {}),
+  };
+}
+
+/** Google's error text plus the reasons and fields it names (the top message alone is often just "invalid argument"). */
+export function dmErrorText(e: unknown): string {
+  const err = (e ?? {}) as { message?: string; details?: Record<string, unknown>[] };
+  const bits: string[] = [];
+  for (const d of err.details ?? []) {
+    if (typeof d.reason === "string") bits.push(d.reason);
+    for (const v of (d.fieldViolations as { field?: string; description?: string }[] | undefined) ?? []) bits.push([v.field, v.description].filter(Boolean).join(": "));
+    for (const x of (d.errors as { message?: string; errorCode?: Record<string, string> }[] | undefined) ?? []) bits.push([Object.values(x.errorCode ?? {})[0], x.message].filter(Boolean).join(": "));
   }
-  const r = await fetch(`${GOOGLE_ADS_BASE}/customers/${cid}/userLists:mutate`, { method: "POST", headers: googleHeaders(c, token),
-    body: JSON.stringify({ operations: [{ create: { name: AUDIENCE_PREFIX + name, description: AUDIENCE_NOTE.slice(0, 250), membershipLifeSpan: "10000",
-      crmBasedUserList: { uploadKeyType: "CONTACT_INFO", dataSourceType: "FIRST_PARTY" } } }] }) });
-  const j = await r.json();
-  if (j.error) throw new Error(`Google Ads: ${googleAdsError(j.error)}`);
-  const id = String(j.results?.[0]?.resourceName ?? "").split("/").pop();
-  if (!id) throw new Error("Google Ads: no list id came back");
-  return { id, created: true };
+  return [err.message || "unknown error", ...new Set(bits)].filter(Boolean).join(" | ").slice(0, 600);
+}
+
+/** The Customer Match list's id, creating it if it does not exist (Data Manager UserListService). */
+export async function ensureUserList(c: GCreds, token: string, cid: string, name: string, existing?: string | null) {
+  const parent = `${DM}/accountTypes/GOOGLE_ADS/accounts/${cid}/userLists`;
+  const headers = dmHeaders(c, token, cid);
+  if (existing) {
+    const r = await fetch(`${parent}/${encodeURIComponent(existing)}`, { headers });
+    if (r.ok) return { id: existing, created: false };
+  }
+  const displayName = AUDIENCE_PREFIX + name;
+  // A list with this name may already exist (made earlier, id not saved): reuse it.
+  const found = await fetch(`${parent}?pageSize=10&filter=${encodeURIComponent(`display_name = "${displayName.replace(/"/g, '\\"')}"`)}`, { headers });
+  if (found.ok) {
+    const j = await found.json().catch(() => ({}));
+    const id = j.userLists?.[0]?.id;
+    if (id) return { id: String(id), created: false };
+  }
+  const r = await fetch(parent, { method: "POST", headers, body: JSON.stringify({
+    displayName,
+    description: AUDIENCE_NOTE.slice(0, 250),
+    ingestedUserListInfo: { contactIdInfo: { dataSourceType: "DATA_SOURCE_TYPE_FIRST_PARTY" }, uploadKeyTypes: ["CONTACT_ID"] },
+  }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.error) throw new Error(friendlyDm(j.error ?? j) ?? `Google Data Manager (create list): ${dmErrorText(j.error ?? j)}`);
+  const id = j.id ?? String(j.name ?? "").split("/").pop();
+  if (!id) throw new Error("Google Data Manager: no list id came back");
+  return { id: String(id), created: true };
+}
+
+function friendlyDm(e: unknown): string | null {
+  const raw = JSON.stringify(e ?? {});
+  if (/SCOPE_INSUFFICIENT|insufficient authentication scopes/i.test(raw)) return "Google: the sign-in has no upload permission yet. Press Connect Google Ads again on the Connections page.";
+  if (/SERVICE_DISABLED|has not been used in project|is disabled/i.test(raw)) return "Google: the Data Manager API is not switched on in the Google Cloud project yet.";
+  return null;
 }
 
 export function destination(c: GCreds, cid: string, productDestinationId: string) {
@@ -73,20 +113,15 @@ export function audienceBody(c: GCreds, cid: string, listId: string, hashes: str
   };
 }
 
-async function dm(path: string, token: string, body: unknown) {
-  const r = await fetch(`${DM}/${path}`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify(body) });
+async function dm(c: GCreds, cid: string, path: string, token: string, body: unknown) {
+  const r = await fetch(`${DM}/${path}`, { method: "POST", headers: dmHeaders(c, token, cid), body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok || j.error) {
-    const raw = JSON.stringify(j.error ?? j);
-    if (/SCOPE_INSUFFICIENT|insufficient authentication scopes/i.test(raw)) throw new Error("Google: the sign-in has no upload permission yet. Press Connect Google Ads again on the Connections page.");
-    if (/SERVICE_DISABLED|has not been used in project|is disabled/i.test(raw)) throw new Error("Google: the Data Manager API is not switched on in the Google Cloud project yet.");
-    throw new Error(`Google Data Manager: ${j.error?.message ?? r.status}`);
-  }
+  if (!r.ok || j.error) throw new Error(friendlyDm(j.error ?? j) ?? `Google Data Manager: ${dmErrorText(j.error ?? j)}`);
   return j as { requestId?: string };
 }
 
 export async function googleAudienceChange(c: GCreds, token: string, cid: string, listId: string, hashes: string[], kind: "ingest" | "remove") {
-  for (let i = 0; i < hashes.length; i += DM_AUDIENCE_BATCH) await dm(`audienceMembers:${kind}`, token, audienceBody(c, cid, listId, hashes.slice(i, i + DM_AUDIENCE_BATCH), kind));
+  for (let i = 0; i < hashes.length; i += DM_AUDIENCE_BATCH) await dm(c, cid, `audienceMembers:${kind}`, token, audienceBody(c, cid, listId, hashes.slice(i, i + DM_AUDIENCE_BATCH), kind));
 }
 
 export type Purchase = { transactionId: string; at: Date; value: number; emailHash: string | null; gclid: string | null };
@@ -110,5 +145,5 @@ export function purchaseBody(c: GCreds, cid: string, actionId: string, rows: Pur
 }
 
 export async function googleSendPurchases(c: GCreds, token: string, cid: string, actionId: string, rows: Purchase[]) {
-  for (let i = 0; i < rows.length; i += DM_EVENT_BATCH) await dm("events:ingest", token, purchaseBody(c, cid, actionId, rows.slice(i, i + DM_EVENT_BATCH)));
+  for (let i = 0; i < rows.length; i += DM_EVENT_BATCH) await dm(c, cid, "events:ingest", token, purchaseBody(c, cid, actionId, rows.slice(i, i + DM_EVENT_BATCH)));
 }
