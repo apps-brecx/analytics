@@ -75,3 +75,23 @@ describe("visitProperties", () => {
     expect(p["Minutes On Site"]).toBe(1.6);
   });
 });
+
+import { DEFAULT_CONFIG, normalizeConfig } from "./tracking-config";
+describe("tracking switches", () => {
+  it("start with every Shopify signal and Klaviyo off", () => {
+    expect(normalizeConfig(undefined)).toEqual(DEFAULT_CONFIG);
+    expect(DEFAULT_CONFIG.shopifyBrowserId || DEFAULT_CONFIG.shopifyCheckouts || DEFAULT_CONFIG.shopifyOrders || DEFAULT_CONFIG.klaviyo.sendVisits || DEFAULT_CONFIG.klaviyo.recognizeClicks).toBe(false);
+  });
+  it("drop unknown fields and odd values", () => {
+    const c = normalizeConfig({ shopifyOrders: "yes", klaviyo: { sendVisits: true, fields: ["source", "secret"], backfillDays: 5 } });
+    expect(c.shopifyOrders).toBe(false);
+    expect(c.klaviyo.fields).toEqual(["source"]);
+    expect(c.klaviyo.backfillDays).toBe(30);
+  });
+  it("send only the chosen details to Klaviyo", () => {
+    const s = { id: "s1", profileId: "P", startedAt: t(5), endedAt: t(5), landingPage: "/", channel: "direct", source: null, medium: null, campaign: null, content: null, adId: null,
+      device: "mobile", browser: "Safari", country: "US", pageviews: 1, engagedMs: 0, maxStep: 1, orderId: null };
+    const p = visitProperties(s, [], new Map(), ["source"]);
+    expect(Object.keys(p).sort()).toEqual(["Source", "Source Detail", "Campaign", "Ad Content", "Ad ID", "Visit Ended"].sort());
+  });
+});

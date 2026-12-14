@@ -1,13 +1,14 @@
 // Shopify webhook subscriptions: which topics we listen to, and making sure
 // Shopify has them pointed at this dashboard.
 import { prisma } from "../db";
+import { trackingConfig } from "../tracking-config";
 import { shopifyGql } from "../integrations/shopify";
 
 /** Paid and fulfilled arrive as orders/updated, so they need no topic of their own. */
-export const TOPICS = ["ORDERS_CREATE", "ORDERS_UPDATED", "ORDERS_CANCELLED", "ORDERS_EDITED", "ORDERS_DELETE", "REFUNDS_CREATE", "ORDER_TRANSACTIONS_CREATE",
-  // Checkouts: who the shopper is (email, phone, customer) the moment they type it, straight from
-  // Shopify's servers, so an ad blocker or a closed tab cannot lose it. Used for identity only.
-  "CHECKOUTS_CREATE", "CHECKOUTS_UPDATE"] as const;
+export const TOPICS = ["ORDERS_CREATE", "ORDERS_UPDATED", "ORDERS_CANCELLED", "ORDERS_EDITED", "ORDERS_DELETE", "REFUNDS_CREATE", "ORDER_TRANSACTIONS_CREATE"] as const;
+/** Checkouts: who the shopper is (email, phone, customer), from Shopify's servers. Identity only, and
+ *  only while the "Shopify checkouts" switch on the Tracking page is on. */
+export const CHECKOUT_TOPICS = ["CHECKOUTS_CREATE", "CHECKOUTS_UPDATE"] as const;
 
 /** Identity a checkout webhook carries: our visitor id from the cart attribute, plus email, phone and customer. */
 export function checkoutIdentity(body: Record<string, unknown>) {
@@ -40,9 +41,17 @@ export type WebhookState = { uri: string; topics: string[]; missing: string[]; e
 export async function ensureWebhooks(): Promise<WebhookState> {
   const uri = webhookUri();
   const d = await shopifyGql<{ webhookSubscriptions: { nodes: { id: string; topic: string; uri: string }[] } }>(`{ webhookSubscriptions(first: 100) { nodes { id topic uri } } }`);
-  const have = new Set(d.webhookSubscriptions.nodes.filter((n) => n.uri === uri).map((n) => n.topic));
+  const ours = d.webhookSubscriptions.nodes.filter((n) => n.uri === uri);
+  const have = new Set(ours.map((n) => n.topic));
   const errors: string[] = [];
-  for (const topic of TOPICS) {
+  const checkouts = (await trackingConfig()).shopifyCheckouts;
+  const want: string[] = [...TOPICS, ...(checkouts ? CHECKOUT_TOPICS : [])];
+  // Switch turned off: stop Shopify sending checkouts at all.
+  if (!checkouts) for (const n of ours.filter((n) => (CHECKOUT_TOPICS as readonly string[]).includes(n.topic))) {
+    try { await shopifyGql(`mutation($id: ID!) { webhookSubscriptionDelete(id: $id) { userErrors { message } } }`, { id: n.id }); have.delete(n.topic); }
+    catch (e) { errors.push(`${n.topic} (remove): ${(e as Error).message}`); }
+  }
+  for (const topic of want) {
     if (have.has(topic)) continue;
     try {
       const r = await shopifyGql<{ webhookSubscriptionCreate: { userErrors: { message: string }[]; webhookSubscription: { id: string } | null } }>(
@@ -52,7 +61,7 @@ export async function ensureWebhooks(): Promise<WebhookState> {
       else errors.push(`${topic}: ${r.webhookSubscriptionCreate.userErrors.map((e) => e.message).join("; ")}`);
     } catch (e) { errors.push(`${topic}: ${(e as Error).message}`); }
   }
-  const state: WebhookState = { uri, topics: [...have].sort(), missing: TOPICS.filter((t) => !have.has(t)), errors, checkedAt: new Date().toISOString() };
+  const state: WebhookState = { uri, topics: [...have].sort(), missing: want.filter((t) => !have.has(t)), errors, checkedAt: new Date().toISOString() };
   await prisma.setting.upsert({ where: { key: "shopify_webhooks" }, create: { key: "shopify_webhooks", value: state }, update: { value: state } });
   return state;
 }

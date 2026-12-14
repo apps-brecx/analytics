@@ -7,6 +7,7 @@ import { attributeOrders } from "../jobs/attribution";
 import { indexOrders } from "../search-index";
 import { live } from "./state";
 import { latestVisitorBefore, linkVisitor, type Key } from "../identity";
+import { trackingConfig } from "../tracking-config";
 
 /** Unit costs are read once a minute, not once per order. */
 export async function costBook(): Promise<CostBook> {
@@ -59,12 +60,13 @@ export async function removeOrder(id: string) {
  * visitor before the order, found by email, marked visitorVia = "email_match".
  */
 export async function linkOrder(id: string, o: { visitorId: string | null; emailHash: string | null; customerId: string | null; processedAt: Date; channelKey: string }) {
+  if (!(await trackingConfig()).shopifyOrders) return; // "Shopify orders" switch on the Tracking page
   const keys: Key[] = [];
   if (o.emailHash) keys.push({ kind: "email", value: o.emailHash });
   if (o.customerId) keys.push({ kind: "customer", value: o.customerId });
   if (!keys.length) return;
   if (o.visitorId) { await linkVisitor(o.visitorId, keys); return; }
-  if (o.channelKey !== "online_store" || process.env.ORDER_EMAIL_MATCH === "off") return;
+  if (o.channelKey !== "online_store") return;
   const v = await latestVisitorBefore(keys, o.processedAt);
   if (v) await prisma.order.updateMany({ where: { id, visitorId: null }, data: { visitorId: v, visitorVia: "email_match" } });
 }
@@ -74,6 +76,7 @@ export async function linkOrder(id: string, o: { visitorId: string | null; email
  * pixel started through linkOrder, newest first, in batches, until done.
  */
 export async function backfillOrderLinks(budgetMs = 4 * 60_000) {
+  if (!(await trackingConfig()).shopifyOrders) return { skipped: "Shopify orders switch is off" };
   const st = await prisma.setting.findUnique({ where: { key: "identity_orders_backfill" } });
   const state = (st?.value as { done?: boolean; before?: string } | null) ?? {};
   if (state.done) return { skipped: "done" };

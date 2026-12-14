@@ -5,6 +5,7 @@ import { enqueueOrder } from "@/lib/live/queue";
 import { live } from "@/lib/live/state";
 import { checkoutIdentity, orderIdOf } from "@/lib/live/webhooks";
 import { hashEmail, hashPhone, linkVisitor } from "@/lib/identity";
+import { trackingConfig } from "@/lib/tracking-config";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -36,7 +37,7 @@ export async function POST(req: Request) {
   try { body = JSON.parse(raw); } catch { return new NextResponse("bad json", { status: 400 }); }
   if (topic.startsWith("checkouts/")) {
     const c = checkoutIdentity(body);
-    if (c.visitorId) void linkVisitor(c.visitorId, [
+    if (c.visitorId && (await trackingConfig()).shopifyCheckouts) void linkVisitor(c.visitorId, [
       c.email ? { kind: "email", value: hashEmail(c.email)! } : null,
       c.phone ? { kind: "phone", value: hashPhone(c.phone) ?? "" } : null,
       c.customerId ? { kind: "customer", value: c.customerId } : null,

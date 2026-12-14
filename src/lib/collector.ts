@@ -3,6 +3,7 @@ import { prisma } from "./db";
 import { classifyLanding, platformOf } from "./channels";
 import { EVENT_TYPES, STEP_OF, type IncomingBatch } from "./events";
 import { linkVisitor, sha256, type Key } from "./identity";
+import { trackingConfig } from "./tracking-config";
 
 const BOT = /(bot|crawl|spider|slurp|headless|lighthouse|pingdom|uptime|preview|facebookexternalhit|bingpreview|python|curl|wget|httpclient|phantom|selenium|puppeteer|playwright)/i;
 const ID = /^[A-Za-z0-9_-]{8,64}$/;
@@ -44,6 +45,8 @@ export function batchKeys(b: IncomingBatch): Key[] {
 export async function ingest(b: IncomingBatch, meta: { ua: string; country?: string | null; region?: string | null }) {
   const now = new Date();
   const ua = parseUa(meta.ua || b.ua);
+  // Shopify's browser id is used only while its switch on the Tracking page is on.
+  if (b.ck !== undefined && !(await trackingConfig()).shopifyBrowserId) b = { ...b, ck: undefined };
   // The Shopify pixel tells us which browser it is in Shopify's eyes. When our own cookie is gone
   // (its fallback id starts "ck"), carry on as the visitor that browser was last seen as.
   if (typeof b.ck === "string" && CLIENT.test(b.ck) && b.v.startsWith("ck")) {
@@ -53,7 +56,7 @@ export async function ingest(b: IncomingBatch, meta: { ua: string; country?: str
   }
   // A "link" message carries only identity (the Shopify pixel's browser id); it is not an event.
   if (b.e.every((e) => e.t === "link")) {
-    if (ua.isBot) return { accepted: 0 };
+    if (ua.isBot || !b.ck) return { accepted: 0 };
     await prisma.visitor.upsert({ where: { id: b.v }, create: { id: b.v, firstSeen: now, lastSeen: now }, update: {} });
     await linkVisitor(b.v, batchKeys(b));
     return { accepted: 0, linked: true };
