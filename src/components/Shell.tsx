@@ -48,14 +48,9 @@ export async function Shell({ path, sp, children }: { path: string; sp: SP; chil
       <div className="min-w-0 flex-1">
         {demo?.value === true && <div className="border-b border-[color-mix(in_srgb,var(--st-warn)_45%,var(--border))] bg-[color-mix(in_srgb,var(--st-warn)_10%,var(--surface-1))] px-6 py-1.5 text-xs">Sample data: these numbers are made up so the pages can be checked. They are replaced when the real Shopify sync runs.</div>}
         <div className="sticky top-0 z-30">
-          <div className="hdr-top">
-            <div className="min-w-0 max-w-[460px] flex-1"><GlobalSearch pages={NAV} /></div>
-            <div className="ml-auto flex shrink-0 items-center gap-2">
-              <span className="hidden sm:inline-flex">{synced}</span>
-            </div>
-          </div>
           <FilterBar preset={f.preset} range={f.range} compare={f.compare} compareRange={f.compareRange} today={f.today} model={f.model} window={f.window}
-            channels={f.allChannels} sets={sets} showAttribution={ATTR_PAGES.has(path)} />
+            channels={f.allChannels} sets={sets} showAttribution={ATTR_PAGES.has(path)}
+            lead={<div className="hdr-search"><GlobalSearch pages={NAV} compact /></div>} trail={<span className="hidden sm:inline-flex">{synced}</span>} />
         </div>
         {AUTO_REFRESH.has(path) && <AutoRefresh seconds={60} />}
         <main className="space-y-4 px-4 py-4 sm:px-6">{children}</main>

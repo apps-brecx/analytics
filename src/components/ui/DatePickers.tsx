@@ -86,11 +86,11 @@ export function DateRangePicker({ preset, range, today, go }: { preset: Preset; 
   };
   return (
     <>
-      <button ref={btn} type="button" className={`input ui-trigger ${open ? "open" : ""}`} aria-haspopup="dialog" aria-expanded={open} aria-label={`Date range: ${PRESET_LABELS[preset]}, ${fmtRange(range)}`} onClick={toggle}
+      <button ref={btn} type="button" className={`input ui-trigger ${open ? "open" : ""}`} aria-haspopup="dialog" aria-expanded={open} aria-label={`Date range: ${PRESET_LABELS[preset]}, ${fmtRange(range)}`} title={fmtRange(range)} onClick={toggle}
         onKeyDown={(e) => { if (e.key === "ArrowDown" && !open) { e.preventDefault(); toggle(); } }}>
         <CalendarIcon />
         {preset !== "custom" && <span className="font-medium">{PRESET_LABELS[preset]}</span>}
-        <span className={preset === "custom" ? "font-medium" : "muted hidden sm:inline"}>{fmtRange(range)}</span>
+        <span className={preset === "custom" ? "font-medium" : "muted hidden 2xl:inline"}>{fmtRange(range)}</span>
         <Chevron open={open} />
       </button>
       <Popover open={open} onClose={() => setOpen(false)} anchor={btn} label="Date range" className="ui-range-pop">
@@ -149,11 +149,11 @@ export function ComparePicker({ compare, compareRange, range, today, go }: { com
   return (
     <>
       <button ref={btn} type="button" className={`input ui-trigger ${open ? "open" : ""}`} aria-haspopup="dialog" aria-expanded={open}
-        aria-label={`Compare with: ${COMPARE_LABELS[compare]}${compareRange ? `, ${fmtRange(compareRange)}` : ""}`} onClick={toggle}
+        aria-label={`Compare with: ${COMPARE_LABELS[compare]}${compareRange ? `, ${fmtRange(compareRange)}` : ""}`} title={compareRange ? fmtRange(compareRange) : undefined} onClick={toggle}
         onKeyDown={(e) => { if (e.key === "ArrowDown" && !open) { e.preventDefault(); toggle(); } }}>
         <span className="muted">vs</span>
         {compare !== "custom" && <span className="font-medium">{COMPARE_LABELS[compare]}</span>}
-        {compareRange && <span className={compare === "custom" ? "font-medium" : "muted hidden sm:inline"}>{fmtRange(compareRange)}</span>}
+        {compareRange && <span className={compare === "custom" ? "font-medium" : "muted hidden 2xl:inline"}>{fmtRange(compareRange)}</span>}
         <Chevron open={open} />
       </button>
       <Popover open={open} onClose={() => setOpen(false)} anchor={btn} label="Compare with" className="ui-range-pop">
