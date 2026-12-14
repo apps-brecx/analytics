@@ -358,7 +358,8 @@ export async function checkConnections(): Promise<Connection[]> {
   };
   await t("Shopify", async () => {
     const c = await shopifyCreds();
-    if (!c.accessToken) return { ok: false, detail: "not connected" };
+    // Our app signs in with its client id + secret (no stored token), the same way the order sync does.
+    if (!c.accessToken && !(c.clientId && c.clientSecret)) return { ok: false, detail: "not connected" };
     const d = await shopifyGql<{ shop: { name: string }; currentAppInstallation: { accessScopes: { handle: string }[] } }>("{ shop { name } currentAppInstallation { accessScopes { handle } } }");
     const scopes = d.currentAppInstallation.accessScopes.map((s) => s.handle);
     const need = ["read_orders", "read_all_orders", "read_products", "read_reports"].filter((s) => !scopes.includes(s));
