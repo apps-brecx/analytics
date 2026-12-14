@@ -12,12 +12,12 @@ const DAY = 86_400_000;
 const n = (v: unknown) => (v == null ? 0 : Number(v));
 type Row = Record<string, unknown>;
 
-const ORDER_LIST = { id: true, name: true, processedAt: true, channelName: true, units: true, netSales: true, totalSales: true, cancelledAt: true, returns: true, isFirstOrder: true, cogs: true, shippingCost: true, paymentFees: true, shippingCharged: true } as const;
+const ORDER_LIST = { id: true, name: true, processedAt: true, channelName: true, units: true, netSales: true, totalSales: true, cancelledAt: true, returns: true, isFirstOrder: true, cogs: true, shippingCost: true, paymentFees: true, channelFees: true, shippingCharged: true } as const;
 export type OrderListRow = Prisma.OrderGetPayload<{ select: typeof ORDER_LIST }>;
 
 /** What is left of an order after the costs that belong to that one order. Ad spend and overheads are not per-order. */
-export function orderProfit(o: { netSales: unknown; shippingCharged: unknown; cogs: unknown; shippingCost: unknown; paymentFees: unknown }) {
-  return n(o.netSales) + n(o.shippingCharged) - n(o.cogs) - n(o.shippingCost) - n(o.paymentFees);
+export function orderProfit(o: { netSales: unknown; shippingCharged: unknown; cogs: unknown; shippingCost: unknown; paymentFees: unknown; channelFees?: unknown }) {
+  return n(o.netSales) + n(o.shippingCharged) - n(o.cogs) - n(o.shippingCost) - n(o.paymentFees) - n(o.channelFees);
 }
 
 /** Every browser known to belong to the same shopper as this visitor id (joined by email fingerprint). */
@@ -181,7 +181,7 @@ export async function customerDetail(id: string, model: string, window: number) 
     prisma.order.findMany({ where: { customerId: id }, orderBy: { processedAt: "desc" }, take: 100, select: { ...ORDER_LIST, discountCodes: true, visitorId: true, country: true, province: true, test: true } }),
     prisma.$queryRaw<Row[]>`
       SELECT COUNT(*)::int orders, COALESCE(SUM("netSales"), 0)::float8 net, COALESCE(SUM(returns), 0)::float8 returns, COALESCE(SUM(discounts), 0)::float8 discounts, COALESCE(SUM(units), 0)::int units,
-             COALESCE(SUM("netSales" + "shippingCharged" - COALESCE(cogs, 0) - COALESCE("shippingCost", 0) - COALESCE("paymentFees", 0)), 0)::float8 profit,
+             COALESCE(SUM("netSales" + "shippingCharged" - COALESCE(cogs, 0) - COALESCE("shippingCost", 0) - COALESCE("paymentFees", 0) - COALESCE("channelFees", 0)), 0)::float8 profit,
              MIN("processedAt") first, MAX("processedAt") last
         FROM "Order" WHERE "customerId" = ${id} AND "cancelledAt" IS NULL AND NOT test`,
     prisma.$queryRaw<Row[]>`

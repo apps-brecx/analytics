@@ -257,7 +257,7 @@ function BlockBody({ b, p, byKey, editing, onDay }: { b: Block; p: Props; byKey:
       if (!d) return null;
       const card = <Card def={d} value={val(d.key)} prev={pv(d.key)} series={p.daily.series[d.key]} target={p.targets[d.key]} />;
       return editing ? <div className="hb-tile">{card}</div>
-        : <Link href={metricHref(d, p.keep)} className="hb-tile" title={`${d.formula}\n\nClick to open ${metricPageName(d)}`}>{card}</Link>;
+        : <Link href={metricHref(d, p.keep)} className="hb-tile" title={`Open ${metricPageName(d)}`}>{card}</Link>;
     }
     case "chart": {
       const defs = b.metrics.map((k) => byKey.get(k)).filter((d): d is CardDef => Boolean(d));

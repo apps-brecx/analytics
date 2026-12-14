@@ -8,6 +8,7 @@ import { addDayKey, todayKey } from "@/lib/tz";
 import { channelLabel } from "@/lib/channels";
 import { fmt } from "@/lib/format";
 import { ask, runNow, setAnomalyStatus } from "../actions/insights";
+import { InfoTip } from "@/components/ui/InfoTip";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -94,7 +95,7 @@ export default async function Insights({ searchParams }: { searchParams: SP }) {
       <section className="card overflow-x-auto p-4">
         <h2 className="section">Alerts, last 14 days</h2>
         <table className="data">
-          <thead><tr><th>Date</th><th>Metric</th><th>Segment</th><th className="num">Actual</th><th className="num">Expected</th><th className="num">Deviation</th><th>Likely cause</th><th /></tr></thead>
+          <thead><tr><th>Date</th><th>Metric</th><th>Segment</th><th className="num">Actual</th><th className="num">Expected<InfoTip label="Expected" text="The middle value (median) of the same number over the 28 days before." /></th><th className="num">Deviation<InfoTip label="Deviation" text="How unusual the day was: the gap between actual and expected, measured in typical day-to-day swings over those 28 days (σ). The swing is never taken as less than 5% of the expected value, so tiny moves on a flat number don't raise alerts." /></th><th>Likely cause</th><th /></tr></thead>
           <tbody>
             {anomalies.map((a) => {
               const ev = (a.evidence ?? {}) as { label?: string; good?: boolean };

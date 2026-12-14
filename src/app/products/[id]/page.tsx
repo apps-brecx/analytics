@@ -9,6 +9,7 @@ import { getFilters, qs } from "@/lib/filters";
 import { fmt } from "@/lib/format";
 import { productDetail, type ProductKey } from "@/lib/records";
 import { dateShort, orderHref, productHref, usd } from "@/lib/search";
+import { InfoTip } from "@/components/ui/InfoTip";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -46,16 +47,16 @@ export default async function ProductPage({ params, searchParams }: { params: { 
       </div>
 
       <section className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        <Tile label="Units sold" value={fmt(t.units, "int")} sub={`in ${fmt(t.orders, "int")} orders`} />
-        <Tile label="Revenue" value={fmt(t.revenue, "money")} sub={t.discounts ? `after ${usd(t.discounts)} discounts` : "after line discounts"} />
-        <Tile label="Gross profit" value={t.cogs ? fmt(gp, "money") : "–"} sub={t.uncosted ? `${t.uncosted} sold lines have no cost` : `product cost ${fmt(t.cogs, "money")}`} status={t.uncosted ? "warn" : null} statusLabel="Cost missing" />
-        <Tile label="Margin" value={t.cogs ? fmt(rate(gp, t.revenue), "pct") : "–"} sub={t.units && t.cogs ? `${usd(gp / t.units)} profit per unit` : undefined} />
-        <Tile label="New-customer orders" value={fmt(rate(t.newOrders, t.orders), "pct")} sub={`${fmt(t.newOrders, "int")} first orders`} />
-        <Tile label={stock == null ? "Product page views" : "In stock"} value={stock == null ? fmt(d.web.views, "int") : fmt(stock, "int")} sub={d.web.views ? `${fmt(d.web.views, "int")} views, ${fmt(rate(d.web.atc, d.web.views), "pct")} added to cart` : stock != null && t.units ? `${Math.round(stock / Math.max(t.units / d.series.length, 0.01)).toLocaleString()} days at this pace` : undefined} />
+        <Tile label="Units sold" info="productUnits" value={fmt(t.units, "int")} sub={`in ${fmt(t.orders, "int")} orders`} />
+        <Tile label="Revenue" info="productRevenue" value={fmt(t.revenue, "money")} sub={t.discounts ? `after ${usd(t.discounts)} discounts` : "after line discounts"} />
+        <Tile label="Gross profit" info="productGrossProfit" value={t.cogs ? fmt(gp, "money") : "–"} sub={t.uncosted ? `${t.uncosted} sold lines have no cost` : `product cost ${fmt(t.cogs, "money")}`} status={t.uncosted ? "warn" : null} statusLabel="Cost missing" />
+        <Tile label="Margin" info="productRecMargin" value={t.cogs ? fmt(rate(gp, t.revenue), "pct") : "–"} sub={t.units && t.cogs ? `${usd(gp / t.units)} profit per unit` : undefined} />
+        <Tile label="New-customer orders" info="productNewOrders" value={fmt(rate(t.newOrders, t.orders), "pct")} sub={`${fmt(t.newOrders, "int")} first orders`} />
+        <Tile label={stock == null ? "Product page views" : "In stock"} info={stock == null ? "productViews" : "stock"} value={stock == null ? fmt(d.web.views, "int") : fmt(stock, "int")} sub={d.web.views ? `${fmt(d.web.views, "int")} views, ${fmt(rate(d.web.atc, d.web.views), "pct")} added to cart` : stock != null && t.units ? `${Math.round(stock / Math.max(t.units / d.series.length, 0.01)).toLocaleString()} days at this pace` : undefined} />
       </section>
 
       <section className="card p-4">
-        <div className="mb-2 flex items-baseline justify-between"><h2 className="section">Revenue by day</h2><span className="muted text-xs">All time: {fmt(life.units, "int")} units, {fmt(life.revenue, "money")}{life.first ? `, first sold ${dateShort(life.first)}` : ""}</span></div>
+        <div className="mb-2 flex items-baseline justify-between"><h2 className="section">Revenue by day<InfoTip term="productRevenue" /></h2><span className="muted text-xs">All time: {fmt(life.units, "int")} units, {fmt(life.revenue, "money")}{life.first ? `, first sold ${dateShort(life.first)}` : ""}</span></div>
         <TrendChart data={d.series} series={[{ key: "revenue", label: "Revenue", color: "var(--series-1)" }]} height={220} />
       </section>
 

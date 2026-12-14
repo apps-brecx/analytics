@@ -4,6 +4,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "./db";
 import { daysBetween, eachDay, STORE_TZ, utcBounds, type Range } from "./tz";
 import { HUMAN } from "./site/common";
+import { isTerm, termText } from "./glossary";
 
 export type Fmt = "money" | "int" | "pct" | "ratio" | "num" | "duration";
 export type CardDef = { key: string; label: string; fmt: Fmt; good: "up" | "down" | "neutral"; formula: string; section: string };
@@ -16,7 +17,7 @@ const div = (a: number, b: number) => (b ? a / b : 0);
 export type StoreAgg = {
   orders: number; paidOrders: number; units: number; grossSales: number; discounts: number; returns: number; netSales: number;
   shippingCharged: number; taxes: number; totalSales: number; cogs: number; uncostedOrders: number; uncostedSales: number;
-  shippingCost: number; carrierAdjustment: number; paymentFees: number; newCustomers: number; returningCustomers: number;
+  shippingCost: number; carrierAdjustment: number; paymentFees: number; channelFees: number; newCustomers: number; returningCustomers: number;
   newRevenue: number; returningRevenue: number; refundedOrders: number; cancelled: number; customers: number;
 };
 
@@ -50,6 +51,7 @@ export async function storeAgg(r: Range, channels: string[]): Promise<StoreAgg> 
              COALESCE(SUM(COALESCE("shippingCost",0) + COALESCE(a.amount,0)) FILTER (WHERE "cancelledAt" IS NULL),0) "shippingCost",
              COALESCE(SUM(a.amount) FILTER (WHERE "cancelledAt" IS NULL),0) "carrierAdjustment",
              COALESCE(SUM("paymentFees") FILTER (WHERE "cancelledAt" IS NULL),0) "paymentFees",
+             COALESCE(SUM("channelFees") FILTER (WHERE "cancelledAt" IS NULL),0) "channelFees",
              COUNT(DISTINCT "customerId") FILTER (WHERE "isFirstOrder")::int "newCustomers",
              COUNT(DISTINCT "customerId") FILTER (WHERE NOT "isFirstOrder")::int "returningCustomers",
              COUNT(DISTINCT "customerId")::int customers,
@@ -73,9 +75,10 @@ export async function dailyStore(r: Range, channels: string[]) {
         FROM "SaleEntry" e JOIN "Order" o ON o.id = e."orderId"
        WHERE NOT o.test AND e."happenedAt" >= ${b.gte} AND e."happenedAt" < ${b.lt} ${ch}
        GROUP BY 1`,
-    prisma.$queryRaw<{ day: string; cogs: unknown; ship: unknown; fees: unknown; newc: number; paid: number }[]>`
+    prisma.$queryRaw<{ day: string; cogs: unknown; ship: unknown; fees: unknown; mfees: unknown; newc: number; paid: number }[]>`
       SELECT ${day(Prisma.sql`o."processedAt"`)} AS day, SUM(COALESCE(cogs,0)) FILTER (WHERE "cancelledAt" IS NULL) cogs,
              SUM(COALESCE("shippingCost",0) + COALESCE(a.amount,0)) FILTER (WHERE "cancelledAt" IS NULL) ship, SUM(COALESCE("paymentFees",0)) FILTER (WHERE "cancelledAt" IS NULL) fees,
+             SUM(COALESCE("channelFees",0)) FILTER (WHERE "cancelledAt" IS NULL) mfees,
              COUNT(*) FILTER (WHERE "isFirstOrder")::int newc, COUNT(*) FILTER (WHERE "totalSales" > 0)::int paid
         FROM "Order" o LEFT JOIN "ShippingAdjustment" a ON a."orderId" = o.id
        WHERE NOT test AND "processedAt" >= ${b.gte} AND "processedAt" < ${b.lt} ${ch}
@@ -84,7 +87,7 @@ export async function dailyStore(r: Range, channels: string[]) {
   const s = new Map(sales.map((x) => [x.day, x])), c = new Map(costs.map((x) => [x.day, x]));
   return eachDay(r.from, r.to).map((d) => {
     const x = s.get(d), y = c.get(d);
-    return { day: d, orders: x?.orders ?? 0, netSales: n(x?.net), totalSales: n(x?.total), shippingCharged: n(x?.shipch), cogs: n(y?.cogs), shippingCost: n(y?.ship), paymentFees: n(y?.fees), newCustomers: y?.newc ?? 0, paidOrders: y?.paid ?? 0 };
+    return { day: d, orders: x?.orders ?? 0, netSales: n(x?.net), totalSales: n(x?.total), shippingCharged: n(x?.shipch), cogs: n(y?.cogs), shippingCost: n(y?.ship), paymentFees: n(y?.fees), channelFees: n(y?.mfees), newCustomers: y?.newc ?? 0, paidOrders: y?.paid ?? 0 };
   });
 }
 
@@ -200,7 +203,7 @@ export async function computeTotals(r: Range, channels: string[]): Promise<Total
   const spend = ads.reduce((a, x) => a + x.spend, 0);
   const byP = (p: string) => ads.find((x) => x.platform === p) ?? { spend: 0, impressions: 0, clicks: 0, platPurchases: 0, platValue: 0 };
   const grossProfit = s.netSales + s.shippingCharged - s.cogs;
-  const cmBeforeAds = grossProfit - s.shippingCost - s.paymentFees;
+  const cmBeforeAds = grossProfit - s.shippingCost - s.paymentFees - s.channelFees;
   const contribution = cmBeforeAds - spend;
   const netProfit = contribution - exp.total;
   // Every order has credits (our pixel's visits, else Shopify's record of the visit), so our model
@@ -214,7 +217,7 @@ export async function computeTotals(r: Range, channels: string[]): Promise<Total
     profitPerOrder: div(netProfit, s.orders),
     mer: div(s.netSales, spend), cac: div(spend, s.customers), ncac: div(spend, s.newCustomers), ncroas: div(s.newRevenue, spend),
     breakEvenRoas: cmBeforeAds > 0 ? div(s.netSales, cmBeforeAds) : 0,
-    poas: div(grossProfit - s.shippingCost - s.paymentFees, spend),
+    poas: div(cmBeforeAds, spend),
     refundRate: div(s.returns, s.grossSales), costCoverage: 1 - div(s.uncostedSales, s.netSales),
     returningRate: div(s.returningCustomers, s.customers),
     ...web,
@@ -235,75 +238,79 @@ export async function computeTotals(r: Range, channels: string[]): Promise<Total
   return t;
 }
 
-export const CARDS: CardDef[] = [
+// Wording for every card lives in lib/glossary.ts, so a number reads the same here, in its info icon and on other pages.
+const CARD_LIST: Omit<CardDef, "formula">[] = [
   // Store
-  { section: "Store", key: "totalSales", label: "Total sales", fmt: "money", good: "up", formula: "Net sales + shipping charged + taxes in the selected channels, counted on the day each sale or refund happened: the same figure as Shopify's sales reports" },
-  { section: "Store", key: "netSales", label: "Net sales", fmt: "money", good: "up", formula: "Gross sales - discounts - returns, from Shopify's own sales ledger (gift cards are not sales)" },
-  { section: "Store", key: "grossSales", label: "Gross sales", fmt: "money", good: "up", formula: "Line price x quantity, before discounts" },
-  { section: "Store", key: "orders", label: "Orders", fmt: "int", good: "up", formula: "Orders placed in the period that sold at least one product, as Shopify counts them (a later cancellation shows under Returns)" },
-  { section: "Store", key: "aov", label: "AOV", fmt: "money", good: "up", formula: "Net sales / orders with a value above $0" },
-  { section: "Store", key: "units", label: "Units sold", fmt: "int", good: "up", formula: "Sum of line quantities" },
-  { section: "Store", key: "newCustomers", label: "New customers", fmt: "int", good: "up", formula: "Customers whose first order is in the period" },
-  { section: "Store", key: "returningCustomers", label: "Returning customers", fmt: "int", good: "up", formula: "Customers with an earlier order who ordered again in the period" },
-  { section: "Store", key: "newRevenue", label: "New-customer revenue", fmt: "money", good: "up", formula: "Net sales from first orders" },
-  { section: "Store", key: "returningRevenue", label: "Returning revenue", fmt: "money", good: "up", formula: "Net sales from repeat orders" },
-  { section: "Store", key: "discounts", label: "Discounts", fmt: "money", good: "down", formula: "Product discounts on lines (free-shipping discounts are taken off shipping charged)" },
-  { section: "Store", key: "returns", label: "Returns", fmt: "money", good: "down", formula: "Returned products and refund adjustments, on the day of the refund" },
-  { section: "Store", key: "refundRate", label: "Refund rate", fmt: "pct", good: "down", formula: "Returns / gross sales" },
-  { section: "Store", key: "shippingCharged", label: "Shipping charged", fmt: "money", good: "neutral", formula: "Shipping paid by customers, after free-shipping discounts and shipping refunds" },
-  { section: "Store", key: "taxes", label: "Taxes", fmt: "money", good: "neutral", formula: "Collected taxes (not counted in profit)" },
+  { section: "Store", key: "totalSales", label: "Total sales", fmt: "money", good: "up" },
+  { section: "Store", key: "netSales", label: "Net sales", fmt: "money", good: "up" },
+  { section: "Store", key: "grossSales", label: "Gross sales", fmt: "money", good: "up" },
+  { section: "Store", key: "orders", label: "Orders", fmt: "int", good: "up" },
+  { section: "Store", key: "aov", label: "AOV", fmt: "money", good: "up" },
+  { section: "Store", key: "units", label: "Units sold", fmt: "int", good: "up" },
+  { section: "Store", key: "newCustomers", label: "New customers", fmt: "int", good: "up" },
+  { section: "Store", key: "returningCustomers", label: "Returning customers", fmt: "int", good: "up" },
+  { section: "Store", key: "newRevenue", label: "New-customer revenue", fmt: "money", good: "up" },
+  { section: "Store", key: "returningRevenue", label: "Returning revenue", fmt: "money", good: "up" },
+  { section: "Store", key: "discounts", label: "Discounts", fmt: "money", good: "down" },
+  { section: "Store", key: "returns", label: "Returns", fmt: "money", good: "down" },
+  { section: "Store", key: "refundRate", label: "Refund rate", fmt: "pct", good: "down" },
+  { section: "Store", key: "shippingCharged", label: "Shipping charged", fmt: "money", good: "neutral" },
+  { section: "Store", key: "taxes", label: "Taxes", fmt: "money", good: "neutral" },
   // Profit
-  { section: "Profit", key: "cogs", label: "COGS", fmt: "money", good: "down", formula: "Unit cost x quantity, cost in effect on the order date (Inventory Hub); cancelled orders carry no cost" },
-  { section: "Profit", key: "grossProfit", label: "Gross profit", fmt: "money", good: "up", formula: "Net sales + shipping charged - COGS" },
-  { section: "Profit", key: "grossMargin", label: "Gross margin", fmt: "pct", good: "up", formula: "Gross profit / (net sales + shipping charged)" },
-  { section: "Profit", key: "shippingCost", label: "Shipping cost", fmt: "money", good: "down", formula: "Price paid for each label, read from Veeqo (where Veeqo has none, Inventory Hub's figure, else the shipping rule), plus each order's share of what UPS, Amazon Shipping and USPS billed above or below those label prices that month, from the carrier invoices in FBM" },
-  { section: "Profit", key: "paymentFees", label: "Payment fees", fmt: "money", good: "down", formula: "Shopify Payments fees, else the gateway rule" },
-  { section: "Profit", key: "adSpend", label: "Ad spend", fmt: "money", good: "neutral", formula: "Meta + Google Ads + TikTok + manual spend" },
-  { section: "Profit", key: "contribution", label: "Contribution margin", fmt: "money", good: "up", formula: "Gross profit - shipping cost - payment fees - ad spend" },
-  { section: "Profit", key: "expenses", label: "Custom expenses", fmt: "money", good: "down", formula: "Fixed monthly costs spread by day, one-time costs, % of revenue, per order and per item" },
-  { section: "Profit", key: "netProfit", label: "Net profit", fmt: "money", good: "up", formula: "Contribution margin - custom expenses" },
-  { section: "Profit", key: "netMargin", label: "Net margin", fmt: "pct", good: "up", formula: "Net profit / net sales" },
-  { section: "Profit", key: "profitPerOrder", label: "Profit per order", fmt: "money", good: "up", formula: "Net profit / orders" },
-  { section: "Profit", key: "costCoverage", label: "COGS coverage", fmt: "pct", good: "up", formula: "Share of net sales whose lines all have a unit cost" },
+  { section: "Profit", key: "cogs", label: "COGS", fmt: "money", good: "down" },
+  { section: "Profit", key: "grossProfit", label: "Gross profit", fmt: "money", good: "up" },
+  { section: "Profit", key: "grossMargin", label: "Gross margin", fmt: "pct", good: "up" },
+  { section: "Profit", key: "shippingCost", label: "Shipping cost", fmt: "money", good: "down" },
+  { section: "Profit", key: "paymentFees", label: "Payment fees", fmt: "money", good: "down" },
+  { section: "Profit", key: "channelFees", label: "Marketplace fees", fmt: "money", good: "down" },
+  { section: "Profit", key: "adSpend", label: "Ad spend", fmt: "money", good: "neutral" },
+  { section: "Profit", key: "contribution", label: "Contribution margin", fmt: "money", good: "up" },
+  { section: "Profit", key: "expenses", label: "Custom expenses", fmt: "money", good: "down" },
+  { section: "Profit", key: "netProfit", label: "Net profit", fmt: "money", good: "up" },
+  { section: "Profit", key: "netMargin", label: "Net margin", fmt: "pct", good: "up" },
+  { section: "Profit", key: "profitPerOrder", label: "Profit per order", fmt: "money", good: "up" },
+  { section: "Profit", key: "costCoverage", label: "COGS coverage", fmt: "pct", good: "up" },
   // Marketing
-  { section: "Marketing", key: "mer", label: "MER", fmt: "ratio", good: "up", formula: "Net sales (selected channels) / total ad spend" },
-  { section: "Marketing", key: "ncroas", label: "New-customer ROAS", fmt: "ratio", good: "up", formula: "New-customer revenue / ad spend" },
-  { section: "Marketing", key: "cac", label: "CAC", fmt: "money", good: "down", formula: "Ad spend / customers who ordered" },
-  { section: "Marketing", key: "ncac", label: "New-customer CAC", fmt: "money", good: "down", formula: "Ad spend / new customers" },
-  { section: "Marketing", key: "poas", label: "POAS", fmt: "ratio", good: "up", formula: "(Gross profit - shipping cost - payment fees) / ad spend" },
-  { section: "Marketing", key: "breakEvenRoas", label: "Break-even ROAS", fmt: "ratio", good: "down", formula: "1 / contribution margin % before ads" },
+  { section: "Marketing", key: "mer", label: "MER", fmt: "ratio", good: "up" },
+  { section: "Marketing", key: "ncroas", label: "New-customer ROAS", fmt: "ratio", good: "up" },
+  { section: "Marketing", key: "cac", label: "CAC", fmt: "money", good: "down" },
+  { section: "Marketing", key: "ncac", label: "New-customer CAC", fmt: "money", good: "down" },
+  { section: "Marketing", key: "poas", label: "POAS", fmt: "ratio", good: "up" },
+  { section: "Marketing", key: "breakEvenRoas", label: "Break-even ROAS", fmt: "ratio", good: "down" },
   // Platforms
   ...(["meta", "google", "tiktok"] as const).flatMap((p) => {
     const L = { meta: "Meta", google: "Google Ads", tiktok: "TikTok" }[p];
     return [
-      { section: L, key: `${p}Spend`, label: `${L} spend`, fmt: "money" as Fmt, good: "neutral" as const, formula: `Spend reported by ${L}` },
-      { section: L, key: `${p}Roas`, label: `${L} ROAS (our model)`, fmt: "ratio" as Fmt, good: "up" as const, formula: `Revenue our House model credits to ${L} ads / ${L} spend. Refreshed every hour.` },
-      { section: L, key: `${p}Revenue`, label: `${L} revenue (our model)`, fmt: "money" as Fmt, good: "up" as const, formula: `Revenue our House model credits to ${L} ads, from real orders matched to tracked visits` },
-      { section: L, key: `${p}PlatRoas`, label: `${L} ROAS (platform-reported)`, fmt: "ratio" as Fmt, good: "up" as const, formula: `${L}'s own purchase value / spend. Platforms double count; compare with House on the Attribution page.` },
-      { section: L, key: `${p}PlatRevenue`, label: `${L} revenue (platform-reported)`, fmt: "money" as Fmt, good: "up" as const, formula: `Purchase value ${L} reports for its ads` },
-      { section: L, key: `${p}Cpm`, label: `${L} CPM`, fmt: "money" as Fmt, good: "down" as const, formula: "Spend / impressions x 1,000" },
-      { section: L, key: `${p}Ctr`, label: `${L} CTR`, fmt: "pct" as Fmt, good: "up" as const, formula: "Link clicks / impressions" },
-      { section: L, key: `${p}Cpc`, label: `${L} CPC`, fmt: "money" as Fmt, good: "down" as const, formula: "Spend / link clicks" },
+      { section: L, key: `${p}Spend`, label: `${L} spend`, fmt: "money" as Fmt, good: "neutral" as const },
+      { section: L, key: `${p}Roas`, label: `${L} ROAS (our model)`, fmt: "ratio" as Fmt, good: "up" as const },
+      { section: L, key: `${p}Revenue`, label: `${L} revenue (our model)`, fmt: "money" as Fmt, good: "up" as const },
+      { section: L, key: `${p}PlatRoas`, label: `${L} ROAS (platform-reported)`, fmt: "ratio" as Fmt, good: "up" as const },
+      { section: L, key: `${p}PlatRevenue`, label: `${L} revenue (platform-reported)`, fmt: "money" as Fmt, good: "up" as const },
+      { section: L, key: `${p}Cpm`, label: `${L} CPM`, fmt: "money" as Fmt, good: "down" as const },
+      { section: L, key: `${p}Ctr`, label: `${L} CTR`, fmt: "pct" as Fmt, good: "up" as const },
+      { section: L, key: `${p}Cpc`, label: `${L} CPC`, fmt: "money" as Fmt, good: "down" as const },
     ];
   }),
   // Website
-  { section: "Website", key: "visitors", label: "Visitors", fmt: "int", good: "up", formula: "Unique visitors seen by our pixel, real people only (known bots and one-page scraper visits removed)" },
-  { section: "Website", key: "newVisitors", label: "New visitors", fmt: "int", good: "up", formula: "Visitors first seen in the period" },
-  { section: "Website", key: "sessions", label: "Sessions", fmt: "int", good: "up", formula: "Visits; a new session starts after 30 minutes idle or a new campaign" },
-  { section: "Website", key: "buyers", label: "Buyers", fmt: "int", good: "up", formula: "Visitors with a purchase" },
-  { section: "Website", key: "visitorToBuyer", label: "Visitor to buyer", fmt: "pct", good: "up", formula: "Buyers / visitors" },
-  { section: "Website", key: "sessionCvr", label: "Session conversion", fmt: "pct", good: "up", formula: "Sessions with a purchase / sessions" },
-  { section: "Website", key: "atcRate", label: "Add-to-cart rate", fmt: "pct", good: "up", formula: "Sessions with an add to cart / sessions" },
-  { section: "Website", key: "checkoutRate", label: "Checkout start rate", fmt: "pct", good: "up", formula: "Sessions that started checkout / sessions" },
-  { section: "Website", key: "checkoutCompletion", label: "Checkout completion", fmt: "pct", good: "up", formula: "Purchases / checkouts started" },
-  { section: "Website", key: "bounceRate", label: "Bounce rate", fmt: "pct", good: "down", formula: "Single-page sessions under 10 seconds / sessions" },
-  { section: "Website", key: "pagesPerSession", label: "Pages per session", fmt: "num", good: "up", formula: "Page views / sessions" },
-  { section: "Website", key: "avgEngagedSec", label: "Avg engaged time", fmt: "duration", good: "up", formula: "Time the tab was visible and active, per session" },
+  { section: "Website", key: "visitors", label: "Visitors", fmt: "int", good: "up" },
+  { section: "Website", key: "newVisitors", label: "New visitors", fmt: "int", good: "up" },
+  { section: "Website", key: "sessions", label: "Sessions", fmt: "int", good: "up" },
+  { section: "Website", key: "buyers", label: "Buyers", fmt: "int", good: "up" },
+  { section: "Website", key: "visitorToBuyer", label: "Visitor to buyer", fmt: "pct", good: "up" },
+  { section: "Website", key: "sessionCvr", label: "Session conversion", fmt: "pct", good: "up" },
+  { section: "Website", key: "atcRate", label: "Add-to-cart rate", fmt: "pct", good: "up" },
+  { section: "Website", key: "checkoutRate", label: "Checkout start rate", fmt: "pct", good: "up" },
+  { section: "Website", key: "checkoutCompletion", label: "Checkout completion", fmt: "pct", good: "up" },
+  { section: "Website", key: "bounceRate", label: "Bounce rate", fmt: "pct", good: "down" },
+  { section: "Website", key: "pagesPerSession", label: "Pages per session", fmt: "num", good: "up" },
+  { section: "Website", key: "avgEngagedSec", label: "Avg engaged time", fmt: "duration", good: "up" },
   // Email & SMS
-  { section: "Email & SMS", key: "emailRevenue", label: "Email revenue (Klaviyo-reported)", fmt: "money", good: "up", formula: "Revenue Klaviyo attributes to email (opens count, so it over-claims)" },
-  { section: "Email & SMS", key: "smsRevenue", label: "SMS revenue (Klaviyo-reported)", fmt: "money", good: "up", formula: "Revenue Klaviyo attributes to SMS" },
-  { section: "Email & SMS", key: "emailClicks", label: "Email clicks", fmt: "int", good: "up", formula: "Clicks on emails" },
-  { section: "Email & SMS", key: "emailRecipients", label: "Emails delivered", fmt: "int", good: "neutral", formula: "Recipients of campaigns and flows" },
+  { section: "Email & SMS", key: "emailRevenue", label: "Email revenue (Klaviyo-reported)", fmt: "money", good: "up" },
+  { section: "Email & SMS", key: "smsRevenue", label: "SMS revenue (Klaviyo-reported)", fmt: "money", good: "up" },
+  { section: "Email & SMS", key: "emailClicks", label: "Email clicks", fmt: "int", good: "up" },
+  { section: "Email & SMS", key: "emailRecipients", label: "Emails delivered", fmt: "int", good: "neutral" },
 ];
+
+export const CARDS: CardDef[] = CARD_LIST.map((c) => ({ ...c, formula: isTerm(c.key) ? termText(c.key) : c.label }));
 
 export const SECTIONS = ["Store", "Profit", "Marketing", "Meta", "Google Ads", "TikTok", "Website", "Email & SMS"];

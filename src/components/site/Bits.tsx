@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { qs, type Filters } from "@/lib/filters";
 import type { Device } from "@/lib/site/common";
+import type { TermKey } from "@/lib/glossary";
+import { InfoTip } from "@/components/ui/InfoTip";
 
 export const SITE_TABS: [string, string][] = [
   ["/site", "Overview"], ["/site/sessions", "Recordings"], ["/site/visitors", "Visitors"], ["/site/heatmaps", "Heat maps"],
@@ -29,13 +31,19 @@ export function SiteTabs({ f, active, device, keep = {}, showDevice = true }: { 
 export type Status = "good" | "warn" | "bad" | null;
 const STATUS = { good: { c: "var(--st-good)", i: "●", l: "Healthy" }, warn: { c: "var(--st-warn)", i: "▲", l: "Watch" }, bad: { c: "var(--st-critical)", i: "■", l: "Problem" } };
 
-/** A headline number with a status badge (icon + word, never colour alone) and a day-by-day sparkline. */
-export function Tile({ label, value, sub, status, series, href, statusLabel }: { label: string; value: string; sub?: string; status?: Status; series?: number[]; href?: string; statusLabel?: string }) {
+/**
+ * A headline number with a status badge (icon + word, never colour alone) and a day-by-day sparkline.
+ * `info` adds an info icon (a glossary key, or `infoText` for a one-off). With `href` the whole tile is a link;
+ * the link sits underneath so the info icon stays its own button.
+ */
+export function Tile({ label, value, sub, status, series, href, statusLabel, info, infoText, infoExtra }: { label: string; value: string; sub?: string; status?: Status; series?: number[]; href?: string; statusLabel?: string; info?: TermKey; infoText?: React.ReactNode; infoExtra?: React.ReactNode }) {
   const st = status ? STATUS[status] : null;
-  const body = (
-    <div className="card flex h-full flex-col gap-0.5 px-3.5 py-2.5">
-      <div className="flex items-center justify-between gap-2">
-        <span className="muted text-xs">{label}</span>
+  return (
+    <div className={`card relative flex h-full flex-col gap-0.5 px-3.5 py-2.5 ${href ? "tile-link" : ""} ${info || infoText ? "has-corner" : ""}`}>
+      {href && <Link href={href} className="absolute inset-0" aria-label={`${label}: ${value}`} />}
+      {(info || infoText) && <InfoTip corner term={info} text={infoText} label={info ? undefined : label} extra={infoExtra} />}
+      <div className="corner-gap flex items-center justify-between gap-2">
+        <span className="muted truncate text-xs">{label}</span>
         {st && <span className="inline-flex items-center gap-1 text-xs font-semibold" style={{ color: st.c }}><span style={{ fontSize: 8 }} aria-hidden>{st.i}</span>{statusLabel ?? st.l}</span>}
       </div>
       <div className="text-[22px] font-semibold leading-tight tracking-[-0.01em] tabular-nums">{value}</div>
@@ -45,7 +53,6 @@ export function Tile({ label, value, sub, status, series, href, statusLabel }: {
       </div>
     </div>
   );
-  return href ? <Link href={href} className="block h-full">{body}</Link> : body;
 }
 
 export function Spark({ values, w = 84, h = 26, color = "var(--series-1)" }: { values: number[]; w?: number; h?: number; color?: string }) {

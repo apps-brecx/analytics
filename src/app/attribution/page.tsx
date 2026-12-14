@@ -10,6 +10,7 @@ import { Tip } from "@/components/ui/Tip";
 import { channelLabel } from "@/lib/channels";
 import { surveyChannel } from "@/lib/survey";
 import { fmt } from "@/lib/format";
+import { InfoTip } from "@/components/ui/InfoTip";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -59,11 +60,11 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
       </nav>
 
       <section className="kpis grid-cols-2 md:grid-cols-5">
-        <Stat label="Spend" v={fmt(tot.spend, "money")} />
-        <Stat label="Revenue credited" v={fmt(tot.revenue, "money")} />
-        <Stat label="Blended ROAS" v={tot.spend ? fmt(tot.revenue / tot.spend, "ratio") : "–"} />
-        <Stat label="Orders credited" v={fmt(tot.orders, "int")} />
-        <Stat label="Platforms claim" v={tot.platValue ? fmt(tot.platValue, "money") : "–"} hint={tot.platValue && tot.revenue ? `${fmt(tot.platValue / tot.revenue, "ratio")} what we credit` : undefined} />
+        <Stat label="Spend" v={fmt(tot.spend, "money")} info="attrSpend" />
+        <Stat label="Revenue credited" v={fmt(tot.revenue, "money")} info="attrRevenue" />
+        <Stat label="Blended ROAS" v={tot.spend ? fmt(tot.revenue / tot.spend, "ratio") : "–"} info="blendedRoas" />
+        <Stat label="Orders credited" v={fmt(tot.orders, "int")} info="creditedOrders" />
+        <Stat label="Platforms claim" v={tot.platValue ? fmt(tot.platValue, "money") : "–"} hint={tot.platValue && tot.revenue ? `${fmt(tot.platValue / tot.revenue, "ratio")} what we credit` : undefined} info="platformsClaim" />
       </section>
 
       <section className="card overflow-x-auto p-4">
@@ -80,12 +81,12 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
 
       {gridRows.length > 0 && (
         <section className="card overflow-x-auto p-4">
-          <h2 className="section mb-2">Same sales, every model</h2>
+          <h2 className="section mb-2">Same sales, every model<InfoTip term="modelColumns" /></h2>
           <table className="data">
             <thead>
               <tr>
                 <th>Channel</th>
-                <th className="num" style={CLAIM_COL} title="What Meta, Google Ads, TikTok and Klaviyo each say they drove. Their own count, not ours.">Platform reports</th>
+                <th className="num" style={CLAIM_COL} >Platform reports<InfoTip term="platformClaim" /></th>
                 {ALL_MODELS.map((m) => <th key={m} className="num" style={OVERLAPPING_MODELS.includes(m) ? OVERLAP_COL : undefined}><Tip text={<><b>{MODEL_LABELS[m]}</b>{MODEL_HELP[m]}</>}><Link href={`/attribution${qs(f, { model: m })}`} className={m === f.model ? "font-semibold underline" : "underline"}>{MODEL_LABELS[m]}</Link></Tip></th>)}
               </tr>
             </thead>
@@ -123,7 +124,7 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
 
       {answered > 0 && (
         <section className="card overflow-x-auto p-4">
-          <h2 className="section mb-1">What customers say vs what clicks show</h2>
+          <h2 className="section mb-1">What customers say vs what clicks show<InfoTip label="What customers say vs what clicks show" text="For orders with a post-purchase survey answer: the share of answers naming each channel, next to the share of the same orders that Last click and House credit to it." /></h2>
           <p className="muted mb-2 text-xs">{fmt(answered, "int")} survey answers ({survey!.webOrders ? fmt(answered / survey!.webOrders, "pct") : "–"} of online orders). Same orders in every column.</p>
           <table className="data">
             <thead><tr><th>Channel</th><th>Answers</th><th className="num">Customers say</th><th className="num">Last click</th><th className="num">House</th><th>Read</th></tr></thead>
@@ -149,7 +150,7 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
 
       {ttc.length > 0 && (
         <section className="card p-4">
-          <h2 className="section mb-2">Time from first visit to purchase</h2>
+          <h2 className="section mb-2">Time from first visit to purchase<InfoTip term="timeToConvert" /></h2>
           <BarChart data={ttc.map((t) => ({ bucket: t.bucket.slice(2), orders: Number(t.orders) }))} x="bucket" y="orders" label="Orders" />
           <p className="muted mt-1 text-xs">Only orders our pixel saw. Long gaps mean a longer click window gives a fairer picture.</p>
         </section>
@@ -197,9 +198,9 @@ function AttrTable({ rows, level, drill, keep }: { rows: AttrRow[]; level: Level
       <thead>
         <tr>
           <th>{level === "channel" ? "Channel" : "Name"}</th>
-          <th className="num">Spend</th><th className="num">Orders</th><th className="num">NC orders</th><th className="num">Revenue</th>
-          <th className="num">ROAS</th><th className="num">NC ROAS</th><th className="num">CPA</th><th className="num">NC CPA</th><th className="num">Profit after ads</th>
-          <th className="num">Platform claim</th><th className="num">Over-claim</th><th className="num">CTR</th>
+          <th className="num">Spend<InfoTip term="spend" /></th><th className="num">Orders<InfoTip term="creditedOrders" /></th><th className="num">NC orders<InfoTip term="newOrdersCredited" /></th><th className="num">Revenue<InfoTip term="creditedRevenue" /></th>
+          <th className="num">ROAS<InfoTip term="roas" /></th><th className="num">NC ROAS<InfoTip term="ncRoas" /></th><th className="num">CPA<InfoTip term="cpa" /></th><th className="num">NC CPA<InfoTip term="ncCpa" /></th><th className="num">Profit after ads<InfoTip term="profitAfterAds" /></th>
+          <th className="num">Platform claim<InfoTip term="platformClaim" /></th><th className="num">Over-claim<InfoTip term="overClaim" /></th><th className="num">CTR<InfoTip term="ctr" /></th>
         </tr>
       </thead>
       <tbody>

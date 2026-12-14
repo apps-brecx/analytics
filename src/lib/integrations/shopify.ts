@@ -124,6 +124,21 @@ export type ShopifyOrder = {
   lineItems: { nodes: { id: string; sku: string | null; title: string; variantTitle: string | null; quantity: number; isGiftCard?: boolean; originalUnitPriceSet: MoneySet; totalDiscountSet: MoneySet; discountAllocations?: { allocatedAmountSet: MoneySet }[]; product?: { legacyResourceId: string } | null; variant?: { legacyResourceId: string } | null }[] };
 };
 
+/**
+ * Faire writes its fees onto each order it sends to Shopify, as order attributes:
+ *   "Faire commission": "-$23.50 (15.0% + $10.00 new customer fee)"
+ *   "Faire payment processing fee": "-$2.46 (2.4% + $0.30)"
+ * Returns the two amounts (positive dollars), or null where the order doesn't carry them.
+ */
+export function faireFees(attrs: { key: string; value: string | null }[]): { commission: number | null; processing: number | null } {
+  const amount = (key: string) => {
+    const v = attrs.find((a) => a.key.trim().toLowerCase() === key)?.value;
+    const m = v?.match(/\$\s*([\d,]+(?:\.\d+)?)/);
+    return m ? r2(Number(m[1].replace(/,/g, ""))) : null;
+  };
+  return { commission: amount("faire commission"), processing: amount("faire payment processing fee") };
+}
+
 /** The pixel writes this cart attribute; it rides onto the order. */
 export const VISITOR_ATTR = "_sa_vid";
 
@@ -151,7 +166,12 @@ export function mapAgreements(agreements: ShopifyAgreement[]): LedgerEntry[] {
       if (s.lineType === "GIFT_CARD") { giftCards += net; continue; }
       if (s.lineType === "PRODUCT") {
         if (s.actionType === "RETURN") returns -= net;
-        else { gross += net + disc; discounts += disc; units += s.quantity ?? 0; products++; }
+        else {
+          gross += net + disc; discounts += disc; units += s.quantity ?? 0;
+          // A second ORDER agreement with a product line of no quantity and no money (seen on Facebook & Instagram
+          // orders) is not another order in Shopify's order count.
+          if ((s.quantity ?? 0) !== 0 || net + disc !== 0) products++;
+        }
       } else if (s.lineType === "ADJUSTMENT") returns -= net;
       else if (s.lineType === "SHIPPING") shipping += net;
       else if (s.lineType === "DUTY" || s.lineType === "FEE" || s.lineType === "ADDITIONAL_FEE") other += net;
@@ -238,6 +258,7 @@ export function mapOrder(o: ShopifyOrder) {
   const fees = ok.flatMap((t) => t.fees.map((f) => Number(f.amount.amount)));
   const channelName = o.attribution?.displayName || (o.sourceName === "web" ? "Online Store" : o.sourceName === "shopify_draft_order" ? "Draft Orders" : o.sourceName || "Unknown");
   const visitorId = o.customAttributes.find((a) => a.key === VISITOR_ATTR)?.value ?? null;
+  const faire = faireFees(o.customAttributes);
   const idx = o.customerJourneySummary?.customerOrderIndex ?? null;
   return {
     order: {
@@ -252,7 +273,8 @@ export function mapOrder(o: ShopifyOrder) {
       grossSales, discounts: lineDiscounts, returns, netSales, shippingCharged, taxes,
       totalSales: r2(netSales + shippingCharged + taxes + other),
       units: lines.reduce((a, l) => a + l.quantity, 0),
-      paymentFees: fees.length ? r2(fees.reduce((a, b) => a + b, 0)) : null,
+      paymentFees: fees.length ? r2(fees.reduce((a, b) => a + b, 0)) : faire.processing,
+      channelFees: faire.commission, channelFeesSource: faire.commission != null ? "faire" : null,
       ...orderPayments(o),
       gateway: ok[0]?.gateway ?? o.transactions[0]?.gateway ?? null,
       discountCodes: o.discountCodes, tags: o.tags,
@@ -332,6 +354,41 @@ export async function fillOrderVisits(opts: { days: number; budgetMs?: number; c
     }
   }
   return filled;
+}
+
+/**
+ * Faire orders stored before their fees were read: read just their attributes from Shopify, 100 at a time,
+ * oldest first, and keep the commission and processing fee. The place is saved (Setting faire_fees_cursor),
+ * so it runs once over the history and then stops; new orders get their fees when they are stored.
+ */
+export async function fillFaireFees(opts: { budgetMs?: number } = {}) {
+  const stop = Date.now() + (opts.budgetMs ?? 5 * 60_000);
+  const key = "faire_fees_cursor";
+  const cur = await prisma.setting.findUnique({ where: { key } });
+  if (cur?.value === "done") return { faireFees: "done" };
+  let after = typeof cur?.value === "string" ? cur.value : "";
+  let read = 0, found = 0;
+  while (Date.now() < stop) {
+    const todo = await prisma.order.findMany({ where: { channelKey: "faire", id: { gt: after } }, select: { id: true }, orderBy: { id: "asc" }, take: 100 });
+    if (!todo.length) { await prisma.setting.upsert({ where: { key }, create: { key, value: "done" }, update: { value: "done" } }); return { faireFees: "done", read, found }; }
+    const d = await shopifyGql<{ nodes: ({ legacyResourceId: string; customAttributes: { key: string; value: string | null }[] } | null)[] }>(
+      `query($ids:[ID!]!){ nodes(ids:$ids){ ... on Order { legacyResourceId customAttributes { key value } } } }`,
+      { ids: todo.map((o) => `gid://shopify/Order/${o.id}`) });
+    for (const n of d.nodes) {
+      if (!n) continue;
+      const f = faireFees(n.customAttributes);
+      if (f.commission == null && f.processing == null) continue;
+      const data: Prisma.OrderUpdateInput = {};
+      if (f.commission != null) { data.channelFees = f.commission; data.channelFeesSource = "faire"; }
+      if (f.processing != null) data.paymentFees = f.processing;
+      await prisma.order.update({ where: { id: n.legacyResourceId }, data });
+      found++;
+    }
+    read += todo.length;
+    after = todo[todo.length - 1].id;
+    await prisma.setting.upsert({ where: { key }, create: { key, value: after }, update: { value: after } });
+  }
+  return { faireFees: "in progress", read, found };
 }
 
 /** An order with more agreements or sales lines than one page holds (very rare): read them all. */

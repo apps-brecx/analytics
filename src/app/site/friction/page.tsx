@@ -5,6 +5,7 @@ import { Empty, Note, SiteTabs, Tile } from "@/components/site/Bits";
 import { getFilters, qs } from "@/lib/filters";
 import { clock, deviceOf, elementLabel, rate } from "@/lib/site/common";
 import { errorGroups, frictionDaily, frictionGroups, overview } from "@/lib/site/queries";
+import { InfoTip } from "@/components/ui/InfoTip";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -59,33 +60,33 @@ export default async function Friction({ searchParams }: { searchParams: SP }) {
       {!o.sessions ? <Empty title="No visits recorded for these dates" /> : (
         <>
           <section className="kpis grid-cols-2 lg:grid-cols-4">
-            <Tile label="Rage clicks" value={sum(rage, "hits").toLocaleString()} sub={`in ${pct(rate(o.rage, o.sessions))} of visits`} status={rate(o.rage, o.sessions) >= 0.06 ? "bad" : rate(o.rage, o.sessions) >= 0.02 ? "warn" : "good"} />
-            <Tile label="Dead clicks" value={sum(dead, "hits").toLocaleString()} sub={`in ${pct(rate(o.dead, o.sessions))} of visits`} status={rate(o.dead, o.sessions) >= 0.2 ? "bad" : rate(o.dead, o.sessions) >= 0.08 ? "warn" : "good"} />
-            <Tile label="Different script errors" value={errors.length.toLocaleString()} sub={`${pct(rate(o.err, o.sessions))} of visits hit at least one`} status={rate(o.err, o.sessions) >= 0.25 ? "bad" : rate(o.err, o.sessions) >= 0.05 ? "warn" : "good"} />
-            <Tile label="Site average" value={pct(cvr)} sub="of visits buy, for comparison below" />
+            <Tile label="Rage clicks" info="rageClicks" value={sum(rage, "hits").toLocaleString()} sub={`in ${pct(rate(o.rage, o.sessions))} of visits`} status={rate(o.rage, o.sessions) >= 0.06 ? "bad" : rate(o.rage, o.sessions) >= 0.02 ? "warn" : "good"} />
+            <Tile label="Dead clicks" info="deadClicks" value={sum(dead, "hits").toLocaleString()} sub={`in ${pct(rate(o.dead, o.sessions))} of visits`} status={rate(o.dead, o.sessions) >= 0.2 ? "bad" : rate(o.dead, o.sessions) >= 0.08 ? "warn" : "good"} />
+            <Tile label="Different script errors" info="scriptErrors" value={errors.length.toLocaleString()} sub={`${pct(rate(o.err, o.sessions))} of visits hit at least one`} status={rate(o.err, o.sessions) >= 0.25 ? "bad" : rate(o.err, o.sessions) >= 0.05 ? "warn" : "good"} />
+            <Tile label="Site average" info="siteAverage" value={pct(cvr)} sub="of visits buy, for comparison below" />
           </section>
 
           {daily.length > 1 && (
             <section className="card p-4">
-              <h2 className="section mb-2">Rage and dead clicks per day</h2>
+              <h2 className="section mb-2">Rage and dead clicks per day<InfoTip label="Rage and dead clicks per day" text="How many rage clicks and dead clicks were recorded each day. From our tracking, real people only." /></h2>
               <TrendChart fmt="int" height={200} data={daily} series={[{ key: "rage", label: "Rage clicks", color: "var(--series-8)" }, { key: "dead", label: "Dead clicks", color: "var(--series-4)" }]} />
             </section>
           )}
 
           <section>
-            <h2 className="section mb-1">Rage clicks: people hammering the same spot</h2>
+            <h2 className="section mb-1">Rage clicks: people hammering the same spot<InfoTip term="rageClicks" /></h2>
             <p className="muted mb-3 text-sm">Three or more fast clicks on one spot while the page does nothing, or five or more in a row. Usually a button that is slow, broken or confusing.</p>
             {rage.length ? <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">{rage.slice(0, 18).map(card)}</div> : <Empty title="No rage clicks in these dates" />}
           </section>
 
           <section>
-            <h2 className="section mb-1">Dead clicks: looks clickable, does nothing</h2>
+            <h2 className="section mb-1">Dead clicks: looks clickable, does nothing<InfoTip term="deadClicks" /></h2>
             <p className="muted mb-3 text-sm">Someone clicked a button, link, image or anything with a hand cursor, and the page did not change, load or scroll. Often images people expect to zoom, labels that look like buttons, or broken links.</p>
             {dead.length ? <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">{dead.slice(0, 18).map(card)}</div> : <Empty title="No dead clicks in these dates" />}
           </section>
 
           <section id="errors" className="card overflow-x-auto p-4">
-            <h2 className="section mb-1">Script errors on the site</h2>
+            <h2 className="section mb-1">Script errors on the site<InfoTip term="scriptErrors" /></h2>
             <p className="muted mb-3 text-sm">Pieces of the page that failed to run in the visitor&apos;s browser. The bar is the share of all visits that hit it.</p>
             <table className="data">
               <thead><tr><th>What failed</th><th>Visits affected</th><th className="num">Pages</th><th>First seen</th><th /></tr></thead>

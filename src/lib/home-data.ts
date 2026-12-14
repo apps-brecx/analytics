@@ -31,7 +31,7 @@ export async function dailyHome(r: Range, channels: string[]): Promise<Daily> {
   const st = new Map(store.map((x) => [x.day, x]));
   const series: Record<string, number[]> = {};
   const put = (k: string, f: (d: string) => number) => { series[k] = days.map(f); };
-  const s = (d: string) => st.get(d) ?? { orders: 0, netSales: 0, totalSales: 0, shippingCharged: 0, cogs: 0, shippingCost: 0, paymentFees: 0, newCustomers: 0, paidOrders: 0 };
+  const s = (d: string) => st.get(d) ?? { orders: 0, netSales: 0, totalSales: 0, shippingCharged: 0, cogs: 0, shippingCost: 0, paymentFees: 0, channelFees: 0, newCustomers: 0, paidOrders: 0 };
   const gross = (d: string) => s(d).netSales + s(d).shippingCharged - s(d).cogs;
   put("netSales", (d) => s(d).netSales);
   put("totalSales", (d) => s(d).totalSales);
@@ -43,7 +43,8 @@ export async function dailyHome(r: Range, channels: string[]): Promise<Daily> {
   put("shippingCost", (d) => s(d).shippingCost);
   put("paymentFees", (d) => s(d).paymentFees);
   put("adSpend", (d) => sp.get(d) ?? 0);
-  put("contribution", (d) => gross(d) - s(d).shippingCost - s(d).paymentFees - (sp.get(d) ?? 0));
+  put("contribution", (d) => gross(d) - s(d).shippingCost - s(d).paymentFees - s(d).channelFees - (sp.get(d) ?? 0));
+  put("channelFees", (d) => s(d).channelFees);
   put("mer", (d) => div(s(d).netSales, sp.get(d) ?? 0));
   for (const p of ["meta", "google", "tiktok"]) put(`${p}Spend`, (d) => pl.get(`${d}|${p}`) ?? 0);
   put("visitors", (d) => wb.get(d)?.visitors ?? 0);

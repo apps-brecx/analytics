@@ -56,7 +56,7 @@ export const TOOLS = [
       if (daysBetween(r.from, r.to) > 400) throw new Error("400 days at most per call; use query_database with a weekly or monthly GROUP BY for longer spans.");
       const ch = i.channels ?? ctx.filters.channels;
       const [store, spend] = await Promise.all([dailyStore(r, ch), dailySpend(r)]);
-      return { range: r, salesChannels: ch, days: store.map((d, n) => ({ ...roundAll({ orders: d.orders, netSales: d.netSales, totalSales: d.totalSales, cogs: d.cogs, shippingCost: d.shippingCost, paymentFees: d.paymentFees, newCustomers: d.newCustomers, adSpend: spend[n]?.spend ?? 0 }), day: d.day })) };
+      return { range: r, salesChannels: ch, days: store.map((d, n) => ({ ...roundAll({ orders: d.orders, netSales: d.netSales, totalSales: d.totalSales, cogs: d.cogs, shippingCost: d.shippingCost, paymentFees: d.paymentFees, marketplaceFees: d.channelFees, newCustomers: d.newCustomers, adSpend: spend[n]?.spend ?? 0 }), day: d.day })) };
     },
   }),
   def({

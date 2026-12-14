@@ -40,7 +40,7 @@ export const CHART_HEIGHT = { s: 180, m: 260, l: 360 } as const;
 
 /** Metrics that also have a day-by-day series, so they can be drawn on a chart. */
 export const DAILY_METRICS = [
-  "netSales", "totalSales", "orders", "aov", "newCustomers", "cogs", "grossProfit", "shippingCost", "paymentFees", "adSpend", "contribution", "mer",
+  "netSales", "totalSales", "orders", "aov", "newCustomers", "cogs", "grossProfit", "shippingCost", "paymentFees", "channelFees", "adSpend", "contribution", "mer",
   "metaSpend", "googleSpend", "tiktokSpend", "visitors", "sessions", "sessionCvr",
 ] as const;
 export const isDaily = (k: string) => (DAILY_METRICS as readonly string[]).includes(k);
@@ -49,7 +49,7 @@ export const isDaily = (k: string) => (DAILY_METRICS as readonly string[]).inclu
 const PAGE_BY_KEY: Record<string, string> = {
   newCustomers: "/customers", returningCustomers: "/customers", newRevenue: "/customers/ltv", returningRevenue: "/customers/reorder",
   units: "/products", returns: "/products", refundRate: "/products", discounts: "/products", grossSales: "/products",
-  cogs: "/products", costCoverage: "/costs", shippingCost: "/costs", paymentFees: "/costs", expenses: "/costs",
+  cogs: "/products", costCoverage: "/costs", shippingCost: "/costs", paymentFees: "/costs", channelFees: "/costs", expenses: "/costs",
   grossProfit: "/products", grossMargin: "/products", contribution: "/marketing", contributionMargin: "/marketing", netProfit: "/costs", netMargin: "/costs", profitPerOrder: "/costs",
   adSpend: "/marketing", atcRate: "/funnel", checkoutRate: "/funnel", checkoutCompletion: "/funnel",
   emailRevenue: "/marketing/email", emailClicks: "/marketing/email", emailRecipients: "/marketing/email", smsRevenue: "/marketing/sms",
