@@ -67,16 +67,16 @@ export async function dailyStore(r: Range, channels: string[]) {
   const ch = channels.length ? Prisma.sql`AND o."channelKey" IN (${Prisma.join(channels)})` : Prisma.sql`AND false`;
   const day = (col: Prisma.Sql) => Prisma.sql`to_char((${col} AT TIME ZONE 'UTC') AT TIME ZONE ${STORE_TZ}, 'YYYY-MM-DD')`;
   const [sales, costs] = await Promise.all([
-    prisma.$queryRaw<{ day: string; orders: number; net: unknown; total: unknown }[]>`
+    prisma.$queryRaw<{ day: string; orders: number; net: unknown; total: unknown; shipch: unknown }[]>`
       SELECT ${day(Prisma.sql`e."happenedAt"`)} AS day, COUNT(*) FILTER (WHERE e.counted)::int orders,
-             SUM(e.gross - e.discounts - e.returns) net, SUM(e.gross - e.discounts - e.returns + e.shipping + e.taxes + e.other) total
+             SUM(e.gross - e.discounts - e.returns) net, SUM(e.gross - e.discounts - e.returns + e.shipping + e.taxes + e.other) total, SUM(e.shipping) shipch
         FROM "SaleEntry" e JOIN "Order" o ON o.id = e."orderId"
        WHERE NOT o.test AND e."happenedAt" >= ${b.gte} AND e."happenedAt" < ${b.lt} ${ch}
        GROUP BY 1`,
-    prisma.$queryRaw<{ day: string; cogs: unknown; ship: unknown; fees: unknown; newc: number }[]>`
+    prisma.$queryRaw<{ day: string; cogs: unknown; ship: unknown; fees: unknown; newc: number; paid: number }[]>`
       SELECT ${day(Prisma.sql`o."processedAt"`)} AS day, SUM(COALESCE(cogs,0)) FILTER (WHERE "cancelledAt" IS NULL) cogs,
              SUM(COALESCE("shippingCost",0) + COALESCE(a.amount,0)) FILTER (WHERE "cancelledAt" IS NULL) ship, SUM(COALESCE("paymentFees",0)) FILTER (WHERE "cancelledAt" IS NULL) fees,
-             COUNT(*) FILTER (WHERE "isFirstOrder")::int newc
+             COUNT(*) FILTER (WHERE "isFirstOrder")::int newc, COUNT(*) FILTER (WHERE "totalSales" > 0)::int paid
         FROM "Order" o LEFT JOIN "ShippingAdjustment" a ON a."orderId" = o.id
        WHERE NOT test AND "processedAt" >= ${b.gte} AND "processedAt" < ${b.lt} ${ch}
        GROUP BY 1`,
@@ -84,7 +84,7 @@ export async function dailyStore(r: Range, channels: string[]) {
   const s = new Map(sales.map((x) => [x.day, x])), c = new Map(costs.map((x) => [x.day, x]));
   return eachDay(r.from, r.to).map((d) => {
     const x = s.get(d), y = c.get(d);
-    return { day: d, orders: x?.orders ?? 0, netSales: n(x?.net), totalSales: n(x?.total), cogs: n(y?.cogs), shippingCost: n(y?.ship), paymentFees: n(y?.fees), newCustomers: y?.newc ?? 0 };
+    return { day: d, orders: x?.orders ?? 0, netSales: n(x?.net), totalSales: n(x?.total), shippingCharged: n(x?.shipch), cogs: n(y?.cogs), shippingCost: n(y?.ship), paymentFees: n(y?.fees), newCustomers: y?.newc ?? 0, paidOrders: y?.paid ?? 0 };
   });
 }
 
