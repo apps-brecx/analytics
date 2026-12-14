@@ -50,7 +50,7 @@ export async function Shell({ path, sp, children }: { path: string; sp: SP; chil
       </nav>
       <div className="min-w-0 flex-1">
         {demo?.value === true && <div className="bg-[#fbb315]/25 px-6 py-1.5 text-xs">Demo data: these numbers are made up so the pages can be checked. They disappear when the real Shopify sync runs.</div>}
-        <FilterBar preset={f.preset} from={f.range.from} to={f.range.to} compare={f.compare} model={f.model} window={f.window}
+        <FilterBar preset={f.preset} range={f.range} compare={f.compare} compareRange={f.compareRange} today={f.today} model={f.model} window={f.window}
           channels={f.allChannels} sets={sets} showAttribution={ATTR_PAGES.has(path)} synced={synced} />
         {AUTO_REFRESH.has(path) && <AutoRefresh seconds={60} />}
         <main className="space-y-6 px-6 py-5">{children}</main>
