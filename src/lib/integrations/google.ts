@@ -5,6 +5,7 @@
 // needed to read real ad accounts). An old token is still sent when one is saved,
 // since Google ignores the header; none is needed.
 import { googleCreds } from "../connect/creds";
+import { prisma } from "../db";
 import { markSync, num, replaceStats, upsertEntity, type StatRow } from "./ads-common";
 
 const V = process.env.GOOGLE_ADS_API_VERSION || "v26";
@@ -93,6 +94,8 @@ export async function syncGoogle(from: string, to: string) {
         // Keep Google's default column rather than nothing, and say so on the Data health page.
         purchaseNote = `purchases by purchase date unavailable, showing Google's default conversions: ${(e as Error).message.slice(0, 200)}`;
       }
+      // Which conversion actions make up "purchases", so a doubled count (two purchase tags) shows up.
+      await recordPurchaseActions(c, cid, token, from, to).catch(() => undefined);
       await replaceStats("google", cid, from, to, rows);
       const seen = new Set<string>();
       for (const r of [...ag, ...pmax]) {
@@ -126,4 +129,32 @@ export async function googlePurchasesByConversionDate(c: G, cid: string, token: 
     }
   }
   return out;
+}
+
+/**
+ * Diagnostic: the account's Purchase-category conversion actions (which ones count in
+ * "Conversions") and each action's purchases in the synced range. Stored in Setting
+ * google_purchase_actions so the data checks can tell one purchase tag from two.
+ */
+async function recordPurchaseActions(c: G, cid: string, token: string, from: string, to: string) {
+  const actions = await search(c, cid, token, `SELECT conversion_action.id, conversion_action.name, conversion_action.status, conversion_action.type,
+    conversion_action.primary_for_goal, conversion_action.include_in_conversions_metric, conversion_action.counting_type,
+    conversion_action.attribution_model_settings.attribution_model, conversion_action.click_through_lookback_window_days
+    FROM conversion_action WHERE conversion_action.category = 'PURCHASE'`);
+  const byAction = await search(c, cid, token, `SELECT segments.conversion_action, segments.conversion_action_name,
+    metrics.conversions_by_conversion_date, metrics.all_conversions_by_conversion_date, metrics.conversions, metrics.all_conversions
+    FROM customer WHERE segments.date BETWEEN '${from}' AND '${to}' AND segments.conversion_action_category = 'PURCHASE'`);
+  const value = {
+    checkedAt: new Date().toISOString(), account: cid, from, to,
+    actions: actions.map((r) => {
+      const a = r.conversionAction as Record<string, unknown>;
+      return { id: String(a.id), name: String(a.name), status: String(a.status), type: String(a.type), primary: Boolean(a.primaryForGoal),
+        inConversions: Boolean(a.includeInConversionsMetric), counting: String(a.countingType),
+        model: String((a.attributionModelSettings as Record<string, unknown> | undefined)?.attributionModel ?? ""), clickDays: num(a.clickThroughLookbackWindowDays) };
+    }),
+    byAction: byAction.map((r) => ({ action: String(r.segments.conversionAction), name: String(r.segments.conversionActionName),
+      byPurchaseDay: num(r.metrics.conversionsByConversionDate), allByPurchaseDay: num(r.metrics.allConversionsByConversionDate),
+      byClickDay: num(r.metrics.conversions), allByClickDay: num(r.metrics.allConversions) })),
+  };
+  await prisma.setting.upsert({ where: { key: `google_purchase_actions_${cid}` }, create: { key: `google_purchase_actions_${cid}`, value }, update: { value } });
 }
