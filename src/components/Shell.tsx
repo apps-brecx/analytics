@@ -6,7 +6,6 @@ import { cookies } from "next/headers";
 import { SideMenu } from "./shell/SideMenu";
 import { SB_COOKIE, readSideMenu } from "./shell/sideMenuState";
 import { SyncStatus } from "./shell/SyncStatus";
-import { AskButton } from "./shell/AskButton";
 import { GlobalSearch } from "./search/GlobalSearch";
 import { freshness } from "@/lib/live/freshness";
 
@@ -53,7 +52,6 @@ export async function Shell({ path, sp, children }: { path: string; sp: SP; chil
             <div className="min-w-0 max-w-[460px] flex-1"><GlobalSearch pages={NAV} /></div>
             <div className="ml-auto flex shrink-0 items-center gap-2">
               <span className="hidden sm:inline-flex">{synced}</span>
-              <AskButton />
             </div>
           </div>
           <FilterBar preset={f.preset} range={f.range} compare={f.compare} compareRange={f.compareRange} today={f.today} model={f.model} window={f.window}
