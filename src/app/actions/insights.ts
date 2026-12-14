@@ -11,7 +11,7 @@ export async function ask(form: FormData) {
   if (!question) return;
   const sp = JSON.parse(String(form.get("sp") ?? "{}")) as Record<string, string>;
   if (!(await aiEnabled())) {
-    await prisma.insight.create({ data: { kind: "qa", title: question, body: "The AI analyst isn't connected yet: add ANTHROPIC_API_KEY to the server's settings." } });
+    await prisma.insight.create({ data: { kind: "qa", title: question, body: "The AI analyst isn't switched on yet: open Ask AI at the bottom right and paste a Claude API key." } });
   } else {
     const f = await getFilters(sp);
     try {

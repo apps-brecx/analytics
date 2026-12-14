@@ -1,0 +1,138 @@
+// One chat turn: stream Claude's answer, run the data tools it asks for, feed
+// the results back, repeat until it has answered. Text and progress go out
+// through `emit` as they happen.
+import Anthropic from "@anthropic-ai/sdk";
+import { anthropicKey } from "../connect/creds";
+import { systemPrompt } from "./prompt";
+import { runTool, TOOL_PARAMS, toolStatus, type ToolCtx } from "./tools";
+
+import type * as Beta from "@anthropic-ai/sdk/resources/beta/messages/messages";
+export type ChatEvent =
+  | { type: "text"; text: string }
+  | { type: "status"; text: string }
+  | { type: "done"; usage: Usage; steps: number }
+  | { type: "error"; message: string };
+export type Usage = { input: number; output: number; cacheRead: number; cacheWrite: number };
+export type Turn = { role: "user" | "assistant"; text: string };
+
+export const CHAT_MODEL = process.env.AI_CHAT_MODEL || process.env.AI_MODEL || "claude-opus-5-5";
+const MAX_STEPS = 12;       // model calls per question, tool rounds included
+const MAX_TOKENS = 16000;
+
+/** The slice of the SDK this loop uses, so tests can pass a scripted stand-in. */
+export type ChatClient = { beta: { messages: { stream: (body: Beta.BetaMessageStreamParams, opts?: { signal?: AbortSignal }) => { on: (ev: "text", fn: (delta: string) => void) => unknown; finalMessage: () => Promise<Beta.BetaMessage> } } } };
+
+let client: { key: string; c: Anthropic } | null = null;
+export async function chatClient(): Promise<Anthropic> {
+  const key = await anthropicKey();
+  if (!key) return (client ??= { key: "", c: new Anthropic() }).c;
+  if (client?.key !== key) client = { key, c: new Anthropic({ apiKey: key }) };
+  return client.c;
+}
+
+/**
+ * What to send back as the assistant turn. Normally the content unchanged. After
+ * a mid-answer hand-off to a fallback model, thinking and tool calls from before
+ * the last hand-off marker must be left out (the marker itself stays in place).
+ */
+export function echoContent(content: Beta.BetaContentBlock[]): Beta.BetaContentBlockParam[] {
+  const cut = content.map((b) => b.type).lastIndexOf("fallback");
+  return content.filter((b, i) => i >= cut || !["thinking", "redacted_thinking", "tool_use"].includes(b.type)) as Beta.BetaContentBlockParam[];
+}
+
+/** Tool calls that are live: the ones after the last hand-off marker. */
+export function liveToolCalls(content: Beta.BetaContentBlock[]): Beta.BetaToolUseBlock[] {
+  const cut = content.map((b) => b.type).lastIndexOf("fallback");
+  return content.filter((b, i): b is Beta.BetaToolUseBlock => i > cut && b.type === "tool_use");
+}
+
+export async function runChat(opts: {
+  client: ChatClient; history: Turn[]; question: string; context: string; ctx: ToolCtx;
+  emit: (e: ChatEvent) => void; signal?: AbortSignal; model?: string;
+}): Promise<void> {
+  const { client, emit, signal } = opts;
+  const usage: Usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+  // Earlier turns go back as plain text; this question carries the page it was asked on.
+  const messages: Beta.BetaMessageParam[] = [
+    ...opts.history.map((t) => ({ role: t.role, content: t.text })),
+    { role: "user" as const, content: `${opts.context}\n\n${opts.question}` },
+  ];
+  let wroteText = false, jsonRetries = 0, steps = 0;
+
+  try {
+    while (true) {
+      steps++;
+      const last = steps >= MAX_STEPS;
+      const stream = client.beta.messages.stream({
+        model: opts.model ?? CHAT_MODEL,
+        max_tokens: MAX_TOKENS,
+        betas: ["server-side-fallback-2026-07-01"],
+        fallbacks: "default",
+        output_config: { effort: "medium" },
+        cache_control: { type: "ephemeral" },
+        system: [{ type: "text", text: systemPrompt(), cache_control: { type: "ephemeral" } }],
+        tools: TOOL_PARAMS,
+        // Out of steps: no more lookups, answer from what is already in hand.
+        ...(last ? { tool_choice: { type: "none" as const } } : {}),
+        messages,
+      }, { signal });
+
+      let started = false;
+      stream.on("text", (delta) => {
+        if (!delta) return;
+        if (!started && wroteText) emit({ type: "text", text: "\n\n" }); // a new block after a tool round
+        started = wroteText = true;
+        emit({ type: "text", text: delta });
+      });
+
+      let msg: Beta.BetaMessage;
+      try {
+        msg = await stream.finalMessage();
+        jsonRetries = 0;
+      } catch (e) {
+        // A tool input that could not be parsed, or a dropped connection: ask again. API errors go up.
+        if (e instanceof Anthropic.APIError || signal?.aborted || jsonRetries++ >= 2) throw e;
+        steps--;
+        continue;
+      }
+      usage.input += msg.usage.input_tokens; usage.output += msg.usage.output_tokens;
+      usage.cacheRead += msg.usage.cache_read_input_tokens ?? 0; usage.cacheWrite += msg.usage.cache_creation_input_tokens ?? 0;
+
+      if (msg.stop_reason === "refusal") {
+        emit({ type: "text", text: `${wroteText ? "\n\n" : ""}I can't help with that one. Try asking it a different way.` });
+        break;
+      }
+      if (msg.stop_reason === "pause_turn") { messages.push({ role: "assistant", content: echoContent(msg.content) }); continue; }
+
+      const calls = liveToolCalls(msg.content);
+      if (!calls.length || last) {
+        if (msg.stop_reason === "max_tokens") emit({ type: "text", text: "\n\n(The answer was cut off here because it got too long. Ask me to continue.)" });
+        break;
+      }
+      // A tool input cut off at the token limit can look complete: don't run it.
+      if (msg.stop_reason === "max_tokens") throw new Error("The request to look up data was cut off. Please ask again.");
+
+      messages.push({ role: "assistant", content: echoContent(msg.content) });
+      for (const c of calls) emit({ type: "status", text: toolStatus(c.name, c.input) });
+      const results = await Promise.all(calls.map((c) => runTool(c.name, c.input, opts.ctx)));
+      messages.push({
+        role: "user",
+        content: calls.map((c, i): Beta.BetaToolResultBlockParam => ({ type: "tool_result", tool_use_id: c.id, content: results[i].content, ...(results[i].ok ? {} : { is_error: true }) })),
+      });
+      emit({ type: "status", text: "Working out the answer" });
+    }
+    emit({ type: "done", usage, steps });
+  } catch (e) {
+    if (signal?.aborted) return;
+    emit({ type: "error", message: friendlyError(e) });
+  }
+}
+
+export function friendlyError(e: unknown): string {
+  if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) return "The Claude API key was rejected. Check the key on the Connections page.";
+  if (e instanceof Anthropic.RateLimitError) return "The AI service is busy or the account's usage limit was reached. Try again in a minute.";
+  if (e instanceof Anthropic.BadRequestError && /credit balance/i.test(e.message)) return "The Claude account has run out of credit. Add credit in the Claude Console, then ask again.";
+  if (e instanceof Anthropic.APIConnectionError) return "Could not reach the AI service. Try again.";
+  if (e instanceof Anthropic.APIError) return `The AI service returned an error (${e.status ?? "unknown"}). Try again.`;
+  return e instanceof Error ? e.message.slice(0, 300) : "Something went wrong. Try again.";
+}
