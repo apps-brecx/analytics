@@ -2,6 +2,7 @@
 // visitors (see HUMAN) inside the selected date range.
 import { Prisma } from "@prisma/client";
 import { prisma } from "../db";
+import { hot, timedSql } from "../timed";
 import { utcBounds, type Range } from "../tz";
 import { HUMAN, PAGE_TYPE, dayOf, deviceSql, n, type Device } from "./common";
 
@@ -14,22 +15,22 @@ const sessEv = (range: Range) => { const b = utcBounds(range); return Prisma.sql
 // ---------------------------------------------------------------- overview
 export type Daily = { day: string; sessions: number; bounces: number; rage: number; dead: number; err: number; purchases: number; recorded: number };
 
-export async function overview(range: Range, device: Device) {
+async function overviewNow(range: Range, device: Device) {
   const where = Prisma.sql`${inRange(range)} AND ${HUMAN} ${deviceSql(device)}`;
   const [daily, [tot], [bots], [vit]] = await Promise.all([
-    prisma.$queryRaw<Row[]>`
+    timedSql<Row>`
       SELECT ${dayOf(Prisma.sql`s."startedAt"`)} AS day, COUNT(*)::int sessions,
              COUNT(*) FILTER (WHERE s.pageviews <= 1 AND s."engagedMs" < 10000)::int bounces,
              COUNT(*) FILTER (WHERE s."rageClicks" > 0)::int rage, COUNT(*) FILTER (WHERE s."deadClicks" > 0)::int dead,
              COUNT(*) FILTER (WHERE s.errors > 0)::int err, COUNT(*) FILTER (WHERE s."maxStep" >= 10)::int purchases, COUNT(r."sessionId")::int recorded
         FROM "WebSession" s LEFT JOIN "Replay" r ON r."sessionId" = s.id WHERE ${where} GROUP BY 1 ORDER BY 1`,
-    prisma.$queryRaw<Row[]>`
+    timedSql<Row>`
       SELECT COUNT(*)::int sessions, COUNT(DISTINCT s."visitorId")::int visitors, COALESCE(SUM(s."engagedMs"), 0)::float engaged, COALESCE(SUM(s.pageviews), 0)::int pageviews,
              COUNT(*) FILTER (WHERE s."maxStep" >= 2)::int s2, COUNT(*) FILTER (WHERE s."maxStep" >= 3)::int s3, COUNT(*) FILTER (WHERE s."maxStep" >= 4)::int s4,
              COUNT(*) FILTER (WHERE s."maxStep" >= 6)::int s6, COUNT(*) FILTER (WHERE s."maxStep" >= 10)::int s10
         FROM "WebSession" s WHERE ${where}`,
-    prisma.$queryRaw<Row[]>`SELECT COUNT(*)::int n FROM "WebSession" s WHERE ${inRange(range)} AND NOT (${HUMAN})`,
-    prisma.$queryRaw<Row[]>`
+    timedSql<Row>`SELECT COUNT(*)::int n FROM "WebSession" s WHERE ${inRange(range)} AND NOT (${HUMAN})`,
+    timedSql<Row>`
       SELECT percentile_cont(0.75) WITHIN GROUP (ORDER BY (e.props->>'lcp')::float) lcp, COUNT(*)::int samples
         FROM "Event" e JOIN "WebSession" s ON s.id = e."sessionId"
        WHERE e.type = 'web_vitals' AND ${evRange(range)} AND ${HUMAN} ${deviceSql(device)} AND e.props->>'lcp' IS NOT NULL`,
@@ -48,8 +49,8 @@ export const FUNNEL_STAGES = ["Visited", "Engaged", "Viewed a product", "Added t
 export const STAGE_MIN_STEP = [1, 2, 3, 4, 6, 10];
 
 /** Where the people who left at each stage were last seen. stage = index into FUNNEL_STAGES they reached but did not pass. */
-export async function lastPagesAtStage(range: Range, device: Device) {
-  const rows = await prisma.$queryRaw<Row[]>`
+async function lastPagesAtStageNow(range: Range, device: Device) {
+  const rows = await timedSql<Row>`
     SELECT CASE WHEN s."maxStep" >= 6 THEN 4 WHEN s."maxStep" >= 4 THEN 3 WHEN s."maxStep" >= 3 THEN 2 WHEN s."maxStep" >= 2 THEN 1 ELSE 0 END stage,
            COALESCE(s."exitPath", s."landingPage", '/') path, COUNT(*)::int n
       FROM "WebSession" s WHERE ${inRange(range)} AND ${HUMAN} ${deviceSql(device)} AND s."maxStep" < 10
@@ -59,8 +60,8 @@ export async function lastPagesAtStage(range: Range, device: Device) {
   return out;
 }
 
-export async function exitPages(range: Range, device: Device) {
-  const rows = await prisma.$queryRaw<Row[]>`
+async function exitPagesNow(range: Range, device: Device) {
+  const rows = await timedSql<Row>`
     WITH views AS (
       SELECT e.path, COUNT(DISTINCT e."sessionId")::int v FROM "Event" e JOIN "WebSession" s ON s.id = e."sessionId"
        WHERE e.type = 'page_view' AND e.path IS NOT NULL AND ${sessEv(range)} AND ${HUMAN} ${deviceSql(device)} GROUP BY 1),
@@ -72,8 +73,8 @@ export async function exitPages(range: Range, device: Device) {
 }
 
 export type FlowRow = { pages: string[]; out: "Purchased" | "Checkout" | "Left"; n: number };
-export async function pageFlow(range: Range, device: Device): Promise<FlowRow[]> {
-  const rows = await prisma.$queryRaw<Row[]>`
+async function pageFlowNow(range: Range, device: Device): Promise<FlowRow[]> {
+  const rows = await timedSql<Row>`
     WITH pv AS (
       SELECT e."sessionId", ${PAGE_TYPE} t, ROW_NUMBER() OVER (PARTITION BY e."sessionId" ORDER BY e.ts, e.id) rn
         FROM "Event" e JOIN "WebSession" s ON s.id = e."sessionId"
@@ -89,8 +90,8 @@ export async function pageFlow(range: Range, device: Device): Promise<FlowRow[]>
   }));
 }
 
-export async function pageHealth(range: Range, device: Device, limit = 25) {
-  const rows = await prisma.$queryRaw<Row[]>`
+async function pageHealthNow(range: Range, device: Device, limit = 25) {
+  const rows = await timedSql<Row>`
     SELECT e.path, COUNT(DISTINCT e."sessionId") FILTER (WHERE e.type = 'page_view')::int views,
            COUNT(*) FILTER (WHERE e.type = 'click')::int clicks,
            COUNT(DISTINCT e."sessionId") FILTER (WHERE e.type = 'rage_click')::int rage,
@@ -101,7 +102,7 @@ export async function pageHealth(range: Range, device: Device, limit = 25) {
       FROM "Event" e JOIN "WebSession" s ON s.id = e."sessionId"
      WHERE e.type IN ('page_view','click','rage_click','dead_click','page_hidden','web_vitals') AND e.path IS NOT NULL AND ${sessEv(range)} AND ${HUMAN} ${deviceSql(device)}
      GROUP BY 1 HAVING COUNT(DISTINCT e."sessionId") FILTER (WHERE e.type = 'page_view') > 0 ORDER BY 2 DESC LIMIT ${limit}`;
-  const exits = new Map((await prisma.$queryRaw<Row[]>`
+  const exits = new Map((await timedSql<Row>`
     SELECT s."exitPath" path, COUNT(*)::int x FROM "WebSession" s WHERE ${inRange(range)} AND ${HUMAN} ${deviceSql(device)} AND s."maxStep" < 6 AND s."exitPath" IS NOT NULL GROUP BY 1`).map((r) => [String(r.path), n(r.x)]));
   return rows.map((r) => ({
     path: String(r.path), views: n(r.views), clicks: n(r.clicks), rage: n(r.rage), dead: n(r.dead), exits: exits.get(String(r.path)) ?? 0,
@@ -109,12 +110,12 @@ export async function pageHealth(range: Range, device: Device, limit = 25) {
   }));
 }
 
-export async function checkoutSteps(range: Range) {
+async function checkoutStepsNow(range: Range) {
   const [steps, alerts] = await Promise.all([
-    prisma.$queryRaw<Row[]>`
+    timedSql<Row>`
       SELECT e.type, COUNT(DISTINCT e."sessionId")::int n FROM "Event" e
        WHERE e.type IN ('checkout_started','checkout_contact_info_submitted','checkout_address_info_submitted','checkout_shipping_info_submitted','payment_info_submitted','checkout_completed') AND ${evRange(range)} GROUP BY 1`,
-    prisma.$queryRaw<Row[]>`
+    timedSql<Row>`
       SELECT e.props->>'msg' msg, COUNT(*)::int hits, COUNT(DISTINCT e."sessionId")::int sessions FROM "Event" e
        WHERE e.type = 'js_error' AND e.props->>'src' = 'checkout_alert' AND ${evRange(range)} GROUP BY 1 ORDER BY 3 DESC LIMIT 8`,
   ]);
@@ -172,10 +173,10 @@ export async function sessionList(f: SessionFilter) {
   const where = sessionWhere(f);
   const order = f.sort === "frustrated" ? Prisma.sql`(s."rageClicks" * 3 + s."deadClicks") DESC, s."startedAt" DESC` : f.sort === "longest" ? Prisma.sql`s."engagedMs" DESC` : Prisma.sql`s."startedAt" DESC`;
   const [rows, [c]] = await Promise.all([
-    prisma.$queryRaw<Row[]>`
+    timedSql<Row>`
       SELECT s.*, (r."sessionId" IS NOT NULL) recorded, COALESCE(r.bytes, 0) "replayBytes"
         FROM "WebSession" s LEFT JOIN "Replay" r ON r."sessionId" = s.id WHERE ${where} ORDER BY ${order} LIMIT ${f.limit ?? 40} OFFSET ${f.offset ?? 0}`,
-    prisma.$queryRaw<Row[]>`SELECT COUNT(*)::int n, COUNT(r."sessionId")::int recorded FROM "WebSession" s LEFT JOIN "Replay" r ON r."sessionId" = s.id WHERE ${where}`,
+    timedSql<Row>`SELECT COUNT(*)::int n, COUNT(r."sessionId")::int recorded FROM "WebSession" s LEFT JOIN "Replay" r ON r."sessionId" = s.id WHERE ${where}`,
   ]);
   const sessions = rows.map((r) => ({ ...r, revenue: r.revenue == null ? null : n(r.revenue), replayBytes: n(r.replayBytes), recorded: Boolean(r.recorded) })) as unknown as SessionRow[];
   const strips = await sessionStrips(sessions.map((s) => s.id));
@@ -192,7 +193,7 @@ export async function sessionStrips(ids: string[]) {
 }
 
 export async function sessionDetail(id: string) {
-  const [s] = await prisma.$queryRaw<Row[]>`SELECT s.*, (r."sessionId" IS NOT NULL) recorded, COALESCE(r.bytes, 0) "replayBytes", r."startedAt" "replayStart" FROM "WebSession" s LEFT JOIN "Replay" r ON r."sessionId" = s.id WHERE s.id = ${id}`;
+  const [s] = await timedSql<Row>`SELECT s.*, (r."sessionId" IS NOT NULL) recorded, COALESCE(r.bytes, 0) "replayBytes", r."startedAt" "replayStart" FROM "WebSession" s LEFT JOIN "Replay" r ON r."sessionId" = s.id WHERE s.id = ${id}`;
   if (!s) return null;
   const events = await prisma.event.findMany({ where: { sessionId: id, type: { notIn: ["scroll", "web_vitals", "engaged", "identify", "session_start"] } }, orderBy: [{ ts: "asc" }, { id: "asc" }], take: 3000, select: { ts: true, type: true, path: true, props: true } });
   const order = s.orderId ? await prisma.order.findUnique({ where: { id: String(s.orderId) }, select: { name: true, netSales: true } }) : null;
@@ -210,7 +211,7 @@ export async function visitorList(range: Range, device: Device, show: string | n
     FROM "WebSession" s JOIN "Visitor" v ON v.id = s."visitorId" LEFT JOIN "Replay" r ON r."sessionId" = s.id
     WHERE ${inRange(range)} AND ${HUMAN} ${deviceSql(device)} GROUP BY s."visitorId" ${having}`;
   const [rows, [c]] = await Promise.all([
-    prisma.$queryRaw<Row[]>`
+    timedSql<Row>`
       SELECT s."visitorId" id, MIN(v."firstSeen") "firstSeen", MAX(s."endedAt") "lastSeen", MAX(v."firstChannel") "firstChannel", bool_or(EXISTS (SELECT 1 FROM "Person" p WHERE p.id = v."personId" AND p."emailHash" IS NOT NULL)) known,
              COUNT(*)::int sessions, SUM(s.pageviews)::int pageviews, SUM(s."engagedMs")::float engaged, MAX(s."maxStep")::int step,
              SUM(s."rageClicks")::int rage, SUM(s."deadClicks")::int dead, COUNT(s."orderId")::int orders, COALESCE(SUM(s.revenue), 0)::float revenue,
@@ -219,7 +220,7 @@ export async function visitorList(range: Range, device: Device, show: string | n
              (array_agg(s.channel ORDER BY s."startedAt" DESC))[1] channel, COUNT(r."sessionId")::int recorded,
              array_agg(s."maxStep" ORDER BY s."startedAt") steps
       ${base} ORDER BY MAX(s."endedAt") DESC LIMIT ${limit} OFFSET ${offset}`,
-    prisma.$queryRaw<Row[]>`SELECT COUNT(*)::int n FROM (SELECT 1 ${base}) q`,
+    timedSql<Row>`SELECT COUNT(*)::int n FROM (SELECT 1 ${base}) q`,
   ]);
   return {
     total: n(c.n),
@@ -232,18 +233,18 @@ export async function visitorList(range: Range, device: Device, show: string | n
   };
 }
 
-export async function visitorMix(range: Range, device: Device) {
+async function visitorMixNow(range: Range, device: Device) {
   const b = utcBounds(range);
   const where = Prisma.sql`${inRange(range)} AND ${HUMAN} ${deviceSql(device)}`;
   const [[t], countries, devices, hours] = await Promise.all([
-    prisma.$queryRaw<Row[]>`
+    timedSql<Row>`
       SELECT COUNT(DISTINCT s."visitorId")::int visitors, COUNT(DISTINCT s."visitorId") FILTER (WHERE v."firstSeen" >= ${b.gte})::int fresh,
              COUNT(DISTINCT s."visitorId") FILTER (WHERE s."maxStep" >= 10)::int buyers, COUNT(DISTINCT s."visitorId") FILTER (WHERE s."maxStep" >= 4)::int carters,
              COUNT(DISTINCT s."visitorId") FILTER (WHERE EXISTS (SELECT 1 FROM "Person" p WHERE p.id = v."personId" AND p."emailHash" IS NOT NULL))::int known, COUNT(*)::int sessions
         FROM "WebSession" s JOIN "Visitor" v ON v.id = s."visitorId" WHERE ${where}`,
-    prisma.$queryRaw<Row[]>`SELECT COALESCE(s.country, '??') k, COUNT(DISTINCT s."visitorId")::int n FROM "WebSession" s WHERE ${where} GROUP BY 1 ORDER BY 2 DESC LIMIT 8`,
-    prisma.$queryRaw<Row[]>`SELECT COALESCE(s.device, 'unknown') || ' · ' || COALESCE(s.browser, 'Other') k, COUNT(DISTINCT s."visitorId")::int n FROM "WebSession" s WHERE ${where} GROUP BY 1 ORDER BY 2 DESC LIMIT 8`,
-    prisma.$queryRaw<Row[]>`SELECT EXTRACT(HOUR FROM (s."startedAt" AT TIME ZONE 'UTC') AT TIME ZONE ${process.env.STORE_TZ || "America/New_York"})::int h, COUNT(*)::int n FROM "WebSession" s WHERE ${where} GROUP BY 1 ORDER BY 1`,
+    timedSql<Row>`SELECT COALESCE(s.country, '??') k, COUNT(DISTINCT s."visitorId")::int n FROM "WebSession" s WHERE ${where} GROUP BY 1 ORDER BY 2 DESC LIMIT 8`,
+    timedSql<Row>`SELECT COALESCE(s.device, 'unknown') || ' · ' || COALESCE(s.browser, 'Other') k, COUNT(DISTINCT s."visitorId")::int n FROM "WebSession" s WHERE ${where} GROUP BY 1 ORDER BY 2 DESC LIMIT 8`,
+    timedSql<Row>`SELECT EXTRACT(HOUR FROM (s."startedAt" AT TIME ZONE 'UTC') AT TIME ZONE ${process.env.STORE_TZ || "America/New_York"})::int h, COUNT(*)::int n FROM "WebSession" s WHERE ${where} GROUP BY 1 ORDER BY 1`,
   ]);
   const kv = (rows: Row[]) => rows.map((r) => ({ k: String(r.k), n: n(r.n) }));
   const byHour = Array.from({ length: 24 }, (_, h) => ({ h, n: n(hours.find((r) => n(r.h) === h)?.n) }));
@@ -261,8 +262,8 @@ export async function visitorDetail(id: string) {
 }
 
 // ---------------------------------------------------------------- heat maps
-export async function heatPages(range: Range) {
-  const rows = await prisma.$queryRaw<Row[]>`
+async function heatPagesNow(range: Range) {
+  const rows = await timedSql<Row>`
     SELECT e.path, COUNT(*) FILTER (WHERE e.type = 'page_view')::int views, COUNT(*) FILTER (WHERE e.type = 'click' AND e.props ? 'x')::int clicks,
            COUNT(*) FILTER (WHERE e.type = 'rage_click')::int rage, COUNT(*) FILTER (WHERE e.type = 'dead_click')::int dead
       FROM "Event" e JOIN "WebSession" s ON s.id = e."sessionId"
@@ -272,20 +273,20 @@ export async function heatPages(range: Range) {
 }
 
 export type HeatPoint = { s: string | null; fx: number; fy: number; x: number; y: number; dw: number; dh: number };
-export async function heatData(range: Range, path: string, device: "desktop" | "mobile", mode: "click" | "rage_click" | "dead_click") {
+async function heatDataNow(range: Range, path: string, device: "desktop" | "mobile", mode: "click" | "rage_click" | "dead_click") {
   const narrow = device === "mobile" ? Prisma.sql`(e.props->>'vw')::int < 768` : Prisma.sql`(e.props->>'vw')::int >= 768`;
   const where = Prisma.sql`e.type = ${mode} AND e.path = ${path} AND ${evRange(range)} AND e.props ? 'x' AND ${narrow} AND ${HUMAN}`;
   const [pts, top, [tot], reach] = await Promise.all([
-    prisma.$queryRaw<Row[]>`SELECT e.props FROM "Event" e JOIN "WebSession" s ON s.id = e."sessionId" WHERE ${where} ORDER BY e.id DESC LIMIT 8000`,
-    prisma.$queryRaw<Row[]>`
+    timedSql<Row>`SELECT e.props FROM "Event" e JOIN "WebSession" s ON s.id = e."sessionId" WHERE ${where} ORDER BY e.id DESC LIMIT 8000`,
+    timedSql<Row>`
       SELECT e.props->>'el' el, COALESCE(e.props->>'text', '') txt, MAX(e.props->>'sel') sel, MAX(e.props->>'href') href, COUNT(*)::int n, COUNT(DISTINCT e."sessionId")::int sessions
         FROM "Event" e JOIN "WebSession" s ON s.id = e."sessionId" WHERE ${where} GROUP BY 1, 2 ORDER BY 5 DESC LIMIT 15`,
-    prisma.$queryRaw<Row[]>`
+    timedSql<Row>`
       SELECT COUNT(*) FILTER (WHERE e.type = ${mode} AND e.props ? 'x' AND ${narrow})::int clicks,
              COUNT(DISTINCT e."sessionId") FILTER (WHERE e.type = 'page_view')::int views
         FROM "Event" e JOIN "WebSession" s ON s.id = e."sessionId"
        WHERE e.path = ${path} AND e.type IN ('page_view', ${mode}) AND ${evRange(range)} AND ${HUMAN} AND ${device === "mobile" ? Prisma.sql`s.device IN ('mobile','tablet')` : Prisma.sql`s.device = 'desktop'`}`,
-    prisma.$queryRaw<Row[]>`
+    timedSql<Row>`
       SELECT LEAST(19, FLOOR(LEAST(1, CASE WHEN e.props->>'dh' IS NOT NULL AND (e.props->>'dh')::float > 0 THEN (e.props->>'maxY')::float / (e.props->>'dh')::float ELSE (e.props->>'scroll')::float / 100 END) * 20))::int b, COUNT(*)::int n
         FROM "Event" e JOIN "WebSession" s ON s.id = e."sessionId"
        WHERE e.type = 'page_hidden' AND e.path = ${path} AND ${evRange(range)} AND ${HUMAN} AND ${device === "mobile" ? Prisma.sql`s.device IN ('mobile','tablet')` : Prisma.sql`s.device = 'desktop'`}
@@ -304,8 +305,8 @@ export async function heatData(range: Range, path: string, device: "desktop" | "
 }
 
 // ---------------------------------------------------------------- friction
-export async function frictionGroups(range: Range, device: Device) {
-  const rows = await prisma.$queryRaw<Row[]>`
+async function frictionGroupsNow(range: Range, device: Device) {
+  const rows = await timedSql<Row>`
     SELECT e.type, e.props->>'el' el, COALESCE(e.props->>'text', '') txt, COUNT(*)::int hits, COUNT(DISTINCT e."sessionId")::int sessions,
            COUNT(DISTINCT e."sessionId") FILTER (WHERE s."maxStep" >= 10)::int purchases, COUNT(DISTINCT e."sessionId") FILTER (WHERE r."sessionId" IS NOT NULL)::int recorded,
            COUNT(DISTINCT e.path)::int pages, mode() WITHIN GROUP (ORDER BY e.path) path,
@@ -319,8 +320,8 @@ export async function frictionGroups(range: Range, device: Device) {
   }));
 }
 
-export async function errorGroups(range: Range, device: Device) {
-  const rows = await prisma.$queryRaw<Row[]>`
+async function errorGroupsNow(range: Range, device: Device) {
+  const rows = await timedSql<Row>`
     SELECT regexp_replace(e.props->>'msg', '^Uncaught ', '') msg, MAX(regexp_replace(split_part(e.props->>'src', '?', 1), '^.*/', '')) file,
            COUNT(*)::int hits, COUNT(DISTINCT e."sessionId")::int sessions, COUNT(DISTINCT e.path)::int pages, MIN(e.ts) first, MAX(e.ts) last,
            COUNT(*) FILTER (WHERE e.props ? 'afterClick')::int "afterClick", MAX(e.props->>'afterClick') "clickEl",
@@ -334,8 +335,8 @@ export async function errorGroups(range: Range, device: Device) {
   }));
 }
 
-export async function frictionDaily(range: Range, device: Device) {
-  const rows = await prisma.$queryRaw<Row[]>`
+async function frictionDailyNow(range: Range, device: Device) {
+  const rows = await timedSql<Row>`
     SELECT ${dayOf(Prisma.sql`e.ts`)} AS day, COUNT(*) FILTER (WHERE e.type = 'rage_click')::int rage, COUNT(*) FILTER (WHERE e.type = 'dead_click')::int dead
       FROM "Event" e JOIN "WebSession" s ON s.id = e."sessionId"
      WHERE e.type IN ('rage_click','dead_click') AND ${evRange(range)} AND ${HUMAN} ${deviceSql(device)} GROUP BY 1 ORDER BY 1`;
@@ -351,7 +352,7 @@ export const VITALS = {
 } as const;
 export type Vital = keyof typeof VITALS;
 
-export async function speed(range: Range, device: Device) {
+async function speedNow(range: Range, device: Device) {
   const where = Prisma.sql`e.type = 'web_vitals' AND ${evRange(range)} AND ${HUMAN} ${deviceSql(device)}`;
   const from = Prisma.sql`FROM "Event" e JOIN "WebSession" s ON s.id = e."sessionId"`;
   const shares = (k: Vital) => Prisma.sql`
@@ -361,13 +362,13 @@ export async function speed(range: Range, device: Device) {
     COUNT(*) FILTER (WHERE (e.props->>${k})::float > ${VITALS[k].poor})::int ${Prisma.raw(`"${k}_poor"`)}`;
   const cols = Prisma.join((Object.keys(VITALS) as Vital[]).map(shares), ", ");
   const [[all], byDevice, pages, buckets] = await Promise.all([
-    prisma.$queryRaw<Row[]>`SELECT COUNT(*)::int samples, ${cols} ${from} WHERE ${where}`,
-    prisma.$queryRaw<Row[]>`SELECT CASE WHEN s.device = 'desktop' THEN 'Desktop' ELSE 'Mobile' END k, COUNT(*)::int samples, ${cols} ${from} WHERE ${where} GROUP BY 1 ORDER BY 2 DESC`,
-    prisma.$queryRaw<Row[]>`
+    timedSql<Row>`SELECT COUNT(*)::int samples, ${cols} ${from} WHERE ${where}`,
+    timedSql<Row>`SELECT CASE WHEN s.device = 'desktop' THEN 'Desktop' ELSE 'Mobile' END k, COUNT(*)::int samples, ${cols} ${from} WHERE ${where} GROUP BY 1 ORDER BY 2 DESC`,
+    timedSql<Row>`
       SELECT e.path, COUNT(*)::int samples, percentile_cont(0.75) WITHIN GROUP (ORDER BY (e.props->>'lcp')::float) lcp, percentile_cont(0.75) WITHIN GROUP (ORDER BY (e.props->>'inp')::float) inp,
              percentile_cont(0.75) WITHIN GROUP (ORDER BY (e.props->>'cls')::float) cls, percentile_cont(0.75) WITHIN GROUP (ORDER BY (e.props->>'ttfb')::float) ttfb
         ${from} WHERE ${where} AND e.props->>'lcp' IS NOT NULL GROUP BY 1 HAVING COUNT(*) >= 5 ORDER BY 3 DESC LIMIT 15`,
-    prisma.$queryRaw<Row[]>`
+    timedSql<Row>`
       WITH f AS (SELECT DISTINCT ON (e."sessionId") e."sessionId", (e.props->>'lcp')::float lcp, s."maxStep" step, s.pageviews pv, s."engagedMs" eng
                    ${from} WHERE ${where} AND e.props->>'lcp' IS NOT NULL ORDER BY e."sessionId", e.ts)
       SELECT CASE WHEN lcp <= 1500 THEN 0 WHEN lcp <= 2500 THEN 1 WHEN lcp <= 4000 THEN 2 WHEN lcp <= 6000 THEN 3 ELSE 4 END b, COUNT(*)::int sessions,
@@ -382,3 +383,24 @@ export async function speed(range: Range, device: Device) {
     buckets: LABELS.map((label, i) => { const r = buckets.find((x) => n(x.b) === i); return { label, sessions: n(r?.sessions), carts: n(r?.carts), purchases: n(r?.purchases), bounces: n(r?.bounces) }; }),
   };
 }
+
+// ---------------------------------------------------------------- kept warm
+// The summary reports above read every visit and click in the date range, which takes the small database a second or more
+// each. They are reused for up to a minute and re-read in the background while someone has the page open (see hot()),
+// so the website pages open from memory. Lists of single visits and visitor pages are always read fresh.
+const SITE_TTL = 60_000;
+const warm = <A extends unknown[], R>(name: string, fn: (...a: A) => Promise<R>) =>
+  (...a: A): Promise<R> => hot(`site:${name}:${JSON.stringify(a)}`, SITE_TTL, () => fn(...a));
+export const overview = warm("overview", overviewNow);
+export const lastPagesAtStage = warm("lastPagesAtStage", lastPagesAtStageNow);
+export const exitPages = warm("exitPages", exitPagesNow);
+export const pageFlow = warm("pageFlow", pageFlowNow);
+export const pageHealth = warm("pageHealth", pageHealthNow);
+export const checkoutSteps = warm("checkoutSteps", checkoutStepsNow);
+export const visitorMix = warm("visitorMix", visitorMixNow);
+export const heatPages = warm("heatPages", heatPagesNow);
+export const heatData = warm("heatData", heatDataNow);
+export const frictionGroups = warm("frictionGroups", frictionGroupsNow);
+export const errorGroups = warm("errorGroups", errorGroupsNow);
+export const frictionDaily = warm("frictionDaily", frictionDailyNow);
+export const speed = warm("speed", speedNow);
