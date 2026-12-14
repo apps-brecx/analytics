@@ -123,6 +123,15 @@ async function ordersPage(key: string, page: number, filter: Record<string, stri
   return { orders: json as Json[], pages };
 }
 
+/** One Veeqo order's labels as Veeqo holds them now (for spot-checking stored label costs). */
+export async function veeqoOrderLabels(veeqoOrderId: string): Promise<Label[]> {
+  const key = await veeqoKey();
+  if (!key) throw new Error("Veeqo is not connected");
+  const { json } = await api(`/orders/${encodeURIComponent(veeqoOrderId)}`, key);
+  const o = obj(json);
+  return o ? labelsOf(o) : [];
+}
+
 /** A quick call that proves the key works; returns the account's company name when Veeqo gives it. */
 export async function veeqoCheck(key: string): Promise<{ who: string | null }> {
   const me = await api("/current_user", key).then((r) => obj(r.json)).catch((e) => { if (/API key/.test((e as Error).message)) throw e; return null; });

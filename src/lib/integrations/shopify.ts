@@ -52,10 +52,10 @@ const money = (s?: { shopMoney?: { amount?: string } } | null) => Number(s?.shop
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const num = (gid?: string | null) => (gid ? gid.split("/").pop()! : null);
 
-export const ORDER_MAP_VERSION = 3;
+export const ORDER_MAP_VERSION = 4;
 /** One sales agreement of an order: the order itself, an edit or a refund, with the sales lines Shopify's reports are built from. */
 const AGREEMENT_FIELDS = (sales: number) => `pageInfo { hasNextPage endCursor } nodes { id happenedAt reason
-    sales(first: ${sales}) { pageInfo { hasNextPage } nodes { actionType lineType quantity
+    sales(first: ${sales}) { pageInfo { hasNextPage } nodes { id actionType lineType quantity ... on ProductSale { lineItem { id } }
       totalAmount { shopMoney { amount } } totalDiscountAmountBeforeTaxes { shopMoney { amount } } totalTaxAmount { shopMoney { amount } } } } }`;
 export const ORDER_FIELDS = `
   id legacyResourceId name createdAt processedAt updatedAt cancelledAt test sourceName tags discountCodes taxesIncluded
@@ -84,7 +84,7 @@ export const ORDER_FIELDS = `
 
 type MoneySet = { shopMoney?: { amount?: string } } | null;
 type Visit = { landingPage?: string | null; referrerUrl?: string | null; occurredAt?: string | null; utmParameters?: { source?: string | null; medium?: string | null; campaign?: string | null; content?: string | null; term?: string | null } | null } | null;
-export type ShopifySale = { actionType: string; lineType: string; quantity: number | null; totalAmount: MoneySet; totalDiscountAmountBeforeTaxes: MoneySet; totalTaxAmount: MoneySet };
+export type ShopifySale = { id?: string; lineItem?: { id: string } | null; actionType: string; lineType: string; quantity: number | null; totalAmount: MoneySet; totalDiscountAmountBeforeTaxes: MoneySet; totalTaxAmount: MoneySet };
 export type ShopifyAgreement = { id: string; happenedAt: string; reason: string; sales: { pageInfo?: { hasNextPage: boolean }; nodes: ShopifySale[] } };
 export type ShopifyOrder = {
   id: string; legacyResourceId: string; name: string; createdAt: string; processedAt: string; cancelledAt: string | null;
@@ -146,6 +146,26 @@ export function mapAgreements(agreements: ShopifyAgreement[]): LedgerEntry[] {
   });
 }
 
+export type SaleLineRow = { id: string; lineId: string; happenedAt: Date; kind: LedgerEntry["kind"]; quantity: number; gross: number; discounts: number; returns: number };
+
+/** The product lines of each agreement, by order line: Shopify's per-product sales (same rules as mapAgreements). */
+export function mapSaleLines(agreements: ShopifyAgreement[]): SaleLineRow[] {
+  const cents = (s: MoneySet) => Math.round(money(s) * 100);
+  const out: SaleLineRow[] = [];
+  for (const a of agreements) {
+    a.sales.nodes.forEach((s, i) => {
+      if (s.lineType !== "PRODUCT" || !s.lineItem?.id) return;
+      const net = cents(s.totalAmount) - cents(s.totalTaxAmount), disc = cents(s.totalDiscountAmountBeforeTaxes);
+      const ret = s.actionType === "RETURN";
+      out.push({
+        id: s.id ? num(s.id)! : `${num(a.id)}-${i}`, lineId: num(s.lineItem.id)!, happenedAt: new Date(a.happenedAt), kind: KIND[a.reason] ?? "other",
+        quantity: s.quantity ?? 0, gross: ret ? 0 : (net + disc) / 100, discounts: ret ? 0 : disc / 100, returns: ret ? -net / 100 : 0,
+      });
+    });
+  }
+  return out;
+}
+
 /** Shopify order -> our row. Pure; tested with a real order shape. */
 export function mapOrder(o: ShopifyOrder) {
   // Gift cards are not product sales (Shopify's sales reports leave them out), so they are not order lines here.
@@ -157,6 +177,7 @@ export function mapOrder(o: ShopifyOrder) {
     productId: l.product?.legacyResourceId ?? null, variantId: l.variant?.legacyResourceId ?? null,
   }));
   let sales = mapAgreements(o.agreements?.nodes ?? []);
+  let saleLines = mapSaleLines(o.agreements?.nodes ?? []);
   let grossSales: number, lineDiscounts: number, returns: number, shippingCharged: number, taxes: number, other = 0;
   if (sales.length) {
     // The order's own totals are the sums of its ledger, so order lists and the dated sales cards always agree.
@@ -179,6 +200,7 @@ export function mapOrder(o: ShopifyOrder) {
       { ...zero, id: `calc-o-${o.legacyResourceId}`, happenedAt: new Date(o.processedAt), kind: "order", gross: grossSales, discounts: lineDiscounts, shipping: shippingCharged, taxes, units: lines.reduce((a, l) => a + l.quantity, 0), counted: lines.length > 0 },
       ...refunds.filter((x) => x.value).map((x) => ({ ...zero, id: `calc-r-${num(x.r.id)}`, happenedAt: new Date(x.r.createdAt), kind: "refund" as const, returns: x.value })),
     ];
+    saleLines = lines.map((l) => ({ id: `calc-${l.id}`, lineId: l.id, happenedAt: new Date(o.processedAt), kind: "order" as const, quantity: l.quantity, gross: r2(l.price * l.quantity), discounts: l.discount, returns: 0 }));
   }
   const netSales = r2(grossSales - lineDiscounts - returns);
   const ok = o.transactions.filter((t) => t.status === "SUCCESS" && (t.kind === "SALE" || t.kind === "CAPTURE"));
@@ -207,7 +229,7 @@ export function mapOrder(o: ShopifyOrder) {
       visitorId, checkoutToken: o.cartToken ?? null,
       country: o.shippingAddress?.countryCodeV2 ?? null, province: o.shippingAddress?.provinceCode ?? null,
     },
-    lines, sales,
+    lines, sales, saleLines,
     refunds: o.refunds.map((r) => ({
       id: num(r.id)!, createdAt: new Date(r.createdAt), amount: money(r.totalRefundedSet),
       restocked: r.refundLineItems.nodes.some((n) => n.restockType && n.restockType !== "NO_RESTOCK"),
@@ -267,6 +289,8 @@ async function writeOrder(m: ReturnType<typeof mapOrder>) {
     // The ledger rows are Shopify's own, so each read replaces the order's rows (and the stand-in rows from before).
     await tx.saleEntry.deleteMany({ where: { orderId: order.id } });
     if (m.sales.length) await tx.saleEntry.createMany({ data: m.sales.map((e) => ({ ...e, orderId: order.id })), skipDuplicates: true });
+    await tx.saleLine.deleteMany({ where: { orderId: order.id } });
+    if (m.saleLines.length) await tx.saleLine.createMany({ data: m.saleLines.map((e) => ({ ...e, orderId: order.id })), skipDuplicates: true });
   });
 }
 

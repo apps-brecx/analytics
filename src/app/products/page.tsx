@@ -11,7 +11,7 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) 
 const rate = (a: number, b: number) => (b ? a / b : 0);
 
 const SORTS: Record<string, [string, (r: ProductRow) => number]> = {
-  revenue: ["Revenue", (r) => r.revenue], profit: ["Gross profit", (r) => r.revenue - r.cogs], units: ["Units", (r) => r.units],
+  revenue: ["Net sales", (r) => r.revenue], profit: ["Gross profit", (r) => r.revenue - r.cogs], units: ["Units", (r) => r.units],
   margin: ["Margin", (r) => rate(r.revenue - r.cogs, r.revenue)], new: ["New customers", (r) => r.newOrders], repeat: ["Repeat rate", (r) => rate(r.repeatCustomers, r.customers)],
 };
 
@@ -22,6 +22,10 @@ export default async function Products({ searchParams }: { searchParams: SP }) {
   const sorted = [...rows].sort((a, b) => (SORTS[sort] ?? SORTS.revenue)[1](b) - (SORTS[sort] ?? SORTS.revenue)[1](a));
   const tot = rows.reduce((s, r) => ({ revenue: s.revenue + r.revenue, cogs: s.cogs + r.cogs, units: s.units + r.units, uncosted: s.uncosted + r.uncosted }), { revenue: 0, cogs: 0, units: 0, uncosted: 0 });
   const top3 = rows.slice(0, 3).reduce((s, r) => s + r.revenue, 0);
+  // Several products can share a title (e.g. bundle sizes): tell them apart by SKU.
+  const seen = new Map<string, number>();
+  for (const r of rows) seen.set(r.title, (seen.get(r.title) ?? 0) + 1);
+  const name = (r: ProductRow) => ((seen.get(r.title) ?? 0) > 1 && r.sku ? `${r.title} · ${r.sku}` : r.title);
 
   return (
     <Shell path="/products" sp={searchParams}>
@@ -33,7 +37,7 @@ export default async function Products({ searchParams }: { searchParams: SP }) {
       <section className="kpis grid-cols-2 md:grid-cols-5">
         <Stat label="Products sold" v={fmt(rows.length, "int")} />
         <Stat label="Units" v={fmt(tot.units, "int")} />
-        <Stat label="Product revenue" v={fmt(tot.revenue, "money")} hint="after line discounts" />
+        <Stat label="Net sales" v={fmt(tot.revenue, "money")} hint="gross sales − discounts − returns" />
         <Stat label="Gross margin" v={fmt(rate(tot.revenue - tot.cogs, tot.revenue), "pct")} hint={tot.uncosted ? `${tot.uncosted} lines have no cost yet` : undefined} />
         <Stat label="Top 3 products share" v={fmt(rate(top3, tot.revenue), "pct")} />
       </section>
@@ -47,7 +51,7 @@ export default async function Products({ searchParams }: { searchParams: SP }) {
         </div>
         <table className="data">
           <thead>
-            <tr><th>Product</th><th className="num">Orders</th><th className="num">Units</th><th className="num">Revenue</th><th className="num">Discounts</th><th className="num">COGS</th><th className="num">Gross profit</th><th className="num">Margin</th>
+            <tr><th>Product</th><th className="num">Orders</th><th className="num">Units</th><th className="num">Gross sales</th><th className="num">Discounts</th><th className="num">Returns</th><th className="num">Net sales</th><th className="num">COGS</th><th className="num">Gross profit</th><th className="num">Margin</th>
               <th className="num">New-customer orders</th><th className="num">Buyers who reordered</th><th className="num">Views</th><th className="num">Add to cart</th><th className="num">Stock</th></tr>
           </thead>
           <tbody>
@@ -55,11 +59,13 @@ export default async function Products({ searchParams }: { searchParams: SP }) {
               const gp = r.revenue - r.cogs, m = rate(gp, r.revenue);
               return (
                 <tr key={r.key}>
-                  <td className="max-w-[20rem] truncate" title={`${r.title}${r.sku ? ` (${r.sku})` : ""}`}>{r.title}</td>
+                  <td className="max-w-[20rem] truncate" title={`${r.title}${r.sku ? ` (${r.sku})` : ""}`}>{name(r)}</td>
                   <td className="num">{fmt(r.orders, "int")}</td>
                   <td className="num">{fmt(r.units, "int")}</td>
-                  <td className="num">{fmt(r.revenue, "money")}</td>
+                  <td className="num">{fmt(r.gross, "money")}</td>
                   <td className="num">{r.discounts ? fmt(r.discounts, "money") : "–"}</td>
+                  <td className="num">{r.returns ? fmt(r.returns, "money") : "–"}</td>
+                  <td className="num">{fmt(r.revenue, "money")}</td>
                   <td className="num">{r.uncosted && !r.cogs ? <span className="text-[var(--bad-text)]">missing</span> : fmt(r.cogs, "money")}</td>
                   <td className="num">{r.uncosted && !r.cogs ? "–" : fmt(gp, "money")}</td>
                   <td className={`num ${r.cogs && m < 0.4 ? "text-[var(--bad-text)]" : ""}`}>{r.cogs ? fmt(m, "pct") : "–"}</td>
@@ -71,10 +77,10 @@ export default async function Products({ searchParams }: { searchParams: SP }) {
                 </tr>
               );
             })}
-            {!rows.length && <tr><td colSpan={13} className="muted">No product sales for these dates.</td></tr>}
+            {!rows.length && <tr><td colSpan={15} className="muted">No product sales for these dates.</td></tr>}
           </tbody>
         </table>
-        <p className="muted mt-2 text-xs">Costs come from Inventory Hub (or what you entered on Costs). &quot;Missing&quot; means a product sold with no cost; add it on the Costs page so profit is right.</p>
+        <p className="muted mt-2 text-xs">Sales follow Shopify&apos;s sales by product: units are sold minus returned, and a return counts on the day it was refunded. Costs come from Inventory Hub (or what you entered on Costs). &quot;Missing&quot; means a product sold with no cost; add it on the Costs page so profit is right.</p>
       </section>
 
       <div className="grid gap-6 2xl:grid-cols-2">
