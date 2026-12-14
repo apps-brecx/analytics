@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { Shell } from "@/components/Shell";
-import { Card } from "@/components/Card";
+import { Card, Change } from "@/components/Card";
+import { Panel } from "@/components/Panel";
 import { TrendChart } from "@/components/TrendChart";
 import { getFilters, qs } from "@/lib/filters";
-import { CARDS, SECTIONS, adAgg, attributedByChannel, computeTotals, dailySpend, dailyStore } from "@/lib/metrics";
+import { CARDS, SECTIONS, type CardDef, adAgg, attributedByChannel, computeTotals, dailySpend, dailyStore } from "@/lib/metrics";
 import { channelLabel } from "@/lib/channels";
 import { MODEL_LABELS, OVERLAPPING_MODELS } from "@/lib/attribution";
 import { fmt } from "@/lib/format";
@@ -43,30 +44,30 @@ export default async function Summary({ searchParams }: { searchParams: SP }) {
   const platClaim: Record<string, number> = Object.fromEntries(ads.map((a) => [`${a.platform}_paid`, a.platValue]));
   const attrTotal = attr.reduce((s, r) => s + Number(r.revenue), 0);
 
+  const strip = boardDefs.length ? boardDefs : DEFAULT_STRIP.map((k) => CARDS.find((c) => c.key === k)).filter((c): c is CardDef => Boolean(c));
+  const val = (k: string) => cur[k] ?? 0;
+  const pv = (k: string) => (prev ? prev[k] ?? 0 : null);
+  const platforms = PLATFORMS.filter(([p]) => ["Spend", "Revenue", "PlatRevenue"].some((m) => val(`${p}${m}`)));
+  const def = (k: string) => CARDS.find((c) => c.key === k)!;
+  const tables = SECTIONS.filter((sec) => !PLATFORM_SECTIONS.has(sec)).map((sec) => [sec, CARDS.filter((c) => c.section === sec)] as const)
+    .filter(([sec, defs]) => sec === "Store" || sec === "Profit" || defs.some((d) => val(d.key)));
+
   return (
     <Shell path="/" sp={searchParams}>
-      <div className="flex items-baseline justify-between">
+      <div className="page-head">
         <h1 className="page">Summary</h1>
-        <span className="muted text-sm">
+        <span className="muted">
           {f.range.from} to {f.range.to}
-          {f.compareRange ? ` · compared with ${f.compareRange.from} to ${f.compareRange.to}` : ""}
+          {f.compareRange ? `, compared with ${f.compareRange.from} to ${f.compareRange.to}` : ""}
+          {boardDefs.length > 0 && <> · <Link href="/settings" className="link">Edit headline numbers</Link></>}
         </span>
       </div>
 
-      {boardDefs.length > 0 && (
-        <section className="space-y-2">
-          <div className="flex items-baseline justify-between"><h2 className="section">My board</h2><Link href="/settings" className="muted text-xs underline">Edit</Link></div>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
-            {boardDefs.map((d) => <Card key={d.key} def={d} value={cur[d.key] ?? 0} prev={prev ? prev[d.key] ?? 0 : null} series={spark[d.key]} target={tgt[d.key]} />)}
-          </div>
-        </section>
-      )}
+      <div className="kpis grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
+        {strip.map((d) => <Card key={d.key} def={d} value={val(d.key)} prev={pv(d.key)} series={spark[d.key]} target={tgt[d.key]} />)}
+      </div>
 
-      <section className="card p-4">
-        <div className="mb-2 flex items-center justify-between">
-          <h2 className="section">Revenue, ad spend and profit by day</h2>
-          <span className="muted text-xs">Contribution profit = net sales - COGS - shipping - fees - ad spend</span>
-        </div>
+      <Panel title="Performance by day" pad right={<span>Contribution profit = net sales less COGS, shipping, fees and ad spend</span>}>
         <TrendChart
           data={chart}
           series={[
@@ -75,60 +76,84 @@ export default async function Summary({ searchParams }: { searchParams: SP }) {
             { key: "profit", label: "Contribution profit", color: "var(--series-3)" },
           ]}
         />
-      </section>
+      </Panel>
 
-      {SECTIONS.map((sec) => {
-        const defs = CARDS.filter((c) => c.section === sec);
-        if (sec !== "Store" && sec !== "Profit" && defs.every((d) => !cur[d.key])) return null; // hide integrations with no data yet
-        return (
-          <section key={sec} className="space-y-2">
-            <h2 className="section">{sec}</h2>
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
-              {defs.map((d) => (
-                <Card key={d.key} def={d} value={cur[d.key] ?? 0} prev={prev ? prev[d.key] ?? 0 : null} series={spark[d.key]} target={tgt[d.key]} />
+      <div className="grid items-start gap-4 [grid-template-columns:repeat(auto-fit,minmax(340px,1fr))]">
+        {tables.map(([sec, defs]) => (
+          <Panel key={sec} title={SECTION_TITLES[sec] ?? sec}>
+            <table className="data">
+              <thead><tr><th>Metric</th><th className="num">Value</th>{prev && <th className="num">Previous</th>}{prev && <th className="num">Change</th>}</tr></thead>
+              <tbody>
+                {defs.map((d) => (
+                  <tr key={d.key}>
+                    <td title={d.formula} className="cursor-help">{d.label}</td>
+                    <td className="num font-semibold">{fmt(val(d.key), d.fmt)}</td>
+                    {prev && <td className="num muted">{fmt(pv(d.key), d.fmt)}</td>}
+                    {prev && <td className="num"><Change def={d} value={val(d.key)} prev={pv(d.key)} /></td>}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Panel>
+        ))}
+      </div>
+
+      {platforms.length > 0 && (
+        <Panel title="Ad platforms" right={<span>Our model: {MODEL_LABELS.house}. Platform-reported figures come from each platform and overlap.</span>}>
+          <table className="data min-w-[860px]">
+            <thead><tr><th>Platform</th><th className="num">Spend</th><th className="num">Revenue (our model)</th><th className="num">ROAS (our model)</th><th className="num">Revenue (platform-reported)</th><th className="num">ROAS (platform-reported)</th><th className="num">CPM</th><th className="num">CTR</th><th className="num">CPC</th></tr></thead>
+            <tbody>
+              {platforms.map(([p, label]) => (
+                <tr key={p}>
+                  <td className="font-medium">{label}</td>
+                  {(["Spend", "Revenue", "Roas", "PlatRevenue", "PlatRoas", "Cpm", "Ctr", "Cpc"] as const).map((m) => {
+                    const k = `${p}${m}`, d = def(k);
+                    return <td key={m} title={d.formula} className={`num ${m === "Revenue" || m === "Roas" ? "font-semibold" : m.startsWith("Plat") ? "muted" : ""}`}>{fmt(val(k), d.fmt)}{prev && <div className="text-[11px] font-normal"><Change def={d} value={val(k)} prev={pv(k)} /></div>}</td>;
+                  })}
+                </tr>
               ))}
-            </div>
-          </section>
-        );
-      })}
+            </tbody>
+          </table>
+        </Panel>
+      )}
 
-      <section className="card overflow-x-auto p-4">
-        <div className="mb-2 flex items-center justify-between">
-          <h2 className="section">
-            Who really drove sales ({MODEL_LABELS[f.model]}, {f.window}-day window)
-          </h2>
-          <Link className="text-sm underline" href={`/attribution${qs(f)}`}>Full attribution</Link>
-        </div>
-        <table className="data">
+      <Panel title={`Attributed revenue by channel (${MODEL_LABELS[f.model]}, ${f.window}-day window)`} right={<Link className="link font-medium" href={`/attribution${qs(f)}`}>Open attribution</Link>}>
+        <table className="data min-w-[760px]">
           <thead>
-            <tr><th>Channel</th><th className="num">Spend</th><th className="num">Orders credited</th><th className="num">Revenue credited</th><th className="num">Share</th><th className="num">ROAS</th><th className="num">Platform&apos;s own claim</th><th className="num">Over-claim</th></tr>
+            <tr><th>Channel</th><th className="num">Spend</th><th className="num">Orders</th><th className="num">Revenue</th><th>Share of revenue</th><th className="num">ROAS</th><th className="num">Platform-reported</th><th className="num">Over-reported</th></tr>
           </thead>
           <tbody>
             {attr.map((r) => {
               const rev = Number(r.revenue), sp = spendBy[r.channel] ?? 0, claim = platClaim[r.channel];
+              const share = attrTotal ? rev / attrTotal : 0;
               return (
                 <tr key={r.channel}>
-                  <td>{channelLabel(r.channel)}</td>
+                  <td className="font-medium">{channelLabel(r.channel)}</td>
                   <td className="num">{sp ? fmt(sp, "money") : "–"}</td>
                   <td className="num">{Number(r.orders).toFixed(1)}</td>
-                  <td className="num">{fmt(rev, "money")}</td>
-                  <td className="num">{fmt(attrTotal ? rev / attrTotal : 0, "pct")}</td>
+                  <td className="num font-semibold">{fmt(rev, "money")}</td>
+                  <td><div className="flex items-center gap-2"><div className="h-1.5 w-28 bg-[var(--grid)]"><div className="h-1.5 bg-[var(--series-1)]" style={{ width: `${Math.min(100, share * 100)}%` }} /></div><span className="w-12 text-right tabular-nums">{fmt(share, "pct")}</span></div></td>
                   <td className="num">{sp ? fmt(rev / sp, "ratio") : "–"}</td>
-                  <td className="num">{claim ? fmt(claim, "money") : "–"}</td>
-                  <td className="num">{claim && rev ? fmt(claim / rev, "ratio") : "–"}</td>
+                  <td className="num muted">{claim ? fmt(claim, "money") : "–"}</td>
+                  <td className="num">{claim && rev ? <span className={claim > rev ? "text-[var(--warn-text)]" : ""}>{claim >= rev ? "+" : "\u2212"}{Math.abs((claim / rev - 1) * 100).toFixed(0)}%</span> : "–"}</td>
                 </tr>
               );
             })}
             {!attr.length && <tr><td colSpan={8} className="muted">No attribution yet. It runs nightly once orders and pixel data exist.</td></tr>}
           </tbody>
         </table>
-        <p className="muted mt-2 text-xs">
+        <p className="muted border-t border-[var(--grid)] px-3.5 py-2 text-xs">
           {OVERLAPPING_MODELS.includes(f.model)
-            ? <>{MODEL_LABELS[f.model]} gives the whole order to every channel the customer clicked, like the ad platforms do, so credited revenue adds up to more than real sales. </>
-            : <>Credited revenue adds up to exactly the real net sales of the selected channels. </>}
-          &quot;Over-claim&quot; is how many times more revenue a platform reports for itself than we credit it.
+            ? <>{MODEL_LABELS[f.model]} gives the whole order to every channel the customer clicked, like the ad platforms do, so attributed revenue adds up to more than real sales. </>
+            : <>Attributed revenue adds up to the net sales of the selected channels. </>}
+          Over-reported is how much more revenue a platform reports for itself than our model credits it.
         </p>
-      </section>
+      </Panel>
     </Shell>
   );
 }
+
+const DEFAULT_STRIP = ["netSales", "orders", "aov", "adSpend", "mer", "contribution"];
+const PLATFORMS = [["meta", "Meta"], ["google", "Google Ads"], ["tiktok", "TikTok"]] as const;
+const PLATFORM_SECTIONS = new Set(["Meta", "Google Ads", "TikTok"]);
+const SECTION_TITLES: Record<string, string> = { Marketing: "Marketing efficiency", "Email & SMS": "Email and SMS" };

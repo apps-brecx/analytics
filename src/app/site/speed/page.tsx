@@ -41,7 +41,7 @@ export default async function Speed({ searchParams }: { searchParams: SP }) {
       <SiteTabs f={f} active="/site/speed" device={device} />
       {!d.samples ? <Empty title="No speed measurements for these dates" /> : (
         <>
-          <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <section className="kpis grid-cols-2 lg:grid-cols-4">
             {keys.map((k) => {
               const v = d.all[k], g = grade(k, v.p75);
               return (

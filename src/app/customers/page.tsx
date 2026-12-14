@@ -36,7 +36,7 @@ export default async function Customers({ searchParams }: { searchParams: SP }) 
         <span className="muted text-sm">Selected sales channels · {f.range.from} to {f.range.to}</span>
       </div>
 
-      <section className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-8">
+      <section className="kpis grid-cols-2 md:grid-cols-4 xl:grid-cols-8">
         <Stat label="Customers who ordered" v={fmt(s.customers, "int")} />
         <Stat label="New customers" v={fmt(s.newCustomers, "int")} />
         <Stat label="Returning customers" v={fmt(s.returning, "int")} hint={`${fmt(rate(s.returningSales, s.sales), "pct")} of sales`} />
@@ -59,8 +59,8 @@ export default async function Customers({ searchParams }: { searchParams: SP }) 
       <section className="card overflow-x-auto p-4">
         <div className="mb-2 flex flex-wrap items-center gap-2">
           <h2 className="section mr-2">Monthly cohorts</h2>
-          <Link href={`/customers${qs(f, { cohort: null })}`} className={`rounded-md border px-2.5 py-0.5 text-sm ${view === "value" ? "bg-[var(--grid)] font-medium" : ""}`}>Sales per customer (running total)</Link>
-          <Link href={`/customers${qs(f, { cohort: "retention" })}`} className={`rounded-md border px-2.5 py-0.5 text-sm ${view === "retention" ? "bg-[var(--grid)] font-medium" : ""}`}>% who bought that month</Link>
+          <Link href={`/customers${qs(f, { cohort: null })}`} className={`btn btn-sm ${view === "value" ? "!border-[var(--text-primary)] !bg-[var(--surface-2)] font-semibold" : "font-normal"}`}>Sales per customer (running total)</Link>
+          <Link href={`/customers${qs(f, { cohort: "retention" })}`} className={`btn btn-sm ${view === "retention" ? "!border-[var(--text-primary)] !bg-[var(--surface-2)] font-semibold" : "font-normal"}`}>% who bought that month</Link>
         </div>
         <table className="data">
           <thead><tr><th>First order</th><th className="num">Customers</th>{Array.from({ length: maxM + 1 }, (_, m) => <th key={m} className="num">M{m}</th>)}</tr></thead>

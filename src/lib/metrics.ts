@@ -279,8 +279,8 @@ export const CARDS: CardDef[] = [
       { section: L, key: `${p}Spend`, label: `${L} spend`, fmt: "money" as Fmt, good: "neutral" as const, formula: `Spend reported by ${L}` },
       { section: L, key: `${p}Roas`, label: `${L} ROAS (our model)`, fmt: "ratio" as Fmt, good: "up" as const, formula: `Revenue our House model credits to ${L} ads / ${L} spend, over the days in the period that our own pixel was tracking (it started Dec 9, 2026). Refreshed every hour.` },
       { section: L, key: `${p}Revenue`, label: `${L} revenue (our model)`, fmt: "money" as Fmt, good: "up" as const, formula: `Revenue our House model credits to ${L} ads, from real orders matched to tracked visits` },
-      { section: L, key: `${p}PlatRoas`, label: `${L} ROAS (their claim)`, fmt: "ratio" as Fmt, good: "up" as const, formula: `${L}'s own purchase value / spend. Platforms double count; compare with House on the Attribution page.` },
-      { section: L, key: `${p}PlatRevenue`, label: `${L} revenue (their claim)`, fmt: "money" as Fmt, good: "up" as const, formula: `Purchase value ${L} reports for its ads` },
+      { section: L, key: `${p}PlatRoas`, label: `${L} ROAS (platform-reported)`, fmt: "ratio" as Fmt, good: "up" as const, formula: `${L}'s own purchase value / spend. Platforms double count; compare with House on the Attribution page.` },
+      { section: L, key: `${p}PlatRevenue`, label: `${L} revenue (platform-reported)`, fmt: "money" as Fmt, good: "up" as const, formula: `Purchase value ${L} reports for its ads` },
       { section: L, key: `${p}Cpm`, label: `${L} CPM`, fmt: "money" as Fmt, good: "down" as const, formula: "Spend / impressions x 1,000" },
       { section: L, key: `${p}Ctr`, label: `${L} CTR`, fmt: "pct" as Fmt, good: "up" as const, formula: "Link clicks / impressions" },
       { section: L, key: `${p}Cpc`, label: `${L} CPC`, fmt: "money" as Fmt, good: "down" as const, formula: "Spend / link clicks" },
@@ -300,8 +300,8 @@ export const CARDS: CardDef[] = [
   { section: "Website", key: "pagesPerSession", label: "Pages per session", fmt: "num", good: "up", formula: "Page views / sessions" },
   { section: "Website", key: "avgEngagedSec", label: "Avg engaged time", fmt: "duration", good: "up", formula: "Time the tab was visible and active, per session" },
   // Email & SMS
-  { section: "Email & SMS", key: "emailRevenue", label: "Email revenue (Klaviyo's claim)", fmt: "money", good: "up", formula: "Revenue Klaviyo attributes to email (opens count, so it over-claims)" },
-  { section: "Email & SMS", key: "smsRevenue", label: "SMS revenue (Klaviyo's claim)", fmt: "money", good: "up", formula: "Revenue Klaviyo attributes to SMS" },
+  { section: "Email & SMS", key: "emailRevenue", label: "Email revenue (Klaviyo-reported)", fmt: "money", good: "up", formula: "Revenue Klaviyo attributes to email (opens count, so it over-claims)" },
+  { section: "Email & SMS", key: "smsRevenue", label: "SMS revenue (Klaviyo-reported)", fmt: "money", good: "up", formula: "Revenue Klaviyo attributes to SMS" },
   { section: "Email & SMS", key: "emailClicks", label: "Email clicks", fmt: "int", good: "up", formula: "Clicks on emails" },
   { section: "Email & SMS", key: "emailRecipients", label: "Emails delivered", fmt: "int", good: "neutral", formula: "Recipients of campaigns and flows" },
 ];

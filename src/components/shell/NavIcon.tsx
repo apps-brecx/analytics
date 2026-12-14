@@ -1,0 +1,27 @@
+/** Small line icons for the side menu. Drawn here so the app needs no icon package. */
+const PATHS: Record<string, React.ReactNode> = {
+  summary: <path d="M2 2h5v5H2zM9 2h5v5H9zM2 9h5v5H2zM9 9h5v5H9z" />,
+  live: <><circle cx="8" cy="8" r="6" /><circle cx="8" cy="8" r="2" /></>,
+  attribution: <path d="M2 8h4l3-4h5M6 8l3 4h5" />,
+  journeys: <path d="M2 12c3 0 3-8 6-8s3 8 6 8" />,
+  site: <path d="M1 8h3l2-5 3 10 2-5h4" />,
+  recordings: <><rect x="1.5" y="3" width="13" height="10" rx="1.5" /><path d="M6.5 6v4l3.5-2z" /></>,
+  insights: <path d="M3 13V7M8 13V3M13 13V9" />,
+  products: <path d="M2 5l6-3 6 3v6l-6 3-6-3zM2 5l6 3 6-3M8 8v6" />,
+  customers: <><circle cx="8" cy="5" r="3" /><path d="M2 14c0-3 3-5 6-5s6 2 6 5" /></>,
+  creative: <path d="M2 3h12v10H2zM2 11l4-4 3 3 2-2 3 3" />,
+  email: <path d="M2 4h12v8H2zM2 4l6 5 6-5" />,
+  costs: <path d="M8 1v14M11 4H6.5a2 2 0 000 4h3a2 2 0 010 4H5" />,
+  health: <><circle cx="8" cy="8" r="6" /><path d="M5 8l2 2 4-4" /></>,
+  connections: <path d="M6 10l4-4M5 7L3.5 8.5a2.1 2.1 0 003 3L8 10M11 9l1.5-1.5a2.1 2.1 0 00-3-3L8 6" />,
+  settings: <><path d="M2 5h7M13 5h1M2 11h1M7 11h7" /><circle cx="11" cy="5" r="2" /><circle cx="5" cy="11" r="2" /></>,
+  ask: <path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z" />,
+};
+
+export function NavIcon({ name, size = 16 }: { name: string; size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
+      {PATHS[name]}
+    </svg>
+  );
+}

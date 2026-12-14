@@ -4,21 +4,21 @@ import type { Device } from "@/lib/site/common";
 
 export const SITE_TABS: [string, string][] = [
   ["/site", "Overview"], ["/site/sessions", "Recordings"], ["/site/visitors", "Visitors"], ["/site/heatmaps", "Heat maps"],
-  ["/site/friction", "Rage clicks & errors"], ["/site/speed", "Speed"], ["/funnel", "Breakdown tables"],
+  ["/site/friction", "Rage clicks and errors"], ["/site/speed", "Speed"], ["/funnel", "Breakdown tables"],
 ];
 
 /** Sub-navigation for the website health section, with the device switch every page shares. */
 export function SiteTabs({ f, active, device, keep = {}, showDevice = true }: { f: Filters; active: string; device: Device; keep?: Record<string, string | null>; showDevice?: boolean }) {
   const dev = device === "all" ? null : device;
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <div className="flex flex-wrap gap-1 rounded-[10px] bg-[var(--grid)] p-1">
+    <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2 border-b border-[var(--border)]">
+      <div className="tabs border-b-0">
         {SITE_TABS.map(([href, label]) => <Link key={href} href={`${href}${qs(f, href === "/funnel" ? {} : { dev })}`} className={`tab ${href === active ? "on" : ""}`}>{label}</Link>)}
       </div>
       {showDevice && (
-        <div className="flex gap-1 rounded-[10px] bg-[var(--grid)] p-1" role="group" aria-label="Device">
+        <div className="seg mb-1.5" role="group" aria-label="Device">
           {(["all", "mobile", "desktop"] as Device[]).map((d) => (
-            <Link key={d} href={`${active}${qs(f, { ...keep, dev: d === "all" ? null : d })}`} className={`tab ${d === device ? "on" : ""}`}>{d === "all" ? "All devices" : d === "mobile" ? "Phone & tablet" : "Desktop"}</Link>
+            <Link key={d} href={`${active}${qs(f, { ...keep, dev: d === "all" ? null : d })}`} className={d === device ? "on" : ""} aria-current={d === device ? "true" : undefined}>{d === "all" ? "All devices" : d === "mobile" ? "Phone and tablet" : "Desktop"}</Link>
           ))}
         </div>
       )}
@@ -33,30 +33,30 @@ const STATUS = { good: { c: "var(--st-good)", i: "●", l: "Healthy" }, warn: { 
 export function Tile({ label, value, sub, status, series, href, statusLabel }: { label: string; value: string; sub?: string; status?: Status; series?: number[]; href?: string; statusLabel?: string }) {
   const st = status ? STATUS[status] : null;
   const body = (
-    <div className="card flex h-full flex-col gap-1 p-4">
+    <div className="card flex h-full flex-col gap-0.5 px-3.5 py-2.5">
       <div className="flex items-center justify-between gap-2">
         <span className="muted text-xs">{label}</span>
-        {st && <span className="chip"><span style={{ color: st.c, fontSize: 9 }} aria-hidden>{st.i}</span>{statusLabel ?? st.l}</span>}
+        {st && <span className="inline-flex items-center gap-1 text-xs font-semibold" style={{ color: st.c }}><span style={{ fontSize: 8 }} aria-hidden>{st.i}</span>{statusLabel ?? st.l}</span>}
       </div>
-      <div className="text-2xl font-semibold tabular-nums">{value}</div>
+      <div className="text-[22px] font-semibold leading-tight tracking-[-0.01em] tabular-nums">{value}</div>
       <div className="mt-auto flex items-end justify-between gap-2">
         <span className="muted text-xs">{sub}</span>
         {series && series.length > 1 && <Spark values={series} />}
       </div>
     </div>
   );
-  return href ? <Link href={href} className="block hover:opacity-90">{body}</Link> : body;
+  return href ? <Link href={href} className="block h-full">{body}</Link> : body;
 }
 
 export function Spark({ values, w = 84, h = 26, color = "var(--series-1)" }: { values: number[]; w?: number; h?: number; color?: string }) {
   const max = Math.max(...values, 1e-9), min = Math.min(...values, 0);
   const span = max - min || 1;
   const pts = values.map((v, i) => `${(i / (values.length - 1)) * w},${h - 2 - ((v - min) / span) * (h - 4)}`).join(" ");
-  return <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden className="shrink-0"><polyline points={pts} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" /></svg>;
+  return <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden className="shrink-0"><polyline points={pts} fill="none" stroke={color} strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" /></svg>;
 }
 
 export function MiniBar({ v, color = "var(--series-1)", w = 64, title }: { v: number; color?: string; w?: number; title?: string }) {
-  return <span className="inline-block h-2 rounded bg-[var(--grid)] align-middle" style={{ width: w }} title={title}><span className="block h-2 rounded" style={{ width: `${Math.max(0, Math.min(1, v)) * 100}%`, background: color }} /></span>;
+  return <span className="inline-block h-1.5 bg-[var(--grid)] align-middle" style={{ width: w }} title={title}><span className="block h-1.5" style={{ width: `${Math.max(0, Math.min(1, v)) * 100}%`, background: color }} /></span>;
 }
 
 export function DeviceIcon({ device }: { device: string | null }) {
@@ -74,7 +74,7 @@ export function Chip({ color, children, title }: { color?: string; children: Rea
 
 /** What this page can and cannot show yet, in one calm line. */
 export function Note({ children }: { children: React.ReactNode }) {
-  return <div className="rounded-lg border border-[var(--border)] bg-[var(--surface-1)] px-3 py-2 text-xs text-[var(--text-secondary)]">{children}</div>;
+  return <div className="rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface-1)] px-3 py-2 text-xs text-[var(--text-secondary)]">{children}</div>;
 }
 
 export function Empty({ title, children }: { title: string; children?: React.ReactNode }) {
@@ -88,9 +88,15 @@ export function Pager({ base, f, keep, page, total, per }: { base: string; f: Fi
     <div className="flex items-center justify-between pt-2 text-sm">
       <span className="muted">{(page * per + 1).toLocaleString()} to {Math.min(total, (page + 1) * per).toLocaleString()} of {total.toLocaleString()}</span>
       <span className="flex gap-2">
-        {page > 0 && <Link className="btn" href={`${base}${qs(f, { ...keep, p: page > 1 ? String(page) : null })}`}>← Newer</Link>}
-        {page + 1 < pages && <Link className="btn" href={`${base}${qs(f, { ...keep, p: String(page + 2) })}`}>Older →</Link>}
+        {page > 0 && <Link className="btn" href={`${base}${qs(f, { ...keep, p: page > 1 ? String(page) : null })}`}>Newer</Link>}
+        {page + 1 < pages && <Link className="btn" href={`${base}${qs(f, { ...keep, p: String(page + 2) })}`}>Older</Link>}
       </span>
     </div>
   );
+}
+
+/** Two-letter country code in a small box (in place of flag emoji). */
+export function CountryTag({ c }: { c: string | null | undefined }) {
+  const code = c && /^[A-Za-z]{2}$/.test(c) ? c.toUpperCase() : "··";
+  return <span title={c ?? "Unknown country"} className="inline-block min-w-[22px] rounded-[3px] border border-[var(--border)] px-1 text-center text-[10.5px] font-semibold leading-[15px] text-[var(--text-secondary)]">{code}</span>;
 }

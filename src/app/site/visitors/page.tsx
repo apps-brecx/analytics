@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { Shell } from "@/components/Shell";
-import { Chip, DeviceIcon, Empty, Pager, SiteTabs, Tile } from "@/components/site/Bits";
+import { Chip, DeviceIcon, Empty, Pager, SiteTabs, Tile, CountryTag } from "@/components/site/Bits";
 import { channelLabel } from "@/lib/channels";
 import { getFilters, qs } from "@/lib/filters";
-import { clock, deviceOf, dur, flag, rate, visitorName } from "@/lib/site/common";
+import { clock, deviceOf, dur, rate, visitorName } from "@/lib/site/common";
 import { visitorList, visitorMix } from "@/lib/site/queries";
 
 export const dynamic = "force-dynamic";
@@ -53,7 +53,7 @@ export default async function Visitors({ searchParams }: { searchParams: SP }) {
       <SiteTabs f={f} active="/site/visitors" device={device} keep={keep} />
       {!mix.visitors ? <Empty title="No visitors recorded for these dates" /> : (
         <>
-          <section className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+          <section className="kpis grid-cols-2 lg:grid-cols-5">
             <Tile label="People" value={mix.visitors.toLocaleString()} sub={`${mix.sessions.toLocaleString()} visits between them`} />
             <Tile label="First time here" value={pct(rate(mix.fresh, mix.visitors))} sub={`${mix.fresh.toLocaleString()} new · ${(mix.visitors - mix.fresh).toLocaleString()} returning`} />
             <Tile label="Put something in the cart" value={pct(rate(mix.carters, mix.visitors))} sub={`${mix.carters.toLocaleString()} people`} />
@@ -62,7 +62,7 @@ export default async function Visitors({ searchParams }: { searchParams: SP }) {
           </section>
 
           <div className="grid gap-4 lg:grid-cols-3">
-            <Bars title="Where they are" rows={mix.countries.map((c) => ({ k: country(c.k), n: c.n, icon: flag(c.k) }))} />
+            <Bars title="Where they are" rows={mix.countries.map((c) => ({ k: country(c.k), n: c.n, icon: c.k && /^[A-Za-z]{2}$/.test(c.k) ? c.k.toUpperCase() : "" }))} />
             <Bars title="What they browse on" rows={mix.devices} />
             <section className="card p-4">
               <h2 className="section mb-3">When they visit (store time)</h2>
@@ -86,7 +86,7 @@ export default async function Visitors({ searchParams }: { searchParams: SP }) {
                   <tr key={v.id}>
                     <td>
                       <Link href={`/site/visitors/${v.id}${qs(f, {})}`} className="font-medium hover:underline">{visitorName(v.id)}</Link>
-                      <div className="muted flex items-center gap-1.5 text-xs"><span title={v.country ?? ""}>{flag(v.country)}</span><DeviceIcon device={v.device} />{v.browser}{v.os ? ` · ${v.os}` : ""}{v.isNew ? "" : " · returning"}</div>
+                      <div className="muted flex items-center gap-1.5 text-xs"><CountryTag c={v.country} /><DeviceIcon device={v.device} />{v.browser}{v.os ? ` · ${v.os}` : ""}{v.isNew ? "" : " · returning"}</div>
                     </td>
                     <td className="whitespace-nowrap">{clock(v.lastSeen)}</td>
                     <td className="max-w-[10rem] truncate">{channelLabel(v.channel)}</td>

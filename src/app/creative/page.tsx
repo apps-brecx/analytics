@@ -53,7 +53,7 @@ export default async function Creative({ searchParams }: { searchParams: SP }) {
         <span className="muted text-sm">Every ad, credited by the {MODEL_LABELS[f.model]} model · {f.range.from} to {f.range.to}</span>
       </div>
 
-      <section className="grid grid-cols-2 gap-3 md:grid-cols-6">
+      <section className="kpis grid-cols-2 md:grid-cols-6">
         <Stat label="Ads with spend" v={fmt(rows.filter((r) => r.spend > 0).length, "int")} />
         <Stat label="Spend" v={fmt(tot.spend, "money")} />
         <Stat label="Credited ROAS" v={fmt(avgRoas, "ratio")} />
@@ -65,11 +65,11 @@ export default async function Creative({ searchParams }: { searchParams: SP }) {
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <span className="section mr-1">Platform</span>
         {[null, "meta", "google", "tiktok"].map((p) => (
-          <Link key={p ?? "all"} href={`/creative${qs(f, { platform: p, sort })}`} className={`rounded-md border px-2.5 py-0.5 ${p === platform ? "bg-[var(--grid)] font-medium" : ""}`}>{p ? PLATFORM[p] : "All"}</Link>
+          <Link key={p ?? "all"} href={`/creative${qs(f, { platform: p, sort })}`} className={`btn btn-sm ${p === platform ? "!border-[var(--text-primary)] !bg-[var(--surface-2)] font-semibold" : "font-normal"}`}>{p ? PLATFORM[p] : "All"}</Link>
         ))}
         <span className="section ml-4 mr-1">Sort</span>
         {Object.entries(SORTS).map(([k, [label]]) => (
-          <Link key={k} href={`/creative${qs(f, { platform, sort: k })}`} className={`rounded-md border px-2.5 py-0.5 ${k === sort ? "bg-[var(--grid)] font-medium" : ""}`}>{label}</Link>
+          <Link key={k} href={`/creative${qs(f, { platform, sort: k })}`} className={`btn btn-sm ${k === sort ? "!border-[var(--text-primary)] !bg-[var(--surface-2)] font-semibold" : "font-normal"}`}>{label}</Link>
         ))}
       </div>
 

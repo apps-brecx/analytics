@@ -17,7 +17,7 @@ const PAGES: [string, string][] = [
   ["/attribution", "Attribution: credited revenue by channel, campaign, ad set and ad next to spend and platform claims; model comparison; post-purchase survey"],
   ["/journeys", "Journeys: the paths of visits that led to each order"],
   ["/site", "Website health: sessions, friction, funnel, with tabs for recordings (/site/sessions), visitors (/site/visitors), heat maps (/site/heatmaps), friction (/site/friction) and speed (/site/speed)"],
-  ["/insights", "AI insights: daily digest, unusual moves, where customers drop off"],
+  ["/insights", "Insights: daily summary, alerts (unusual moves), funnel leaks"],
   ["/products", "Products: sales, cost, views and add-to-cart by product; bought together"],
   ["/customers", "Customers & LTV: new vs returning, cohorts, lifetime value, RFM segments"],
   ["/creative", "Creative: each ad's spend, credited revenue and engagement"],

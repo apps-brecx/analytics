@@ -57,8 +57,8 @@ export default async function Costs({ searchParams }: { searchParams: SP }) {
       <p className="muted text-sm">Unit costs come from Inventory Hub every hour{hub?.ranAt ? ` (last pull ${hub.ranAt.toISOString().slice(0, 16).replace("T", " ")} UTC)` : " (not connected yet)"}. Change a cost in Inventory Hub so the P&amp;L and this dashboard stay the same; use an override here only for edge cases like free gifts.</p>
 
       {missing.length > 0 && (
-        <section className="card border-l-4 p-4" style={{ borderLeftColor: "#fbb315" }}>
-          <h2 className="section mb-1">⚠ {missing.length} SKU{missing.length > 1 ? "s" : ""} sold without a cost</h2>
+        <section className="banner warn flex-col gap-1">
+          <h2 className="section">{missing.length} SKU{missing.length > 1 ? "s" : ""} sold without a cost</h2>
           <p className="text-sm">Their profit is overstated until Inventory Hub (or an override below) has a cost: {missing.slice(0, 12).map((s) => s.sku ?? "(no SKU)").join(", ")}{missing.length > 12 ? "…" : ""}</p>
         </section>
       )}
@@ -122,7 +122,7 @@ export default async function Costs({ searchParams }: { searchParams: SP }) {
         {check.labels > 0 && (
           <div className="space-y-2">
             <h3 className="text-sm font-medium">Cross-check: Veeqo against Inventory Hub (all time)</h3>
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            <div className="kpis grid-cols-2 md:grid-cols-4">
               <div className="card p-3"><div className="muted text-xs">Orders both report</div><div className="text-xl font-semibold">{check.both.toLocaleString()}</div><div className="muted text-xs">{check.same.toLocaleString()} agree to the cent, {check.differ.toLocaleString()} differ</div></div>
               <div className="card p-3"><div className="muted text-xs">Total on those orders</div><div className="text-xl font-semibold">{fmt(check.veeqoTotal, "money")}</div><div className="muted text-xs">Inventory Hub says {fmt(check.hubTotal, "money")} ({check.hubTotal ? `${check.veeqoTotal >= check.hubTotal ? "+" : ""}${(((check.veeqoTotal - check.hubTotal) / check.hubTotal) * 100).toFixed(2)}%` : "–"})</div></div>
               <div className="card p-3"><div className="muted text-xs">Only Veeqo has a cost</div><div className="text-xl font-semibold">{check.onlyVeeqo.toLocaleString()}</div><div className="muted text-xs">{fmt(check.onlyVeeqoTotal, "money")} of labels the hub did not report</div></div>

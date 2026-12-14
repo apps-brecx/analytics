@@ -12,7 +12,7 @@ type Ch = { key: string; name: string; included: boolean; orderCount: number };
 const MODELS = [["house", "House"], ["markov", "Data-driven"], ["first_click", "First click"], ["last_click", "Last click"], ["last_non_direct", "Last non-direct"], ["linear", "Linear"], ["linear_paid", "Linear paid"], ["time_decay", "Time decay"], ["position", "Position based"], ["triple", "Triple Attribution"]].map(([value, label]) => ({ value, label, tip: MODEL_HELP[value as Model] }));
 const WINDOWS = [1, 7, 30, 90].map((w) => ({ value: String(w), label: `${w}-day` }));
 
-export function FilterBar(props: { preset: Preset; range: Range; compare: "previous_period" | "previous_year" | "custom" | "none"; compareRange: Range | null; today: string; model: string; window: number; channels: Ch[]; sets: { id: string; name: string; keys: string[] }[]; showAttribution: boolean; synced: React.ReactNode }) {
+export function FilterBar(props: { preset: Preset; range: Range; compare: "previous_period" | "previous_year" | "custom" | "none"; compareRange: Range | null; today: string; model: string; window: number; channels: Ch[]; sets: { id: string; name: string; keys: string[] }[]; showAttribution: boolean; synced: React.ReactNode; right?: React.ReactNode }) {
   const router = useRouter();
   const path = usePathname();
   const sp = useSearchParams();
@@ -32,7 +32,7 @@ export function FilterBar(props: { preset: Preset; range: Range; compare: "previ
   const label = included.length === props.channels.length ? "All channels" : included.length === 0 ? "No channels" : included.length <= 2 ? included.map((c) => c.name).join(", ") : `${included.length} of ${props.channels.length} channels`;
 
   return (
-    <div className="sticky top-0 z-30 flex flex-wrap items-center gap-2 border-b border-[var(--border)] bg-[var(--bg)]/95 px-4 py-3 backdrop-blur sm:px-6">
+    <div className="sticky top-0 z-30 flex flex-wrap items-center gap-2 border-b border-[var(--border)] bg-[var(--surface-1)] px-4 py-2.5 sm:px-6">
       <DateRangePicker preset={props.preset} range={props.range} today={props.today} go={go} />
       <ComparePicker compare={props.compare} compareRange={props.compareRange} range={props.range} today={props.today} go={go} />
 
@@ -46,7 +46,7 @@ export function FilterBar(props: { preset: Preset; range: Range; compare: "previ
         </div>
         <div className="max-h-72 space-y-0.5 overflow-auto">
           {props.channels.map((c) => (
-            <label key={c.key} className="flex cursor-pointer items-center justify-between gap-2 rounded-md px-1.5 py-1.5 text-sm hover:bg-[var(--grid)]">
+            <label key={c.key} className="flex cursor-pointer items-center justify-between gap-2 rounded-md px-1.5 py-1.5 text-sm hover:bg-[var(--surface-2)]">
               <span className="flex items-center gap-2"><input type="checkbox" checked={sel.includes(c.key)} onChange={(e) => setSel(e.target.checked ? [...sel, c.key] : sel.filter((k) => k !== c.key))} />{c.name}</span>
               <span className="muted text-xs tabular-nums">{c.orderCount.toLocaleString()} orders</span>
             </label>
@@ -79,6 +79,7 @@ export function FilterBar(props: { preset: Preset; range: Range; compare: "previ
         </>
       )}
       <span className="muted ml-auto text-xs">{pending ? "Loading…" : props.synced}</span>
+      {props.right}
     </div>
   );
 }

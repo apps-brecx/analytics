@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Shell } from "@/components/Shell";
-import { Chip, DeviceIcon, SiteTabs } from "@/components/site/Bits";
+import { Chip, DeviceIcon, SiteTabs, CountryTag } from "@/components/site/Bits";
 import { ReplayPlayer, type TimelineItem } from "@/components/site/ReplayPlayer";
 import { channelLabel } from "@/lib/channels";
 import { getFilters, qs } from "@/lib/filters";
-import { OUTCOME, clock, dur, elementLabel, flag, outcomeOf, visitorName } from "@/lib/site/common";
+import { OUTCOME, clock, dur, elementLabel, outcomeOf, visitorName } from "@/lib/site/common";
 import { sessionDetail } from "@/lib/site/queries";
 
 export const dynamic = "force-dynamic";
@@ -55,12 +55,12 @@ export default async function SessionPage({ params, searchParams }: { params: { 
   const s = d.session, out = outcomeOf(s);
   const items = toItems(d.events);
   return (
-    <Shell path="/site" sp={searchParams}>
+    <Shell path="/site/sessions" sp={searchParams}>
       <SiteTabs f={f} active="/site/sessions" device="all" showDevice={false} />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <Link href={`/site/sessions${qs(f, {})}`} className="muted text-sm hover:underline">← All recordings</Link>
         <h1 className="page"><Link href={`/site/visitors/${s.visitorId}${qs(f, {})}`} className="hover:underline">{visitorName(s.visitorId)}</Link></h1>
-        <span title={s.country ?? ""}>{flag(s.country)}</span>
+        <CountryTag c={s.country} />
         <span className="muted inline-flex items-center gap-1 text-sm"><DeviceIcon device={s.device} />{s.browser}{s.os ? ` · ${s.os}` : ""}</span>
         <span className="muted text-sm">{clock(new Date(s.startedAt))} · {dur(s.engagedMs)} active · {s.pageviews} pages</span>
         <span className="ml-auto flex flex-wrap gap-1.5">
