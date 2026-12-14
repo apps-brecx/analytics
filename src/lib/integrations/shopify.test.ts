@@ -98,3 +98,43 @@ describe("mapSaleLines", () => {
     ]);
   });
 });
+
+// Order #1540085109186 as Shopify returned it on 2026-12-14: $12.94 captured, then a refund of the whole
+// order recorded while the money was still pending (Shopify offsets that with a +12.94 adjustment).
+describe("orderPayments and the sales report agree on a pending refund", () => {
+  const m = (amount: string) => ({ shopMoney: { amount } });
+  const sale = (actionType: string, lineType: string, total: string, disc = "0", qty: number | null = null) =>
+    ({ actionType, lineType, quantity: qty, totalAmount: m(total), totalDiscountAmountBeforeTaxes: m(disc), totalTaxAmount: m("0") });
+  const order = {
+    id: "gid://shopify/Order/7801779978524", legacyResourceId: "7801779978524", name: "#1540085109186",
+    createdAt: "2026-12-14T14:35:27Z", processedAt: "2026-12-14T14:35:22Z", cancelledAt: null, test: false, sourceName: "web",
+    tags: [], discountCodes: [], taxesIncluded: false, displayFinancialStatus: "PAID", displayFulfillmentStatus: "FULFILLMENT_NOT_REQUIRED",
+    customAttributes: [], totalDiscountsSet: m("5.0"), totalShippingPriceSet: m("4.95"), totalTaxSet: m("0.0"), totalPriceSet: m("12.94"),
+    totalReceivedSet: m("12.94"), totalRefundedSet: m("0.0"), currentTotalPriceSet: m("0.0"),
+    transactions: [
+      { gateway: "shopify_payments", kind: "AUTHORIZATION", status: "SUCCESS", amountSet: m("14.03"), fees: [] },
+      { gateway: "shopify_payments", kind: "CAPTURE", status: "SUCCESS", amountSet: m("12.94"), fees: [{ amount: { amount: "0.68" } }] },
+      { gateway: "shopify_payments", kind: "REFUND", status: "PENDING", amountSet: m("12.94"), fees: [] },
+    ],
+    refunds: [{ id: "gid://shopify/Refund/1040445866268", createdAt: "2026-12-14T16:18:42Z", totalRefundedSet: m("0.0"), refundLineItems: { nodes: [{ quantity: 1, restockType: "CANCEL", subtotalSet: m("7.99") }] } }],
+    lineItems: { nodes: [{ id: "gid://shopify/LineItem/18129532322076", sku: "SY-5900", title: "Pistachio Date Syrup", variantTitle: null, quantity: 1, isGiftCard: false,
+      originalUnitPriceSet: m("12.99"), totalDiscountSet: m("5.0"), discountAllocations: [{ allocatedAmountSet: m("5.0") }], product: { legacyResourceId: "10903663542556" }, variant: { legacyResourceId: "54318466892060" } }] },
+    agreements: { nodes: [
+      { id: "gid://shopify/SalesAgreement/8236949209372", happenedAt: "2026-12-14T14:35:22Z", reason: "ORDER", sales: { nodes: [
+        { ...sale("ORDER", "PRODUCT", "7.99", "5.0", 1), lineItem: { id: "gid://shopify/LineItem/18129532322076" } }, sale("ORDER", "SHIPPING", "4.95")] } },
+      { id: "gid://shopify/SalesAgreement/8237177405724", happenedAt: "2026-12-14T16:18:42Z", reason: "REFUND", sales: { nodes: [
+        { ...sale("RETURN", "PRODUCT", "-7.99", "-5.0", -1), lineItem: { id: "gid://shopify/LineItem/18129532322076" } }, sale("RETURN", "SHIPPING", "-4.95"), sale("RETURN", "ADJUSTMENT", "12.94")] } },
+    ] },
+  } as unknown as ShopifyOrder;
+
+  it("reads paid, refunded and pending from Shopify's payments", () => {
+    const o = mapOrder(order).order;
+    expect(o).toMatchObject({ paidAmount: 12.94, refundedAmount: 0, refundPending: 12.94, currentTotal: 0 });
+  });
+  it("gives a sales-report total equal to paid less refunded", () => {
+    const o = mapOrder(order).order;
+    expect(o.totalSales).toBe(12.94);
+    expect(o.returns).toBe(-4.95);
+    expect(o.shippingCharged).toBe(0);
+  });
+});

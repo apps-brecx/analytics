@@ -9,6 +9,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "./db";
 
 const ORDER_SLICE = 4000;
+const CUSTOMER_SLICE = 8000;
 
 /** Short statements only: a slow one is cut off instead of holding the database. */
 async function run(sql: Prisma.Sql, timeoutMs = 20_000) {
@@ -19,22 +20,45 @@ async function run(sql: Prisma.Sql, timeoutMs = 20_000) {
 }
 
 const ORDER_DOC = (where: Prisma.Sql) => Prisma.sql`
-  INSERT INTO "SearchDoc" (kind, key, title, sub, flag, at, amount, n, words, keys, sort, private, "updatedAt")
+  INSERT INTO "SearchDoc" (kind, key, title, sub, extra, flag, at, amount, n, words, keys, sort, private, "updatedAt")
   SELECT 'order', o.id, o.name, o."channelName",
-         CASE WHEN o."cancelledAt" IS NOT NULL THEN 'Cancelled' WHEN o.test THEN 'Test' WHEN o.returns > 0 THEN 'Refunded' END,
-         o."processedAt", o."totalSales", o.units,
-         lower(concat_ws(' ', o.name, array_to_string(o."discountCodes", ' '), array_to_string(o.tags, ' '))),
+         COALESCE(NULLIF(trim(concat_ws(' ', c."firstName", c."lastName")), ''), o.email, c.email),
+         CASE WHEN o."cancelledAt" IS NOT NULL THEN 'Cancelled' WHEN o.test THEN 'Test'
+              WHEN o."refundPending" > 0 THEN 'Refund pending' WHEN o."refundedAmount" > 0 THEN 'Refunded'
+              WHEN o."paidAmount" IS NULL AND o.returns > 0 THEN 'Refunded' END,
+         o."processedAt", COALESCE(o."paidAmount", o."totalSales"), o.units,
+         lower(concat_ws(' ', o.name, c."firstName", c."lastName", COALESCE(o.email, c.email), c.phone, array_to_string(o."discountCodes", ' '), array_to_string(o.tags, ' '))),
          array_remove(
-           ARRAY[lower(ltrim(o.name, '#')), o.id, lower(o."checkoutToken"), o."emailHash"]
+           ARRAY[lower(ltrim(o.name, '#')), o.id, lower(o."checkoutToken"), o."emailHash", lower(COALESCE(o.email, c.email))]
            || COALESCE((SELECT array_agg(lower(c)) FROM unnest(o."discountCodes") c), '{}')
            || COALESCE((SELECT array_agg(lower(g)) FROM unnest(o.tags) g), '{}')
            || COALESCE((SELECT array_agg(x) FROM (SELECT lower(l.tracking) x FROM "ShippingLabel" l WHERE l."orderId" = o.id AND l.tracking IS NOT NULL
                                                   UNION SELECT l."veeqoOrderId" FROM "ShippingLabel" l WHERE l."orderId" = o.id) t), '{}'),
            NULL),
          extract(epoch FROM o."processedAt"), true, now()
-    FROM "Order" o WHERE ${where}
-  ON CONFLICT (kind, key) DO UPDATE SET title = EXCLUDED.title, sub = EXCLUDED.sub, flag = EXCLUDED.flag, at = EXCLUDED.at, amount = EXCLUDED.amount,
+    FROM "Order" o LEFT JOIN "Customer" c ON c.id = o."customerId" WHERE ${where}
+  ON CONFLICT (kind, key) DO UPDATE SET title = EXCLUDED.title, sub = EXCLUDED.sub, extra = EXCLUDED.extra, flag = EXCLUDED.flag, at = EXCLUDED.at, amount = EXCLUDED.amount,
     n = EXCLUDED.n, words = EXCLUDED.words, keys = EXCLUDED.keys, sort = EXCLUDED.sort, "updatedAt" = now()`;
+
+/** One row per customer: name, email and phone (owner's browser only), orders and spend. */
+const CUSTOMER_DOC = (where: Prisma.Sql) => Prisma.sql`
+  INSERT INTO "SearchDoc" (kind, key, title, sub, at, amount, n, words, keys, sort, private, "updatedAt")
+  SELECT 'customer', c.id,
+         COALESCE(NULLIF(trim(concat_ws(' ', c."firstName", c."lastName")), ''), c.email, 'Customer ' || c.id),
+         concat_ws(' · ', CASE WHEN NULLIF(trim(concat_ws(' ', c."firstName", c."lastName")), '') IS NOT NULL THEN c.email END, c.phone),
+         c."lastOrderAt", c."totalSpent", c."ordersCount",
+         lower(concat_ws(' ', c."firstName", c."lastName", c.email, c.phone)),
+         array_remove(ARRAY[c.id, c."emailHash", lower(c.email), NULLIF(regexp_replace(COALESCE(c.phone, ''), '[^0-9]', '', 'g'), '')], NULL),
+         COALESCE(extract(epoch FROM c."lastOrderAt"), 0), true, now()
+    FROM "Customer" c WHERE ${where}
+  ON CONFLICT (kind, key) DO UPDATE SET title = EXCLUDED.title, sub = EXCLUDED.sub, at = EXCLUDED.at, amount = EXCLUDED.amount,
+    n = EXCLUDED.n, words = EXCLUDED.words, keys = EXCLUDED.keys, sort = EXCLUDED.sort, "updatedAt" = now()`;
+
+/** Re-index some customers now (after their contact details or orders change). */
+export async function indexCustomers(ids: string[]) {
+  if (!ids.length) return 0;
+  return run(CUSTOMER_DOC(Prisma.sql`c.id IN (${Prisma.join(ids)})`));
+}
 
 /** Re-index some orders now (after the live sync stores them). Deleted orders lose their row. */
 export async function indexOrders(ids: string[]) {
@@ -135,6 +159,18 @@ export async function searchIndexPass(opts: { budgetMs?: number } = {}) {
   out.recent = await run(ORDER_DOC(Prisma.sql`o."processedAt" >= now() - interval '2 days' OR o.id IN (SELECT r."orderId" FROM "Refund" r WHERE r."createdAt" >= now() - interval '2 days')`));
   const cur = await setting<{ after: string; full: boolean }>("search_index_cursor");
   let after = cur?.after ?? "", full = cur?.full ?? false, slices = 0;
+  // Customers go the same way: every customer once, then a few slices a pass.
+  const ccur = await setting<{ after: string; full: boolean }>("search_index_customers");
+  let cafter = ccur?.after ?? "", cfull = ccur?.full ?? false, cslices = 0;
+  do {
+    const ids = await prisma.$queryRaw<{ id: string }[]>`SELECT id FROM "Customer" WHERE id > ${cafter} ORDER BY id LIMIT ${CUSTOMER_SLICE}`;
+    if (!ids.length) { cafter = ""; cfull = true; break; }
+    await run(CUSTOMER_DOC(Prisma.sql`c.id >= ${ids[0].id} AND c.id <= ${ids[ids.length - 1].id}`));
+    cafter = ids[ids.length - 1].id; cslices++;
+    await save("search_index_customers", { after: cafter, full: cfull });
+  } while ((!cfull || cslices < 4) && Date.now() - t0 < budget / 2);
+  await save("search_index_customers", { after: cafter, full: cfull });
+  out.customerSlices = cslices;
   do {
     const ids = await prisma.$queryRaw<{ id: string }[]>`SELECT id FROM "Order" WHERE id > ${after} ORDER BY id LIMIT ${ORDER_SLICE}`;
     if (!ids.length) { after = ""; full = true; break; }
@@ -152,11 +188,16 @@ export async function searchIndexPass(opts: { budgetMs?: number } = {}) {
   if (sold) await save("search_index_sold", { at: new Date().toISOString() });
   out.ads = await indexAds();
   out.emailAndCodes = await indexEmailAndCodes();
-  out.ready = full ? "yes" : `orders up to id ${after}`;
+  out.ready = full && cfull ? "yes" : `orders ${full ? "done" : `up to id ${after}`}, customers ${cfull ? "done" : `up to id ${cafter}`}`;
   return out;
 }
 
 /** True once every order has been indexed at least once. Until then search reads the tables directly. */
 export async function searchIndexReady() {
   return Boolean((await setting<{ full: boolean }>("search_index_cursor"))?.full);
+}
+
+/** True once every customer has a row. Until then customers are looked up directly. */
+export async function searchCustomersReady() {
+  return Boolean((await setting<{ full: boolean }>("search_index_customers"))?.full);
 }

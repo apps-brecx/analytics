@@ -2,6 +2,7 @@
 // These back the pages search results open.
 import { Prisma } from "@prisma/client";
 import { prisma } from "./db";
+import { orderPayments, shopifyGql } from "./integrations/shopify";
 import { sessionStrips, type SessionRow, type StripEvent } from "./site/queries";
 import { dayOf } from "./site/common";
 import { classifyLanding, platformOf } from "./channels";
@@ -55,6 +56,18 @@ async function adNames(rows: { platform: string | null; campaignId: string | nul
 }
 
 // ---------------------------------------------------------------- order
+
+/**
+ * What Shopify's payments say for one order, read live: used when the stored row predates these columns.
+ * Gives up after 4 seconds (the page then shows the stored sales figures only).
+ */
+export async function livePayments(id: string) {
+  const q = `query($id: ID!) { order(id: $id) { totalReceivedSet { shopMoney { amount } } totalRefundedSet { shopMoney { amount } } currentTotalPriceSet { shopMoney { amount } }
+    transactions(first: 20) { gateway kind status amountSet { shopMoney { amount } } fees { amount { amount } } } } }`;
+  const timeout = new Promise<null>((r) => setTimeout(() => r(null), 4000));
+  const read = shopifyGql<{ order: Parameters<typeof orderPayments>[0] | null }>(q, { id: `gid://shopify/Order/${id}` }).then((d) => (d.order ? orderPayments(d.order) : null)).catch(() => null);
+  return Promise.race([read, timeout]);
+}
 
 export async function orderDetail(id: string, model: string, window: number) {
   const order = await prisma.order.findUnique({ where: { id }, include: { lines: { orderBy: { id: "asc" } }, refunds: { orderBy: { createdAt: "asc" } } } });

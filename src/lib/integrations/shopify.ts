@@ -53,7 +53,7 @@ const money = (s?: { shopMoney?: { amount?: string } } | null) => Number(s?.shop
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const num = (gid?: string | null) => (gid ? gid.split("/").pop()! : null);
 
-export const ORDER_MAP_VERSION = 4;
+export const ORDER_MAP_VERSION = 5; // 5: payments (paid, refunded, pending, current total) and the order email
 /** One sales agreement of an order: the order itself, an edit or a refund, with the sales lines Shopify's reports are built from. */
 const AGREEMENT_FIELDS = (sales: number) => `pageInfo { hasNextPage endCursor } nodes { id happenedAt reason
     sales(first: ${sales}) { pageInfo { hasNextPage } nodes { id actionType lineType quantity ... on ProductSale { lineItem { id } }
@@ -73,7 +73,8 @@ export const ORDER_FIELDS = `
   totalShippingPriceSet { shopMoney { amount } }
   totalTaxSet { shopMoney { amount } }
   totalPriceSet { shopMoney { amount } }
-  transactions(first: 10) { gateway kind status fees { amount { amount } } }
+  totalReceivedSet { shopMoney { amount } } totalRefundedSet { shopMoney { amount } } currentTotalPriceSet { shopMoney { amount } }
+  transactions(first: 20) { gateway kind status amountSet { shopMoney { amount } } fees { amount { amount } } }
   refunds(first: 20) { id createdAt totalRefundedSet { shopMoney { amount } }
     refundLineItems(first: 50) { nodes { quantity restockType subtotalSet { shopMoney { amount } } } } }
   lineItems(first: 100) { nodes { id sku title variantTitle quantity isGiftCard
@@ -99,7 +100,8 @@ export type ShopifyOrder = {
   customerJourneySummary?: { customerOrderIndex?: number | null; firstVisit?: Visit; lastVisit?: Visit } | null;
   shippingAddress?: { countryCodeV2?: string | null; provinceCode?: string | null } | null;
   totalDiscountsSet: MoneySet; totalShippingPriceSet: MoneySet; totalTaxSet: MoneySet; totalPriceSet: MoneySet;
-  transactions: { gateway: string; kind: string; status: string; fees: { amount: { amount: string } }[] }[];
+  totalReceivedSet?: MoneySet; totalRefundedSet?: MoneySet; currentTotalPriceSet?: MoneySet;
+  transactions: { gateway: string; kind: string; status: string; amountSet?: MoneySet; fees: { amount: { amount: string } }[] }[];
   refunds: { id: string; createdAt: string; totalRefundedSet: MoneySet; refundLineItems: { nodes: { quantity: number; restockType: string; subtotalSet: MoneySet }[] } }[];
   lineItems: { nodes: { id: string; sku: string | null; title: string; variantTitle: string | null; quantity: number; isGiftCard?: boolean; originalUnitPriceSet: MoneySet; totalDiscountSet: MoneySet; discountAllocations?: { allocatedAmountSet: MoneySet }[]; product?: { legacyResourceId: string } | null; variant?: { legacyResourceId: string } | null }[] };
 };
@@ -168,6 +170,16 @@ export function mapSaleLines(agreements: ShopifyAgreement[]): SaleLineRow[] {
 }
 
 /** Shopify order -> our row. Pure; tested with a real order shape. */
+/**
+ * Money as Shopify's payments record it: received (captures and sales), refunded (refunds paid out),
+ * refunds still pending (a refund Shopify has recorded but the money has not gone back yet) and the current total.
+ */
+export function orderPayments(o: Pick<ShopifyOrder, "totalReceivedSet" | "totalRefundedSet" | "currentTotalPriceSet" | "transactions">) {
+  if (!o.totalReceivedSet) return { paidAmount: null, refundedAmount: null, refundPending: null, currentTotal: null };
+  const pending = o.transactions.filter((t) => t.kind === "REFUND" && t.status === "PENDING").reduce((a, t) => a + money(t.amountSet), 0);
+  return { paidAmount: money(o.totalReceivedSet), refundedAmount: money(o.totalRefundedSet), refundPending: r2(pending), currentTotal: money(o.currentTotalPriceSet) };
+}
+
 export function mapOrder(o: ShopifyOrder) {
   // Gift cards are not product sales (Shopify's sales reports leave them out), so they are not order lines here.
   const lines = o.lineItems.nodes.filter((l) => !l.isGiftCard).map((l) => ({
@@ -216,13 +228,14 @@ export function mapOrder(o: ShopifyOrder) {
       cancelledAt: o.cancelledAt ? new Date(o.cancelledAt) : null, test: o.test,
       channelKey: salesChannelKey(channelName), channelName, sourceName: o.sourceName,
       financialStatus: o.displayFinancialStatus, fulfillmentStatus: o.displayFulfillmentStatus,
-      customerId: o.customer?.legacyResourceId ?? null, emailHash: hashEmail(o.email),
+      customerId: o.customer?.legacyResourceId ?? null, emailHash: hashEmail(o.email), email: o.email?.trim() || null,
       isFirstOrder: idx != null ? idx === 1 : o.customer ? Number(o.customer.numberOfOrders) <= 1 : true,
       customerOrderIndex: idx ?? 1,
       grossSales, discounts: lineDiscounts, returns, netSales, shippingCharged, taxes,
       totalSales: r2(netSales + shippingCharged + taxes + other),
       units: lines.reduce((a, l) => a + l.quantity, 0),
       paymentFees: fees.length ? r2(fees.reduce((a, b) => a + b, 0)) : null,
+      ...orderPayments(o),
       gateway: ok[0]?.gateway ?? o.transactions[0]?.gateway ?? null,
       discountCodes: o.discountCodes, tags: o.tags,
       landingSite: o.customerJourneySummary?.firstVisit?.landingPage ?? null,
@@ -320,7 +333,7 @@ async function writeOrder(m: ReturnType<typeof mapOrder>) {
   const { order } = m;
   await prisma.$transaction(async (tx) => {
     if (m.customer) {
-      await tx.customer.upsert({ where: { id: m.customer.id }, create: { id: m.customer.id, createdAt: m.customer.createdAt, emailHash: order.emailHash }, update: { emailHash: order.emailHash ?? undefined } });
+      await tx.customer.upsert({ where: { id: m.customer.id }, create: { id: m.customer.id, createdAt: m.customer.createdAt, emailHash: order.emailHash, email: order.email }, update: { emailHash: order.emailHash ?? undefined } });
     }
     await tx.salesChannel.upsert({ where: { key: order.channelKey }, create: { key: order.channelKey, name: order.channelName }, update: {} });
     const data = { ...order };

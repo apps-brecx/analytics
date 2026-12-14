@@ -10,7 +10,7 @@ import { channelLabel, classifyLanding } from "@/lib/channels";
 import { ownerState } from "@/lib/connect/owner";
 import { getFilters, qs } from "@/lib/filters";
 import { fmt } from "@/lib/format";
-import { orderDetail, orderProfit } from "@/lib/records";
+import { livePayments, orderDetail, orderProfit } from "@/lib/records";
 import { adHref, customerHref, dateShort, orderHref, productHref, usd } from "@/lib/search";
 import { clock, visitorName } from "@/lib/site/common";
 
@@ -35,7 +35,15 @@ export default async function OrderPage({ params, searchParams }: { params: { id
   const costs = N(o.cogs) + N(o.shippingCost) + N(o.paymentFees);
   const shopify = o.landingSite ? classifyLanding({ url: o.landingSite, referrer: o.referringSite }) : null;
   const labelTotal = labels.reduce((a, l) => a + N(l.cost), 0);
-  const refunded = o.refunds.reduce((a, r) => a + N(r.amount), 0); // money actually sent back, not the sales-report "returns" figure
+  // Payments as Shopify records them (stored on each read; read live for rows stored before that).
+  const pay = o.paidAmount != null ? { paidAmount: N(o.paidAmount), refundedAmount: N(o.refundedAmount), refundPending: N(o.refundPending), currentTotal: N(o.currentTotal), live: false }
+    : await livePayments(o.id).then((p) => (p ? { paidAmount: N(p.paidAmount), refundedAmount: N(p.refundedAmount), refundPending: N(p.refundPending), currentTotal: N(p.currentTotal), live: true } : null));
+  const refunded = pay ? pay.refundedAmount : o.refunds.reduce((a, r) => a + N(r.amount), 0);
+  const pending = pay?.refundPending ?? 0;
+  const netPay = pay ? Math.round((pay.paidAmount - pay.refundedAmount) * 100) / 100 : 0;
+  // Shopify's sales report and its payments agree once an order has been re-read (a pending refund is offset by an adjustment).
+  const stale = pay != null && Math.abs(netPay - N(o.totalSales)) >= 0.01;
+  const name = customer ? [customer.firstName, customer.lastName].filter(Boolean).join(" ") : "";
 
   return (
     <Shell path="/search" sp={searchParams}>
@@ -44,18 +52,29 @@ export default async function OrderPage({ params, searchParams }: { params: { id
         <h1 className="page">Order {o.name}</h1>
         <Tag>{o.channelName}</Tag>
         {o.cancelledAt ? <Tag tone="bad">Cancelled {dateShort(o.cancelledAt)}</Tag> : <>{o.financialStatus && <Tag tone={/paid/i.test(o.financialStatus) && !/partially|un/i.test(o.financialStatus) ? "good" : undefined}>{words(o.financialStatus)}</Tag>}{o.fulfillmentStatus && <Tag>{words(o.fulfillmentStatus)}</Tag>}</>}
-        {refunded > 0 ? <Tag tone="warn">Refunded {usd(refunded)}</Tag> : o.refunds.length > 0 ? <Tag tone="warn">Refund, no money returned yet</Tag> : null}
+        {refunded > 0 && <Tag tone="warn">Refunded {usd(refunded)}</Tag>}
+        {pending > 0 && <Tag tone="warn">Refund of {usd(pending)} pending</Tag>}
         {o.test && <Tag>Test order</Tag>}
         <Tag>{o.isFirstOrder ? "New customer" : `Returning customer, ${ordinal(o.customerOrderIndex)} order`}</Tag>
         <span className="muted ml-auto text-sm">{clock(o.processedAt)}, {o.processedAt.getUTCFullYear()}</span>
       </div>
 
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <Tile label="Total sales" value={usd(o.totalSales)} sub={`${o.units} item${o.units === 1 ? "" : "s"}${N(o.taxes) ? `, incl. ${usd(o.taxes)} tax` : ""}`} />
-        <Tile label="Net sales" value={usd(o.netSales)} sub={N(o.discounts) ? `after ${usd(o.discounts)} discount` : "no discount"} />
+        {pay ? (
+          <>
+            <Tile label="Customer paid" value={usd(pay.paidAmount)} sub={`${o.units} item${o.units === 1 ? "" : "s"}${N(o.discounts) ? `, after ${usd(o.discounts)} discount` : ""}${N(o.taxes) ? `, incl. ${usd(o.taxes)} tax` : ""}`} />
+            <Tile label="Refunded" value={usd(pay.refundedAmount)} sub={pending > 0 ? `${usd(pending)} more is pending: Shopify has recorded the refund, the money has not gone back yet` : pay.refundedAmount > 0 ? "paid back to the customer" : "no refunds"} status={pending > 0 ? "warn" : null} statusLabel="Pending" />
+            <Tile label="Net payment" value={usd(netPay)} sub={pending > 0 ? `paid less refunded; ${usd(netPay - pending)} once the pending refund goes out` : "paid less refunded, as Shopify shows it"} />
+          </>
+        ) : (
+          <>
+            <Tile label="Total sales" value={usd(o.totalSales)} sub="Shopify could not be reached for payments; sales-report figure" />
+            <Tile label="Net sales" value={usd(o.netSales)} sub={N(o.discounts) ? `after ${usd(o.discounts)} discount` : "no discount"} />
+            <Tile label="Refunded" value={usd(refunded)} sub="as stored" />
+          </>
+        )}
         <Tile label="Costs on this order" value={usd(costs)} sub="product, shipping label, payment fee" />
-        <Tile label="Profit" value={usd(profit)} sub={costed ? "before ad spend and overheads" : "product cost missing"} status={!costed || o.uncostedLines > 0 ? "warn" : profit < 0 ? "bad" : null} statusLabel={!costed || o.uncostedLines > 0 ? "Cost missing" : "Loss"} />
-        <Tile label="Margin" value={income > 0 ? fmt(profit / income, "pct") : "–"} sub="profit as a share of net sales plus shipping charged" />
+        <Tile label="Profit" value={usd(profit)} sub={costed ? `${income > 0 ? `${fmt(profit / income, "pct")} margin, ` : ""}before ad spend and overheads` : "product cost missing"} status={!costed || o.uncostedLines > 0 ? "warn" : profit < 0 ? "bad" : null} statusLabel={!costed || o.uncostedLines > 0 ? "Cost missing" : "Loss"} />
       </section>
 
       <div className="grid gap-6 xl:grid-cols-3">
@@ -91,11 +110,14 @@ export default async function OrderPage({ params, searchParams }: { params: { id
             <h2 className="section mb-3">Money in and out</h2>
             <div className="grid gap-x-10 gap-y-6 md:grid-cols-2">
               <div>
-                <div className="mb-1 text-sm font-medium">Sales <span className="muted text-xs font-normal">counted the way Shopify&apos;s sales report counts them</span></div>
+                <div className="mb-1 text-sm font-medium">Sales report view <span className="muted text-xs font-normal">the same lines Shopify&apos;s sales reports count for this order</span></div>
+                {stale && <p className="mb-1 text-xs text-[var(--bad-text)]">These stored figures do not match Shopify&apos;s payments yet ({usd(N(o.totalSales))} against {usd(netPay)}). This order is waiting for its re-read from Shopify, which corrects them.</p>}
                 <Ledger rows={[
                   { label: "Items at full price", value: N(o.grossSales), kind: "plain" },
                   { label: "Discounts", value: N(o.discounts), kind: "minus", hint: o.discountCodes.length ? o.discountCodes.join(", ") : undefined },
-                  { label: "Returns", value: N(o.returns), kind: "minus", hint: N(o.returns) < 0 ? "includes Shopify's refund adjustment" : undefined },
+                  N(o.returns) < 0
+                    ? { label: "Refund not paid out yet", value: N(o.returns), kind: "minus", hint: "Shopify adds this back until the money goes out" }
+                    : { label: "Returns", value: N(o.returns), kind: "minus" },
                   { label: "Net sales", value: N(o.netSales), kind: "total" },
                   { label: "Shipping charged", value: N(o.shippingCharged), kind: "plain" },
                   { label: "Taxes", value: N(o.taxes), kind: "plain", hint: "passed on, not income" },
@@ -174,7 +196,9 @@ export default async function OrderPage({ params, searchParams }: { params: { id
             {customer ? (
               <>
                 <Facts rows={[
-                  ["Customer", <Link key="c" className="rec-link rec-id" href={customerHref(customer.id)}>{customer.id}</Link>],
+                  ["Customer", <Link key="c" className="rec-link" href={customerHref(customer.id)}>{name || customer.email || customer.id}</Link>],
+                  ["Email", o.email ?? customer.email],
+                  ["Phone", customer.phone],
                   ["This order", `${ordinal(o.customerOrderIndex)} of ${Math.max(customer.ordersCount, o.customerOrderIndex)}`],
                   ["Lifetime net sales", usd(customer.totalSpent)],
                   ["First order", customer.firstOrderAt ? dateShort(customer.firstOrderAt) : null],
@@ -191,8 +215,8 @@ export default async function OrderPage({ params, searchParams }: { params: { id
                   </div>
                 )}
               </>
-            ) : <p className="muted text-sm">No customer account on this order (guest checkout or a marketplace order).</p>}
-            <p className="muted mt-3 text-xs">Names, emails and street addresses are never stored here. Open the order in Shopify for those.</p>
+            ) : <p className="muted text-sm">No customer account on this order (guest checkout or a marketplace order).{o.email ? ` Email: ${o.email}` : ""}</p>}
+            <p className="muted mt-3 text-xs">Name, email and phone come from Shopify and show only in the owner&apos;s browser. Street addresses are not stored.</p>
           </section>
 
           <section className="card p-4">
@@ -210,7 +234,8 @@ export default async function OrderPage({ params, searchParams }: { params: { id
           {o.refunds.length > 0 && (
             <section className="card p-4">
               <h2 className="section mb-2">Refunds</h2>
-              {o.refunds.map((r) => <div key={r.id} className="flex justify-between border-b border-[var(--grid)] py-1.5 text-sm last:border-0"><span>{dateShort(r.createdAt)}{r.restocked ? <span className="muted ml-2 text-xs">restocked</span> : null}</span><span className="tabular-nums">{N(r.amount) > 0 ? usd(r.amount) : <span className="muted">$0.00, no money returned yet</span>}</span></div>)}
+              {pending > 0 && <p className="muted mb-1 text-xs">{usd(pending)} is still pending in Shopify: the refund is recorded but the money has not gone back to the customer yet.</p>}
+              {o.refunds.map((r) => <div key={r.id} className="flex justify-between border-b border-[var(--grid)] py-1.5 text-sm last:border-0"><span>{dateShort(r.createdAt)}{r.restocked ? <span className="muted ml-2 text-xs">restocked</span> : null}</span><span className="tabular-nums">{N(r.amount) > 0 ? usd(r.amount) : <span className="muted">$0.00 paid back</span>}</span></div>)}
             </section>
           )}
 

@@ -47,7 +47,7 @@ export default async function CustomerPage({ params, searchParams }: { params: {
     <Shell path="/customers" sp={searchParams}>
       <Crumbs items={[["Customers & LTV", `/customers${qs(f, {})}`], [`Customer ${c.id}`, null]]} />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <h1 className="page">Customer <span className="rec-id !text-[18px]">{c.id}</span></h1>
+        <h1 className="page">{[c.firstName, c.lastName].filter(Boolean).join(" ") || c.email || <>Customer <span className="rec-id !text-[18px]">{c.id}</span></>}</h1>
         <Tag>{t.orders > 1 ? "Repeat customer" : t.orders === 1 ? "One order" : "No orders"}</Tag>
         {d.place && <Tag>{d.place}</Tag>}
         {c.tags.map((g) => <Tag key={g}>{g}</Tag>)}
@@ -135,14 +135,17 @@ export default async function CustomerPage({ params, searchParams }: { params: {
           <section className="card p-4">
             <h2 className="section mb-2">How this record is linked</h2>
             <Facts rows={[
+              ["Name", [c.firstName, c.lastName].filter(Boolean).join(" ") || null],
+              ["Email", c.email],
+              ["Phone", c.phone],
               ["Shopify customer id", <span key="i" className="rec-id">{c.id}</span>],
-              ["Email fingerprint", c.emailHash ? <span className="rec-id" title="SHA-256 of the email address. The address itself is never stored.">{c.emailHash.slice(0, 12)}…</span> : "none"],
+              ["Email fingerprint", c.emailHash ? <span className="rec-id" title="SHA-256 of the email address, used to join browsers across devices.">{c.emailHash.slice(0, 12)}…</span> : "none"],
               ["Browsers seen", d.visitorIds.length ? d.visitorIds.slice(0, 4).map((v) => <Link key={v} className="rec-link ml-2" href={`/site/visitors/${v}`}>{visitorName(v)}</Link>) : "none"],
               ["Sales channels used", channels.join(", ") || null],
               ["Discount codes used", codes.length ? codes.join(", ") : null],
               ["Refunded", t.returns ? usd(t.returns) : null],
             ]} />
-            <p className="muted mt-2 text-xs">Orders link by Shopify customer id. Browsers link by the visitor id on an order, and across devices by the email fingerprint. Names and addresses are never stored; open the customer in Shopify for those.</p>
+            <p className="muted mt-2 text-xs">Orders link by Shopify customer id. Browsers link by the visitor id on an order, and across devices by the email fingerprint. Name, email and phone come from Shopify and show only in the owner&apos;s browser. Street addresses are not stored.</p>
           </section>
         </div>
       </div>
