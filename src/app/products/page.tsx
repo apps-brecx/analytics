@@ -30,7 +30,7 @@ export default async function Products({ searchParams }: { searchParams: SP }) {
         <span className="muted text-sm">Selected sales channels · {f.range.from} to {f.range.to}</span>
       </div>
 
-      <section className="grid grid-cols-2 gap-3 md:grid-cols-5">
+      <section className="kpis grid-cols-2 md:grid-cols-5">
         <Stat label="Products sold" v={fmt(rows.length, "int")} />
         <Stat label="Units" v={fmt(tot.units, "int")} />
         <Stat label="Product revenue" v={fmt(tot.revenue, "money")} hint="after line discounts" />
@@ -42,7 +42,7 @@ export default async function Products({ searchParams }: { searchParams: SP }) {
         <div className="mb-2 flex flex-wrap items-center gap-2">
           <h2 className="section mr-2">Sort by</h2>
           {Object.entries(SORTS).map(([k, [label]]) => (
-            <Link key={k} href={`/products${qs(f, { sort: k })}`} className={`rounded-md border px-2.5 py-0.5 text-sm ${k === sort ? "bg-[var(--grid)] font-medium" : ""}`}>{label}</Link>
+            <Link key={k} href={`/products${qs(f, { sort: k })}`} className={`btn btn-sm ${k === sort ? "!border-[var(--text-primary)] !bg-[var(--surface-2)] font-semibold" : "font-normal"}`}>{label}</Link>
           ))}
         </div>
         <table className="data">

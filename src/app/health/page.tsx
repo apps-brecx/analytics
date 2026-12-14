@@ -35,7 +35,7 @@ export default async function Health({ searchParams }: { searchParams: SP }) {
     <Shell path="/health" sp={searchParams}>
       <h1 className="page">Data health</h1>
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className="kpis grid-cols-2 md:grid-cols-4">
         <div className="card p-4"><div className="muted text-xs">Orders matched to a tracked visitor (7 days, Online Store)</div><div className={`text-2xl font-semibold ${cov != null && cov < 0.9 ? "text-[var(--bad-text)]" : ""}`}>{cov == null ? "–" : fmt(cov, "pct")}</div><div className="muted text-xs">Target: above 90%</div></div>
         <div className="card p-4"><div className="muted text-xs">Events in the last 48 hours</div><div className="text-2xl font-semibold">{hourly.reduce((a, h) => a + h.n, 0).toLocaleString()}</div></div>
         <div className="card p-4"><div className="muted text-xs">Bot and scraper sessions removed (7 days)</div><div className="text-2xl font-semibold">{botShare[0]?.all ? fmt(botShare[0].bots / botShare[0].all, "pct") : "–"}</div></div>

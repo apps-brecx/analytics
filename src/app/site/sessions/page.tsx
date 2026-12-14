@@ -34,7 +34,7 @@ export default async function Sessions({ searchParams }: { searchParams: SP }) {
   if (exit) narrowed.push(`last seen on ${exit}`);
 
   return (
-    <Shell path="/site" sp={searchParams}>
+    <Shell path="/site/sessions" sp={searchParams}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h1 className="page">Recordings</h1>
         <span className="muted text-sm">{total.toLocaleString()} visits · {recorded.toLocaleString()} with a recording · {f.range.from} to {f.range.to}</span>

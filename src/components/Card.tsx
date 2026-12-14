@@ -1,34 +1,41 @@
 import { delta, fmt } from "@/lib/format";
 import type { CardDef } from "@/lib/metrics";
 
-/** A number card: value, change vs comparison (colored by whether it is good), sparkline, formula tooltip. */
+/** Change vs the comparison period, coloured by whether the move is good. Rates show the change in points. */
+export function Change({ def, value, prev }: { def: CardDef; value: number; prev?: number | null }) {
+  if (prev == null) return null;
+  const pts = def.fmt === "pct";
+  const d = pts ? (Number.isFinite(value - prev) ? value - prev : null) : delta(value, prev);
+  if (d == null) return <span className="muted whitespace-nowrap">n/a</span>;
+  const flat = Math.abs(d) < (pts ? 0.00005 : 0.0005);
+  const good = flat || def.good === "neutral" ? null : (d > 0) === (def.good === "up");
+  const tone = good == null ? "text-[var(--text-secondary)]" : good ? "text-[var(--good-text)]" : "text-[var(--bad-text)]";
+  const sign = flat ? "" : d > 0 ? "+" : "−";
+  const txt = pts ? `${sign}${Math.abs(d * 100).toFixed(Math.abs(d) < 0.001 ? 2 : 1)} pt` : `${sign}${Math.abs(d * 100).toFixed(1)}%`;
+  return <span className={`font-semibold tabular-nums ${tone}`}>{txt}</span>;
+}
+
+/** A headline number: value, change vs comparison, sparkline, progress to target. Hover shows how it is worked out. */
 export function Card({ def, value, prev, series, target }: { def: CardDef; value: number; prev?: number | null; series?: number[]; target?: number | null }) {
-  const d = delta(value, prev);
-  const good = d == null || def.good === "neutral" ? null : (d > 0) === (def.good === "up");
   return (
-    <div className="card group relative flex flex-col gap-1 p-4" title={def.formula}>
-      <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
-        <span>{def.label}</span>
-        <span className="cursor-help opacity-60" aria-label={def.formula}>ⓘ</span>
-      </div>
-      <div className="text-2xl font-semibold tabular-nums">{fmt(value, def.fmt)}</div>
+    <div className="card group relative flex flex-col gap-0.5 px-3.5 py-2.5" title={def.formula}>
+      <div className="truncate text-xs text-[var(--text-secondary)]">{def.label}</div>
       <div className="flex items-end justify-between gap-2">
-        <span className={`text-xs tabular-nums ${good == null ? "text-[var(--text-secondary)]" : good ? "text-[var(--good-text)]" : "text-[var(--bad-text)]"}`}>
-          {d == null ? (prev == null ? "" : "no change data") : `${d > 0 ? "▲" : d < 0 ? "▼" : ""} ${Math.abs(d * 100).toFixed(1)}%`}
-          {prev != null && <span className="ml-1 text-[var(--text-secondary)]">vs {fmt(prev, def.fmt)}</span>}
-        </span>
+        <span className="text-[22px] font-semibold leading-tight tracking-[-0.01em] tabular-nums">{fmt(value, def.fmt)}</span>
         {series && series.length > 1 && <Spark values={series} />}
       </div>
+      <div className="text-xs tabular-nums">
+        <Change def={def} value={value} prev={prev} />
+        {prev != null && <span className="muted ml-1">vs {fmt(prev, def.fmt)}</span>}
+      </div>
       {target != null && target > 0 && (
-        <div className="mt-1 h-1 w-full rounded bg-[var(--grid)]"><div className="h-1 rounded bg-[var(--series-1)]" style={{ width: `${Math.min(100, (value / target) * 100)}%` }} /></div>
+        <div className="mt-1 h-1 w-full bg-[var(--grid)]" title={`Target ${fmt(target, def.fmt)}`}><div className="h-1 bg-[var(--series-1)]" style={{ width: `${Math.min(100, (value / target) * 100)}%` }} /></div>
       )}
-      <div className="pointer-events-none absolute left-2 right-2 top-full z-20 mt-1 hidden rounded-md bg-[var(--tooltip-bg)] p-2 text-xs text-[var(--tooltip-text)] shadow-lg group-hover:block">{def.formula}</div>
     </div>
   );
 }
 
-export function Spark({ values }: { values: number[] }) {
-  const w = 72, h = 22;
+export function Spark({ values, w = 72, h = 24 }: { values: number[]; w?: number; h?: number }) {
   const min = Math.min(...values), max = Math.max(...values);
   const span = max - min || 1;
   const pts = values.map((v, i) => `${(i / (values.length - 1)) * w},${h - 2 - ((v - min) / span) * (h - 4)}`).join(" ");

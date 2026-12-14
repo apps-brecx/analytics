@@ -60,6 +60,13 @@ export function ChatPanel() {
   }, [open]);
 
   // On wide screens the page moves over instead of being covered.
+  // The "Ask a question" button in the top bar (components/shell/AskButton) opens the panel.
+  useEffect(() => {
+    const show = () => setOpen(true);
+    window.addEventListener("ask:open", show);
+    return () => window.removeEventListener("ask:open", show);
+  }, []);
+
   useEffect(() => {
     const apply = () => { document.body.style.paddingRight = open && window.innerWidth >= WIDE ? `${WIDTH}px` : ""; };
     apply();
@@ -137,23 +144,16 @@ export function ChatPanel() {
 
   const blocked = info && (!info.owner || !info.enabled);
 
-  if (!open) {
-    return (
-      <button type="button" onClick={() => setOpen(true)} aria-label="Open the AI assistant"
-        className="fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-full bg-[var(--accent)] px-4 py-2.5 text-sm font-medium text-white shadow-lg hover:brightness-110">
-        <Spark /> Ask AI
-      </button>
-    );
-  }
+  if (!open) return null;
 
   return (
-    <aside role="complementary" aria-label="AI assistant" style={{ width: `min(100vw, ${WIDTH}px)` }}
-      className="fixed right-0 top-0 z-50 flex h-dvh flex-col border-l border-[var(--border)] bg-[var(--surface-1)] shadow-xl">
-      <header className="flex items-center justify-between gap-2 border-b border-[var(--border)] px-4 py-3">
-        <div className="flex items-center gap-2 text-sm font-semibold"><span className="text-[var(--accent)]"><Spark /></span> Ask AI</div>
+    <aside role="complementary" aria-label="Ask about this page" style={{ width: `min(100vw, ${WIDTH}px)` }}
+      className="fixed right-0 top-0 z-50 flex h-dvh flex-col border-l border-[var(--border-strong)] bg-[var(--surface-1)] shadow-[var(--shadow-pop)]">
+      <header className="flex items-center justify-between gap-2 border-b border-[var(--border)] px-4 py-2.5">
+        <h2 className="text-[13px] font-semibold">Ask about this page</h2>
         <div className="flex items-center gap-1">
-          {msgs.length > 0 && <button type="button" disabled={busy} onClick={() => setMsgs([])} className="muted rounded-md px-2 py-1 text-xs hover:bg-[var(--grid)] disabled:opacity-50">New chat</button>}
-          <button type="button" onClick={() => setOpen(false)} aria-label="Close the assistant" className="muted rounded-md px-2 py-1 text-lg leading-none hover:bg-[var(--grid)]">×</button>
+          {msgs.length > 0 && <button type="button" disabled={busy} onClick={() => setMsgs([])} className="btn btn-sm disabled:opacity-50">New chat</button>}
+          <button type="button" onClick={() => setOpen(false)} aria-label="Close" className="btn btn-sm">Close</button>
         </div>
       </header>
 
@@ -166,28 +166,28 @@ export function ChatPanel() {
         {info?.owner && !info.enabled && <KeyForm onSaved={setInfo} />}
         {msgs.length === 0 && !blocked && (
           <div className="space-y-3">
-            <p className="muted">Ask anything about this page or the store&apos;s numbers. I can see the page you&apos;re on and look up the data behind it. Highlight a number or a row first to ask about just that.</p>
-            <div className="flex flex-col items-start gap-2">
-              {STARTERS.map((s) => <button key={s} type="button" onClick={() => send(s)} className="rounded-full border border-[var(--border)] px-3 py-1.5 text-left text-[13px] hover:bg-[var(--grid)]">{s}</button>)}
+            <p className="muted">Questions are answered from this page and the data behind it. Highlight a number or a row first to ask about just that.</p>
+            <div className="flex flex-col items-stretch gap-1">
+              {STARTERS.map((s) => <button key={s} type="button" onClick={() => send(s)} className="rounded-[var(--radius)] border border-[var(--border)] px-3 py-1.5 text-left text-[13px] hover:bg-[var(--surface-2)]">{s}</button>)}
             </div>
           </div>
         )}
         {msgs.map((m, i) => m.role === "user" ? (
           <div key={i} className="flex flex-col items-end gap-1">
             {m.about && <div className="muted max-w-[85%] truncate text-xs">About: “{m.about}”</div>}
-            <div className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-[var(--accent)] px-3 py-2 text-white">{m.text}</div>
+            <div className="max-w-[85%] whitespace-pre-wrap rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2">{m.text}</div>
           </div>
         ) : (
           <div key={i} className={m.failed ? "text-[var(--bad-text)]" : ""}>
             {m.text && <Markdown text={m.text} />}
-            {busy && i === msgs.length - 1 && <div className="muted mt-2 flex items-center gap-2 text-xs" aria-live="polite"><Dots /> {status || (m.text ? "" : "Thinking")}</div>}
+            {busy && i === msgs.length - 1 && <div className="muted mt-2 flex items-center gap-2 text-xs" aria-live="polite"><Dots /> {status || (m.text ? "" : "Working")}</div>}
           </div>
         ))}
       </div>
 
       <form onSubmit={(e) => { e.preventDefault(); send(input); }} className="border-t border-[var(--border)] p-3">
         {selected && (
-          <div className="mb-2 flex items-center gap-2 rounded-md bg-[var(--grid)] px-2 py-1 text-xs">
+          <div className="mb-2 flex items-center gap-2 rounded-[var(--radius)] bg-[var(--surface-2)] px-2 py-1 text-xs">
             <span className="min-w-0 flex-1 truncate">About: “{selected}”</span>
             <button type="button" onClick={() => setSelected("")} aria-label="Don't include the highlighted text" className="muted px-1">×</button>
           </div>
@@ -197,7 +197,7 @@ export function ChatPanel() {
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(input); } }}
             placeholder="Ask about this page or any number…" aria-label="Your question"
-            className="min-w-0 flex-1 resize-none rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)] disabled:opacity-50" />
+            className="input min-w-0 flex-1 resize-none py-1.5 outline-none focus:border-[var(--accent)] disabled:opacity-50" />
           {busy
             ? <button type="button" onClick={() => abort.current?.abort()} className="btn">Stop</button>
             : <button type="submit" disabled={!input.trim() || Boolean(blocked)} className="btn btn-primary disabled:opacity-50">Send</button>}
@@ -224,7 +224,7 @@ function KeyForm({ onSaved }: { onSaved: (i: Info) => void }) {
     setSaving(false);
   };
   return (
-    <form onSubmit={save} className="space-y-2 rounded-lg border border-[var(--border)] bg-[var(--bg)] p-3">
+    <form onSubmit={save} className="space-y-2 rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface-2)] p-3">
       <div className="font-medium">One step left: a Claude API key</div>
       <p className="muted text-[13px]">The assistant runs on Claude, which is billed by use on your own Claude account. Create a key in the <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener" className="underline">Claude Console</a>, paste it here, and you can start asking.</p>
       <div className="flex gap-2">
@@ -238,18 +238,10 @@ function KeyForm({ onSaved }: { onSaved: (i: Info) => void }) {
 
 function Notice({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="rounded-lg border border-[var(--border)] bg-[var(--bg)] p-3">
+    <div className="rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface-2)] p-3">
       <div className="font-medium">{title}</div>
       <p className="muted mt-1 text-[13px]">{children}</p>
     </div>
-  );
-}
-
-function Spark() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
-      <path d="M12 2l1.9 5.6a3 3 0 0 0 1.9 1.9L21.4 11.4l-5.6 1.9a3 3 0 0 0-1.9 1.9L12 20.8l-1.9-5.6a3 3 0 0 0-1.9-1.9L2.6 11.4l5.6-1.9a3 3 0 0 0 1.9-1.9L12 2z" />
-    </svg>
   );
 }
 

@@ -42,14 +42,14 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
       </div>
 
       <nav className="flex flex-wrap items-center gap-2 text-sm" aria-label="Level">
-        <Link href={link({ channel: null, level: null })} className={`rounded-md border px-3 py-1 ${level === "channel" ? "bg-[var(--grid)] font-medium" : ""}`}>All channels</Link>
+        <Link href={link({ channel: null, level: null })} className={`btn btn-sm ${level === "channel" ? "!border-[var(--text-primary)] !bg-[var(--surface-2)] font-semibold" : "font-normal"}`}>All channels</Link>
         {platform && (["campaign", "adset", "ad"] as Level[]).map((l) => (
-          <Link key={l} href={link({ level: l })} className={`rounded-md border px-3 py-1 ${level === l ? "bg-[var(--grid)] font-medium" : ""}`}>{channelLabel(channel!)}: {LEVEL_LABEL[l]}</Link>
+          <Link key={l} href={link({ level: l })} className={`btn btn-sm ${level === l ? "!border-[var(--text-primary)] !bg-[var(--surface-2)] font-semibold" : "font-normal"}`}>{channelLabel(channel!)}: {LEVEL_LABEL[l]}</Link>
         ))}
         {!platform && <span className="muted text-xs">Click a paid channel to see its campaigns, ad sets and ads.</span>}
       </nav>
 
-      <section className="grid grid-cols-2 gap-3 md:grid-cols-5">
+      <section className="kpis grid-cols-2 md:grid-cols-5">
         <Stat label="Spend" v={fmt(tot.spend, "money")} />
         <Stat label="Revenue credited" v={fmt(tot.revenue, "money")} />
         <Stat label="Blended ROAS" v={tot.spend ? fmt(tot.revenue / tot.spend, "ratio") : "–"} />

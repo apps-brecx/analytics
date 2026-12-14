@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Shell } from "@/components/Shell";
-import { DeviceIcon, SiteTabs, Tile } from "@/components/site/Bits";
+import { DeviceIcon, SiteTabs, Tile, CountryTag } from "@/components/site/Bits";
 import { SessionRow } from "@/components/site/SessionRow";
 import { StripLegend } from "@/components/site/SessionStrip";
 import { channelLabel } from "@/lib/channels";
 import { getFilters, qs } from "@/lib/filters";
-import { clock, dur, flag, visitorName } from "@/lib/site/common";
+import { clock, dur, visitorName } from "@/lib/site/common";
 import { visitorDetail } from "@/lib/site/queries";
 
 export const dynamic = "force-dynamic";
@@ -26,9 +26,9 @@ export default async function VisitorPage({ params, searchParams }: { params: { 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <Link href={`/site/visitors${qs(f, {})}`} className="muted text-sm hover:underline">← All visitors</Link>
         <h1 className="page">{visitorName(v.id)}</h1>
-        {last && <><span title={last.country ?? ""}>{flag(last.country)}</span><span className="muted inline-flex items-center gap-1 text-sm"><DeviceIcon device={last.device} />{last.browser}{last.os ? ` · ${last.os}` : ""}</span></>}
+        {last && <><CountryTag c={last.country} /><span className="muted inline-flex items-center gap-1 text-sm"><DeviceIcon device={last.device} />{last.browser}{last.os ? ` · ${last.os}` : ""}</span></>}
       </div>
-      <section className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <section className="kpis grid-cols-2 lg:grid-cols-5">
         <Tile label="First seen" value={clock(v.firstSeen)} sub={v.firstChannel ? `came from ${channelLabel(v.firstChannel)}` : undefined} />
         <Tile label="Visits" value={String(sessions.length)} sub={`last on ${last ? clock(new Date(last.startedAt)) : "–"}`} />
         <Tile label="Pages viewed" value={pages.toLocaleString()} />

@@ -25,7 +25,7 @@ export default async function Live({ searchParams }: { searchParams: SP }) {
     <Shell path="/live" sp={searchParams}>
       <AutoRefresh seconds={15} />
       <div className="flex items-baseline justify-between"><h1 className="page">Live</h1><span className="muted text-xs">Refreshes every 15 seconds</span></div>
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className="kpis grid-cols-2 md:grid-cols-4">
         <div className="card p-4"><div className="muted text-xs">On site now (last 5 min)</div><div className="text-3xl font-semibold">{sessions.length}</div></div>
         <div className="card p-4"><div className="muted text-xs">With items in cart</div><div className="text-3xl font-semibold">{sessions.filter((s) => s.maxStep >= 4 && !s.orderId).length}</div></div>
         <div className="card p-4"><div className="muted text-xs">In checkout</div><div className="text-3xl font-semibold">{sessions.filter((s) => s.maxStep >= 6 && !s.orderId).length}</div></div>

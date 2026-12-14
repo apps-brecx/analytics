@@ -21,8 +21,8 @@ export function BarChart({ data, x, y, label, height = 200, color = "var(--serie
               <YAxis tickFormatter={f} tick={{ fill: "var(--text-secondary)", fontSize: 11 }} axisLine={false} tickLine={false} width={48} />
             </>
           )}
-          <Tooltip cursor={{ fill: "var(--grid)" }} contentStyle={{ background: "var(--surface-1)", border: "1px solid var(--border)", borderRadius: 8, fontSize: 12, color: "var(--text-primary)" }} formatter={(v) => [f(Number(v)), label]} />
-          <Bar dataKey={y} name={label} fill={color} radius={vertical ? [0, 4, 4, 0] : [4, 4, 0, 0]} isAnimationActive={false} />
+          <Tooltip cursor={{ fill: "var(--grid)" }} contentStyle={{ background: "var(--surface-1)", border: "1px solid var(--border)", borderRadius: 6, fontSize: 12, color: "var(--text-primary)" }} formatter={(v) => [f(Number(v)), label]} />
+          <Bar dataKey={y} name={label} fill={color} radius={vertical ? [0, 2, 2, 0] : [2, 2, 0, 0]} isAnimationActive={false} />
         </RBarChart>
       </ResponsiveContainer>
     </div>

@@ -64,7 +64,7 @@ export default async function Email({ searchParams }: { searchParams: SP }) {
         return (
           <section key={c} className="space-y-2">
             <h2 className="section">{c === "email" ? "Email" : "SMS"}</h2>
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-8">
+            <div className="kpis grid-cols-2 md:grid-cols-4 xl:grid-cols-8">
               <Stat label="Sends" v={fmt(rec, "int")} />
               {c === "email" && <Stat label="Open rate" v={rec ? fmt(sum(c, "opens") / rec, "pct") : "–"} hint="Apple Mail inflates opens" />}
               <Stat label="Click rate" v={rec ? fmt(sum(c, "clicks") / rec, "pct") : "–"} />

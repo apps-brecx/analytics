@@ -58,7 +58,7 @@ export default async function Friction({ searchParams }: { searchParams: SP }) {
       <SiteTabs f={f} active="/site/friction" device={device} />
       {!o.sessions ? <Empty title="No visits recorded for these dates" /> : (
         <>
-          <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <section className="kpis grid-cols-2 lg:grid-cols-4">
             <Tile label="Rage clicks" value={sum(rage, "hits").toLocaleString()} sub={`in ${pct(rate(o.rage, o.sessions))} of visits`} status={rate(o.rage, o.sessions) >= 0.06 ? "bad" : rate(o.rage, o.sessions) >= 0.02 ? "warn" : "good"} />
             <Tile label="Dead clicks" value={sum(dead, "hits").toLocaleString()} sub={`in ${pct(rate(o.dead, o.sessions))} of visits`} status={rate(o.dead, o.sessions) >= 0.2 ? "bad" : rate(o.dead, o.sessions) >= 0.08 ? "warn" : "good"} />
             <Tile label="Different script errors" value={errors.length.toLocaleString()} sub={`${pct(rate(o.err, o.sessions))} of visits hit at least one`} status={rate(o.err, o.sessions) >= 0.25 ? "bad" : rate(o.err, o.sessions) >= 0.05 ? "warn" : "good"} />
