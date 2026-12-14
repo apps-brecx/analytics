@@ -40,7 +40,7 @@ const ORDER_DOC = (where: Prisma.Sql) => Prisma.sql`
   ON CONFLICT (kind, key) DO UPDATE SET title = EXCLUDED.title, sub = EXCLUDED.sub, extra = EXCLUDED.extra, flag = EXCLUDED.flag, at = EXCLUDED.at, amount = EXCLUDED.amount,
     n = EXCLUDED.n, words = EXCLUDED.words, keys = EXCLUDED.keys, sort = EXCLUDED.sort, "updatedAt" = now()`;
 
-/** One row per customer: name, email and phone (owner's browser only), orders and spend. */
+/** One row per customer: name, email and phone (signed-in browsers only), orders and spend. */
 const CUSTOMER_DOC = (where: Prisma.Sql) => Prisma.sql`
   INSERT INTO "SearchDoc" (kind, key, title, sub, at, amount, n, words, keys, sort, private, "updatedAt")
   SELECT 'customer', c.id,

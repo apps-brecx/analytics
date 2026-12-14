@@ -145,7 +145,7 @@ export default async function CustomerPage({ params, searchParams }: { params: {
               ["Discount codes used", codes.length ? codes.join(", ") : null],
               ["Refunded", t.returns ? usd(t.returns) : null],
             ]} />
-            <p className="muted mt-2 text-xs">Orders link by Shopify customer id. Browsers link by the visitor id on an order, and across devices by the email fingerprint. Name, email and phone come from Shopify and show only in the owner&apos;s browser. Street addresses are not stored.</p>
+            <p className="muted mt-2 text-xs">Orders link by Shopify customer id. Browsers link by the visitor id on an order, and across devices by the email fingerprint. Name, email and phone come from Shopify and show only to signed-in browsers. Street addresses are not stored.</p>
           </section>
         </div>
       </div>

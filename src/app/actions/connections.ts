@@ -2,7 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { disconnect, getConn, saveConn, type Secrets } from "@/lib/connect/store";
-import { joinWithCode, requireOwner } from "@/lib/connect/owner";
+import { requireOwner } from "@/lib/connect/owner";
 import { check, provider, refreshAccounts, type ProviderId } from "@/lib/connect/providers";
 
 const done = (id: string, q: string) => redirect(`/connections?${q}#${id}`);
@@ -58,10 +58,4 @@ export async function disconnectProvider(fd: FormData) {
   try { await requireOwner(); await disconnect(id, p.keep); } catch (e) { err(id, e); }
   revalidatePath("/connections");
   done(id, `disconnected=${id}`);
-}
-
-export async function joinOwner(fd: FormData) {
-  const ok = await joinWithCode(String(fd.get("code") ?? ""));
-  revalidatePath("/connections");
-  redirect(ok ? "/connections?joined=1" : `/connections?err=${encodeURIComponent("That owner code is not right.")}`);
 }

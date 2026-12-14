@@ -50,7 +50,7 @@ export default async function SearchPage({ searchParams }: { searchParams: SP })
             {only && <Link href={href(null)} className="rec-link">Show every type</Link>}
           </div>
           {res.locked && (
-            <div className="card max-w-3xl p-3 text-sm"><span className="font-medium">Orders, customers, discount codes and visitors are hidden on this device.</span> <span className="muted">They can only be searched from the owner&apos;s browser. Enter the owner code on <Link href="/connections" className="rec-link">Connections</Link> to unlock them here.</span></div>
+            <div className="card max-w-3xl p-3 text-sm"><span className="font-medium">Orders, customers, discount codes and visitors are hidden on this device.</span> <span className="muted"><Link href="/signin" className="rec-link">Sign in</Link> with the dashboard password to search them.</span></div>
           )}
           {res.groups.map((g) => (
             <section key={g.kind} className="card max-w-3xl overflow-hidden">

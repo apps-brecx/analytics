@@ -1,5 +1,5 @@
 // Customer contact details (name, email, phone) from Shopify, kept so the owner can search by any
-// part of them. They are shown and searchable only in the owner's browser (see PRIVATE_KINDS in search.ts).
+// part of them. They are shown and searchable only to signed-in browsers (see PRIVATE_KINDS in search.ts).
 //
 // Reads Shopify's customers by last update, 250 at a time, from a saved point, and only touches customers
 // we already have from orders. Names and phone numbers are protected customer data: if the app is not

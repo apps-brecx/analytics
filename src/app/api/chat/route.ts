@@ -2,7 +2,7 @@
 // this browser; POST answers one question as a stream of JSON lines.
 //
 // The dashboard has no login, and every question costs money on the store's
-// Claude account, so only the owner's browser (see lib/connect/owner.ts) may
+// Claude account, so only signed-in browsers (see lib/connect/owner.ts) may
 // ask, and there is a daily cap on questions.
 import Anthropic from "@anthropic-ai/sdk";
 import { NextResponse } from "next/server";
@@ -64,14 +64,14 @@ export async function PUT(req: Request) {
   if (!sameSite(req)) return NextResponse.json({ message: "Wrong origin." }, { status: 403 });
   const key = String((await req.json().catch(() => ({})))?.key ?? "").trim();
   if (!/^sk-ant-[\w-]{20,}$/.test(key)) return NextResponse.json({ message: "That doesn't look like a Claude API key. It starts with sk-ant-." }, { status: 400 });
-  if (!(await ownerState()).isOwner) return NextResponse.json({ message: "Only the owner's browser can add the key. Enter the owner code on the Connections page first." }, { status: 403 });
+  if (!(await ownerState()).isOwner) return NextResponse.json({ message: "Sign in with the dashboard password first." }, { status: 403 });
   try {
     await new Anthropic({ apiKey: key, maxRetries: 1 }).models.list({ limit: 1 });
   } catch (e) {
     const rejected = e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError;
     return NextResponse.json({ message: rejected ? "Claude did not accept that key. Copy it again and paste the whole thing." : "Could not reach Claude to check the key. Try again in a moment." }, { status: rejected ? 400 : 502 });
   }
-  try { await requireOwner(); } catch (e) { return NextResponse.json({ message: (e as Error).message }, { status: 403 }); } // a working key makes this browser the owner if nobody is yet
+  try { await requireOwner(); } catch (e) { return NextResponse.json({ message: (e as Error).message }, { status: 403 }); }
   await saveConn("anthropic", { secrets: { apiKey: key }, meta: { connectedAt: new Date().toISOString(), check: { ok: true, at: new Date().toISOString(), message: "Working" } } });
   return NextResponse.json(await state());
 }
@@ -80,7 +80,7 @@ export async function POST(req: Request) {
   if (!sameSite(req)) return NextResponse.json({ error: "Wrong origin." }, { status: 403 });
 
   const s = await state();
-  if (!s.owner) return NextResponse.json({ error: "owner", message: "The assistant only works in the owner's browser. Enter the owner code on the Connections page to use it here." }, { status: 403 });
+  if (!s.owner) return NextResponse.json({ error: "owner", message: "Sign in with the dashboard password to ask questions." }, { status: 403 });
   if (!s.enabled) return NextResponse.json({ error: "no_key", message: "The assistant needs a Claude API key before it can answer." }, { status: 409 });
   if (s.left <= 0) return NextResponse.json({ error: "limit", message: `Today's limit of ${s.limit} questions is used up. It resets at midnight.` }, { status: 429 });
 

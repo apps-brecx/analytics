@@ -15,7 +15,7 @@ export type SearchResult = { q: string; groups: Group[]; locked: boolean; count:
 export const GROUP_LABEL: Record<Kind, string> = {
   order: "Orders", product: "Products & SKUs", customer: "Customers", ad: "Campaigns & ads", email: "Email & SMS", code: "Discount codes", visitor: "Visitors & visits", channel: "Sales channels",
 };
-/** Record types that show one shopper's activity. Only the owner's browser may search or open these. */
+/** Record types that show one shopper's activity. Only signed-in browsers may search or open these. */
 export const PRIVATE_KINDS: Kind[] = ["order", "customer", "visitor", "code"];
 
 export type Parsed = {

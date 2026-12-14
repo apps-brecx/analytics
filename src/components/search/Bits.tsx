@@ -83,13 +83,13 @@ export function Crumbs({ items }: { items: [string, string | null][] }) {
   );
 }
 
-/** Shown in place of a shopper's record when this browser is not the owner's. */
+/** Shown in place of a shopper's record when this browser is not signed in. */
 export function Locked({ what }: { what: string }) {
   return (
     <div className="card mx-auto max-w-xl p-6 text-center">
-      <div className="text-sm font-medium">{what} can only be opened from the owner&apos;s browser</div>
-      <p className="muted mx-auto mt-1 max-w-md text-sm">The dashboard has no login, so records about single shoppers stay locked on other devices. Enter the owner code once on the Connections page and this device can open them too.</p>
-      <Link href="/connections" className="btn mt-3 inline-block">Go to Connections</Link>
+      <div className="text-sm font-medium">Sign in to open {what.toLowerCase()}</div>
+      <p className="muted mx-auto mt-1 max-w-md text-sm">Records about single shoppers need the dashboard password. Sign in once and this browser stays signed in.</p>
+      <Link href="/signin" className="btn mt-3 inline-block">Sign in</Link>
     </div>
   );
 }
