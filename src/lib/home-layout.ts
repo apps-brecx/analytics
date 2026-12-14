@@ -1,10 +1,12 @@
 // The Summary page's layout: a list of blocks (number tiles, charts, metric tables and fixed panels) on a
-// 12-column grid. One shared layout is saved in the Setting table under "home_layout". This file has no
+// 12-column grid. Each person's own layout is saved in the Setting table under "home_layout:<viewer id>"; the
+// default for everyone else under "home_layout"; with neither, the standard layout below. This file has no
 // server imports so the editor in the browser can use it too.
 import { z } from "zod";
 import type { CardDef } from "./metrics";
 
 export const LAYOUT_KEY = "home_layout";
+export const personalLayoutKey = (viewer: string) => `${LAYOUT_KEY}:${viewer}`;
 export const COLS = 12;
 
 const id = z.string().regex(/^[a-z0-9_-]{1,40}$/i);

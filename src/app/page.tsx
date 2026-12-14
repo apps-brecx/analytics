@@ -7,7 +7,8 @@ import { HomeBoard } from "@/components/home/HomeBoard";
 import { getFilters, qs } from "@/lib/filters";
 import { CARDS, SECTIONS, adAgg, attributedByChannel, computeTotals } from "@/lib/metrics";
 import { dailyHome } from "@/lib/home-data";
-import { LAYOUT_KEY, cleanLayout, defaultLayout } from "@/lib/home-layout";
+import { LAYOUT_KEY, cleanLayout, defaultLayout, personalLayoutKey } from "@/lib/home-layout";
+import { viewerId } from "@/lib/viewer";
 import { MODEL_LABELS, OVERLAPPING_MODELS } from "@/lib/attribution";
 import { fmt } from "@/lib/format";
 import { prisma } from "@/lib/db";
@@ -15,16 +16,17 @@ import { prisma } from "@/lib/db";
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
 
-/** Summary: a page of blocks (number tiles, charts, tables) that anyone can rearrange with Customize. */
+/** Summary: a page of blocks (number tiles, charts, tables) that each person can rearrange for themselves with Customize. */
 export default async function Summary({ searchParams }: { searchParams: SP }) {
-  const f = await getFilters(searchParams);
+  const [f, me] = await Promise.all([getFilters(searchParams), viewerId()]);
+  const mine = me ? personalLayoutKey(me) : null;
   const [cur, prev, daily, attr, ads, settings] = await Promise.all([
     computeTotals(f.range, f.channels),
     f.compareRange ? computeTotals(f.compareRange, f.channels) : Promise.resolve(null),
     dailyHome(f.range, f.channels),
     attributedByChannel(f.range, f.channels, f.model, f.window),
     adAgg(f.range),
-    prisma.setting.findMany({ where: { key: { in: ["targets", "board_cards", LAYOUT_KEY] } } }),
+    prisma.setting.findMany({ where: { key: { in: ["targets", "board_cards", LAYOUT_KEY, ...(mine ? [mine] : [])] } } }),
   ]);
   const get = (k: string) => settings.find((x) => x.key === k)?.value;
   const tgt = (get("targets") ?? {}) as Record<string, number>;
@@ -49,7 +51,9 @@ export default async function Summary({ searchParams }: { searchParams: SP }) {
   const tables = SECTIONS.filter((sec) => !PLATFORM_SECTIONS.has(sec)).map((sec) => [sec, CARDS.filter((c) => c.section === sec)] as const)
     .filter(([sec, defs]) => sec === "Store" || sec === "Profit" || defs.some((d) => val(d.key)));
   const standard = defaultLayout(strip, tables.map(([sec, defs]) => ({ title: SECTION_TITLES[sec] ?? sec, metrics: defs.map((d) => d.key) })), platforms.length > 0);
-  const saved = cleanLayout(get(LAYOUT_KEY), known);
+  // What this person sees: their own layout, else the default for everyone, else the standard one.
+  const teamDefault = cleanLayout(get(LAYOUT_KEY), known);
+  const own = mine ? cleanLayout(get(mine), known) : null;
 
   const platformsPanel = (
     <Panel title="Ad platforms" right={<span>Our model: {MODEL_LABELS.house}. Platform-reported figures come from each platform and overlap.</span>}>
@@ -109,7 +113,7 @@ export default async function Summary({ searchParams }: { searchParams: SP }) {
   return (
     <Shell path="/" sp={searchParams}>
       <HomeBoard
-        layout={saved ?? standard} standard={standard} saved={Boolean(saved)}
+        layout={own ?? teamDefault ?? standard} standard={teamDefault ?? standard} personal={Boolean(own)}
         cards={CARDS} sections={SECTIONS} sectionTitles={SECTION_TITLES}
         cur={cur} prev={prev} daily={daily} targets={tgt} keep={qs(f)}
         fixed={{ platforms: platformsPanel, attribution: attributionPanel }}

@@ -16,8 +16,8 @@ import { HomeChart } from "./HomeChart";
 
 type Props = {
   layout: Layout;
-  standard: Layout;            // the layout "Restore standard layout" goes back to
-  saved: boolean;              // a custom layout is saved (otherwise the standard one is showing)
+  standard: Layout;            // the default everyone starts with ("Restore the default layout" goes back to it)
+  personal: boolean;           // this person has saved their own layout
   cards: CardDef[];
   sections: string[];
   sectionTitles: Record<string, string>;
@@ -81,10 +81,10 @@ export function HomeBoard(p: Props) {
   });
   const add = (b: Block, open = false) => { setBlocks((bs) => [...bs, b]); setFlash(b.id); if (open) setPane({ kind: "block", id: b.id }); };
 
-  async function save() {
+  async function save(scope: "me" | "everyone" = "me") {
     setBusy(true); setMsg(null);
     try {
-      const r = same(blocks, p.standard.blocks) ? await resetHomeLayout() : await saveHomeLayout({ v: 1, blocks });
+      const r = scope === "me" && same(blocks, p.standard.blocks) ? await resetHomeLayout() : await saveHomeLayout({ v: 1, blocks }, scope);
       if (!r.ok) { setMsg(r.error); return; }
       setBase(blocks); setEditing(false); setDrawer(false); setPane({ kind: "add" });
       router.refresh();
@@ -151,7 +151,7 @@ export function HomeBoard(p: Props) {
 
       {editing && (
         <div className="hb-hint">
-          Drag a block to move it, drag its right edge to change its width, click it to change what it shows. Nothing changes for anyone until you save.
+          Drag a block to move it, drag its right edge to change its width, click it to change what it shows. Nothing changes until you save, and your layout is yours: other people keep their own.
           {blocks.length === 0 && <> The page is empty: add blocks from the panel on the right.</>}
         </div>
       )}
@@ -193,7 +193,7 @@ export function HomeBoard(p: Props) {
           <span className="hb-bar-text">{dirty ? "Unsaved changes" : "Editing layout"}</span>
           <button type="button" className="btn btn-sm" onClick={() => { setPane({ kind: "add" }); setDrawer(true); }}><Plus /> Add blocks</button>
           <button type="button" className="btn btn-sm" disabled={busy} onClick={cancel}>Cancel</button>
-          <button type="button" className="btn btn-sm btn-primary" disabled={busy || !dirty} onClick={save}>{busy ? "Saving…" : "Save layout"}</button>
+          <button type="button" className="btn btn-sm btn-primary" disabled={busy || !dirty} onClick={() => save()}>{busy ? "Saving…" : "Save layout"}</button>
         </div>
       )}
 
@@ -210,9 +210,16 @@ export function HomeBoard(p: Props) {
               </span>
             </div>
             <div className="mt-2 flex gap-2">
-              <button type="button" className="btn btn-primary flex-1" disabled={busy || !dirty} onClick={save}>{busy ? "Saving…" : "Save layout"}</button>
+              <button type="button" className="btn btn-primary flex-1" disabled={busy || !dirty} onClick={() => save()}>{busy ? "Saving…" : "Save layout"}</button>
               <button type="button" className="btn flex-1" disabled={busy} onClick={cancel}>Cancel</button>
             </div>
+            <p className="muted mt-1.5 text-xs">
+              Saved for you only; other people keep their own.{" "}
+              <button type="button" className="link" disabled={busy} onClick={() => save("everyone")}
+                title="New people, and anyone who hasn't arranged their own Summary, will start with this layout. Layouts people saved for themselves stay as they are.">
+                Make it the default for everyone
+              </button>
+            </p>
             {msg && <p className="mt-2 text-xs text-[var(--bad-text)]">{msg}</p>}
             <div className="hb-tabs mt-3" role="tablist">
               <button type="button" role="tab" aria-selected={pane.kind === "add"} onClick={() => setPane({ kind: "add" })}>Add blocks</button>
@@ -361,10 +368,10 @@ function AddPanel({ p, blocks, add, restore }: { p: Props; blocks: Block[]; add:
         })}
       </section>
 
-      {!q && (
+      {!q && (p.personal || !same(blocks, p.standard.blocks)) && (
         <section className="border-t border-[var(--border)] pt-3">
-          <button type="button" className="link text-xs" onClick={restore}>Restore the standard layout</button>
-          <p className="muted mt-1 text-xs">Puts back the layout the page had before you customized it. Nothing changes until you save.</p>
+          <button type="button" className="link text-xs" onClick={restore}>Restore the default layout</button>
+          <p className="muted mt-1 text-xs">Puts back the layout everyone starts with. Nothing changes until you save.</p>
         </section>
       )}
     </div>
