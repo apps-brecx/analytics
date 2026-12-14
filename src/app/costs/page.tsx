@@ -6,10 +6,13 @@ import { fmt } from "@/lib/format";
 import { addExpense, addManualSpend, deleteExpense, deleteManualSpend, setManualCost } from "@/app/actions/costs";
 import { channelLabel, MARKETING_CHANNELS } from "@/lib/channels";
 import { Prisma } from "@prisma/client";
+import { DateField } from "@/components/ui/DatePickers";
+import { Select } from "@/components/ui/Select";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
 
+const CATEGORIES = ["payroll", "software", "rent", "fees", "shipping", "packaging", "marketing", "other"];
 const KIND_LABEL: Record<string, string> = {
   fixed_monthly: "Fixed per month", one_time: "One-time", pct_revenue: "% of net sales", per_order: "Per order", per_item: "Per item",
   payment_pct: "Payment fee % (+ fixed)", shipping_per_order: "Shipping per order (when no label cost)",
@@ -70,7 +73,7 @@ export default async function Costs({ searchParams }: { searchParams: SP }) {
                       <form action={setManualCost} className="flex gap-1">
                         <input type="hidden" name="sku" value={s.sku} />
                         <input name="cost" type="number" step="0.0001" min="0" placeholder="$" className="input w-20" aria-label={`Override cost for ${s.sku}`} />
-                        <input name="from" type="date" className="input w-36" aria-label="Effective from" />
+                        <DateField name="from" today={f.today} className="w-36" ariaLabel={`Effective from, for ${s.sku}`} placeholder="From today" />
                         <button className="btn">Save</button>
                       </form>
                     )}
@@ -101,14 +104,14 @@ export default async function Costs({ searchParams }: { searchParams: SP }) {
         </table>
         <form action={addExpense} className="flex flex-wrap items-end gap-2 text-sm">
           <input name="name" required placeholder="Name, e.g. Payroll" className="input" />
-          <select name="kind" className="input">{Object.entries(KIND_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
-          <select name="category" className="input">{["payroll", "software", "rent", "fees", "shipping", "packaging", "marketing", "other"].map((c) => <option key={c}>{c}</option>)}</select>
+          <Select name="kind" ariaLabel="Type of cost" wide options={Object.entries(KIND_LABEL).map(([value, label]) => ({ value, label }))} />
+          <Select name="category" ariaLabel="Category" prefix="Category" options={CATEGORIES.map((c) => ({ value: c, label: c[0].toUpperCase() + c.slice(1) }))} />
           <input name="amount" required type="number" step="0.0001" placeholder="Amount or %" className="input w-32" />
           <input name="fixedAdd" type="number" step="0.01" placeholder="+ fixed $ (fees)" className="input w-32" />
           <input name="gateway" placeholder="Gateway (fees), e.g. paypal" className="input w-44" />
           <input name="channels" placeholder="Channel keys (blank = all)" className="input w-48" />
-          <label className="muted">From <input name="startDate" type="date" className="input" /></label>
-          <label className="muted">To <input name="endDate" type="date" className="input" /></label>
+          <DateField name="startDate" today={f.today} ariaLabel="Starts on" placeholder="Starts today" />
+          <DateField name="endDate" today={f.today} ariaLabel="Ends on" placeholder="No end date" />
           <button className="btn btn-primary">Add</button>
         </form>
       </section>
@@ -126,8 +129,8 @@ export default async function Costs({ searchParams }: { searchParams: SP }) {
           </tbody>
         </table>
         <form action={addManualSpend} className="flex flex-wrap items-end gap-2 text-sm">
-          <input name="date" type="date" required className="input" />
-          <select name="channel" className="input">{Object.entries(MARKETING_CHANNELS).filter(([, v]) => !v.platform || v.platform === null).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select>
+          <DateField name="date" today={f.today} required ariaLabel="Date of the spend" />
+          <Select name="channel" ariaLabel="Channel" options={Object.entries(MARKETING_CHANNELS).filter(([, v]) => !v.platform || v.platform === null).map(([k, v]) => ({ value: k, label: v.label }))} />
           <input name="label" placeholder="e.g. @creator flat fee" className="input" />
           <input name="amount" type="number" step="0.01" required placeholder="$" className="input w-28" />
           <button className="btn btn-primary">Add</button>
