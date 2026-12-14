@@ -18,6 +18,8 @@ import { pruneReplays } from "../site/replay";
 import { searchIndexPass } from "../search-index";
 import { runChecks } from "../verify";
 
+const HISTORY_VERSION: Record<string, number> = { google: 2 };
+
 export const JOBS = {
   "shopify-orders": { every: "every 15 min, safety net behind the webhooks", run: async (a: string[]) => { const n = await syncOrders({ since: a[0] }); await rebuildCustomers(); await applyCosts({ syncedAt: { gte: new Date(Date.now() - 3_600_000) } });
     const sc = await shopifyGql<{ currentAppInstallation: { accessScopes: { handle: string }[] } }>("{ currentAppInstallation { accessScopes { handle } } }").then((d) => d.currentAppInstallation.accessScopes.map((x) => x.handle).join(",")).catch((e) => `scopes? ${(e as Error).message}`);
@@ -85,7 +87,9 @@ export const JOBS = {
       try {
         out[name] = await fn(from, to);
         // First successful sync after connecting: load 13 months of history once.
-        const key = `ads_backfilled_${name}`;
+        // A version suffix reloads a platform's history once when what we store changes
+        // (Google v2: purchases only, on the day of purchase).
+        const key = `ads_backfilled_${name}${HISTORY_VERSION[name] ? `_v${HISTORY_VERSION[name]}` : ""}`;
         if (!a[0] && !(await prisma.setting.findUnique({ where: { key } }))) {
           for (let start = addDayKey(to, -13 * 30); start < from; start = addDayKey(start, 30)) {
             const end = addDayKey(start, 29) < to ? addDayKey(start, 29) : to;
