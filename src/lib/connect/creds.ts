@@ -74,6 +74,11 @@ export async function veeqoKey() {
   return pick((await getConn("veeqo")).secrets.apiKey, env("VEEQO_API_KEY"));
 }
 
+export async function impactCreds() {
+  const s = (await getConn("impact")).secrets;
+  return { sid: pick(s.accountSid, env("IMPACT_ACCOUNT_SID")), token: pick(s.authToken, env("IMPACT_AUTH_TOKEN")) };
+}
+
 export async function anthropicKey() {
   return pick((await getConn("anthropic")).secrets.apiKey, env("ANTHROPIC_API_KEY"));
 }

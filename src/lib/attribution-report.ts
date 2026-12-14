@@ -47,7 +47,8 @@ export async function attributionTable(opts: { range: Range; channels: string[];
     };
     for (const c of credit) Object.assign(get(c.channel), { orders: n(c.orders), newOrders: n(c.newOrders), revenue: n(c.revenue), newRevenue: n(c.newRevenue), profit: n(c.profit) });
     for (const a of ads) {
-      const r = get(PLATFORM_CHANNEL[a.platform] ?? `${a.platform}_paid`);
+      // Impact rows are affiliate commissions: spend of the Affiliates channel.
+      const r = get(a.platform === "impact" ? "affiliate" : PLATFORM_CHANNEL[a.platform] ?? `${a.platform}_paid`);
       r.spend += n(a._sum.spend); r.impressions += n(a._sum.impressions); r.clicks += n(a._sum.clicks); r.platPurchases += n(a._sum.platPurchases); r.platValue += n(a._sum.platValue);
     }
     for (const m of manual) get(m.channel).spend += n(m._sum.amount);

@@ -1,6 +1,6 @@
 // One status line per platform for the Connections page and Settings.
 import { getConn, env, type Conn } from "./store";
-import { anthropicKey, googleCreds, hubCreds, klaviyoKey, metaCreds, shopifyCreds, tiktokCreds, veeqoKey } from "./creds";
+import { anthropicKey, googleCreds, hubCreds, impactCreds, klaviyoKey, metaCreds, shopifyCreds, tiktokCreds, veeqoKey } from "./creds";
 import { appCreds, type ProviderId } from "./providers";
 
 export type Status = { state: "connected" | "ready" | "setup" | "problem"; label: string; fromEnv?: boolean; conn: Conn };
@@ -61,6 +61,13 @@ export async function status(id: ProviderId): Promise<Status> {
       if (problem && saved) return out("problem", problem);
       if (await veeqoKey()) return out("connected", saved ? "Connected" : "Connected (set in Render)", !saved);
       return out("ready", "Ready: paste the key");
+    }
+    case "impact": {
+      const saved = Boolean(s.accountSid && s.authToken);
+      if (problem && saved) return out("problem", problem);
+      const c = await impactCreds();
+      if (c.sid && c.token) return out("connected", saved ? "Connected" : "Connected (set in Render)", !saved);
+      return out("ready", "Ready: paste the SID and token");
     }
     case "anthropic":
     case "inventory_hub": {

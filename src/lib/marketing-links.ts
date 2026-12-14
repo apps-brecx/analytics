@@ -28,7 +28,7 @@ export const CHANNEL_PAGES: ChannelPage[] = [
 
 const BY_SLUG = new Map(CHANNEL_PAGES.map((p) => [p.slug, p]));
 const BY_CHANNEL = new Map(CHANNEL_PAGES.map((p) => [p.channel, p]));
-const PLATFORM_CHANNEL: Record<string, string> = { meta: "meta_paid", google: "google_paid", tiktok: "tiktok_paid", klaviyo: "email" };
+const PLATFORM_CHANNEL: Record<string, string> = { meta: "meta_paid", google: "google_paid", tiktok: "tiktok_paid", klaviyo: "email", impact: "affiliate" };
 
 export const pageBySlug = (slug: string) => BY_SLUG.get(slug) ?? null;
 export const pageByChannel = (channel: string | null | undefined) => (channel ? BY_CHANNEL.get(channel) ?? null : null);

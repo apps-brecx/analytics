@@ -4,7 +4,8 @@
 // net and do the heavy work (history loads, the full re-cost, refitting the
 // attribution model).
 import { prisma } from "../db";
-import { googleCreds, hubCreds, metaCreds, tiktokCreds, veeqoKey } from "../connect/creds";
+import { googleCreds, hubCreds, impactCreds, metaCreds, tiktokCreds, veeqoKey } from "../connect/creds";
+import { syncImpact } from "../integrations/impact";
 import { getConn } from "../connect/store";
 import { syncGoogle } from "../integrations/google";
 import { syncKlaviyo } from "../integrations/klaviyo";
@@ -71,6 +72,13 @@ async function adsToday() {
   return out;
 }
 
+/** Impact commissions for the last 7 days (the hourly job re-reads 60 days and loads the history once). */
+async function impact() {
+  const c = await impactCreds();
+  if (!c.sid || !c.token) return { skipped: "Impact is not connected" };
+  return syncImpact(addDayKey(todayKey(), -6), todayKey());
+}
+
 async function klaviyo() {
   const c = await getConn("klaviyo");
   if (!c.secrets.refreshToken && !c.secrets.apiKey && !process.env.KLAVIYO_API_KEY) return { skipped: "Klaviyo is not connected" };
@@ -128,6 +136,7 @@ const TASKS: Task[] = [
   { name: "products", everyMs: every("PRODUCTS", 5), firstMs: 105_000, run: products },
   { name: "klaviyo", everyMs: every("KLAVIYO", 15), firstMs: 135_000, run: klaviyo },
   { name: "veeqo", everyMs: every("VEEQO", 5), firstMs: 165_000, run: veeqo },
+  { name: "impact", everyMs: every("IMPACT", 30), firstMs: 255_000, run: impact },
   { name: "identity-backfill", everyMs: 30 * MIN, firstMs: 195_000, run: () => backfillOrderLinks() },
   { name: "klaviyo-visits", everyMs: every("KLAVIYO_VISITS", 15), firstMs: 225_000, run: klaviyoVisits },
   { name: "search-index", everyMs: every("SEARCH", 5), firstMs: 20_000, run: () => searchIndexPass() },
