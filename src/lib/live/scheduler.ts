@@ -22,6 +22,7 @@ import { ensureWebhooks } from "./webhooks";
 import { searchIndexPass } from "../search-index";
 import { syncContacts } from "../integrations/shopify-contacts";
 import { runAdSignals } from "../adsignals/run";
+import { refreshLift } from "../lift/platforms";
 
 const MIN = 60_000;
 const every = (name: string, fallbackMin: number) => (Number(process.env[`LIVE_${name}_MIN`]) || fallbackMin) * MIN;
@@ -134,6 +135,8 @@ const TASKS: Task[] = [
   { name: "first-visits", everyMs: every("FIRST_VISITS", 5), firstMs: 195_000, run: firstVisits },
   // Checks the platforms and works out the audiences every hour; sends only the feeds switched on (Ad signals page).
   { name: "ad-signals", everyMs: every("AD_SIGNALS", 60), firstMs: 10 * MIN, run: () => runAdSignals() },
+  // Reads back what Meta, Google and Klaviyo report about what we sent (What tracking added page). Read-only.
+  { name: "tracking-lift", everyMs: every("TRACKING_LIFT", 60), firstMs: 20 * MIN, run: async () => { const r = await refreshLift(); return { meta: r.meta.length, google: r.google.length, batches: r.googleBatches.length, errors: r.errors }; } },
 ];
 
 async function runTask(t: Task) {

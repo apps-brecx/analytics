@@ -20,6 +20,7 @@ import { searchIndexPass } from "../search-index";
 import { syncContacts } from "../integrations/shopify-contacts";
 import { runChecks } from "../verify";
 import { runAdSignals } from "../adsignals/run";
+import { refreshLift } from "../lift/platforms";
 
 const HISTORY_VERSION: Record<string, number> = { google: 2 };
 
@@ -126,6 +127,8 @@ export const JOBS = {
   verify: { every: "hourly", run: async () => { const r = await runChecks(); return { checks: r.checks.length, off: r.checks.filter((c) => !c.ok).length, errors: r.errors }; } },
   // Audiences for Meta and Google and purchases for Google. Sends nothing unless switched on (AD_SIGNALS); see the Ad signals page.
   "ad-signals": { every: "hourly inside the web service", run: async (a: string[]) => runAdSignals({ checkOnly: a[0] === "check" }) },
+  // What Meta, Google and Klaviyo report back about what our tracking sent them (read-only).
+  "tracking-lift": { every: "hourly inside the web service", run: async () => refreshLift() },
   "shopify-sessions": { every: "nightly", run: async () => {
     const rows = await shopifySessionsByDay(90);
     await prisma.setting.upsert({ where: { key: "shopify_sessions" }, create: { key: "shopify_sessions", value: rows }, update: { value: rows } });
