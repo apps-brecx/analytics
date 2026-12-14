@@ -95,7 +95,10 @@ export async function syncGoogle(from: string, to: string) {
         purchaseNote = `purchases by purchase date unavailable, showing Google's default conversions: ${(e as Error).message.slice(0, 200)}`;
       }
       // Which conversion actions make up "purchases", so a doubled count (two purchase tags) shows up.
-      await recordPurchaseActions(c, cid, token, from, to).catch(() => undefined);
+      await recordPurchaseActions(c, cid, token, from, to).catch(async (e) => {
+        const value = { checkedAt: new Date().toISOString(), account: cid, error: String((e as Error).message ?? e).slice(0, 500) };
+        await prisma.setting.upsert({ where: { key: `google_purchase_actions_${cid}` }, create: { key: `google_purchase_actions_${cid}`, value }, update: { value } }).catch(() => undefined);
+      });
       await replaceStats("google", cid, from, to, rows);
       const seen = new Set<string>();
       for (const r of [...ag, ...pmax]) {
