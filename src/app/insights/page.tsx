@@ -45,7 +45,7 @@ export default async function Insights({ searchParams }: { searchParams: SP }) {
   return (
     <Shell path="/insights" sp={searchParams}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="page">Insights</h1>
+        <h1 className="page">Alerts</h1>
         <form action={runNow}><SubmitButton label="Re-check yesterday now" pending="Checking…" /></form>
       </div>
 
@@ -56,7 +56,7 @@ export default async function Insights({ searchParams }: { searchParams: SP }) {
           <input name="q" required maxLength={500} placeholder="Why did mobile conversion drop this week? Which ads should I cut?" className="input min-w-0 flex-1" />
           <SubmitButton label="Ask" pending="Thinking…" />
         </form>
-        <p className="muted mt-1 text-xs">Answers use the dates and sales channels picked above ({f.range.from} to {f.range.to}). Only totals are sent to the AI, never customer details.{on ? " For a back-and-forth that can look up any number, use Ask a question at the top right." : " Not switched on yet: use Ask a question at the top right and paste a Claude API key."}</p>
+        <p className="muted mt-1 text-xs">Answers use the dates and sales channels picked above ({f.range.from} to {f.range.to}). Only totals are sent to the AI, never customer details.{on ? " For a back-and-forth that can look up any number, use the Ask button at the bottom right." : " Not switched on yet: use the Ask button at the bottom right and paste a Claude API key."}</p>
         {qas.length > 0 && (
           <ul className="mt-3 space-y-3">
             {qas.map((q) => (
@@ -93,7 +93,7 @@ export default async function Insights({ searchParams }: { searchParams: SP }) {
             </div>
           </>
         ) : (
-          <p className="muted text-sm">{on ? "The first digest is written tonight at 5 AM, or press Re-check above." : "The written digest needs a Claude API key: use Ask a question at the top right to add one. The unusual moves and leaks below work without it."}</p>
+          <p className="muted text-sm">{on ? "The first digest is written tonight at 5 AM, or press Re-check above." : "The written digest needs a Claude API key: use the Ask button at the bottom right to add one. The unusual moves and leaks below work without it."}</p>
         )}
       </section>
 

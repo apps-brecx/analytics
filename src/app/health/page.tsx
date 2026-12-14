@@ -34,7 +34,7 @@ export default async function Health({ searchParams }: { searchParams: SP }) {
 
   return (
     <Shell path="/health" sp={searchParams}>
-      <h1 className="page">Data health</h1>
+      <h1 className="page">Data quality</h1>
 
       <div className="kpis grid-cols-2 md:grid-cols-4">
         <div className="card has-corner p-4"><div className="muted label-row text-xs"><span className="lbl">Orders matched to a tracked visitor (7 days, Online Store)</span><InfoTip corner term="orderMatch" /></div><div className={`text-2xl font-semibold ${cov != null && cov < 0.9 ? "text-[var(--bad-text)]" : ""}`}>{cov == null ? "–" : fmt(cov, "pct")}</div><div className="muted text-xs">Target: above 90%</div></div>
@@ -45,7 +45,7 @@ export default async function Health({ searchParams }: { searchParams: SP }) {
 
       <section className="card overflow-x-auto p-4">
         <h2 className="section mb-1">Checked against the source</h2>
-        <p className="muted mb-2 text-xs">Every hour the dashboard&apos;s numbers are compared with figures asked for separately from each source: the Summary sales cards by month and sales by channel against Shopify&apos;s sales report, 25 random orders field by field against Shopify, the Products and Customers pages against Shopify, Meta by account and month and 20 random ads, Klaviyo campaigns (once a day), Inventory Hub&apos;s cost for every order of the last 7 days and every SKU, and 15 random orders&apos; label cost against Veeqo. Money must match to the cent (Meta and Klaviyo purchase claims within 2%, because they keep adding late conversions).{run ? ` Last checked ${ago(new Date(run.ranAt))}.` : ""}</p>
+        <p className="muted mb-2 text-xs">Every hour the dashboard&apos;s numbers are compared with figures asked for separately from each source: the Home sales cards by month and sales by channel against Shopify&apos;s sales report, 25 random orders field by field against Shopify, the Products and Customers pages against Shopify, Meta by account and month and 20 random ads, Klaviyo campaigns (once a day), Inventory Hub&apos;s cost for every order of the last 7 days and every SKU, and 15 random orders&apos; label cost against Veeqo. Money must match to the cent (Meta and Klaviyo purchase claims within 2%, because they keep adding late conversions).{run ? ` Last checked ${ago(new Date(run.ranAt))}.` : ""}</p>
         {run?.connections && (
           <table className="data mb-3">
             <thead><tr><th>Connection</th><th>Works</th><th>Detail</th></tr></thead>

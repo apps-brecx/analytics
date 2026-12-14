@@ -34,7 +34,7 @@ export default async function LtvPage({ searchParams }: { searchParams: SP }) {
   return (
     <Shell path="/customers/ltv" sp={searchParams}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="page">Customers and lifetime value</h1>
+        <h1 className="page">Lifetime value</h1>
         <span className="muted text-sm">Selected sales channels{r.start ? ` · first orders ${day(r.start)} to ${day(r.end)}` : ""}</span>
       </div>
       <CustomerTabs f={f} active="/customers/ltv" right={<>

@@ -38,8 +38,12 @@ export const MODEL_LABELS: Record<Model, string> = {
   position: "Position based (40/20/40)",
   triple: "Triple Attribution",
   markov: "Data-driven (Markov)",
-  house: "House",
+  house: "Our model",
 };
+/** "Our model" or "Last click model", for headings. */
+export const modelTitle = (m: Model) => (m === "house" ? "Our model" : `${MODEL_LABELS[m]} model`);
+/** "our model" or "the Last click model", inside a sentence. */
+export const byModel = (m: Model) => (m === "house" ? "our model" : `the ${MODEL_LABELS[m]} model`);
 
 /** One or two plain sentences per model, shown when you hover a model wherever one is chosen. */
 export const MODEL_HELP: Record<Model, string> = {

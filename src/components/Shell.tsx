@@ -13,24 +13,34 @@ import { GlobalSearch } from "./search/GlobalSearch";
 import { freshness } from "@/lib/live/freshness";
 import { ORDER_MAP_VERSION } from "@/lib/integrations/shopify";
 
-type Item = [href: string, label: string, icon: string];
-/** The side menu, in groups. Website health keeps its own sub-tabs; Recordings is listed on its own because it is used daily. */
-export const NAV_GROUPS: [string, Item[]][] = [
-  ["Analytics", [["/", "Summary", "summary"], ["/live", "Live", "live"], ["/attribution", "Attribution", "attribution"], ["/marketing", "Channels", "channels"], ["/journeys", "Journeys", "journeys"],
-    ["/products", "Products", "products"], ["/customers", "Customers and LTV", "customers"], ["/creative", "Creative", "creative"], ["/email", "Email and SMS", "email"], ["/insights", "Insights", "insights"]]],
-  ["Website", [["/site", "Website health", "site"], ["/site/sessions", "Recordings", "recordings"]]],
-  ["Data", [["/costs", "Costs", "costs"], ["/health", "Data health", "health"], ["/tracking", "Tracking", "tracking"], ["/added", "What tracking added", "tracking"], ["/connections", "Connections", "connections"], ["/ad-signals", "Ad signals", "attribution"], ["/settings", "Settings", "settings"]]],
+/** One menu section: a main page, its icon, and the pages listed under it while you are in that section. */
+export type NavSection = { href: string; label: string; icon: string; subs?: [href: string, label: string][] };
+/** The side menu: five sections everyone uses, then a smaller Setup group for whoever runs the data. Every page keeps its own address. */
+export const NAV_MAIN: NavSection[] = [
+  { href: "/", label: "Home", icon: "summary", subs: [["/", "Overview"], ["/live", "Live now"], ["/insights", "Alerts"]] },
+  { href: "/marketing", label: "Marketing", icon: "channels", subs: [["/marketing", "Channels"], ["/creative", "Ads"], ["/email", "Email & SMS"], ["/journeys", "Customer paths"], ["/attribution", "Who gets credit"]] },
+  { href: "/products", label: "Products", icon: "products" },
+  { href: "/customers", label: "Customers", icon: "customers", subs: [["/customers", "Overview"], ["/customers/ltv", "Lifetime value"], ["/customers/reorder", "Due to reorder"]] },
+  { href: "/site", label: "Website", icon: "site", subs: [["/site", "Overview"], ["/site/sessions", "Recordings"], ["/site/visitors", "Visitors"], ["/site/heatmaps", "Heat maps"], ["/site/friction", "Rage clicks and errors"], ["/site/speed", "Speed"], ["/funnel", "Funnel details"]] },
 ];
-export const NAV: [string, string][] = NAV_GROUPS.flatMap(([, items]) => items.map(([h, l]) => [h, l] as [string, string]));
+export const NAV_SETUP: NavSection[] = [
+  { href: "/costs", label: "Costs", icon: "costs" },
+  { href: "/health", label: "Data quality", icon: "health", subs: [["/health", "Checks"], ["/tracking", "Tracking"], ["/added", "What tracking added"]] },
+  { href: "/connections", label: "Connections", icon: "connections" },
+  { href: "/ad-signals", label: "Ad signals", icon: "signals" },
+  { href: "/settings", label: "Settings", icon: "settings" },
+];
+const ALL_SECTIONS = [...NAV_MAIN, ...NAV_SETUP];
+/** Every page in the menu, flat, for the search box: "Marketing: Ads" and so on. */
+export const NAV: [string, string][] = ALL_SECTIONS.flatMap((s) => s.subs ? s.subs.map(([h, l]) => [h, l === "Overview" || l === "Checks" ? s.label : `${s.label}: ${l}`] as [string, string]) : [[s.href, s.label] as [string, string]]);
 const ATTR_PAGES = new Set(["/", "/attribution", "/marketing", "/journeys", "/creative", "/email", "/customers"]);
 // Pages that re-read their numbers every minute while open (Live has its own faster refresh; pages with forms are left alone).
 const AUTO_REFRESH = new Set(["/", "/attribution", "/marketing", "/journeys", "/funnel", "/products", "/customers", "/creative", "/email", "/health"]);
 
 type SP = Record<string, string | string[] | undefined>;
 
-/** Which menu item a page belongs to: the most specific href that the page's path starts with. */
+/** Which menu page a path belongs to: the most specific listed href that the path starts with (order, product, customer and ad pages light up nothing). */
 function activeHref(path: string) {
-  if (path === "/funnel") return "/site";
   const all = NAV.map(([h]) => h).filter((h) => (h === "/" ? path === "/" : path === h || path.startsWith(`${h}/`)));
   return all.sort((a, b) => b.length - a.length)[0] ?? path;
 }
@@ -51,7 +61,7 @@ export async function Shell({ path, sp, children }: { path: string; sp: SP; chil
   const menu = readSideMenu(cookies().get(SB_COOKIE)?.value);
   return (
     <div className="flex min-h-screen">
-      <SideMenu groups={NAV_GROUPS} on={on} initial={menu} />
+      <SideMenu main={NAV_MAIN} setup={NAV_SETUP} on={on} initial={menu} />
       <div className="min-w-0 flex-1">
         {demo?.value === true && <div className="border-b border-[color-mix(in_srgb,var(--st-warn)_45%,var(--border))] bg-[color-mix(in_srgb,var(--st-warn)_10%,var(--surface-1))] px-6 py-1.5 text-xs">Sample data: these numbers are made up so the pages can be checked. They are replaced when the real Shopify sync runs.</div>}
         {reread && <div className="border-b border-[color-mix(in_srgb,var(--st-warn)_45%,var(--border))] bg-[color-mix(in_srgb,var(--st-warn)_10%,var(--surface-1))] px-6 py-1.5 text-xs" role="status">

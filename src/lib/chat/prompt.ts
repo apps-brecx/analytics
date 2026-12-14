@@ -12,20 +12,21 @@ import { STORE_TZ, todayKey } from "../tz";
 import { BLOCKED_COLUMNS, BLOCKED_TABLES } from "./sql";
 
 const PAGES: [string, string][] = [
-  ["/", "Summary: every headline number card, the daily revenue / ad spend / profit chart, who drove sales"],
-  ["/live", "Live: today so far, visitors on the site now, latest orders"],
-  ["/attribution", "Attribution: credited revenue by channel, campaign, ad set and ad next to spend and platform claims; model comparison; post-purchase survey"],
-  ["/journeys", "Journeys: the paths of visits that led to each order"],
-  ["/site", "Website health: sessions, friction, funnel, with tabs for recordings (/site/sessions), visitors (/site/visitors), heat maps (/site/heatmaps), friction (/site/friction) and speed (/site/speed)"],
-  ["/insights", "Insights: daily summary, alerts (unusual moves), funnel leaks"],
+  ["/", "Home: every headline number card, the daily revenue / ad spend / profit chart, who drove sales"],
+  ["/marketing", "Marketing channels: every channel's spend, visits, orders, credited sales and ROAS; each channel has its own page (/marketing/meta, /marketing/google, /marketing/email, /marketing/affiliates and so on)"],
+  ["/live", "Live now: today so far, visitors on the site now, latest orders"],
+  ["/attribution", "Who gets credit (attribution): credited revenue by channel, campaign, ad set and ad next to spend and platform claims; model comparison; post-purchase survey"],
+  ["/journeys", "Customer paths: the paths of visits that led to each order"],
+  ["/site", "Website: sessions, friction, funnel, with tabs for recordings (/site/sessions), visitors (/site/visitors), heat maps (/site/heatmaps), friction (/site/friction) and speed (/site/speed)"],
+  ["/insights", "Alerts: daily summary, alerts (unusual moves), funnel leaks"],
   ["/products", "Products: sales, cost, views and add-to-cart by product; bought together"],
-  ["/customers", "Customers & LTV: new vs returning, cohorts, lifetime value, RFM segments"],
-  ["/creative", "Creative: each ad's spend, credited revenue and engagement"],
+  ["/customers", "Customers: new vs returning, cohorts, lifetime value, RFM segments"],
+  ["/creative", "Ads: each ad's spend, credited revenue and engagement"],
   ["/email", "Email & SMS: Klaviyo campaigns and flows"],
   ["/costs", "Costs: unit costs by SKU, expense rules, manual ad spend"],
-  ["/health", "Data health: sync status and coverage of each source"],
+  ["/health", "Data quality: sync status and coverage of each source"],
   ["/connections", "Connections: which platforms are connected"],
-  ["/settings", "Settings: targets, which cards show on the board, which sales channels count"],
+  ["/settings", "Settings: targets, which sales channels count"],
 ];
 
 // A few words on the columns whose meaning the name alone doesn't give.

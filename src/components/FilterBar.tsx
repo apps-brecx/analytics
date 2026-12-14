@@ -11,7 +11,7 @@ import { MODEL_HELP, type Model } from "@/lib/attribution";
 const DATE_KEYS = ["range", "from", "to", "compare", "cfrom", "cto"];
 
 type Ch = { key: string; name: string; included: boolean; orderCount: number };
-const MODELS = [["house", "House"], ["markov", "Data-driven"], ["first_click", "First click"], ["last_click", "Last click"], ["last_non_direct", "Last non-direct"], ["linear", "Linear"], ["linear_paid", "Linear paid"], ["time_decay", "Time decay"], ["position", "Position based"], ["triple", "Triple Attribution"]].map(([value, label]) => ({ value, label, tip: MODEL_HELP[value as Model] }));
+const MODELS = [["house", "Our model"], ["markov", "Data-driven"], ["first_click", "First click"], ["last_click", "Last click"], ["last_non_direct", "Last non-direct"], ["linear", "Linear"], ["linear_paid", "Linear paid"], ["time_decay", "Time decay"], ["position", "Position based"], ["triple", "Triple Attribution"]].map(([value, label]) => ({ value, label, tip: MODEL_HELP[value as Model] }));
 // How far back clicks count for an order. Separate from the model: the model splits credit,
 // the lookback window decides which clicks count at all. Applies to every model.
 const WINDOW_TIP: Record<number, string> = {
@@ -58,7 +58,7 @@ export function FilterBar(props: { preset: Preset; range: Range; compare: "previ
 
       <span className="hdr-sep" aria-hidden />
       <button ref={chBtn} type="button" className={`input ui-trigger ${open ? "open" : ""}`} aria-haspopup="dialog" aria-expanded={open} onClick={() => { if (!open) setSel(saved); setOpen(!open); }}>
-        <span className="muted">Channels</span><span className="truncate font-medium">{label}</span><Chevron open={open} />
+        <span className="muted">Sales channels</span><span className="truncate font-medium">{label}</span><Chevron open={open} />
       </button>
       <Popover open={open} onClose={() => setOpen(false)} anchor={chBtn} label="Sales channels" className="ui-menu-pop">
         <div className="mb-2 flex items-center justify-between text-xs">

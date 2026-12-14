@@ -5,7 +5,7 @@ import { Stat } from "@/components/Stat";
 import { BarChart } from "@/components/BarChart";
 import { getFilters, qs } from "@/lib/filters";
 import { attributionTable, channelPlatform, claimCell, connectionStates, modelComparison, pendingModels, platformClaims, surveyComparison, timeToConvert, LEVELS, type ClaimCell, type Level, type AttrRow, type PlatformClaim } from "@/lib/attribution-report";
-import { ALL_MODELS, MODEL_HELP, MODEL_LABELS, OVERLAPPING_MODELS } from "@/lib/attribution";
+import { ALL_MODELS, MODEL_HELP, MODEL_LABELS, OVERLAPPING_MODELS, modelTitle } from "@/lib/attribution";
 import { Tip } from "@/components/ui/Tip";
 import { channelLabel } from "@/lib/channels";
 import { surveyChannel } from "@/lib/survey";
@@ -47,8 +47,8 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
   return (
     <Shell path="/attribution" sp={searchParams}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="page">Attribution</h1>
-        <span className="muted text-sm">{MODEL_LABELS[f.model as keyof typeof MODEL_LABELS]} model · {f.window}-day click window · {f.range.from} to {f.range.to}</span>
+        <h1 className="page">Who gets credit</h1>
+        <span className="muted text-sm">{modelTitle(f.model)} · {f.window}-day click window · {f.range.from} to {f.range.to}</span>
       </div>
 
       <nav className="flex flex-wrap items-center gap-2 text-sm" aria-label="Level">
@@ -124,10 +124,10 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
 
       {answered > 0 && (
         <section className="card overflow-x-auto p-4">
-          <h2 className="section mb-1">What customers say vs what clicks show<InfoTip label="What customers say vs what clicks show" text="For orders with a post-purchase survey answer: the share of answers naming each channel, next to the share of the same orders that Last click and House credit to it." /></h2>
+          <h2 className="section mb-1">What customers say vs what clicks show<InfoTip label="What customers say vs what clicks show" text="For orders with a post-purchase survey answer: the share of answers naming each channel, next to the share of the same orders that Last click and our model credit to it." /></h2>
           <p className="muted mb-2 text-xs">{fmt(answered, "int")} survey answers ({survey!.webOrders ? fmt(answered / survey!.webOrders, "pct") : "–"} of online orders). Same orders in every column.</p>
           <table className="data">
-            <thead><tr><th>Channel</th><th>Answers</th><th className="num">Customers say</th><th className="num">Last click</th><th className="num">House</th><th>Read</th></tr></thead>
+            <thead><tr><th>Channel</th><th>Answers</th><th className="num">Customers say</th><th className="num">Last click</th><th className="num">Our model</th><th>Read</th></tr></thead>
             <tbody>
               {[...sv.entries()].sort((a, b) => b[1].said - a[1].said).map(([c, r]) => {
                 const said = r.said / answered, last = r.last / answered, house = r.house / answered;
@@ -157,7 +157,7 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
       )}
 
       <section className="card p-4 text-sm">
-        <h2 className="section mb-2">How the House model works</h2>
+        <h2 className="section mb-2">How our model works</h2>
         <ol className="list-decimal space-y-1 pl-5">
           <li>Starts from the data-driven (Markov) model: a channel earns credit by how much buying drops when it is removed from real customer paths.</li>
           <li>Corrects with the post-purchase survey (&quot;How did you hear about us?&quot;), which catches views and word of mouth that clicks miss. The correction is capped at half to double and grows in trust up to 400 answers.</li>

@@ -6,7 +6,7 @@ import { Stat } from "@/components/Stat";
 import { TrendChart } from "@/components/TrendChart";
 import { getFilters, qs } from "@/lib/filters";
 import { attributedByChannel, storeAgg } from "@/lib/metrics";
-import { MODEL_LABELS } from "@/lib/attribution";
+import { byModel } from "@/lib/attribution";
 import { prisma } from "@/lib/db";
 import { eachDay, utcBounds, STORE_TZ } from "@/lib/tz";
 import { fmt } from "@/lib/format";
@@ -59,7 +59,7 @@ export default async function Email({ searchParams }: { searchParams: SP }) {
     <Shell path="/email" sp={searchParams}>
       <div className="flex items-baseline justify-between">
         <h1 className="page">Email & SMS</h1>
-        <span className="muted text-sm">Klaviyo · credit by the {MODEL_LABELS[f.model]} model, {f.window}-day window</span>
+        <span className="muted text-sm">Klaviyo · credit by {byModel(f.model)}, {f.window}-day window</span>
       </div>
 
       {(["email", "sms"] as const).map((c) => {

@@ -150,6 +150,12 @@ a.link:hover, .link:hover { text-decoration: underline; }
 button.hdr-ghost:hover { background: var(--surface-2); color: var(--text-primary); }
 .sb .item.on { background: var(--sb-active); color: var(--sb-active-text); font-weight: 600; }
 .sb .group { padding: 14px 10px 4px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--sb-muted); }
+.sb .item.small { padding-top: 5px; padding-bottom: 5px; color: var(--sb-muted); }
+.sb .item.small:hover, .sb .item.small.on { color: var(--sb-active-text); }
+.sb-subs { display: flex; flex-direction: column; gap: 1px; margin: 2px 0 6px 18px; padding-left: 8px; border-left: 1px solid var(--sb-active); }
+.sb .sub { display: block; padding: 4px 10px; border-radius: var(--radius); font-size: 12.5px; color: var(--sb-muted); white-space: nowrap; }
+.sb .sub:hover { background: var(--sb-hover); color: var(--sb-active-text); }
+.sb .sub.on { background: var(--sb-hover); color: var(--sb-active-text); font-weight: 600; }
 
 .sb .srch-trigger { background: var(--sb-hover); border-color: transparent; color: var(--sb-muted); }
 .sb .srch-trigger:hover { border-color: var(--sb-active); color: var(--sb-active-text); }

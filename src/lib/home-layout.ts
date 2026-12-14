@@ -58,9 +58,9 @@ const PAGE_BY_SECTION: Record<string, string> = {
   Store: "/marketing", Profit: "/costs", Marketing: "/marketing", Meta: "/marketing/meta", "Google Ads": "/marketing/google", TikTok: "/marketing/tiktok", Website: "/site", "Email & SMS": "/email",
 };
 export const PAGE_NAMES: Record<string, string> = {
-  "/customers": "Customers", "/customers/ltv": "Lifetime value", "/customers/reorder": "Reorder timing", "/products": "Products", "/costs": "Costs",
-  "/marketing": "Channels", "/marketing/meta": "Meta Ads", "/marketing/google": "Google Ads", "/marketing/tiktok": "TikTok Ads", "/marketing/email": "Email",
-  "/marketing/sms": "SMS", "/funnel": "Funnel", "/site": "Website health", "/email": "Email and SMS",
+  "/customers": "Customers", "/customers/ltv": "Lifetime value", "/customers/reorder": "Due to reorder", "/products": "Products", "/costs": "Costs",
+  "/marketing": "Marketing channels", "/marketing/meta": "Meta Ads", "/marketing/google": "Google Ads", "/marketing/tiktok": "TikTok Ads", "/marketing/email": "Email",
+  "/marketing/sms": "SMS", "/funnel": "Funnel details", "/site": "Website", "/email": "Email & SMS",
 };
 
 /** The page a metric drills down to, keeping the date filters (`keep` is "?range=..."). */

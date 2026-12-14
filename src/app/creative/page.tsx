@@ -5,7 +5,7 @@ import { Shell } from "@/components/Shell";
 import { Stat } from "@/components/Stat";
 import { getFilters, qs } from "@/lib/filters";
 import { creatives, type CreativeRow } from "@/lib/creative";
-import { MODEL_LABELS } from "@/lib/attribution";
+import { byModel } from "@/lib/attribution";
 import { fmt } from "@/lib/format";
 import { InfoTip } from "@/components/ui/InfoTip";
 
@@ -43,8 +43,8 @@ export default async function Creative({ searchParams }: { searchParams: SP }) {
   if (!all.length) {
     return (
       <Shell path="/creative" sp={searchParams}>
-        <h1 className="page">Creative</h1>
-        <div className="card p-4 text-sm">No ad data yet. Connect Meta, Google Ads and TikTok (see Data health) and every ad shows here with its real, credited results.</div>
+        <h1 className="page">Ads</h1>
+        <div className="card p-4 text-sm">No ad data yet. Connect Meta, Google Ads and TikTok (see Connections) and every ad shows here with its real, credited results.</div>
       </Shell>
     );
   }
@@ -53,7 +53,7 @@ export default async function Creative({ searchParams }: { searchParams: SP }) {
     <Shell path="/creative" sp={searchParams}>
       <div className="flex items-baseline justify-between">
         <h1 className="page">Creative</h1>
-        <span className="muted text-sm">Every ad, credited by the {MODEL_LABELS[f.model]} model · {f.range.from} to {f.range.to}</span>
+        <span className="muted text-sm">Every ad, credited by {byModel(f.model)} · {f.range.from} to {f.range.to}</span>
       </div>
 
       <section className="kpis grid-cols-2 md:grid-cols-6">

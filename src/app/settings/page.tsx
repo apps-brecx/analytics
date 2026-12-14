@@ -82,10 +82,10 @@ export default async function Settings({ searchParams }: { searchParams: SP }) {
 
       <section className="card p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="section">Summary page layout</h2>
+          <h2 className="section">Home page layout</h2>
           <a href="/?edit=1" className="btn btn-primary">Customize Summary</a>
         </div>
-        <p className="muted text-sm">Choose the number tiles, charts and tables on the Summary page, their order and their size, right on the page.</p>
+        <p className="muted text-sm">Choose the number tiles, charts and tables on the Home page, their order and their size, right on the page.</p>
       </section>
 
       <form action={saveTargets} className="card p-4">
@@ -105,7 +105,7 @@ export default async function Settings({ searchParams }: { searchParams: SP }) {
 
       <form action={saveIncrementality} className="card p-4">
         <div className="mb-2 flex items-center justify-between">
-          <h2 className="section">Incrementality (House model)</h2>
+          <h2 className="section">Incrementality (our model)</h2>
           <button className="btn btn-primary">Save</button>
         </div>
         <p className="muted mb-2 text-xs">From a lift or holdout test: the share of a channel&apos;s credited sales that would not have happened without it (1 = all of them). Leave empty if you haven&apos;t tested. Takes effect at the next nightly attribution run.</p>

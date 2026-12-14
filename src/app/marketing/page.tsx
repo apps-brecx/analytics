@@ -20,7 +20,7 @@ export default async function Channels({ searchParams }: { searchParams: SP }) {
   return (
     <Shell path="/marketing" sp={searchParams}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="page">Channels</h1>
+        <h1 className="page">Marketing channels</h1>
         <span className="muted text-sm">{f.range.from} to {f.range.to} · {MODEL_LABELS[f.model]}, {f.window}-day window</span>
       </div>
       <Panel title="Every marketing channel" infoText="Each channel's spend, visits and the share of real orders the model picked at the top gives it. Orders and new customers can be fractions: an order shared by two channels counts half for each." right={<span>Click a channel to see its campaigns, partners, and every order it brought in.</span>}>
