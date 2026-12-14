@@ -7,6 +7,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "./db";
 import { hubCreds, metaCreds, shopifyCreds, veeqoKey, klaviyoAuth, googleCreds, tiktokCreds } from "./connect/creds";
+import { lineUnitCost } from "./costs";
 import { customerSummary } from "./customers";
 import { orderCogs, productCogs } from "./integrations/inventoryHub";
 import { klaviyoAccountName, klaviyoCampaignTotals } from "./integrations/klaviyo";
@@ -294,11 +295,11 @@ export async function checkHubCosts(): Promise<Check[]> {
   const hub = await orderCogs(from, to, "Shopify");
   const ours = await prisma.order.findMany({
     where: { processedAt: { gte: new Date(new Date(from).getTime() - 2 * 86_400_000), lt: new Date(new Date(to).getTime() + 3 * 86_400_000) }, cancelledAt: null, test: false },
-    select: { id: true, name: true, cogs: true, uncostedLines: true, shippingCost: true, shippingSource: true, hubShippingCost: true },
+    select: { id: true, name: true, cogs: true, uncostedLines: true, shippingCost: true, shippingSource: true, hubShippingCost: true, lines: { select: { sku: true, price: true } } },
   });
   const byKey = new Map<string, (typeof ours)[number]>();
   for (const o of ours) { byKey.set(o.id, o); byKey.set(o.name, o); byKey.set(o.name.replace(/^#/, ""), o); }
-  let n = 0, mine = 0, theirs = 0, same = 0, shipMine = 0, shipTheirs = 0;
+  let n = 0, mine = 0, theirs = 0, same = 0, shipMine = 0, shipTheirs = 0, caseOrders = 0;
   for (const h of hub) {
     const o = byKey.get(h.orderId) ?? byKey.get(h.orderId.replace(/^#/, ""));
     if (!o || o.cogs == null) continue;
@@ -306,8 +307,13 @@ export async function checkHubCosts(): Promise<Check[]> {
     const label = o.hubShippingCost ?? (o.shippingSource === DIRECT || o.shippingSource === "rule" ? null : o.shippingCost);
     if (h.shipping != null && label != null) { shipMine += Number(label); shipTheirs += h.shipping; }
     if (h.uncostedLines > 0 || o.uncostedLines > 0) continue; // compare orders both sides could cost in full
-    n++; mine += Number(o.cogs); theirs += h.cog;
-    if (Math.abs(Number(o.cogs) - h.cog) <= 0.02) same++;
+    // Inventory Hub prices a "-Case-N" SKU per case, while wholesale sells it by the bottle: apply the same
+    // per-bottle rule to the hub's own unit costs, so what is compared is the hub's cost data, not that rule.
+    const price = new Map(o.lines.map((l) => [(l.sku ?? "").toLowerCase(), Number(l.price)]));
+    const hubCog = h.lines.length ? h.lines.reduce((a, l) => a + (l.unitCog == null ? 0 : lineUnitCost(l.sku, price.get(l.sku.toLowerCase()) ?? 0, l.unitCog) * l.qty), 0) : h.cog;
+    if (h.lines.some((l) => /-case-\d+$/i.test(l.sku) && l.unitCog != null && lineUnitCost(l.sku, price.get(l.sku.toLowerCase()) ?? 0, l.unitCog) !== l.unitCog)) caseOrders++;
+    n++; mine += Number(o.cogs); theirs += hubCog;
+    if (Math.abs(Number(o.cogs) - hubCog) <= 0.02) same++;
   }
   const period = `${from} to ${to}`, area = "Inventory Hub costs";
   // Every SKU's unit cost today: the hub's figure against the latest one we stored.
@@ -321,7 +327,7 @@ export async function checkHubCosts(): Promise<Check[]> {
   let skuSame = 0;
   for (const [sku, c] of hubSku) if (st.has(sku) && Math.round(st.get(sku)! * 1e4) === Math.round(c * 1e4)) skuSame++;
   return [
-    check(area, `COGS of ${n.toLocaleString("en-US")} fully costed orders`, period, "money", mine, theirs, 0.005),
+    check(area, `COGS of ${n.toLocaleString("en-US")} fully costed orders${caseOrders ? ` (${caseOrders} wholesale orders' case SKUs costed per bottle on both sides)` : ""}`, period, "money", mine, theirs, 0.005),
     check(area, "Orders whose COGS equals the hub's to the cent", period, "int", same, n),
     check(area, "Inventory Hub's shipping label cost of the matched orders", period, "money", shipMine, shipTheirs),
     check(area, "SKUs whose stored unit cost equals the hub's today", todayKey(), "int", skuSame, hubSku.size),
