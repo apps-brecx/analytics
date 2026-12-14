@@ -29,11 +29,11 @@ export default async function VisitorPage({ params, searchParams }: { params: { 
         {last && <><CountryTag c={last.country} /><span className="muted inline-flex items-center gap-1 text-sm"><DeviceIcon device={last.device} />{last.browser}{last.os ? ` · ${last.os}` : ""}</span></>}
       </div>
       <section className="kpis grid-cols-2 lg:grid-cols-5">
-        <Tile label="First seen" value={clock(v.firstSeen)} sub={v.firstChannel ? `came from ${channelLabel(v.firstChannel)}` : undefined} />
-        <Tile label="Visits" value={String(sessions.length)} sub={`last on ${last ? clock(new Date(last.startedAt)) : "–"}`} />
-        <Tile label="Pages viewed" value={pages.toLocaleString()} />
-        <Tile label="Time on site" value={dur(time)} />
-        <Tile label="Orders" value={orders.length ? `${orders.length} · $${spent.toFixed(2)}` : "None yet"} sub={orders.map((o) => o.name).slice(0, 3).join(", ") || undefined} />
+        <Tile label="First seen" infoText="When our tracking first saw this browser, and the channel of that first visit." value={clock(v.firstSeen)} sub={v.firstChannel ? `came from ${channelLabel(v.firstChannel)}` : undefined} />
+        <Tile label="Visits" infoText="Visits from this browser (the latest 100). A visit ends after 30 minutes without activity." value={String(sessions.length)} sub={`last on ${last ? clock(new Date(last.startedAt)) : "–"}`} />
+        <Tile label="Pages viewed" infoText="Page views across the visits listed." value={pages.toLocaleString()} />
+        <Tile label="Time on site" infoText="Time the tab was open and in front, across the visits listed." value={dur(time)} />
+        <Tile label="Orders" infoText="Orders placed from this browser, and their net sales added up." value={orders.length ? `${orders.length} · $${spent.toFixed(2)}` : "None yet"} sub={orders.map((o) => o.name).slice(0, 3).join(", ") || undefined} />
       </section>
       <section className="card">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] px-3 py-2"><span className="section">Every visit, newest first</span><StripLegend /></div>

@@ -1,5 +1,7 @@
 import { delta, fmt } from "@/lib/format";
 import type { CardDef } from "@/lib/metrics";
+import { isTerm } from "@/lib/glossary";
+import { InfoTip } from "@/components/ui/InfoTip";
 
 /** Change vs the comparison period, coloured by whether the move is good. Rates show the change in points. */
 export function Change({ def, value, prev }: { def: CardDef; value: number; prev?: number | null }) {
@@ -15,11 +17,11 @@ export function Change({ def, value, prev }: { def: CardDef; value: number; prev
   return <span className={`font-semibold tabular-nums ${tone}`}>{txt}</span>;
 }
 
-/** A headline number: value, change vs comparison, sparkline, progress to target. Hover shows how it is worked out. */
+/** A headline number: value, change vs comparison, sparkline, progress to target. The info icon explains how it is worked out. */
 export function Card({ def, value, prev, series, target }: { def: CardDef; value: number; prev?: number | null; series?: number[]; target?: number | null }) {
   return (
-    <div className="card group relative flex flex-col gap-0.5 px-3.5 py-2.5" title={def.formula}>
-      <div className="truncate text-xs text-[var(--text-secondary)]">{def.label}</div>
+    <div className="card group relative flex flex-col gap-0.5 px-3.5 py-2.5">
+      <div className="label-row text-xs text-[var(--text-secondary)]"><span className="lbl">{def.label}</span>{isTerm(def.key) ? <InfoTip term={def.key} /> : <InfoTip label={def.label} text={def.formula} />}</div>
       <div className="flex items-end justify-between gap-2">
         <span className="text-[22px] font-semibold leading-tight tracking-[-0.01em] tabular-nums">{fmt(value, def.fmt)}</span>
         {series && series.length > 1 && <Spark values={series} />}

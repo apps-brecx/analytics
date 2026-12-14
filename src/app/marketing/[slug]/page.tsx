@@ -15,6 +15,7 @@ import { fmt } from "@/lib/format";
 import { ACTIVE, ROW_CAP, adTable, channelCredits, channelOverview, orderRows, sourceTable, type AdLevel, type AdRow, type OrderRow, type SourceRow } from "@/lib/marketing";
 import { pageBySlug, pathOf, sourceHref, type ChannelPage } from "@/lib/marketing-links";
 import { adHref, customerHref, dateShort, orderHref, usd } from "@/lib/search";
+import { InfoTip } from "@/components/ui/InfoTip";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -74,27 +75,27 @@ export default async function ChannelPageView({ params, searchParams }: { params
 
       {isAds || t.spend > 0 ? (
         <section className="kpis grid-cols-2 md:grid-cols-4 xl:grid-cols-7">
-          <Tile label="Spend" value={fmt(t.spend, "money")} sub={t.clicks ? `${fmt(t.clicks, "int")} clicks, ${usd(rate(t.spend, t.clicks))} each` : t.manualSpend ? "typed in on the Costs page" : undefined} />
-          <Tile label="Sales (our model)" value={fmt(t.revenue, "money")} sub={`${t.orders.toFixed(1)} orders credited`} />
-          <Tile label="ROAS (our model)" value={t.spend ? fmt(roas, "ratio") : "–"} sub="sales credited ÷ spend" />
-          <Tile label={`${page.label.replace(/ Ads$/, "")} says`} value={platformReports ? fmt(t.platValue, "money") : "–"} sub={platformReports ? `${t.spend ? fmt(rate(t.platValue, t.spend), "ratio") + " ROAS, " : ""}${t.platPurchases.toFixed(0)} purchases${t.platViewValue ? `, ${fmt(t.platViewValue, "money")} from views` : ""}` : "nothing reported for these dates"} />
-          <Tile label="New customers" value={t.newOrders.toFixed(1)} sub={`${fmt(t.newRevenue, "money")} of the sales`} />
-          <Tile label="Cost per new customer" value={t.newOrders >= 0.5 ? usd(t.spend / t.newOrders) : "–"} sub={t.orders ? `${usd(t.spend / t.orders)} per order` : undefined} />
-          <Tile label="Profit after spend" value={fmt(t.profit - t.spend, "money")} sub="credited profit − spend" status={t.spend && t.profit - t.spend < 0 ? "bad" : null} statusLabel="Losing money" />
+          <Tile label="Spend" info="spend" value={fmt(t.spend, "money")} sub={t.clicks ? `${fmt(t.clicks, "int")} clicks, ${usd(rate(t.spend, t.clicks))} each` : t.manualSpend ? "typed in on the Costs page" : undefined} />
+          <Tile label="Sales (our model)" info="creditedRevenue" value={fmt(t.revenue, "money")} sub={`${t.orders.toFixed(1)} orders credited`} />
+          <Tile label="ROAS (our model)" info="roas" value={t.spend ? fmt(roas, "ratio") : "–"} sub="sales credited ÷ spend" />
+          <Tile label={`${page.label.replace(/ Ads$/, "")} says`} info="platformClaim" value={platformReports ? fmt(t.platValue, "money") : "–"} sub={platformReports ? `${t.spend ? fmt(rate(t.platValue, t.spend), "ratio") + " ROAS, " : ""}${t.platPurchases.toFixed(0)} purchases${t.platViewValue ? `, ${fmt(t.platViewValue, "money")} from views` : ""}` : "nothing reported for these dates"} />
+          <Tile label="New customers" info="newOrdersCredited" value={t.newOrders.toFixed(1)} sub={`${fmt(t.newRevenue, "money")} of the sales`} />
+          <Tile label="Cost per new customer" info="costPerNewCustomer" value={t.newOrders >= 0.5 ? usd(t.spend / t.newOrders) : "–"} sub={t.orders ? `${usd(t.spend / t.orders)} per order` : undefined} />
+          <Tile label="Profit after spend" info="profitAfterAds" value={fmt(t.profit - t.spend, "money")} sub="credited profit − spend" status={t.spend && t.profit - t.spend < 0 ? "bad" : null} statusLabel="Losing money" />
         </section>
       ) : (
         <section className="kpis grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
-          <Tile label="Visits" value={fmt(t.visits, "int")} sub="our tracking, people only" />
-          <Tile label="Sales (our model)" value={fmt(t.revenue, "money")} sub={`${t.orders.toFixed(1)} orders credited`} />
-          <Tile label="New customers" value={t.newOrders.toFixed(1)} sub={`${fmt(t.newRevenue, "money")} of the sales`} />
-          <Tile label="Orders per visit" value={t.visits ? fmt(rate(t.orders, t.visits), "pct") : "–"} />
-          <Tile label="Average order credited" value={t.orders ? usd(t.revenue / t.orders) : "–"} />
-          {page.kind === "email" ? <Tile label="Klaviyo says" value={platformReports ? fmt(t.platValue, "money") : "–"} sub={platformReports ? `${fmt(t.emailRecipients, "int")} sent, ${t.platPurchases.toFixed(0)} orders` : "Klaviyo sent nothing in these dates"} />
-            : <Tile label="Profit credited" value={fmt(t.profit, "money")} sub="after COGS, shipping, fees" />}
+          <Tile label="Visits" info="visits" value={fmt(t.visits, "int")} sub="our tracking, people only" />
+          <Tile label="Sales (our model)" info="creditedRevenue" value={fmt(t.revenue, "money")} sub={`${t.orders.toFixed(1)} orders credited`} />
+          <Tile label="New customers" info="newOrdersCredited" value={t.newOrders.toFixed(1)} sub={`${fmt(t.newRevenue, "money")} of the sales`} />
+          <Tile label="Orders per visit" info="ordersPerVisit" value={t.visits ? fmt(rate(t.orders, t.visits), "pct") : "–"} />
+          <Tile label="Average order credited" info="avgOrderCredited" value={t.orders ? usd(t.revenue / t.orders) : "–"} />
+          {page.kind === "email" ? <Tile label="Klaviyo says" info="klaviyoClaim" value={platformReports ? fmt(t.platValue, "money") : "–"} sub={platformReports ? `${fmt(t.emailRecipients, "int")} sent, ${t.platPurchases.toFixed(0)} orders` : "Klaviyo sent nothing in these dates"} />
+            : <Tile label="Profit credited" info="creditedProfit" value={fmt(t.profit, "money")} sub="after COGS, shipping, fees" />}
         </section>
       )}
 
-      <Panel title="By day" pad>
+      <Panel title="By day" info="byDay" pad>
         <TrendChart data={series} series={isAds || t.spend ? [{ key: "spend", label: "Spend", color: "var(--series-2)" }, { key: "revenue", label: "Sales (our model)", color: "var(--series-1)" }] : [{ key: "revenue", label: "Sales (our model)", color: "var(--series-1)" }]} height={220} />
       </Panel>
 
@@ -141,9 +142,9 @@ function AdTableView({ rows, level, words, keep, rowHref, showParent, platform }
     <table className="data">
       <thead><tr>
         <th>{words[level][1]}</th>{showParent && <th>Campaign</th>}<th>Status</th>
-        <th className="num">Spend</th><th className="num">Impressions</th><th className="num">Clicks</th><th className="num">CTR</th><th className="num">CPC</th>
-        <th className="num">Orders</th><th className="num">New cust.</th><th className="num" title="Spend ÷ new customers credited">Cost / new cust.</th>
-        <th className="num">Sales (ours)</th><th className="num">ROAS (ours)</th><th className="num" title={`What ${platform} says it drove`}>{platform} says</th><th className="num">{platform} ROAS</th>
+        <th className="num">Spend<InfoTip term="spend" /></th><th className="num">Impressions<InfoTip label="Impressions" text="How many times the ads were shown, as the platform reports it." /></th><th className="num">Clicks<InfoTip term="clicks" /></th><th className="num">CTR<InfoTip term="ctr" /></th><th className="num">CPC<InfoTip term="cpc" /></th>
+        <th className="num">Orders<InfoTip term="creditedOrders" /></th><th className="num">New cust.<InfoTip term="newOrdersCredited" /></th><th className="num">Cost / new cust.<InfoTip term="costPerNewCustomer" /></th>
+        <th className="num">Sales (ours)<InfoTip term="creditedRevenue" /></th><th className="num">ROAS (ours)<InfoTip term="roas" /></th><th className="num">{platform} says<InfoTip term="platformClaim" /></th><th className="num">{platform} ROAS<InfoTip term="platformRoas" /></th>
       </tr></thead>
       <tbody>
         {rows.map((r) => (
@@ -191,8 +192,8 @@ function SourceTableView({ rows, kind, channel, keep, on, isOwner }: { rows: Sou
     <table className="data">
       <thead><tr>
         <th>{SOURCE_WORDS[kind]?.[1] ?? "Source"}</th>{grouped && <th>{kind === "email" ? "Sent with" : "Network"}</th>}
-        {kind !== "direct" && <th className="num">Visits</th>}<th className="num">Orders</th><th className="num">New cust.</th><th className="num">Sales (ours)</th>
-        {kind !== "direct" && <th className="num">Orders per visit</th>}<th className="num">Profit credited</th><th>Discount codes used</th>
+        {kind !== "direct" && <th className="num">Visits<InfoTip term="visits" /></th>}<th className="num">Orders<InfoTip term="creditedOrders" /></th><th className="num">New cust.<InfoTip term="newOrdersCredited" /></th><th className="num">Sales (ours)<InfoTip term="creditedRevenue" /></th>
+        {kind !== "direct" && <th className="num">Orders per visit<InfoTip term="ordersPerVisit" /></th>}<th className="num">Profit credited<InfoTip term="creditedProfit" /></th><th>Discount codes used</th>
       </tr></thead>
       <tbody>
         {rows.map((r) => (
@@ -225,7 +226,7 @@ function OrdersView({ rows, page, keep, entName }: { rows: OrderRow[]; page: Cha
   return (
     <table className="data">
       <thead><tr>
-        <th>Order</th><th>Date</th><th>Customer</th><th className="num">Order net sales</th><th className="num" title="The share of this order the model gives this channel">Credit</th>
+        <th>Order</th><th>Date</th><th>Customer</th><th className="num">Order net sales</th><th className="num">Credit<InfoTip label="Credit" text="The share of this order the model picked at the top gives this channel." /></th>
         <th>{page.kind === "ads" ? "Campaign › ad set › ad" : "Came from"}</th><th>Visit before the order</th><th>Codes</th>
       </tr></thead>
       <tbody>

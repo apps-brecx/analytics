@@ -6,6 +6,8 @@ import { BACKFILL_CHOICES, KLAVIYO_FIELDS, trackingConfig } from "@/lib/tracking
 import { SIGNALS, trackingStats } from "@/lib/tracking-stats";
 import { klaviyoVisitsReady, VISIT_METRIC } from "@/lib/integrations/klaviyo-visits";
 import { saveTracking } from "../actions/tracking";
+import { InfoTip } from "@/components/ui/InfoTip";
+import type { TermKey } from "@/lib/glossary";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -13,10 +15,10 @@ type SP = Record<string, string | string[] | undefined>;
 const fmt = (n: number) => n.toLocaleString("en-US");
 const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : "0%");
 
-function Kpi({ label, value, note }: { label: string; value: string; note?: string }) {
+function Kpi({ label, value, note, info }: { label: string; value: string; note?: string; info?: TermKey }) {
   return (
     <div className="kpi bg-[var(--surface-1)] px-4 py-3">
-      <div className="muted text-xs">{label}</div>
+      <div className="muted label-row text-xs"><span className="lbl">{label}</span>{info && <InfoTip term={info} />}</div>
       <div className="mt-0.5 text-lg font-semibold tabular-nums">{value}</div>
       {note && <div className="muted mt-0.5 text-xs">{note}</div>}
     </div>
@@ -52,12 +54,12 @@ export default async function Tracking({ searchParams }: { searchParams: SP }) {
       </div>
 
       <div className="kpis grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
-        <Kpi label="Events received, last 24 h" value={fmt(st.events.site + st.events.checkout)} note={st.events.last ? `last ${ago(st.events.last)}` : "none yet"} />
-        <Kpi label="Visitors, last 30 days" value={fmt(v.visitors)} note={`${fmt(v.sessions)} visits`} />
-        <Kpi label="Known by email" value={fmt(v.known)} note={`${pct(v.known, v.visitors)} of visitors`} />
-        <Kpi label="Browsers joined to another" value={fmt(v.joined)} note="same shopper on more than one browser or device" />
-        <Kpi label="On Safari or iPhone" value={pct(v.iphone, v.visitors)} note="their ID lasts 7 days between visits" />
-        <Kpi label="People with an email, all time" value={fmt(st.people)} />
+        <Kpi info="eventsReceived" label="Events received, last 24 h" value={fmt(st.events.site + st.events.checkout)} note={st.events.last ? `last ${ago(st.events.last)}` : "none yet"} />
+        <Kpi info="trackVisitors" label="Visitors, last 30 days" value={fmt(v.visitors)} note={`${fmt(v.sessions)} visits`} />
+        <Kpi info="knownByEmail" label="Known by email" value={fmt(v.known)} note={`${pct(v.known, v.visitors)} of visitors`} />
+        <Kpi info="browsersJoined" label="Browsers joined to another" value={fmt(v.joined)} note="same shopper on more than one browser or device" />
+        <Kpi info="onSafari" label="On Safari or iPhone" value={pct(v.iphone, v.visitors)} note="their ID lasts 7 days between visits" />
+        <Kpi info="peopleWithEmail" label="People with an email, all time" value={fmt(st.people)} />
       </div>
 
       <Panel title="What we collect" right={<span>last 24 hours</span>}>

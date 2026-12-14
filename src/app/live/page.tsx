@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { fmt } from "@/lib/format";
 import { FUNNEL } from "@/lib/events";
 import { AutoRefresh } from "@/components/AutoRefresh";
+import { InfoTip } from "@/components/ui/InfoTip";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -26,10 +27,10 @@ export default async function Live({ searchParams }: { searchParams: SP }) {
       <AutoRefresh seconds={15} />
       <div className="flex items-baseline justify-between"><h1 className="page">Live</h1><span className="muted text-xs">Refreshes every 15 seconds</span></div>
       <div className="kpis grid-cols-2 md:grid-cols-4">
-        <div className="card p-4"><div className="muted text-xs">On site now (last 5 min)</div><div className="text-3xl font-semibold">{sessions.length}</div></div>
-        <div className="card p-4"><div className="muted text-xs">With items in cart</div><div className="text-3xl font-semibold">{sessions.filter((s) => s.maxStep >= 4 && !s.orderId).length}</div></div>
-        <div className="card p-4"><div className="muted text-xs">In checkout</div><div className="text-3xl font-semibold">{sessions.filter((s) => s.maxStep >= 6 && !s.orderId).length}</div></div>
-        <div className="card p-4"><div className="muted text-xs">Orders in the last hour</div><div className="text-3xl font-semibold">{orders.length}</div><div className="muted text-xs">{fmt(orders.reduce((a, o) => a + Number(o.totalSales), 0), "money")}</div></div>
+        <div className="card p-4"><div className="muted label-row text-xs"><span className="lbl">On site now (last 5 min)</span><InfoTip term="liveNow" /></div><div className="text-3xl font-semibold">{sessions.length}</div></div>
+        <div className="card p-4"><div className="muted label-row text-xs"><span className="lbl">With items in cart</span><InfoTip term="liveCart" /></div><div className="text-3xl font-semibold">{sessions.filter((s) => s.maxStep >= 4 && !s.orderId).length}</div></div>
+        <div className="card p-4"><div className="muted label-row text-xs"><span className="lbl">In checkout</span><InfoTip term="liveCheckout" /></div><div className="text-3xl font-semibold">{sessions.filter((s) => s.maxStep >= 6 && !s.orderId).length}</div></div>
+        <div className="card p-4"><div className="muted label-row text-xs"><span className="lbl">Orders in the last hour</span><InfoTip term="liveOrders" /></div><div className="text-3xl font-semibold">{orders.length}</div><div className="muted text-xs">{fmt(orders.reduce((a, o) => a + Number(o.totalSales), 0), "money")}</div></div>
       </div>
       <div className="grid gap-4 md:grid-cols-3">
         <section className="card p-4 md:col-span-2">
@@ -43,9 +44,9 @@ export default async function Live({ searchParams }: { searchParams: SP }) {
           </ul>
         </section>
         <div className="space-y-4">
-          <section className="card p-4"><h2 className="section mb-2">Where people are now</h2>
+          <section className="card p-4"><h2 className="section mb-2">Where people are now<InfoTip label="Where people are now" text="Visits active in the last 5 minutes, by the furthest step each one has reached." /></h2>
             <table className="data"><tbody>{byStep.map((s) => <tr key={s.key}><td>{s.label}</td><td className="num">{s.n}</td></tr>)}</tbody></table></section>
-          <section className="card p-4"><h2 className="section mb-2">Traffic source now</h2>
+          <section className="card p-4"><h2 className="section mb-2">Traffic source now<InfoTip label="Traffic source now" text="Visits active in the last 5 minutes, by the channel that brought them." /></h2>
             <table className="data"><tbody>{byChannel.map(([c, n]) => <tr key={c}><td><ChannelLink channel={c} /></td><td className="num">{n}</td></tr>)}</tbody></table></section>
         </div>
       </div>

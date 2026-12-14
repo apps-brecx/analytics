@@ -4,6 +4,7 @@ import { Empty, Note, SiteTabs } from "@/components/site/Bits";
 import { getFilters, qs } from "@/lib/filters";
 import { deviceOf, rate } from "@/lib/site/common";
 import { VITALS, speed, type Vital } from "@/lib/site/queries";
+import { InfoTip } from "@/components/ui/InfoTip";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -25,6 +26,8 @@ function Split({ good, mid, poor }: { good: number; mid: number; poor: number })
   );
 }
 
+const VITAL_TERM = { lcp: "vitalLcp", inp: "vitalInp", cls: "vitalCls", ttfb: "vitalTtfb" } as const;
+
 export default async function Speed({ searchParams }: { searchParams: SP }) {
   const f = await getFilters(searchParams);
   const device = deviceOf(one(searchParams.dev));
@@ -45,8 +48,8 @@ export default async function Speed({ searchParams }: { searchParams: SP }) {
             {keys.map((k) => {
               const v = d.all[k], g = grade(k, v.p75);
               return (
-                <div key={k} className="card flex flex-col gap-2 p-4" title={VITALS[k].hint}>
-                  <div className="flex items-center justify-between gap-2"><span className="muted text-xs">{VITALS[k].label}</span>{g && <span className="chip"><span style={{ color: G[g].c, fontSize: 9 }} aria-hidden>{G[g].i}</span>{G[g].l}</span>}</div>
+                <div key={k} className="card flex flex-col gap-2 p-4">
+                  <div className="flex items-center justify-between gap-2"><span className="muted label-row text-xs"><span className="lbl">{VITALS[k].label}</span><InfoTip term={VITAL_TERM[k]} /></span>{g && <span className="chip"><span style={{ color: G[g].c, fontSize: 9 }} aria-hidden>{G[g].i}</span>{G[g].l}</span>}</div>
                   <div className="text-2xl font-semibold tabular-nums">{show(k, v.p75)}</div>
                   <Split {...v} />
                   <div className="muted text-xs">3 in 4 page loads are this good or better. Target: under {show(k, VITALS[k].good)}.</div>
@@ -74,7 +77,7 @@ export default async function Speed({ searchParams }: { searchParams: SP }) {
             </section>
 
             <section className="card p-4">
-              <h2 className="section mb-1">Does a slow page cost visits?</h2>
+              <h2 className="section mb-1">Does a slow page cost visits?<InfoTip term="slowPageCost" /></h2>
               <p className="muted mb-3 text-xs">Visits grouped by how long their first page took to show its main content.</p>
               <div className="grid grid-cols-[6.5rem_1fr_1fr_4rem] items-center gap-x-3 gap-y-1.5 text-sm">
                 <span /><span className="muted text-xs">Left straight away</span><span className="muted text-xs">Added to cart</span><span className="muted text-right text-xs">Visits</span>
@@ -91,7 +94,7 @@ export default async function Speed({ searchParams }: { searchParams: SP }) {
           </div>
 
           <section className="card p-4">
-            <h2 className="section mb-3">Slowest pages</h2>
+            <h2 className="section mb-3">Slowest pages<InfoTip term="vitalLcp" extra="Listed per page: pages need at least five measured loads." /></h2>
             {d.pages.length ? (
               <div className="space-y-1.5">
                 {d.pages.map((p) => { const g = grade("lcp", p.lcp)!; return (

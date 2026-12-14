@@ -346,6 +346,18 @@ table.data a.rec-link { font-weight: 500; }
 .ui-tip { position: fixed; z-index: 70; width: max-content; max-width: min(18rem, calc(100vw - 16px)); padding: 8px 10px; background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--border-strong, var(--border)); border-radius: var(--radius, 7px); box-shadow: var(--shadow-pop, 0 12px 32px rgb(0 0 0 / .16), 0 2px 6px rgb(0 0 0 / .1)); font-size: 12.5px; font-weight: 400; line-height: 1.45; text-align: left; white-space: normal; pointer-events: none; }
 .ui-tip b { display: block; margin-bottom: 2px; font-weight: 600; }
 .ui-tip-host { display: inline-block; }
+/* Info icons: a quiet "i" after a number's name; hover, focus or tap explains the number */
+.info-tip { display: inline-grid; place-items: center; flex: none; width: 16px; height: 16px; margin: -2px 0 -2px 2px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text-secondary); opacity: .5; vertical-align: -3px; cursor: help; transition: opacity .12s, color .12s; }
+.info-tip:hover, .info-tip:focus-visible, .info-tip[aria-expanded="true"] { opacity: 1; color: var(--text-primary); }
+.info-tip:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
+.ui-tip.info-card { max-width: min(20rem, calc(100vw - 16px)); }
+.info-card .info-p { display: block; margin-top: 4px; }
+.info-card b + .info-p { margin-top: 0; }
+.info-card .info-k { font-weight: 600; }
+.info-card .info-src { color: var(--text-secondary); font-size: 12px; }
+.label-row { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.tile-link:hover { background: var(--surface-2); }
+.label-row > .lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ui-option-tip { display: block; margin-top: 1px; font-size: 12.5px; font-weight: 400; line-height: 1.35; white-space: normal; color: var(--text-secondary); }
 /* Question panel: while picking something from the page, everything shows the pick cursor and the page dims a touch */
 html.ask-picking main, html.ask-picking main * { cursor: crosshair !important; }

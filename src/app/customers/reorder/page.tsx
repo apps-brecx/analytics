@@ -9,6 +9,7 @@ import { getFilters, qs } from "@/lib/filters";
 import { fmt } from "@/lib/format";
 import { ownerState } from "@/lib/connect/owner";
 import { dueToReorder, reorderStats } from "@/lib/reorder";
+import { InfoTip } from "@/components/ui/InfoTip";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -38,22 +39,22 @@ export default async function ReorderPage({ searchParams }: { searchParams: SP }
       <CustomerTabs f={f} active="/customers/reorder" />
 
       <section className="kpis grid-cols-2 md:grid-cols-4">
-        <Stat label="Products with reorder timing" v={fmt(reliable.length, "int")} hint="at least 20 reorders seen" />
-        <Stat label="Typical days to reorder" v={days(median(reliable.map((s) => s.median!).filter((x) => x != null)))} hint="middle product, by median" />
-        <Stat label={`Due in the next ${ahead} days`} v={due ? fmt(due.length - overdue, "int") : "–"} hint={due ? "customers" : "sign in to see"} />
-        <Stat label="Overdue up to 30 days" v={due ? fmt(overdue, "int") : "–"} hint={due ? "customers past their usual time" : "sign in to see"} />
+        <Stat label="Products with reorder timing" v={fmt(reliable.length, "int")} hint="at least 20 reorders seen" info="reorderProducts" />
+        <Stat label="Typical days to reorder" v={days(median(reliable.map((s) => s.median!).filter((x) => x != null)))} hint="middle product, by median" info="typicalReorderDays" />
+        <Stat label={`Due in the next ${ahead} days`} v={due ? fmt(due.length - overdue, "int") : "–"} hint={due ? "customers" : "sign in to see"} info="dueSoon" />
+        <Stat label="Overdue up to 30 days" v={due ? fmt(overdue, "int") : "–"} hint={due ? "customers past their usual time" : "sign in to see"} info="overdue" />
       </section>
 
       <Panel title="How long each product lasts" right={<span>Products bought by at least 20 customers</span>}>
         <table className="data">
           <thead><tr>
             <th>Product</th><th className="num">Customers</th><th className="num">Reorders seen</th>
-            <th className="num" title="Median days from one purchase of the product to the same customer's next purchase of it">Days to reorder</th>
-            <th className="num" title="Half of reorders fall in this range">Usual range</th>
-            <th className="num" title="Days to reorder divided by how many they bought the time before">Days per unit</th>
-            <th className="num">Usual quantity</th>
-            <th className="num" title="Of customers whose first purchase of it is at least 180 days old">Bought again within 180 days</th>
-            <th className="num" title="Median days from buying this to the customer's next order of anything">Next order of anything</th>
+            <th className="num">Days to reorder<InfoTip term="daysToReorder" /></th>
+            <th className="num">Usual range<InfoTip term="usualRange" /></th>
+            <th className="num">Days per unit<InfoTip term="daysPerUnit" /></th>
+            <th className="num">Usual quantity<InfoTip term="usualQty" /></th>
+            <th className="num">Bought again within 180 days<InfoTip term="rebuy180" /></th>
+            <th className="num">Next order of anything<InfoTip term="nextAny" /></th>
           </tr></thead>
           <tbody>
             {stats.map((s) => (

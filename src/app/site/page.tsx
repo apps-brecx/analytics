@@ -6,6 +6,7 @@ import { FlowViz } from "@/components/site/FlowViz";
 import { getFilters, qs } from "@/lib/filters";
 import { deviceOf, dur, rate } from "@/lib/site/common";
 import { FUNNEL_STAGES, checkoutSteps, exitPages, lastPagesAtStage, overview, pageFlow, pageHealth } from "@/lib/site/queries";
+import { InfoTip } from "@/components/ui/InfoTip";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -44,19 +45,19 @@ export default async function SiteHealth({ searchParams }: { searchParams: SP })
       {head}
 
       <section className="kpis grid-cols-2 lg:grid-cols-4">
-        <Tile label="Visits" value={o.sessions.toLocaleString()} sub={`${o.visitors.toLocaleString()} people · ${o.recorded.toLocaleString()} recorded`} series={s("sessions")} href={sess({})} />
-        <Tile label="Visits that bought" value={pct(rate(o.purchases, o.sessions))} sub={`${o.purchases.toLocaleString()} purchases`} series={s("purchases")} href={sess({ show: "purchased" })} />
-        <Tile label="Left after one page" value={pct(rate(o.bounces, o.sessions))} sub="under 10 seconds, no interaction" status={band(rate(o.bounces, o.sessions), 0.55, 0.7)} series={s("bounces")} href={sess({ show: "bounced" })} />
-        <Tile label="Average time on site" value={dur(rate(o.engagedMs, o.sessions))} sub={`${(o.pageviews / o.sessions).toFixed(1)} pages per visit`} />
-        <Tile label="Visits with a rage click" value={pct(rate(o.rage, o.sessions))} sub={`${o.rage.toLocaleString()} visits hammered something`} status={band(rate(o.rage, o.sessions), 0.02, 0.06)} series={s("rage")} href={`/site/friction${qs(f, { dev })}`} />
-        <Tile label="Visits with a dead click" value={pct(rate(o.dead, o.sessions))} sub={`${o.dead.toLocaleString()} visits clicked something that did nothing`} status={band(rate(o.dead, o.sessions), 0.08, 0.2)} series={s("dead")} href={`/site/friction${qs(f, { dev })}`} />
-        <Tile label="Visits that hit a script error" value={pct(rate(o.err, o.sessions))} sub="a piece of the page failed to run" status={band(rate(o.err, o.sessions), 0.05, 0.25)} series={s("err")} href={`/site/friction${qs(f, { dev })}#errors`} />
-        <Tile label="Page load (main content)" value={lcpS == null ? "–" : `${lcpS.toFixed(1)}s`} sub={`75% of page loads are this fast or faster`} status={lcpS == null ? null : lcpS <= 2.5 ? "good" : lcpS <= 4 ? "warn" : "bad"} statusLabel={lcpS == null ? undefined : lcpS <= 2.5 ? "Fast" : lcpS <= 4 ? "Slow-ish" : "Slow"} href={`/site/speed${qs(f, { dev })}`} />
+        <Tile label="Visits" info="siteVisits" value={o.sessions.toLocaleString()} sub={`${o.visitors.toLocaleString()} people · ${o.recorded.toLocaleString()} recorded`} series={s("sessions")} href={sess({})} />
+        <Tile label="Visits that bought" info="siteBought" value={pct(rate(o.purchases, o.sessions))} sub={`${o.purchases.toLocaleString()} purchases`} series={s("purchases")} href={sess({ show: "purchased" })} />
+        <Tile label="Left after one page" info="siteBounce" value={pct(rate(o.bounces, o.sessions))} sub="under 10 seconds, no interaction" status={band(rate(o.bounces, o.sessions), 0.55, 0.7)} series={s("bounces")} href={sess({ show: "bounced" })} />
+        <Tile label="Average time on site" info="siteTime" value={dur(rate(o.engagedMs, o.sessions))} sub={`${(o.pageviews / o.sessions).toFixed(1)} pages per visit`} />
+        <Tile label="Visits with a rage click" info="siteRage" value={pct(rate(o.rage, o.sessions))} sub={`${o.rage.toLocaleString()} visits hammered something`} status={band(rate(o.rage, o.sessions), 0.02, 0.06)} series={s("rage")} href={`/site/friction${qs(f, { dev })}`} />
+        <Tile label="Visits with a dead click" info="siteDead" value={pct(rate(o.dead, o.sessions))} sub={`${o.dead.toLocaleString()} visits clicked something that did nothing`} status={band(rate(o.dead, o.sessions), 0.08, 0.2)} series={s("dead")} href={`/site/friction${qs(f, { dev })}`} />
+        <Tile label="Visits that hit a script error" info="siteErrors" value={pct(rate(o.err, o.sessions))} sub="a piece of the page failed to run" status={band(rate(o.err, o.sessions), 0.05, 0.25)} series={s("err")} href={`/site/friction${qs(f, { dev })}#errors`} />
+        <Tile label="Page load (main content)" info="siteLcp" value={lcpS == null ? "–" : `${lcpS.toFixed(1)}s`} sub={`75% of page loads are this fast or faster`} status={lcpS == null ? null : lcpS <= 2.5 ? "good" : lcpS <= 4 ? "warn" : "bad"} statusLabel={lcpS == null ? undefined : lcpS <= 2.5 ? "Fast" : lcpS <= 4 ? "Slow-ish" : "Slow"} href={`/site/speed${qs(f, { dev })}`} />
       </section>
 
       <section className="card p-4">
         <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="section">Where visitors drop off</h2>
+          <h2 className="section">Where visitors drop off<InfoTip term="siteFunnel" /></h2>
           <span className="muted text-xs">Each shape is the visits that got at least that far. Click a page under a drop to watch those visits.</span>
         </div>
         <FunnelViz stages={FUNNEL_STAGES} counts={o.funnel} leavers={leavers}
@@ -65,7 +66,7 @@ export default async function SiteHealth({ searchParams }: { searchParams: SP })
 
       <section className="card p-4">
         <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="section">Inside checkout</h2>
+          <h2 className="section">Inside checkout<InfoTip term="checkoutSteps" /></h2>
           <span className="muted text-xs">Shopify only lets us see the steps here, not clicks or recordings.</span>
         </div>
         {co.started ? (
@@ -92,7 +93,7 @@ export default async function SiteHealth({ searchParams }: { searchParams: SP })
 
       <section className="card p-4">
         <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="section">How visitors move through the site</h2>
+          <h2 className="section">How visitors move through the site<InfoTip term="pageFlow" /></h2>
           <span className="muted text-xs">First four pages of every visit, and how the visit ended.</span>
         </div>
         <FlowViz rows={flow} />
@@ -100,7 +101,7 @@ export default async function SiteHealth({ searchParams }: { searchParams: SP })
 
       <div className="grid gap-6 xl:grid-cols-[1fr_1.6fr]">
         <section className="card p-4">
-          <h2 className="section mb-3">Last page before leaving</h2>
+          <h2 className="section mb-3">Last page before leaving<InfoTip term="exitPages" /></h2>
           <div className="space-y-2">
             {exits.map((e) => (
               <Link key={e.path} href={sess({ exit: e.path })} className="block text-sm hover:opacity-80" title="Watch visits that ended here">
@@ -113,7 +114,7 @@ export default async function SiteHealth({ searchParams }: { searchParams: SP })
         </section>
 
         <section className="card overflow-x-auto p-4">
-          <h2 className="section mb-3">Page by page</h2>
+          <h2 className="section mb-3">Page by page<InfoTip term="pageByPage" /></h2>
           <table className="data">
             <thead><tr><th>Page</th><th>Visits</th><th>Left from here</th><th>How far they scroll</th><th className="num">Rage</th><th className="num">Dead</th><th className="num">Loads in</th></tr></thead>
             <tbody>
