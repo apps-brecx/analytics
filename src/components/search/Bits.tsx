@@ -88,7 +88,7 @@ export function Locked({ what }: { what: string }) {
   return (
     <div className="card mx-auto max-w-xl p-6 text-center">
       <div className="text-sm font-medium">Sign in to open {what.toLowerCase()}</div>
-      <p className="muted mx-auto mt-1 max-w-md text-sm">Records about single shoppers need the dashboard password. Sign in once and this browser stays signed in.</p>
+      <p className="muted mx-auto mt-1 max-w-md text-sm">Records about single shoppers need you to sign in. This browser then stays signed in.</p>
       <Link href="/signin" className="btn mt-3 inline-block">Sign in</Link>
     </div>
   );

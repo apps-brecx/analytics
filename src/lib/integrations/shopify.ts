@@ -94,8 +94,8 @@ export const ORDER_FIELDS = `
   totalReceivedSet { shopMoney { amount } } totalRefundedSet { shopMoney { amount } } currentTotalPriceSet { shopMoney { amount } }
   transactions(first: 20) { gateway kind status amountSet { shopMoney { amount } } fees { amount { amount } } }
   refunds(first: 20) { id createdAt totalRefundedSet { shopMoney { amount } }
-    refundLineItems(first: 50) { nodes { quantity restockType subtotalSet { shopMoney { amount } } } } }
-  lineItems(first: 100) { nodes { id sku title variantTitle quantity isGiftCard
+    refundLineItems(first: 50) { nodes { quantity restockType lineItem { id } subtotalSet { shopMoney { amount } } } } }
+  lineItems(first: 100) { nodes { id sku title variantTitle quantity currentQuantity isGiftCard
     originalUnitPriceSet { shopMoney { amount } } totalDiscountSet { shopMoney { amount } }
     discountAllocations { allocatedAmountSet { shopMoney { amount } } }
     product { legacyResourceId } variant { legacyResourceId } } }
@@ -120,8 +120,8 @@ export type ShopifyOrder = {
   totalDiscountsSet: MoneySet; totalShippingPriceSet: MoneySet; totalTaxSet: MoneySet; totalPriceSet: MoneySet;
   totalReceivedSet?: MoneySet; totalRefundedSet?: MoneySet; currentTotalPriceSet?: MoneySet;
   transactions: { gateway: string; kind: string; status: string; amountSet?: MoneySet; fees: { amount: { amount: string } }[] }[];
-  refunds: { id: string; createdAt: string; totalRefundedSet: MoneySet; refundLineItems: { nodes: { quantity: number; restockType: string; subtotalSet: MoneySet }[] } }[];
-  lineItems: { nodes: { id: string; sku: string | null; title: string; variantTitle: string | null; quantity: number; isGiftCard?: boolean; originalUnitPriceSet: MoneySet; totalDiscountSet: MoneySet; discountAllocations?: { allocatedAmountSet: MoneySet }[]; product?: { legacyResourceId: string } | null; variant?: { legacyResourceId: string } | null }[] };
+  refunds: { id: string; createdAt: string; totalRefundedSet: MoneySet; refundLineItems: { nodes: { quantity: number; restockType: string; lineItem?: { id: string } | null; subtotalSet: MoneySet }[] } }[];
+  lineItems: { nodes: { id: string; sku: string | null; title: string; variantTitle: string | null; quantity: number; currentQuantity?: number | null; isGiftCard?: boolean; originalUnitPriceSet: MoneySet; totalDiscountSet: MoneySet; discountAllocations?: { allocatedAmountSet: MoneySet }[]; product?: { legacyResourceId: string } | null; variant?: { legacyResourceId: string } | null }[] };
 };
 
 /**
@@ -220,8 +220,17 @@ export function orderPayments(o: Pick<ShopifyOrder, "totalReceivedSet" | "totalR
 
 export function mapOrder(o: ShopifyOrder) {
   // Gift cards are not product sales (Shopify's sales reports leave them out), so they are not order lines here.
+  // Units refunded without going back to stock (NO_RESTOCK) per line: they left the warehouse, so they keep their cost.
+  const keptOut = new Map<string, number>();
+  for (const r of o.refunds) for (const n of r.refundLineItems.nodes) {
+    if (n.restockType === "NO_RESTOCK" && n.lineItem?.id) keptOut.set(n.lineItem.id, (keptOut.get(n.lineItem.id) ?? 0) + n.quantity);
+  }
   const lines = o.lineItems.nodes.filter((l) => !l.isGiftCard).map((l) => ({
     id: num(l.id)!, sku: l.sku, title: l.title, variant: l.variantTitle, quantity: l.quantity,
+    // Units that carry a product cost: what is still on the order (Shopify's currentQuantity, after items removed by
+    // a refund or an edit) plus units refunded without restocking. A unit refunded before it shipped, or
+    // returned to stock, never cost anything; this is how Inventory Hub counts it too.
+    costQuantity: l.currentQuantity == null ? l.quantity : Math.max(0, Math.min(l.quantity, l.currentQuantity + (keptOut.get(l.id) ?? 0))),
     price: money(l.originalUnitPriceSet),
     // Allocations include order-level codes (e.g. BFCM26); totalDiscountSet alone misses them.
     discount: l.discountAllocations?.length ? r2(l.discountAllocations.reduce((a, d) => a + money(d.allocatedAmountSet), 0)) : money(l.totalDiscountSet),
@@ -452,6 +461,35 @@ export async function syncOrderById(id: string) {
   return d.order ? upsertOrder(d.order) : null;
 }
 
+/**
+ * One-time catch-up for OrderLine.costQuantity: re-read the orders where some units may not carry a cost
+ * (a refund that restocked or cancelled items, an order edit, a cancelled order) and that were stored before
+ * the column existed. Every other order's lines keep NULL, which means all units carry a cost.
+ * Resumable: an order is done once its lines have costQuantity.
+ */
+export async function refreshCostQuantities(opts: { budgetMs?: number } = {}) {
+  const end = Date.now() + (opts.budgetMs ?? 10 * 60_000);
+  let done = 0;
+  for (;;) {
+    const ids = (await prisma.$queryRaw<{ id: string }[]>`
+      SELECT o.id FROM "Order" o
+       WHERE (EXISTS (SELECT 1 FROM "Refund" r WHERE r."orderId" = o.id AND r.restocked)
+              OR EXISTS (SELECT 1 FROM "SaleEntry" e WHERE e."orderId" = o.id AND e.kind = 'edit')
+              OR o."cancelledAt" IS NOT NULL)
+         AND EXISTS (SELECT 1 FROM "OrderLine" l WHERE l."orderId" = o.id AND l."costQuantity" IS NULL)
+       ORDER BY o."processedAt" DESC LIMIT 25`).map((r) => r.id);
+    if (!ids.length) return { done, left: 0 };
+    for (const id of ids) {
+      // An error (rate limit, network) stops this run; the next run picks up the same orders.
+      const m = await syncOrderById(id);
+      // Shopify no longer has the order: mark its lines so the catch-up moves on.
+      if (!m) await prisma.$executeRaw`UPDATE "OrderLine" SET "costQuantity" = quantity WHERE "orderId" = ${id} AND "costQuantity" IS NULL`;
+      done++;
+      if (Date.now() > end) return { done, left: "more" };
+    }
+  }
+}
+
 /** One customer's first/last order, count and spend (the per-order version of rebuildCustomers). */
 export async function rebuildCustomer(customerId: string) {
   await prisma.$executeRaw`
@@ -459,7 +497,8 @@ export async function rebuildCustomer(customerId: string) {
       "firstOrderAt" = s.first, "lastOrderAt" = s.last, "ordersCount" = s.n, "totalSpent" = s.spent
     FROM (SELECT MIN("processedAt") first, MAX("processedAt") last, COUNT(*)::int n, COALESCE(SUM("netSales"), 0) spent
             FROM "Order" WHERE "customerId" = ${customerId} AND NOT test AND "cancelledAt" IS NULL) s
-    WHERE c.id = ${customerId}`;
+    WHERE c.id = ${customerId}
+      AND (c."firstOrderAt", c."lastOrderAt", c."ordersCount", c."totalSpent") IS DISTINCT FROM (s.first, s.last, s.n, s.spent)`;
 }
 
 /** Pull every order updated since the cursor. Used hourly and for backfill. */
@@ -515,14 +554,15 @@ export async function refreshChannelCounts() {
   for (const r of rows) await prisma.salesChannel.update({ where: { key: r.channelKey }, data: { orderCount: r._count._all } }).catch(() => {});
 }
 
-/** Customers: first/last order, count and spend, computed from our orders. */
+/** Customers: first/last order, count and spend, computed from our orders. Only customers whose figures moved are rewritten. */
 export async function rebuildCustomers() {
   await prisma.$executeRawUnsafe(`
     UPDATE "Customer" c SET
       "firstOrderAt" = s.first, "lastOrderAt" = s.last, "ordersCount" = s.n, "totalSpent" = s.spent
     FROM (SELECT "customerId", MIN("processedAt") first, MAX("processedAt") last, COUNT(*)::int n, SUM("netSales") spent
             FROM "Order" WHERE "customerId" IS NOT NULL AND NOT test AND "cancelledAt" IS NULL GROUP BY 1) s
-    WHERE c.id = s."customerId"`);
+    WHERE c.id = s."customerId"
+      AND (c."firstOrderAt", c."lastOrderAt", c."ordersCount", c."totalSpent") IS DISTINCT FROM (s.first, s.last, s.n, s.spent)`);
 }
 
 /** All products, or only those changed since a time (stock changes count as a change). */

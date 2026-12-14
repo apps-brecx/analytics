@@ -212,6 +212,7 @@ export function ChatPanel() {
       <span>{open && !picking ? "Close" : "Ask"}</span>
     </button>
   );
+  if (path === "/signin") return null; // nothing to ask about before signing in
   if (!open) return launcher;
 
   const pickBtn = (
@@ -271,7 +272,7 @@ export function ChatPanel() {
         <div ref={scroller} className="ask-body min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-4 text-[13.5px]">
           {info && !info.owner && (
             <Notice title="This browser can't ask questions yet">
-              Questions cost money on the store&apos;s Claude account, so they need the dashboard password. <Link href="/signin" className="underline">Sign in</Link> to ask here.
+              Questions cost money on the store&apos;s Claude account, so they need you to sign in. <Link href="/signin" className="underline">Sign in</Link> to ask here.
             </Notice>
           )}
           {info?.owner && !info.enabled && <KeyForm onSaved={setInfo} />}

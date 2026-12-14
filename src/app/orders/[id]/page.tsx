@@ -87,7 +87,7 @@ export default async function OrderPage({ params, searchParams }: { params: { id
               <thead><tr><th>Product</th><th>SKU</th><th className="num">Qty</th><th className="num">Price</th><th className="num">Discount</th><th className="num">Sales</th><th className="num">Unit cost</th><th className="num">Cost</th><th className="num">Profit</th><th className="num">Margin</th></tr></thead>
               <tbody>
                 {o.lines.map((l) => {
-                  const sales = N(l.price) * l.quantity - N(l.discount), cost = l.unitCost == null ? null : N(l.unitCost) * l.quantity;
+                  const sales = N(l.price) * l.quantity - N(l.discount), cost = l.unitCost == null ? null : N(l.unitCost) * (l.costQuantity ?? l.quantity);
                   return (
                     <tr key={l.id}>
                       <td className="max-w-[18rem]"><Link className="rec-link" href={`${productHref({ productId: l.productId && d.inCatalogue.has(l.productId) ? l.productId : null, sku: l.sku, title: l.title })}${""}`}>{l.title}</Link>{l.variant && l.variant !== "Default Title" && <span className="muted block text-xs">{l.variant}</span>}</td>

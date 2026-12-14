@@ -5,6 +5,7 @@ import { prisma } from "./db";
 import { daysBetween, eachDay, STORE_TZ, utcBounds, type Range } from "./tz";
 import { HUMAN } from "./site/common";
 import { isTerm, termText } from "./glossary";
+import { shared } from "./timed";
 
 export type Fmt = "money" | "int" | "pct" | "ratio" | "num" | "duration";
 export type CardDef = { key: string; label: string; fmt: Fmt; good: "up" | "down" | "neutral"; formula: string; section: string };
@@ -95,7 +96,11 @@ export async function dailyStore(r: Range, channels: string[]) {
 
 export type AdAgg = { platform: string; spend: number; impressions: number; clicks: number; platPurchases: number; platValue: number };
 
-export async function adAgg(r: Range): Promise<AdAgg[]> {
+export function adAgg(r: Range): Promise<AdAgg[]> {
+  return shared(`adAgg:${r.from}:${r.to}`, () => adAggRun(r));
+}
+
+async function adAggRun(r: Range): Promise<AdAgg[]> {
   const rows = await prisma.adStatDaily.groupBy({
     by: ["platform"], where: { date: { gte: new Date(r.from), lte: new Date(r.to) } },
     _sum: { spend: true, impressions: true, clicks: true, platPurchases: true, platValue: true },
@@ -183,7 +188,11 @@ export async function emailAgg(r: Range) {
 
 // ------------------------------------------------------------------ House attribution totals
 
-export async function attributedByChannel(r: Range, channels: string[], model: string, window: number) {
+export function attributedByChannel(r: Range, channels: string[], model: string, window: number) {
+  return shared(`attr:${r.from}:${r.to}:${model}:${window}:${channels.join(",")}`, () => attributedRun(r, channels, model, window));
+}
+
+function attributedRun(r: Range, channels: string[], model: string, window: number) {
   const b = utcBounds(r);
   const ch = channels.length ? Prisma.sql`AND o."channelKey" IN (${Prisma.join(channels)})` : Prisma.sql`AND false`;
   return prisma.$queryRaw<{ channel: string; revenue: unknown; orders: unknown; newOrders: unknown; profit: unknown }[]>`

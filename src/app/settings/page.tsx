@@ -5,17 +5,26 @@ import { JOBS } from "@/lib/jobs";
 import { SURVEY_OPTIONS } from "@/lib/survey";
 import { PROVIDERS } from "@/lib/connect/providers";
 import { status } from "@/lib/connect/status";
+import { PeopleSettings } from "@/components/shell/PeopleSettings";
+import { currentUser, signinRequired } from "@/lib/users";
+import { googleSigninScope, mailerState } from "@/lib/signin";
 import { saveIncrementality, saveSurvey, saveTargets } from "../actions/settings";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
 
 export default async function Settings({ searchParams }: { searchParams: SP }) {
-  const [settings, syncs, conns] = await Promise.all([
+  const [settings, syncs, conns, people, me, required, mailer, googleOk] = await Promise.all([
     prisma.setting.findMany({ where: { key: { in: ["targets", "incrementality_factors", "survey_question", "attribution_model"] } } }),
     prisma.syncStatus.findMany(),
     Promise.all(PROVIDERS.map((p) => status(p.id))),
+    prisma.teamMember.findMany({ orderBy: { name: "asc" } }),
+    currentUser(),
+    signinRequired(),
+    mailerState(),
+    googleSigninScope(),
   ]);
+  const mailerErr = typeof searchParams.mailer_err === "string" ? searchParams.mailer_err : null;
   const get = <T,>(k: string, d: T) => (settings.find((s) => s.key === k)?.value as T) ?? d;
   const targets = get<Record<string, number>>("targets", {});
   const inc = get<Record<string, number>>("incrementality_factors", {});
@@ -25,6 +34,14 @@ export default async function Settings({ searchParams }: { searchParams: SP }) {
   return (
     <Shell path="/settings" sp={searchParams}>
       <h1 className="page">Settings</h1>
+
+      <section id="people" className="card scroll-mt-16 p-4">
+        <h2 className="section">People</h2>
+        <p className="muted mb-2 text-xs">Everyone on this list can sign in and gets their own remembered dates and home screen. No passwords.</p>
+        {mailerErr && <p role="alert" className="mb-2 text-xs text-[var(--bad-text)]">Mailbox not connected: {mailerErr}</p>}
+        <PeopleSettings meId={me?.id ?? null} required={required} mailer={mailer} google={googleOk}
+          people={people.map((p) => ({ id: p.id, name: p.name, email: p.email, lastSeen: p.lastSeenAt ? ago(p.lastSeenAt) : "never signed in" }))} />
+      </section>
 
       <section className="card overflow-x-auto p-4">
         <div className="mb-2 flex items-center justify-between">
