@@ -1,8 +1,13 @@
 // A small, safe renderer for the assistant's answers: paragraphs, headings,
 // lists, tables, code and bold. Links only go to pages of this dashboard, and
 // images are never loaded, so an answer can't send data anywhere.
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { parseChart } from "./chart";
+
+const ChatChart = dynamic(() => import("./ChatChart"), { ssr: false, loading: () => <ChartNote>Drawing chart…</ChartNote> });
+const ChartNote = ({ children }: { children: ReactNode }) => <div className="muted rounded-lg border border-dashed border-[var(--border)] px-3 py-6 text-center text-xs">{children}</div>;
 
 const INLINE = /(\*\*[^*\n]+\*\*|`[^`\n]+`|\[[^\]\n]+\]\([^)\s]+\))/g;
 
@@ -35,9 +40,17 @@ export function Markdown({ text }: { text: string }) {
     const line = lines[i], key = `b${i}`;
     if (!line.trim()) { i++; continue; }
     if (line.trim().startsWith("```")) {
+      const lang = line.trim().slice(3).trim().toLowerCase();
       const body: string[] = [];
       for (i++; i < lines.length && !lines[i].trim().startsWith("```"); i++) body.push(lines[i]);
+      const closed = i < lines.length;
       i++;
+      if (lang === "chart") {
+        // While the answer is still streaming in, the chart's JSON is incomplete.
+        const spec = closed ? parseChart(body.join("\n")) : null;
+        out.push(spec ? <ChatChart key={key} spec={spec} /> : <ChartNote key={key}>{closed ? "This chart couldn't be drawn." : "Drawing chart…"}</ChartNote>);
+        continue;
+      }
       out.push(<pre key={key} className="overflow-x-auto rounded-md bg-[var(--grid)] p-2 text-xs"><code>{body.join("\n")}</code></pre>);
       continue;
     }

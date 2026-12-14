@@ -13,7 +13,7 @@ import { ownerState, requireOwner } from "@/lib/connect/owner";
 import { saveConn } from "@/lib/connect/store";
 import { getFilters } from "@/lib/filters";
 import { pageContext } from "@/lib/chat/prompt";
-import { chatClient, runChat, type ChatEvent, type Usage } from "@/lib/chat/run";
+import { chatClient, EFFORTS, MODELS, runChat, type ChatEvent, type Usage } from "@/lib/chat/run";
 import { todayKey } from "@/lib/tz";
 
 export const dynamic = "force-dynamic";
@@ -24,9 +24,12 @@ const DAILY_LIMIT = Number(process.env.AI_CHAT_DAILY_LIMIT) || 200;
 const USAGE_KEY = "chat_usage";
 type Day = { day: string; questions: number; input: number; output: number };
 
+const Pick = z.object({ kind: z.enum(["card", "chart", "table", "row", "section", "text"]), label: z.string().max(300), text: z.string().max(6000) });
 const Body = z.object({
   messages: z.array(z.object({ role: z.enum(["user", "assistant"]), text: z.string().max(20_000) })).min(1).max(60),
-  page: z.object({ path: z.string().max(300).optional(), search: z.string().max(2000).optional(), title: z.string().max(300).optional(), text: z.string().max(60_000).optional(), selected: z.string().max(6000).optional() }).default({}),
+  model: z.enum(Object.keys(MODELS) as [keyof typeof MODELS]).optional(),
+  effort: z.enum(EFFORTS).optional(),
+  page: z.object({ path: z.string().max(300).optional(), search: z.string().max(2000).optional(), title: z.string().max(300).optional(), text: z.string().max(60_000).optional(), selected: z.string().max(6000).optional(), picked: z.array(Pick).max(8).optional() }).default({}),
 });
 
 async function usageToday(): Promise<Day> {
@@ -104,7 +107,8 @@ export async function POST(req: Request) {
         try { controller.enqueue(enc.encode(`${JSON.stringify(e)}\n`)); } catch { open = false; }
         if (e.type === "done") addUsage({ usage: e.usage }).catch(() => {});
       };
-      await runChat({ client, history, question: question.text.slice(0, 4000), context: pageContext(page, filters), ctx: { filters }, emit, signal: req.signal });
+      await runChat({ client, history, question: question.text.slice(0, 4000), context: pageContext(page, filters), ctx: { filters }, emit, signal: req.signal,
+        model: parsed.data.model ? MODELS[parsed.data.model] : undefined, effort: parsed.data.effort });
       open = false;
       try { controller.close(); } catch { /* the browser went away */ }
     },
