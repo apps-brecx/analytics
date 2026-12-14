@@ -545,6 +545,7 @@ model Event {
   @@index([sessionId, ts])
   @@index([type, ts])
   @@index([path, ts])
+  // Also "Event_type_ts_cover_idx" (type, ts) INCLUDE (sessionId, path, id), made in migration 9_perf_event_index.
 }
 
 // Touchpoints that can earn attribution credit: sessions plus email/SMS clicks.
@@ -582,6 +583,7 @@ model AttributionCredit {
 
   @@index([model, window, channel])
   @@index([orderId])
+  // Also "AttributionCredit_model_window_orderId_idx" (model, window, orderId) INCLUDE (...), made in migration 9_perf_credit_index.
 }
 
 model SurveyResponse {

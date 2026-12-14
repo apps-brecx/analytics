@@ -459,7 +459,8 @@ export async function rebuildCustomer(customerId: string) {
       "firstOrderAt" = s.first, "lastOrderAt" = s.last, "ordersCount" = s.n, "totalSpent" = s.spent
     FROM (SELECT MIN("processedAt") first, MAX("processedAt") last, COUNT(*)::int n, COALESCE(SUM("netSales"), 0) spent
             FROM "Order" WHERE "customerId" = ${customerId} AND NOT test AND "cancelledAt" IS NULL) s
-    WHERE c.id = ${customerId}`;
+    WHERE c.id = ${customerId}
+      AND (c."firstOrderAt", c."lastOrderAt", c."ordersCount", c."totalSpent") IS DISTINCT FROM (s.first, s.last, s.n, s.spent)`;
 }
 
 /** Pull every order updated since the cursor. Used hourly and for backfill. */
@@ -515,14 +516,15 @@ export async function refreshChannelCounts() {
   for (const r of rows) await prisma.salesChannel.update({ where: { key: r.channelKey }, data: { orderCount: r._count._all } }).catch(() => {});
 }
 
-/** Customers: first/last order, count and spend, computed from our orders. */
+/** Customers: first/last order, count and spend, computed from our orders. Only customers whose figures moved are rewritten. */
 export async function rebuildCustomers() {
   await prisma.$executeRawUnsafe(`
     UPDATE "Customer" c SET
       "firstOrderAt" = s.first, "lastOrderAt" = s.last, "ordersCount" = s.n, "totalSpent" = s.spent
     FROM (SELECT "customerId", MIN("processedAt") first, MAX("processedAt") last, COUNT(*)::int n, SUM("netSales") spent
             FROM "Order" WHERE "customerId" IS NOT NULL AND NOT test AND "cancelledAt" IS NULL GROUP BY 1) s
-    WHERE c.id = s."customerId"`);
+    WHERE c.id = s."customerId"
+      AND (c."firstOrderAt", c."lastOrderAt", c."ordersCount", c."totalSpent") IS DISTINCT FROM (s.first, s.last, s.n, s.spent)`);
 }
 
 /** All products, or only those changed since a time (stock changes count as a change). */

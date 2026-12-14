@@ -24,6 +24,8 @@ import { searchIndexPass } from "../search-index";
 import { syncContacts } from "../integrations/shopify-contacts";
 import { runAdSignals } from "../adsignals/run";
 import { refreshLift } from "../lift/platforms";
+import { reorderStats } from "../reorder";
+import { ltvCustomers } from "../ltv";
 
 const MIN = 60_000;
 const every = (name: string, fallbackMin: number) => (Number(process.env[`LIVE_${name}_MIN`]) || fallbackMin) * MIN;
@@ -128,6 +130,21 @@ async function firstVisits() {
   return { filled };
 }
 
+/**
+ * Works out the two heaviest customer reports (reorder timing, lifetime value) for the default sales channels
+ * just after their 15-minute memory runs out, so a customer page or the LTV page rarely waits several seconds
+ * for them. Same figures as before; they are only ready sooner.
+ */
+async function warmReports() {
+  const channels = (await prisma.salesChannel.findMany({ where: { included: true }, select: { key: true } })).map((c) => c.key);
+  if (!channels.length) return { skipped: "no channels included" };
+  const t0 = Date.now();
+  const r = await reorderStats(channels);
+  const t1 = Date.now();
+  const l = await ltvCustomers(channels);
+  return { reorderProducts: r.length, reorderMs: t1 - t0, ltvCustomers: l.length, ltvMs: Date.now() - t1 };
+}
+
 const TASKS: Task[] = [
   { name: "webhooks", everyMs: 360 * MIN, firstMs: 15_000, run: ensureWebhooks },
   { name: "costs", everyMs: every("COSTS", 5), firstMs: 30_000, run: costs },
@@ -142,6 +159,7 @@ const TASKS: Task[] = [
   { name: "search-index", everyMs: every("SEARCH", 5), firstMs: 20_000, run: () => searchIndexPass() },
   { name: "contacts", everyMs: every("CONTACTS", 5), firstMs: 40_000, run: () => syncContacts() },
   { name: "first-visits", everyMs: every("FIRST_VISITS", 5), firstMs: 195_000, run: firstVisits },
+  { name: "warm-reports", everyMs: 15 * MIN + 20_000, firstMs: 60_000, run: warmReports },
   // Checks the platforms and works out the audiences every hour; sends only the feeds switched on (Ad signals page).
   { name: "ad-signals", everyMs: every("AD_SIGNALS", 60), firstMs: 10 * MIN, run: () => runAdSignals() },
   // Reads back what Meta, Google and Klaviyo report about what we sent (What tracking added page). Read-only.

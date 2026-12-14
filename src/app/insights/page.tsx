@@ -9,6 +9,7 @@ import { channelLabel } from "@/lib/channels";
 import { fmt } from "@/lib/format";
 import { ask, runNow, setAnomalyStatus } from "../actions/insights";
 import { InfoTip } from "@/components/ui/InfoTip";
+import { cached } from "@/lib/timed";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -25,11 +26,15 @@ function show(metric: string, v: number) {
 export default async function Insights({ searchParams }: { searchParams: SP }) {
   const f = await getFilters(searchParams);
   const week = { from: addDayKey(todayKey(), -7), to: addDayKey(todayKey(), -1) };
-  const [digestRow, anomalies, qas, [all], seg, products, search, fric, landing] = await Promise.all([
+  // The leak finder reads the last 7 finished days of website events, which hardly change once the day is over:
+  // kept for 10 minutes so opening Insights again doesn't re-read every stored event.
+  const lastWeek = cached(`insights-week:${week.from}:${week.to}`, 10 * 60_000, () =>
+    Promise.all([funnel(week), funnel(week, "device"), productFunnel(week), searches(week), friction(week), landingPages(week)]));
+  const [digestRow, anomalies, qas, [[all], seg, products, search, fric, landing]] = await Promise.all([
     prisma.insight.findFirst({ where: { kind: "daily_digest" }, orderBy: { createdAt: "desc" } }),
     prisma.anomaly.findMany({ where: { status: "open", period: { gte: addDayKey(todayKey(), -14) } }, orderBy: [{ period: "desc" }, { zScore: "asc" }], take: 40 }),
     prisma.insight.findMany({ where: { kind: "qa" }, orderBy: { createdAt: "desc" }, take: 8 }),
-    funnel(week), funnel(week, "device"), productFunnel(week), searches(week), friction(week), landingPages(week),
+    lastWeek,
   ]);
   const overallHop = [[0, 2], [2, 3], [3, 5], [5, 9]].map(([a, b]) => (all?.steps[a] ? all.steps[b] / all.steps[a] : 0));
   const leaks = all ? findLeaks({ all, seg, by: "device", products, search, fric, landing, overallHop }) : [];
