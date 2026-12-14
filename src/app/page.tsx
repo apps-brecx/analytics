@@ -6,7 +6,7 @@ import { TrendChart } from "@/components/TrendChart";
 import { getFilters, qs } from "@/lib/filters";
 import { CARDS, SECTIONS, type CardDef, adAgg, attributedByChannel, computeTotals, dailySpend, dailyStore } from "@/lib/metrics";
 import { channelLabel } from "@/lib/channels";
-import { MODEL_LABELS } from "@/lib/attribution";
+import { MODEL_LABELS, OVERLAPPING_MODELS } from "@/lib/attribution";
 import { fmt } from "@/lib/format";
 import { prisma } from "@/lib/db";
 
@@ -143,7 +143,10 @@ export default async function Summary({ searchParams }: { searchParams: SP }) {
           </tbody>
         </table>
         <p className="muted border-t border-[var(--grid)] px-3.5 py-2 text-xs">
-          Attributed revenue adds up to the net sales of the selected channels. Over-reported is how much more revenue a platform reports for itself than our model credits it.
+          {OVERLAPPING_MODELS.includes(f.model)
+            ? <>{MODEL_LABELS[f.model]} gives the whole order to every channel the customer clicked, like the ad platforms do, so attributed revenue adds up to more than real sales. </>
+            : <>Attributed revenue adds up to the net sales of the selected channels. </>}
+          Over-reported is how much more revenue a platform reports for itself than our model credits it.
         </p>
       </Panel>
     </Shell>

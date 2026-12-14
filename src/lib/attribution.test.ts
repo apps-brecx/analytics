@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ALL_MODELS, creditsFor, houseFactors, markovWeights, type Touch } from "./attribution";
+import { ALL_MODELS, OVERLAPPING_MODELS, creditsFor, houseFactors, markovWeights, type Touch } from "./attribution";
 
 const D = 86_400_000;
 const now = Date.UTC(2026, 11, 9);
@@ -15,7 +15,27 @@ const sum = (cs: { weight: number }[]) => cs.reduce((a, c) => a + c.weight, 0);
 describe("rule models", () => {
   it("every model sums to exactly 1", () => {
     const w = { markov: { meta_paid: 0.5, email: 0.2, google_paid: 0.3 } };
-    for (const m of ALL_MODELS) expect(sum(creditsFor(m, touches, now, 30, w))).toBeCloseTo(1, 9);
+    for (const m of ALL_MODELS) if (!OVERLAPPING_MODELS.includes(m)) expect(sum(creditsFor(m, touches, now, 30, w))).toBeCloseTo(1, 9);
+  });
+  it("linear paid splits across ad clicks only, and falls back to every click when there is none", () => {
+    const cs = creditsFor("linear_paid", touches, now, 30);
+    expect(cs.map((c) => [c.channel, c.weight]).sort()).toEqual([["google_paid", 0.5], ["meta_paid", 0.5]]);
+    const organic: Touch[] = [{ ts: now - 3 * D, channel: "email" }, { ts: now - D, channel: "direct" }];
+    expect(creditsFor("linear_paid", organic, now, 30).map((c) => [c.channel, c.weight]).sort()).toEqual([["direct", 0.5], ["email", 0.5]]);
+  });
+  it("triple gives each clicked channel the whole order on its last touch, leaving out direct", () => {
+    const t: Touch[] = [
+      { ts: now - 9 * D, channel: "meta_paid", platform: "meta", adId: "a1" },
+      { ts: now - 4 * D, channel: "meta_paid", platform: "meta", adId: "a2" },
+      { ts: now - 2 * D, channel: "email", platform: "klaviyo" },
+      { ts: now - D, channel: "direct" },
+    ];
+    const cs = creditsFor("triple", t, now, 30);
+    expect(cs).toHaveLength(2);
+    expect(cs.find((c) => c.channel === "meta_paid")).toMatchObject({ adId: "a2", weight: 1 });
+    expect(cs.find((c) => c.channel === "email")?.weight).toBe(1);
+    expect(creditsFor("triple", [{ ts: now - D, channel: "direct" }], now, 30)).toEqual([expect.objectContaining({ channel: "direct", weight: 1 })]);
+    expect(creditsFor("triple", [], now, 30)).toEqual([{ channel: "direct", weight: 1 }]);
   });
   it("first, last, last non-direct", () => {
     expect(creditsFor("first_click", touches, now, 30)[0].channel).toBe("meta_paid");

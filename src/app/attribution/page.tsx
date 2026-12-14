@@ -4,7 +4,7 @@ import { Stat } from "@/components/Stat";
 import { BarChart } from "@/components/BarChart";
 import { getFilters, qs } from "@/lib/filters";
 import { attributionTable, channelPlatform, claimCell, connectionStates, modelComparison, platformClaims, surveyComparison, timeToConvert, LEVELS, type ClaimCell, type Level, type AttrRow, type PlatformClaim } from "@/lib/attribution-report";
-import { ALL_MODELS, MODEL_HELP, MODEL_LABELS } from "@/lib/attribution";
+import { ALL_MODELS, MODEL_HELP, MODEL_LABELS, OVERLAPPING_MODELS } from "@/lib/attribution";
 import { Tip } from "@/components/ui/Tip";
 import { channelLabel } from "@/lib/channels";
 import { surveyChannel } from "@/lib/survey";
@@ -67,7 +67,10 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
         <h2 className="section mb-2">{level === "channel" ? "By channel" : `${channelLabel(channel!)} by ${level === "adset" ? "ad set" : level}`}</h2>
         <AttrTable rows={rows} level={level} drill={(r) => (level === "channel" && r.platform ? link({ channel: r.channel, level: "campaign" }) : null)} />
         <p className="muted mt-2 text-xs">
-          Credited revenue is split so every order counts once: the columns add up to real net sales. &quot;Platform claim&quot; is what Meta, Google, TikTok or Klaviyo say they drove.
+          {OVERLAPPING_MODELS.includes(f.model)
+            ? <><b>{MODEL_LABELS[f.model]}</b> gives the whole order to every channel the customer clicked, like the ad platforms do, so one order can count for several channels and the totals are more than real sales. Pick another model for numbers that add up to real sales. </>
+            : <>Credited revenue is split so every order counts once: the columns add up to real net sales. </>}
+          &quot;Platform claim&quot; is what Meta, Google, TikTok or Klaviyo say they drove.
           NC = new customers. CPA = spend per credited order. Profit after ads = credited revenue minus COGS, shipping, fees and the spend.
         </p>
       </section>
@@ -80,18 +83,21 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
               <tr>
                 <th>Channel</th>
                 <th className="num" style={CLAIM_COL} title="What Meta, Google Ads, TikTok and Klaviyo each say they drove. Their own count, not ours.">Platform reports</th>
-                {ALL_MODELS.map((m) => <th key={m} className="num"><Tip text={<><b>{MODEL_LABELS[m]}</b>{MODEL_HELP[m]}</>}><Link href={`/attribution${qs(f, { model: m })}`} className={m === f.model ? "font-semibold underline" : "underline"}>{MODEL_LABELS[m]}</Link></Tip></th>)}
+                {ALL_MODELS.map((m) => <th key={m} className="num" style={OVERLAPPING_MODELS.includes(m) ? OVERLAP_COL : undefined}><Tip text={<><b>{MODEL_LABELS[m]}</b>{MODEL_HELP[m]}</>}><Link href={`/attribution${qs(f, { model: m })}`} className={m === f.model ? "font-semibold underline" : "underline"}>{MODEL_LABELS[m]}</Link></Tip></th>)}
               </tr>
             </thead>
             <tbody>
               {gridRows.map(({ ch, by }) => {
-                const vals = ALL_MODELS.map((m) => by[m] ?? 0), max = Math.max(...vals), min = Math.min(...vals);
+                const vals = ALL_MODELS.map((m) => by[m] ?? 0);
+                const split = vals.filter((_, i) => !OVERLAPPING_MODELS.includes(ALL_MODELS[i])), max = Math.max(...split), min = Math.min(...split);
                 return (
                   <tr key={ch}>
                     <td>{channelLabel(ch)}</td>
                     <td className="num" style={CLAIM_COL}><Claim cell={claimCell(ch, claims, conn)} /></td>
                     {ALL_MODELS.map((m, i) => (
-                      <td key={m} className={`num ${vals[i] === max && max !== min ? "font-semibold" : ""}`}>{fmt(vals[i], "money")}</td>
+                      OVERLAPPING_MODELS.includes(m)
+                        ? <td key={m} className="num" style={OVERLAP_COL}>{fmt(vals[i], "money")}</td>
+                        : <td key={m} className={`num ${vals[i] === max && max !== min ? "font-semibold" : ""}`}>{fmt(vals[i], "money")}</td>
                     ))}
                   </tr>
                 );
@@ -99,13 +105,13 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
               <tr>
                 <td className="font-medium">Total</td>
                 <td className="num font-medium" style={CLAIM_COL} title="Sum of the platforms that reported for these dates">{Object.keys(claims).length ? fmt(claimTotal, "money") : "–"}</td>
-                {ALL_MODELS.map((m) => <td key={m} className="num font-medium">{fmt(gridRows.reduce((s, r) => s + (r.by[m] ?? 0), 0), "money")}</td>)}
+                {ALL_MODELS.map((m) => <td key={m} className="num font-medium" style={OVERLAPPING_MODELS.includes(m) ? OVERLAP_COL : undefined}>{fmt(gridRows.reduce((s, r) => s + (r.by[m] ?? 0), 0), "money")}</td>)}
               </tr>
             </tbody>
           </table>
           <p className="muted mt-2 text-xs">
             Platform reports = the sales each platform says it drove on these dates, by its own count (Meta, Google Ads and TikTok include people who only saw an ad; Klaviyo counts opens).
-            Platforms don&apos;t know about each other, so one order can be claimed more than once and their total can be higher than real sales. Their numbers cover every sales channel. Our model columns each add up to real net sales.
+            Platforms don&apos;t know about each other, so one order can be claimed more than once and their total can be higher than real sales. Their numbers cover every sales channel. Our model columns each add up to real net sales, except Triple Attribution (last column), which counts the way the platforms do.
             &quot;–&quot; = no platform reports on that channel.
             Bold = the model that gives this channel the most credit. A channel that only looks good under first click starts journeys; one that only looks good under last click closes them.
           </p>
@@ -159,6 +165,7 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
   );
 }
 
+const OVERLAP_COL = { borderLeft: "1px solid var(--border)" } as const;
 const CLAIM_COL = { borderRight: "1px solid var(--border)", background: "color-mix(in srgb, var(--text-secondary) 6%, transparent)" } as const;
 
 /** One "Platform reports" cell: the platform's own number, or why there is none. */
