@@ -114,7 +114,7 @@ export default async function Tracking({ searchParams }: { searchParams: SP }) {
           </div>
         </Panel>
 
-        <Panel title="Klaviyo (optional)" pad right={canEdit ? <button className="btn btn-primary btn-sm">Save</button> : undefined}>
+        <Panel title="Klaviyo sync" pad right={canEdit ? <button className="btn btn-primary btn-sm">Save</button> : undefined}>
           <div className="text-sm">
             <Switch name="sendVisits" on={cfg.klaviyo.sendVisits} title={`Send visits to Klaviyo as "${VISIT_METRIC}"`} disabled={!canEdit}>
               One event per visit, only for shoppers Klaviyo already has a profile for (matched by hashed email; no new profiles are created). Visits where the shopper refused marketing are never sent. Klaviyo&apos;s own tracking already sends product views, so we don&apos;t send those again. What you do with the data in Klaviyo is up to you.

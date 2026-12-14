@@ -78,9 +78,14 @@ describe("visitProperties", () => {
 
 import { DEFAULT_CONFIG, normalizeConfig } from "./tracking-config";
 describe("tracking switches", () => {
-  it("start with every Shopify signal and Klaviyo off", () => {
+  it("start with every Shopify signal off and Klaviyo sync on", () => {
     expect(normalizeConfig(undefined)).toEqual(DEFAULT_CONFIG);
-    expect(DEFAULT_CONFIG.shopifyBrowserId || DEFAULT_CONFIG.shopifyCheckouts || DEFAULT_CONFIG.shopifyOrders || DEFAULT_CONFIG.klaviyo.sendVisits || DEFAULT_CONFIG.klaviyo.recognizeClicks).toBe(false);
+    expect(DEFAULT_CONFIG.shopifyBrowserId || DEFAULT_CONFIG.shopifyCheckouts || DEFAULT_CONFIG.shopifyOrders).toBe(false);
+    expect(DEFAULT_CONFIG.klaviyo.sendVisits && DEFAULT_CONFIG.klaviyo.recognizeClicks).toBe(true);
+  });
+  it("keep Klaviyo off once the owner switched it off", () => {
+    const c = normalizeConfig({ klaviyo: { sendVisits: false, recognizeClicks: false } });
+    expect(c.klaviyo.sendVisits || c.klaviyo.recognizeClicks).toBe(false);
   });
   it("drop unknown fields and odd values", () => {
     const c = normalizeConfig({ shopifyOrders: "yes", klaviyo: { sendVisits: true, fields: ["source", "secret"], backfillDays: 5 } });
