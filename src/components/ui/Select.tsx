@@ -1,8 +1,10 @@
 "use client";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { Chevron, Popover } from "./Popover";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Chevron, Popover, useNarrow } from "./Popover";
+import { TipCard } from "./Tip";
 
-export type Option = { value: string; label: string; hint?: string };
+/** `hint` is a short second line always shown; `tip` is a longer explanation shown beside the option you point at. */
+export type Option = { value: string; label: string; hint?: string; tip?: string };
 
 /**
  * The dashboard's dropdown: a button that opens our own list (never the browser's). Works by mouse, touch and keyboard
@@ -27,6 +29,8 @@ export function Select({ options, value, defaultValue, onChange, name, id, ariaL
   const [q, setQ] = useState("");
   const [active, setActive] = useState(0);
   const typed = useRef({ text: "", at: 0 });
+  const narrow = useNarrow();
+  const [tipAt, setTipAt] = useState<{ top: number; left: number; right: number; bottom: number } | null>(null);
 
   const shown = useMemo(() => {
     const t = q.trim().toLowerCase();
@@ -61,6 +65,21 @@ export function Select({ options, value, defaultValue, onChange, name, id, ariaL
   useEffect(() => {
     if (open) list.current?.querySelector<HTMLElement>(`[data-i="${active}"]`)?.scrollIntoView({ block: "nearest" });
   }, [open, active, shown.length]);
+
+  // The explanation card sits beside the list, level with the option you point at (mouse or arrow keys).
+  const tip = open && !narrow ? shown[active]?.tip : undefined;
+  useLayoutEffect(() => {
+    if (!tip) { setTipAt(null); return; }
+    const place = () => {
+      const row = list.current?.querySelector<HTMLElement>(`[data-i="${active}"]`)?.getBoundingClientRect();
+      const box = list.current?.parentElement?.getBoundingClientRect();
+      if (!row || !box || !box.width) return;
+      setTipAt((o) => (o && o.top === row.top && o.left === box.left && o.right === box.right ? o : { top: row.top, bottom: row.bottom, left: box.left, right: box.right }));
+    };
+    place();
+    const raf = requestAnimationFrame(place); // the list is placed under its button one frame after it opens
+    return () => cancelAnimationFrame(raf);
+  }, [tip, active]);
 
   const onKey = (e: React.KeyboardEvent) => {
     const typing = e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey;
@@ -99,6 +118,7 @@ export function Select({ options, value, defaultValue, onChange, name, id, ariaL
       {name && <input ref={hidden} type="hidden" name={name} value={current} />}
       <button ref={btn} type="button" id={id} disabled={disabled} role="combobox" aria-haspopup="listbox" aria-expanded={open} aria-controls={listId} aria-label={ariaLabel}
         aria-activedescendant={open && !search && shown[active] ? `${uid}-o${active}` : undefined}
+        aria-describedby={tip && tipAt ? `${uid}-tip` : undefined}
         className={`input ui-trigger ${open ? "open" : ""} ${className}`} onClick={() => (open ? hide() : show())} onKeyDown={onKey}>
         {prefix && <span className="muted">{prefix}</span>}
         <span className={`truncate ${selected ? "" : "muted"}`}>{selected?.label ?? placeholder}</span>
@@ -120,6 +140,7 @@ export function Select({ options, value, defaultValue, onChange, name, id, ariaL
               <span className="min-w-0 flex-1">
                 <span className="ui-option-label">{o.label}</span>
                 {o.hint && <span className="ui-option-hint">{o.hint}</span>}
+                {o.tip && narrow && <span className="ui-option-tip">{o.tip}</span>}
               </span>
               <Check on={o.value === current} />
             </div>
@@ -127,6 +148,7 @@ export function Select({ options, value, defaultValue, onChange, name, id, ariaL
           {!shown.length && <div className="muted px-3 py-2 text-sm">Nothing matches.</div>}
         </div>
       </Popover>
+      {tip && tipAt && <TipCard id={`${uid}-tip`} at={tipAt} side="right"><b>{shown[active].label}</b>{tip}</TipCard>}
     </>
   );
 }

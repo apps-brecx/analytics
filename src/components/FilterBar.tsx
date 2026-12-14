@@ -6,9 +6,10 @@ import type { Preset, Range } from "@/lib/days";
 import { ComparePicker, DateRangePicker } from "./ui/DatePickers";
 import { Chevron, Popover } from "./ui/Popover";
 import { Select } from "./ui/Select";
+import { MODEL_HELP, type Model } from "@/lib/attribution";
 
 type Ch = { key: string; name: string; included: boolean; orderCount: number };
-const MODELS = [["house", "House"], ["markov", "Data-driven"], ["first_click", "First click"], ["last_click", "Last click"], ["last_non_direct", "Last non-direct"], ["linear", "Linear"], ["time_decay", "Time decay"], ["position", "Position based"]].map(([value, label]) => ({ value, label }));
+const MODELS = [["house", "House"], ["markov", "Data-driven"], ["first_click", "First click"], ["last_click", "Last click"], ["last_non_direct", "Last non-direct"], ["linear", "Linear"], ["time_decay", "Time decay"], ["position", "Position based"]].map(([value, label]) => ({ value, label, tip: MODEL_HELP[value as Model] }));
 const WINDOWS = [1, 7, 30, 90].map((w) => ({ value: String(w), label: `${w}-day` }));
 
 export function FilterBar(props: { preset: Preset; range: Range; compare: "previous_period" | "previous_year" | "custom" | "none"; compareRange: Range | null; today: string; model: string; window: number; channels: Ch[]; sets: { id: string; name: string; keys: string[] }[]; showAttribution: boolean; synced: React.ReactNode }) {
