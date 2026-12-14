@@ -15,7 +15,8 @@ import { veeqoHistory, veeqoRecent, veeqoSince } from "../integrations/veeqo";
 import { attributeOrders } from "../jobs/attribution";
 import { addDayKey, todayKey } from "../tz";
 import { liveCosts } from "./costs";
-import { finishOrder } from "./order";
+import { backfillOrderLinks, finishOrder } from "./order";
+import { klaviyoVisits } from "../integrations/klaviyo-visits";
 import { live } from "./state";
 import { ensureWebhooks } from "./webhooks";
 import { searchIndexPass } from "../search-index";
@@ -114,6 +115,8 @@ const TASKS: Task[] = [
   { name: "products", everyMs: every("PRODUCTS", 5), firstMs: 105_000, run: products },
   { name: "klaviyo", everyMs: every("KLAVIYO", 15), firstMs: 135_000, run: klaviyo },
   { name: "veeqo", everyMs: every("VEEQO", 5), firstMs: 165_000, run: veeqo },
+  { name: "identity-backfill", everyMs: 30 * MIN, firstMs: 195_000, run: () => backfillOrderLinks() },
+  { name: "klaviyo-visits", everyMs: every("KLAVIYO_VISITS", 15), firstMs: 225_000, run: klaviyoVisits },
   { name: "search-index", everyMs: every("SEARCH", 5), firstMs: 20_000, run: () => searchIndexPass() },
   { name: "contacts", everyMs: every("CONTACTS", 5), firstMs: 40_000, run: () => syncContacts() },
 ];

@@ -35,5 +35,7 @@ export type IncomingBatch = {
   sw?: number;                  // screen width
   tz?: string;
   lang?: string;
+  ck?: string;                  // Shopify's browser id (clientId), sent by the Shopify pixel
+  mk?: boolean;                 // Shopify's marketing consent for this browser
   e: IncomingEvent[];
 };

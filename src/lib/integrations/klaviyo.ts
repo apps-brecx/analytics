@@ -11,7 +11,7 @@ import { addDayKey, eachDay, startOfDayUtc, dayKey } from "../tz";
 const BASE = "https://a.klaviyo.com/api";
 const REV = process.env.KLAVIYO_REVISION || "2025-10-15";
 
-async function k<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {
+export async function k<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {
   const auth = await klaviyoAuth();
   for (let a = 0; a < 5; a++) {
     const r = await fetch(path.startsWith("http") ? path : BASE + path, {
@@ -21,7 +21,8 @@ async function k<T>(path: string, init?: { method?: string; body?: unknown }): P
     });
     if (r.status === 429) { await new Promise((s) => setTimeout(s, 1000 * Number(r.headers.get("retry-after") || 30))); continue; }
     if (!r.ok) throw new Error(`Klaviyo ${r.status}: ${(await r.text()).slice(0, 300)}`);
-    return (await r.json()) as T;
+    const text = await r.text(); // event writes answer 202 with no body
+    return (text ? JSON.parse(text) : {}) as T;
   }
   throw new Error("Klaviyo: rate limited");
 }

@@ -1,0 +1,148 @@
+import { Shell, ago } from "@/components/Shell";
+import { Panel } from "@/components/Panel";
+import { prisma } from "@/lib/db";
+import { ownerState } from "@/lib/connect/owner";
+import { BACKFILL_CHOICES, KLAVIYO_FIELDS, trackingConfig } from "@/lib/tracking-config";
+import { SIGNALS, trackingStats } from "@/lib/tracking-stats";
+import { klaviyoVisitsReady, VISIT_METRIC } from "@/lib/integrations/klaviyo-visits";
+import { saveTracking } from "../actions/tracking";
+
+export const dynamic = "force-dynamic";
+type SP = Record<string, string | string[] | undefined>;
+
+const fmt = (n: number) => n.toLocaleString("en-US");
+const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : "0%");
+
+function Kpi({ label, value, note }: { label: string; value: string; note?: string }) {
+  return (
+    <div className="kpi bg-[var(--surface-1)] px-4 py-3">
+      <div className="muted text-xs">{label}</div>
+      <div className="mt-0.5 text-lg font-semibold tabular-nums">{value}</div>
+      {note && <div className="muted mt-0.5 text-xs">{note}</div>}
+    </div>
+  );
+}
+
+function Switch({ name, on, title, children, disabled }: { name: string; on: boolean; title: string; children: React.ReactNode; disabled?: boolean }) {
+  return (
+    <label className="flex items-start gap-3 border-b border-[var(--grid)] py-3 last:border-b-0">
+      <input type="checkbox" name={name} defaultChecked={on} disabled={disabled} className="mt-1 h-4 w-4" />
+      <span>
+        <span className="font-medium">{title}</span> <span className={`text-xs ${on ? "text-[var(--good-text)]" : "muted"}`}>{on ? "On" : "Off"}</span>
+        <span className="muted mt-0.5 block text-xs leading-relaxed">{children}</span>
+      </span>
+    </label>
+  );
+}
+
+export default async function Tracking({ searchParams }: { searchParams: SP }) {
+  const [cfg, st, owner, wait, sync] = await Promise.all([
+    trackingConfig(), trackingStats(), ownerState(), klaviyoVisitsReady(),
+    prisma.syncStatus.findUnique({ where: { source: "klaviyo-visits" } }),
+  ]);
+  const v = st.visitors;
+  const keyOf = new Map(st.keys.map((k) => [k.kind, k]));
+  const canEdit = owner.isOwner;
+
+  return (
+    <Shell path="/tracking" sp={searchParams}>
+      <div className="page-head">
+        <h1 className="page">Tracking</h1>
+        <span className="muted">Our own script on syruvia.com sends every visit to our own server (t.syruvia.com) and database. Shopify signals and Klaviyo are optional, below.</span>
+      </div>
+
+      <div className="kpis grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
+        <Kpi label="Events received, last 24 h" value={fmt(st.events.site + st.events.checkout)} note={st.events.last ? `last ${ago(st.events.last)}` : "none yet"} />
+        <Kpi label="Visitors, last 30 days" value={fmt(v.visitors)} note={`${fmt(v.sessions)} visits`} />
+        <Kpi label="Known by email" value={fmt(v.known)} note={`${pct(v.known, v.visitors)} of visitors`} />
+        <Kpi label="Browsers joined to another" value={fmt(v.joined)} note="same shopper on more than one browser or device" />
+        <Kpi label="On Safari or iPhone" value={pct(v.iphone, v.visitors)} note="their ID lasts 7 days between visits" />
+        <Kpi label="People with an email, all time" value={fmt(st.people)} />
+      </div>
+
+      <Panel title="What we collect" right={<span>last 24 hours</span>}>
+        <table className="data">
+          <thead><tr><th>Source</th><th>What it sends</th><th>Where it goes</th><th className="num">Events</th><th>Status</th></tr></thead>
+          <tbody>
+            <tr>
+              <td className="font-medium">Our site script (p.js)</td>
+              <td className="muted text-xs">Page views, product and collection views, searches, add to cart, clicks, scrolls, errors, speed; emails typed into forms (hashed); signed-in customer number; Klaviyo email-click id from the link</td>
+              <td className="muted text-xs">t.syruvia.com, our database</td>
+              <td className="num">{fmt(st.events.site)}</td><td className="text-xs text-[var(--good-text)]">Always on</td>
+            </tr>
+            <tr>
+              <td className="font-medium">Our checkout code</td>
+              <td className="muted text-xs">Checkout steps and the purchase; email and phone at checkout (hashed). Runs in Shopify&apos;s tracking slot, because Shopify allows no other code on checkout pages</td>
+              <td className="muted text-xs">t.syruvia.com, our database</td>
+              <td className="num">{fmt(st.events.checkout)}</td><td className="text-xs text-[var(--good-text)]">Always on</td>
+            </tr>
+          </tbody>
+        </table>
+      </Panel>
+
+      <Panel title="How shoppers are recognized" right={<span>a shopper&apos;s browsers join into one person when any of these match</span>}>
+        <table className="data">
+          <thead><tr><th>Signal</th><th>Comes from</th><th className="num">People</th><th>Last seen</th></tr></thead>
+          <tbody>
+            {Object.entries(SIGNALS).map(([kind, s]) => {
+              const k = keyOf.get(kind);
+              return (
+                <tr key={kind}>
+                  <td>{s.label}</td><td className="muted text-xs">{s.from}</td>
+                  <td className="num">{k ? fmt(k.people) : "0"}</td>
+                  <td className="text-xs">{k?.last ? ago(k.last) : <span className="muted">not yet</span>}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        <p className="muted px-[10px] py-2 text-xs">Emails and phone numbers are stored only as one-way hashes. Two people with different emails are never merged; a shared device follows whoever identified on it last.</p>
+      </Panel>
+
+      <form action={saveTracking} className="grid gap-3 xl:grid-cols-2">
+        <Panel title="Shopify signals (optional)" pad right={canEdit ? <button className="btn btn-primary btn-sm">Save</button> : <span>Only the owner&apos;s browser can change these</span>}>
+          <div className="text-sm">
+            <Switch name="shopifyBrowserId" on={cfg.shopifyBrowserId} title="Shopify's browser id" disabled={!canEdit}>
+              Safari and every iPhone browser delete our ID after 7 days without a visit. Shopify&apos;s own browser ID lasts longer there, so with this on, a returning iPhone shopper is recognized as the same person. With it off, they count as a new visitor until they give an email, sign in or click a Klaviyo email. Then their earlier visits are joined back up.
+            </Switch>
+            <Switch name="shopifyCheckouts" on={cfg.shopifyCheckouts} title="Shopify checkouts" disabled={!canEdit}>
+              Shopify&apos;s server tells ours the email, phone and customer the moment they are typed at checkout. This catches shoppers whose browser blocks our checkout code. It is used only to recognize them and adds no events.
+            </Switch>
+            <Switch name="shopifyOrders" on={cfg.shopifyOrders} title="Shopify orders" disabled={!canEdit}>
+              The email and customer on each Shopify order are joined to the visitor who placed it. Online-store orders that our script never tied to a browser get that shopper&apos;s most recent visit, matched by email. This changes attribution for those orders.
+            </Switch>
+          </div>
+        </Panel>
+
+        <Panel title="Klaviyo (optional)" pad right={canEdit ? <button className="btn btn-primary btn-sm">Save</button> : undefined}>
+          <div className="text-sm">
+            <Switch name="sendVisits" on={cfg.klaviyo.sendVisits} title={`Send visits to Klaviyo as "${VISIT_METRIC}"`} disabled={!canEdit}>
+              One event per visit, only for shoppers Klaviyo already has a profile for (matched by hashed email; no new profiles are created). Visits where the shopper refused marketing are never sent. Klaviyo&apos;s own tracking already sends product views, so we don&apos;t send those again. What you do with the data in Klaviyo is up to you.
+            </Switch>
+            <Switch name="recognizeClicks" on={cfg.klaviyo.recognizeClicks} title="Recognize shoppers from Klaviyo email clicks" disabled={!canEdit}>
+              When someone arrives from a Klaviyo email, ask Klaviyo whose link it was, so a new browser is recognized from the click alone.
+            </Switch>
+            <fieldset className="border-b border-[var(--grid)] py-3" disabled={!canEdit}>
+              <legend className="font-medium">What each visit includes</legend>
+              <div className="mt-1 grid gap-1 md:grid-cols-2">
+                {KLAVIYO_FIELDS.map((f) => (
+                  <label key={f.key} className="flex items-center gap-2 text-xs"><input type="checkbox" name={`f_${f.key}`} defaultChecked={cfg.klaviyo.fields.includes(f.key)} />{f.label}</label>
+                ))}
+              </div>
+            </fieldset>
+            <label className="flex items-center gap-2 py-3 text-xs">
+              When a shopper is first recognized, also send their earlier visits from
+              <select name="backfillDays" defaultValue={String(cfg.klaviyo.backfillDays)} disabled={!canEdit} className="rounded border border-[var(--border)] bg-[var(--surface-1)] px-1 py-0.5">
+                {BACKFILL_CHOICES.map((d) => <option key={d} value={d}>{d === 0 ? "no earlier visits" : `the last ${d} days`}</option>)}
+              </select>
+            </label>
+            <div className="muted border-t border-[var(--grid)] pt-2 text-xs">
+              Status: {wait ? wait : sync?.ranAt ? <>last run {ago(sync.ranAt)}: {sync.message}</> : "waiting for the first run (every 15 minutes)"}
+              {" · "}{fmt(st.klaviyo.sent)} visits sent in the last 30 days · {fmt(st.klaviyo.profiles)} Klaviyo profiles matched by hashed email
+            </div>
+          </div>
+        </Panel>
+      </form>
+    </Shell>
+  );
+}

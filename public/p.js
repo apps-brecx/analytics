@@ -42,7 +42,7 @@
   }
   function flush(useBeacon) {
     if (!queue.length) return;
-    var body = JSON.stringify({ v: vid, s: sess.id, sw: screen.width, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, lang: navigator.language, e: queue.splice(0, 50) });
+    var body = JSON.stringify({ v: vid, s: sess.id, sw: screen.width, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, lang: navigator.language, mk: marketingAllowed(), e: queue.splice(0, 50) });
     if (useBeacon && navigator.sendBeacon) { navigator.sendBeacon(ENDPOINT, new Blob([body], { type: "text/plain" })); return; }
     fetch(ENDPOINT, { method: "POST", body: body, headers: { "content-type": "text/plain" }, credentials: "include", keepalive: true }).catch(function () {});
   }
@@ -59,6 +59,14 @@
     return true;
   }
   if (!allowed()) { queue = []; return; }
+  // Marketing consent decides whether this visit may be shared with the shopper's Klaviyo profile.
+  function marketingAllowed() {
+    try {
+      var cp = window.Shopify && Shopify.customerPrivacy;
+      if (cp && typeof cp.marketingAllowed === "function") return !!cp.marketingAllowed();
+    } catch (e) {}
+    return undefined;
+  }
 
   // ---- tie this visitor to the cart, so the order carries our id
   function tagCart() {
@@ -69,6 +77,11 @@
 
   // ---- page and commerce events
   if (isNewSession) track("session_start");
+  // signed-in shopper: their Shopify customer id ties this browser to them (once per visit)
+  try {
+    var cid = (window.__st && __st.cid) || (window.ShopifyAnalytics && ShopifyAnalytics.meta && ShopifyAnalytics.meta.page && ShopifyAnalytics.meta.page.customerId);
+    if (cid && sess.cid !== String(cid)) { sess.cid = String(cid); saveSess(); track("identify", { customerId: String(cid), form: "login" }); }
+  } catch (e) {}
   track("page_view", { title: document.title.slice(0, 200) });
   var meta = (window.ShopifyAnalytics && ShopifyAnalytics.meta) || {};
   var path = location.pathname;

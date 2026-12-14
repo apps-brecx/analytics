@@ -118,6 +118,7 @@ model Order {
   referringSite      String?
   visits             Json?     // Shopify's first and last visit before the order: {first,last} with at, url, ref, utm
   visitorId          String?   // from our pixel's cart attribute
+  visitorVia         String?   // how visitorId was found when not from the cart attribute: email_match
   checkoutToken      String?
   country            String?
   province           String?
@@ -386,10 +387,36 @@ model EmailStatDaily {
 // A person = one or more visitor ids joined by a known email/phone/customer.
 model Person {
   id         String    @id @default(cuid())
-  emailHash  String?   @unique
+  emailHash  String?   @unique // null = an anonymous person: browsers we know are one shopper, before they say who they are
   customerId String?
   createdAt  DateTime  @default(now())
   visitors   Visitor[]
+}
+
+// Everything that tells us two browsers are the same shopper. Email, phone and Klaviyo click ids are
+// stored hashed (SHA-256); Shopify customer ids and Shopify's browser id (clientId) as they are.
+// A key seen on one browser only points at that visitor; once a second browser shows the same key,
+// both join one Person.
+model IdentityKey {
+  kind      String   // email | phone | customer | client (Shopify's browser id) | kx (Klaviyo email click)
+  value     String
+  personId  String?
+  visitorId String?  // first browser seen with it, while no person exists yet
+  firstSeen DateTime @default(now())
+  lastSeen  DateTime @default(now())
+
+  @@id([kind, value])
+  @@index([personId])
+}
+
+// Klaviyo profile ids by hashed email, so visits can be sent to the profile Klaviyo already has
+// (never creating new ones), without keeping anyone's email address here.
+model KlaviyoProfile {
+  id        String   @id
+  emailHash String?
+  updatedAt DateTime
+
+  @@index([emailHash])
 }
 
 model Visitor {
@@ -437,6 +464,8 @@ model WebSession {
   deadClicks   Int       @default(0)
   errors       Int       @default(0)
   exitPath     String?   // last page seen
+  marketing    Boolean?  // Shopify's marketing consent for this browser at the time (null = not reported)
+  klaviyoAt    DateTime? // when this visit was sent to the shopper's Klaviyo profile
 
   @@index([startedAt])
   @@index([visitorId, startedAt])
