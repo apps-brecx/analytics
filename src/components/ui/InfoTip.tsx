@@ -23,8 +23,9 @@ export function TermBody({ t, extra }: { t: Term; extra?: React.ReactNode }) {
  * a tap or click pins it open (for phones) until you tap elsewhere or press Escape.
  * Give `term` for the shared wording in lib/glossary.ts (so the same number reads the same everywhere),
  * or `text` for a one-off. `extra` adds a line to a glossary term, for details that depend on the page.
+ * `corner` pins it to the top-right corner of the nearest card (give that card the class `has-corner`).
  */
-export function InfoTip({ term, text, label, extra, className = "" }: { term?: TermKey; text?: React.ReactNode; label?: string; extra?: React.ReactNode; className?: string }) {
+export function InfoTip({ term, text, label, extra, className = "", corner = false }: { term?: TermKey; text?: React.ReactNode; label?: string; extra?: React.ReactNode; className?: string; corner?: boolean }) {
   const t = term ? GLOSSARY[term] : null;
   const name = label ?? t?.label ?? "this number";
   const host = useRef<HTMLButtonElement>(null);
@@ -55,7 +56,7 @@ export function InfoTip({ term, text, label, extra, className = "" }: { term?: T
     <button
       ref={host}
       type="button"
-      className={`info-tip ${className}`}
+      className={`info-tip ${corner ? "info-corner" : ""} ${className}`}
       aria-label={`What is ${name}?`}
       aria-expanded={pinned}
       aria-describedby={at ? id : undefined}

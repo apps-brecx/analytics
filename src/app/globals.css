@@ -350,6 +350,10 @@ table.data a.rec-link { font-weight: 500; }
 .info-tip { display: inline-grid; place-items: center; flex: none; width: 16px; height: 16px; margin: -2px 0 -2px 2px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text-secondary); opacity: .5; vertical-align: -3px; cursor: help; transition: opacity .12s, color .12s; }
 .info-tip:hover, .info-tip:focus-visible, .info-tip[aria-expanded="true"] { opacity: 1; color: var(--text-primary); }
 .info-tip:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
+/* on number cards the icon sits in the card's top-right corner */
+.has-corner { position: relative; }
+.info-tip.info-corner { position: absolute; top: 8px; right: 8px; margin: 0; z-index: 1; }
+.has-corner .label-row, .has-corner .corner-gap { padding-right: 18px; }
 .ui-tip.info-card { max-width: min(20rem, calc(100vw - 16px)); }
 .info-card .info-p { display: block; margin-top: 4px; }
 .info-card b + .info-p { margin-top: 0; }

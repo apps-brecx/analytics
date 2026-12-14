@@ -143,8 +143,8 @@ async function Timeline({ sp, orderId, visitorId, back }: { sp: SP; orderId: str
             <div className="muted text-xs">Items</div>
             <ul className="mt-1 space-y-0.5">{o.lines.map((l) => <li key={l.id}>{l.quantity} × {l.title}</li>)}</ul>
           </div>
-          <div className="card p-3 text-sm">
-            <div className="muted label-row text-xs"><span className="lbl">House model credit (30 days)</span><InfoTip label="House model credit" text="How this order is shared between the channels clicked in the 30 days before it, by the House model. The shares add up to 100%." /></div>
+          <div className="card has-corner p-3 text-sm">
+            <div className="muted label-row text-xs"><span className="lbl">House model credit (30 days)</span><InfoTip corner label="House model credit" text="How this order is shared between the channels clicked in the 30 days before it, by the House model. The shares add up to 100%." /></div>
             <ul className="mt-1 space-y-0.5">{o.credits.sort((a, b) => b.weight - a.weight).map((c) => <li key={c.id}><ChannelLink channel={c.channel} />: {fmt(c.weight, "pct")}</li>)}</ul>
             {!o.credits.length && <div className="muted">Not credited yet (runs nightly).</div>}
           </div>

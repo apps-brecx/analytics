@@ -17,8 +17,8 @@ const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : "0%
 
 function Kpi({ label, value, note, info }: { label: string; value: string; note?: string; info?: TermKey }) {
   return (
-    <div className="kpi bg-[var(--surface-1)] px-4 py-3">
-      <div className="muted label-row text-xs"><span className="lbl">{label}</span>{info && <InfoTip term={info} />}</div>
+    <div className={`kpi bg-[var(--surface-1)] px-4 py-3 ${info ? "has-corner" : ""}`}>
+      <div className="muted label-row text-xs"><span className="lbl">{label}</span>{info && <InfoTip corner term={info} />}</div>
       <div className="mt-0.5 text-lg font-semibold tabular-nums">{value}</div>
       {note && <div className="muted mt-0.5 text-xs">{note}</div>}
     </div>

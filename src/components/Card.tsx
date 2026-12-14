@@ -20,8 +20,8 @@ export function Change({ def, value, prev }: { def: CardDef; value: number; prev
 /** A headline number: value, change vs comparison, sparkline, progress to target. The info icon explains how it is worked out. */
 export function Card({ def, value, prev, series, target }: { def: CardDef; value: number; prev?: number | null; series?: number[]; target?: number | null }) {
   return (
-    <div className="card group relative flex flex-col gap-0.5 px-3.5 py-2.5">
-      <div className="label-row text-xs text-[var(--text-secondary)]"><span className="lbl">{def.label}</span>{isTerm(def.key) ? <InfoTip term={def.key} /> : <InfoTip label={def.label} text={def.formula} />}</div>
+    <div className="card has-corner group flex flex-col gap-0.5 px-3.5 py-2.5">
+      <div className="label-row text-xs text-[var(--text-secondary)]"><span className="lbl">{def.label}</span>{isTerm(def.key) ? <InfoTip corner term={def.key} /> : <InfoTip corner label={def.label} text={def.formula} />}</div>
       <div className="flex items-end justify-between gap-2">
         <span className="text-[22px] font-semibold leading-tight tracking-[-0.01em] tabular-nums">{fmt(value, def.fmt)}</span>
         {series && series.length > 1 && <Spark values={series} />}

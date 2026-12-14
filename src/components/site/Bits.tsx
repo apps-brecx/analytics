@@ -39,10 +39,11 @@ const STATUS = { good: { c: "var(--st-good)", i: "●", l: "Healthy" }, warn: { 
 export function Tile({ label, value, sub, status, series, href, statusLabel, info, infoText, infoExtra }: { label: string; value: string; sub?: string; status?: Status; series?: number[]; href?: string; statusLabel?: string; info?: TermKey; infoText?: React.ReactNode; infoExtra?: React.ReactNode }) {
   const st = status ? STATUS[status] : null;
   return (
-    <div className={`card relative flex h-full flex-col gap-0.5 px-3.5 py-2.5 ${href ? "tile-link" : ""}`}>
+    <div className={`card relative flex h-full flex-col gap-0.5 px-3.5 py-2.5 ${href ? "tile-link" : ""} ${info || infoText ? "has-corner" : ""}`}>
       {href && <Link href={href} className="absolute inset-0" aria-label={`${label}: ${value}`} />}
-      <div className="flex items-center justify-between gap-2">
-        <span className="muted label-row text-xs"><span className="lbl">{label}</span>{(info || infoText) && <span className="relative"><InfoTip term={info} text={infoText} label={info ? undefined : label} extra={infoExtra} /></span>}</span>
+      {(info || infoText) && <InfoTip corner term={info} text={infoText} label={info ? undefined : label} extra={infoExtra} />}
+      <div className="corner-gap flex items-center justify-between gap-2">
+        <span className="muted truncate text-xs">{label}</span>
         {st && <span className="inline-flex items-center gap-1 text-xs font-semibold" style={{ color: st.c }}><span style={{ fontSize: 8 }} aria-hidden>{st.i}</span>{statusLabel ?? st.l}</span>}
       </div>
       <div className="text-[22px] font-semibold leading-tight tracking-[-0.01em] tabular-nums">{value}</div>

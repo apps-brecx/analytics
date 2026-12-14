@@ -48,8 +48,8 @@ export default async function Speed({ searchParams }: { searchParams: SP }) {
             {keys.map((k) => {
               const v = d.all[k], g = grade(k, v.p75);
               return (
-                <div key={k} className="card flex flex-col gap-2 p-4">
-                  <div className="flex items-center justify-between gap-2"><span className="muted label-row text-xs"><span className="lbl">{VITALS[k].label}</span><InfoTip term={VITAL_TERM[k]} /></span>{g && <span className="chip"><span style={{ color: G[g].c, fontSize: 9 }} aria-hidden>{G[g].i}</span>{G[g].l}</span>}</div>
+                <div key={k} className="card has-corner flex flex-col gap-2 p-4">
+                  <InfoTip corner term={VITAL_TERM[k]} /><div className="corner-gap flex items-center justify-between gap-2"><span className="muted truncate text-xs">{VITALS[k].label}</span>{g && <span className="chip"><span style={{ color: G[g].c, fontSize: 9 }} aria-hidden>{G[g].i}</span>{G[g].l}</span>}</div>
                   <div className="text-2xl font-semibold tabular-nums">{show(k, v.p75)}</div>
                   <Split {...v} />
                   <div className="muted text-xs">3 in 4 page loads are this good or better. Target: under {show(k, VITALS[k].good)}.</div>

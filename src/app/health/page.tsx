@@ -37,10 +37,10 @@ export default async function Health({ searchParams }: { searchParams: SP }) {
       <h1 className="page">Data health</h1>
 
       <div className="kpis grid-cols-2 md:grid-cols-4">
-        <div className="card p-4"><div className="muted label-row text-xs"><span className="lbl">Orders matched to a tracked visitor (7 days, Online Store)</span><InfoTip term="orderMatch" /></div><div className={`text-2xl font-semibold ${cov != null && cov < 0.9 ? "text-[var(--bad-text)]" : ""}`}>{cov == null ? "–" : fmt(cov, "pct")}</div><div className="muted text-xs">Target: above 90%</div></div>
-        <div className="card p-4"><div className="muted label-row text-xs"><span className="lbl">Events in the last 48 hours</span><InfoTip term="eventsReceived" /></div><div className="text-2xl font-semibold">{hourly.reduce((a, h) => a + h.n, 0).toLocaleString()}</div></div>
-        <div className="card p-4"><div className="muted label-row text-xs"><span className="lbl">Bot and scraper sessions removed (7 days)</span><InfoTip term="botsRemoved" /></div><div className="text-2xl font-semibold">{botShare[0]?.all ? fmt(botShare[0].bots / botShare[0].all, "pct") : "–"}</div></div>
-        <div className="card p-4"><div className="muted label-row text-xs"><span className="lbl">Last event</span><InfoTip term="lastEvent" /></div><div className="text-2xl font-semibold">{hourly.length ? hourly[hourly.length - 1].hour : "none yet"}</div></div>
+        <div className="card has-corner p-4"><div className="muted label-row text-xs"><span className="lbl">Orders matched to a tracked visitor (7 days, Online Store)</span><InfoTip corner term="orderMatch" /></div><div className={`text-2xl font-semibold ${cov != null && cov < 0.9 ? "text-[var(--bad-text)]" : ""}`}>{cov == null ? "–" : fmt(cov, "pct")}</div><div className="muted text-xs">Target: above 90%</div></div>
+        <div className="card has-corner p-4"><div className="muted label-row text-xs"><span className="lbl">Events in the last 48 hours</span><InfoTip corner term="eventsReceived" /></div><div className="text-2xl font-semibold">{hourly.reduce((a, h) => a + h.n, 0).toLocaleString()}</div></div>
+        <div className="card has-corner p-4"><div className="muted label-row text-xs"><span className="lbl">Bot and scraper sessions removed (7 days)</span><InfoTip corner term="botsRemoved" /></div><div className="text-2xl font-semibold">{botShare[0]?.all ? fmt(botShare[0].bots / botShare[0].all, "pct") : "–"}</div></div>
+        <div className="card has-corner p-4"><div className="muted label-row text-xs"><span className="lbl">Last event</span><InfoTip corner term="lastEvent" /></div><div className="text-2xl font-semibold">{hourly.length ? hourly[hourly.length - 1].hour : "none yet"}</div></div>
       </div>
 
       <section className="card overflow-x-auto p-4">
