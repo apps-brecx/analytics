@@ -43,7 +43,7 @@ export default async function Connections({ searchParams }: { searchParams: SP }
       {!owner.isOwner && (
         <div className="card p-4 text-sm">
           <h2 className="section">This browser is not signed in</h2>
-          <p className="muted mt-1 text-xs"><a href="/signin?next=/connections" className="underline">Sign in</a> with the dashboard password to change connections here.</p>
+          <p className="muted mt-1 text-xs"><a href="/signin?next=/connections" className="underline">Sign in</a> to change connections here.</p>
         </div>
       )}
 

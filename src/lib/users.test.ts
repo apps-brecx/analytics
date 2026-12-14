@@ -1,0 +1,41 @@
+import { describe, expect, it } from "vitest";
+import { cleanDates, cleanEmail, readSession, safeNext, sessionValue } from "./users";
+
+describe("sessions", () => {
+  it("accepts its own cookie and rejects edits", () => {
+    const v = sessionValue("abc123");
+    expect(readSession(v)?.userId).toBe("abc123");
+    expect(readSession(v.replace("abc123", "xyz789"))).toBeNull();
+    expect(readSession("abc123.1.zzz")).toBeNull();
+    expect(readSession("")).toBeNull();
+  });
+  it("expires after 400 days", () => {
+    expect(readSession(sessionValue("abc", Date.now() - 401 * 86400_000))).toBeNull();
+    expect(readSession(sessionValue("abc", Date.now() - 399 * 86400_000))).not.toBeNull();
+  });
+});
+
+describe("remembered dates", () => {
+  it("keeps presets as presets (rolling) and custom dates as dates", () => {
+    expect(cleanDates({ range: "7d" })).toBe("range=7d&compare=previous_period");
+    expect(cleanDates({ range: "custom", from: "2026-11-01", to: "2026-11-30", compare: "previous_year" })).toBe("range=custom&from=2026-11-01&to=2026-11-30&compare=previous_year");
+  });
+  it("drops anything that isn't a valid date setting", () => {
+    expect(cleanDates({ range: "forever" })).toBe("");
+    expect(cleanDates({ range: "custom", from: "x", to: "y" })).toBe("");
+    expect(cleanDates({ range: "30d", compare: "custom", cfrom: "bad" })).toBe("range=30d");
+  });
+});
+
+describe("inputs", () => {
+  it("only allows same-site return paths", () => {
+    expect(safeNext("/attribution?x=1")).toBe("/attribution?x=1");
+    expect(safeNext("//evil.com")).toBe("/");
+    expect(safeNext("https://evil.com")).toBe("/");
+    expect(safeNext("/\\evil.com")).toBe("/");
+  });
+  it("normalizes emails", () => {
+    expect(cleanEmail("  Duvy@Example.COM ")).toBe("duvy@example.com");
+    expect(cleanEmail("not an email")).toBe("");
+  });
+});
