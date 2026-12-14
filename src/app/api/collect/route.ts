@@ -37,7 +37,9 @@ export async function POST(req: Request) {
       region: req.headers.get("x-vercel-ip-country-region") ?? null,
     });
     const res = NextResponse.json(r, { headers });
-    // Server-set first-party cookie: survives Safari's 7-day limit on script-set cookies.
+    // Server-set first-party cookie, renewed on every visit (browsers cap any cookie at 400 days).
+    // Safari still caps it at 7 days between visits, because t.syruvia.com is served from a
+    // different network than the store; identity links (lib/identity.ts) recover those visitors.
     res.cookies.set(COOKIE, body.v, { domain: process.env.NODE_ENV === "production" ? COOKIE_DOMAIN : undefined, path: "/", maxAge: 60 * 60 * 24 * 395, sameSite: "lax", secure: process.env.NODE_ENV === "production", httpOnly: false });
     return res;
   } catch (e) {

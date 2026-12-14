@@ -2,6 +2,7 @@
 import { prisma } from "./db";
 import { classifyLanding, platformOf } from "./channels";
 import { EVENT_TYPES, STEP_OF, type IncomingBatch } from "./events";
+import { linkVisitor, sha256, type Key } from "./identity";
 
 const BOT = /(bot|crawl|spider|slurp|headless|lighthouse|pingdom|uptime|preview|facebookexternalhit|bingpreview|python|curl|wget|httpclient|phantom|selenium|puppeteer|playwright)/i;
 const ID = /^[A-Za-z0-9_-]{8,64}$/;
@@ -21,9 +22,42 @@ export function validBatch(b: unknown): b is IncomingBatch {
   return !!x && typeof x.v === "string" && ID.test(x.v) && typeof x.s === "string" && ID.test(x.s) && Array.isArray(x.e) && x.e.length > 0 && x.e.length <= 50;
 }
 
+const CLIENT = /^[A-Za-z0-9_.:-]{6,128}$/;
+
+/** The identity keys a batch carries: Shopify's browser id, a Klaviyo email click, a logged-in customer, hashed email or phone. */
+export function batchKeys(b: IncomingBatch): Key[] {
+  const keys: Key[] = [];
+  if (typeof b.ck === "string" && CLIENT.test(b.ck)) keys.push({ kind: "client", value: b.ck });
+  for (const e of b.e) {
+    if (e.t === "session_start" || e.t === "page_view") {
+      try { const kx = e.url ? new URL(e.url).searchParams.get("_kx") : null; if (kx && kx.length < 300) keys.push({ kind: "kx", value: sha256(kx) }); } catch { /* not a url */ }
+    }
+    if (e.t !== "identify" || !e.p) continue;
+    const p = e.p as Record<string, unknown>;
+    if (typeof p.emailHash === "string") keys.push({ kind: "email", value: p.emailHash });
+    if (typeof p.phoneHash === "string") keys.push({ kind: "phone", value: p.phoneHash });
+    if (typeof p.customerId === "string" || typeof p.customerId === "number") keys.push({ kind: "customer", value: String(p.customerId).replace(/\D/g, "") });
+  }
+  return keys;
+}
+
 export async function ingest(b: IncomingBatch, meta: { ua: string; country?: string | null; region?: string | null }) {
   const now = new Date();
   const ua = parseUa(meta.ua || b.ua);
+  // The Shopify pixel tells us which browser it is in Shopify's eyes. When our own cookie is gone
+  // (its fallback id starts "ck"), carry on as the visitor that browser was last seen as.
+  if (typeof b.ck === "string" && CLIENT.test(b.ck) && b.v.startsWith("ck")) {
+    const k = await prisma.identityKey.findUnique({ where: { kind_value: { kind: "client", value: b.ck } }, select: { visitorId: true, personId: true } });
+    const known = k?.visitorId ?? (k?.personId ? (await prisma.visitor.findFirst({ where: { personId: k.personId }, orderBy: { lastSeen: "desc" }, select: { id: true } }))?.id : null);
+    if (known) b = { ...b, v: known };
+  }
+  // A "link" message carries only identity (the Shopify pixel's browser id); it is not an event.
+  if (b.e.every((e) => e.t === "link")) {
+    if (ua.isBot) return { accepted: 0 };
+    await prisma.visitor.upsert({ where: { id: b.v }, create: { id: b.v, firstSeen: now, lastSeen: now }, update: {} });
+    await linkVisitor(b.v, batchKeys(b));
+    return { accepted: 0, linked: true };
+  }
   const events = b.e.filter((e) => typeof e.t === "string" && EVENT_TYPES.has(e.t)).map((e) => {
     // trust client time only if it is within 10 minutes of ours (queued beacons)
     const ts = typeof e.ts === "number" && Math.abs(e.ts - now.getTime()) < 600_000 ? new Date(e.ts) : now;
@@ -44,6 +78,7 @@ export async function ingest(b: IncomingBatch, meta: { ua: string; country?: str
       channel: c.channel, source: c.source, medium: c.medium, campaign: clip(c.campaign, 200), content: clip(c.content, 200), term: clip(c.term, 200),
       clickIdType: c.clickIdType, clickId: clip(c.clickId, 300), adId: clip(q.get("ad_id") || (c.channel === "meta_paid" ? q.get("utm_id") : null), 64),
       device: ua.device, browser: ua.browser, os: ua.os, country: meta.country ?? null, region: meta.region ?? null, isBot: ua.isBot,
+      marketing: typeof b.mk === "boolean" ? b.mk : null,
     } });
     // One ad click is one touchpoint: a tab reopened hours later still carries the same
     // gclid/fbclid in its address, which would otherwise count as a second click.
@@ -69,22 +104,18 @@ export async function ingest(b: IncomingBatch, meta: { ua: string; country?: str
     if (e.t === "js_error") errors++;
     if (e.t === "page_hidden" && typeof e.p?.engagedMs === "number") engagedMs += Math.min(1_800_000, Math.max(0, e.p.engagedMs));
     if (e.t === "checkout_completed" && e.p?.orderId) { orderId = String(e.p.orderId).replace(/\D/g, "").slice(0, 30) || null; revenue = (Number(e.p.value) || null) as never; }
-    if (e.t === "identify" && typeof e.p?.emailHash === "string" && /^[a-f0-9]{64}$/.test(e.p.emailHash)) await identify(b.v, e.p.emailHash);
   }
+  if (!ua.isBot) await linkVisitor(b.v, batchKeys(b)).catch((err) => console.error("[identity]", (err as Error).message));
   await prisma.event.createMany({ data: events.map((e) => ({ ts: e.ts, visitorId: b.v, sessionId: b.s, type: e.t, path: pathOf(e.url), url: clip(e.url, 1000), props: (e.p ?? undefined) as object | undefined })) });
   const last = events[events.length - 1].ts;
-  await prisma.webSession.update({ where: { id: b.s }, data: { endedAt: last > session.endedAt ? last : session.endedAt, maxStep, pageviews, engagedMs, events: { increment: events.length }, orderId, revenue, exitPath, rageClicks: { increment: rage }, deadClicks: { increment: dead }, errors: { increment: errors } } });
+  // Consent can be withdrawn mid-visit: a "no" sticks for the rest of the visit.
+  const marketing = b.mk === false ? false : session.marketing ?? (typeof b.mk === "boolean" ? b.mk : null);
+  await prisma.webSession.update({ where: { id: b.s }, data: { endedAt: last > session.endedAt ? last : session.endedAt, maxStep, pageviews, engagedMs, events: { increment: events.length }, orderId, revenue, exitPath, rageClicks: { increment: rage }, deadClicks: { increment: dead }, errors: { increment: errors }, marketing } });
   if (orderId) await prisma.order.updateMany({ where: { id: orderId, visitorId: null }, data: { visitorId: b.v } });
   return { accepted: events.length };
 }
 
-/** Join this visitor to the person with this email; merge persons if needed. */
+/** Join this visitor to the person with this email (kept for callers of the old name). */
 export async function identify(visitorId: string, emailHash: string) {
-  const person = await prisma.person.upsert({ where: { emailHash }, create: { emailHash }, update: {} });
-  const v = await prisma.visitor.findUnique({ where: { id: visitorId }, select: { personId: true } });
-  if (v?.personId && v.personId !== person.id) {
-    await prisma.visitor.updateMany({ where: { personId: v.personId }, data: { personId: person.id } });
-  } else if (!v?.personId) {
-    await prisma.visitor.update({ where: { id: visitorId }, data: { personId: person.id } });
-  }
+  return linkVisitor(visitorId, [{ kind: "email", value: emailHash }]);
 }

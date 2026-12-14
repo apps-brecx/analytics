@@ -3,7 +3,8 @@ import { NextResponse } from "next/server";
 import { shopifyCreds } from "@/lib/connect/creds";
 import { enqueueOrder } from "@/lib/live/queue";
 import { live } from "@/lib/live/state";
-import { orderIdOf } from "@/lib/live/webhooks";
+import { checkoutIdentity, orderIdOf } from "@/lib/live/webhooks";
+import { hashEmail, hashPhone, linkVisitor } from "@/lib/identity";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -33,6 +34,15 @@ export async function POST(req: Request) {
   const topic = req.headers.get("x-shopify-topic") || "";
   let body: Record<string, unknown> = {};
   try { body = JSON.parse(raw); } catch { return new NextResponse("bad json", { status: 400 }); }
+  if (topic.startsWith("checkouts/")) {
+    const c = checkoutIdentity(body);
+    if (c.visitorId) void linkVisitor(c.visitorId, [
+      c.email ? { kind: "email", value: hashEmail(c.email)! } : null,
+      c.phone ? { kind: "phone", value: hashPhone(c.phone) ?? "" } : null,
+      c.customerId ? { kind: "customer", value: c.customerId } : null,
+    ]).catch((e) => console.error("[identity] checkout", (e as Error).message));
+    return NextResponse.json({ ok: true });
+  }
   const id = orderIdOf(topic, body);
   if (id) enqueueOrder(id, topic);
   return NextResponse.json({ ok: true });
