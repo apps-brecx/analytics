@@ -246,7 +246,7 @@ export default async function Costs({ searchParams }: { searchParams: SP }) {
       </section>
 
       <section className="card p-4">
-        <h2 className="section mb-2">Marketing spend without an API (influencer fees, podcasts)</h2>
+        <h2 className="section mb-2">Marketing spend without an API (Shop Campaigns, Shopify Email, influencer fees)</h2>
         <table className="data mb-3">
           <thead><tr><th>Date</th><th>Channel</th><th>What</th><th className="num">Amount</th><th></th></tr></thead>
           <tbody>
@@ -259,7 +259,7 @@ export default async function Costs({ searchParams }: { searchParams: SP }) {
         </table>
         <form action={addManualSpend} className="flex flex-wrap items-end gap-2 text-sm">
           <DateField name="date" today={f.today} required ariaLabel="Date of the spend" />
-          <Select name="channel" ariaLabel="Channel" options={Object.entries(MARKETING_CHANNELS).filter(([, v]) => !v.platform || v.platform === null).map(([k, v]) => ({ value: k, label: v.label }))} />
+          <Select name="channel" ariaLabel="Channel" options={Object.entries(MARKETING_CHANNELS).filter(([k, v]) => !v.platform || k === "email" || k === "sms").map(([k, v]) => ({ value: k, label: v.label }))} />
           <input name="label" placeholder="e.g. @creator flat fee" className="input" />
           <input name="amount" type="number" step="0.01" required placeholder="$" className="input w-28" />
           <button className="btn btn-primary">Add</button>
