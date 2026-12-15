@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { SelectAll, SelectBox } from "@/components/lists/SelectBox";
+import type { ListKind } from "@/lib/lists";
 import { Shell } from "@/components/Shell";
 import { HitRow, KindIcon } from "@/components/search/Bits";
 import { ownerState } from "@/lib/connect/owner";
@@ -10,6 +12,18 @@ const many = (n: number) => (n >= 10_000 ? `${n.toLocaleString()}+` : n.toLocale
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
+
+/** A result that can go on a list: its kind and id, read from the page it links to. */
+const RECORD_PAGES: [RegExp, ListKind][] = [[/^\/orders\/([^/?#]+)/, "order"], [/^\/customers\/([^/?#]+)/, "customer"], [/^\/products\/(?!sku\b|item\b)([^/?#]+)/, "product"], [/^\/ads\/([^/?#]+)/, "ad"], [/^\/site\/visitors\/([^/?#]+)/, "visitor"], [/^\/site\/sessions\/([^/?#]+)/, "session"]];
+function recordOf(href: string): { kind: ListKind; id: string } | null {
+  for (const [re, kind] of RECORD_PAGES) { const m = re.exec(href); if (m) { try { return { kind, id: decodeURIComponent(m[1]) }; } catch { return null; } } }
+  return null;
+}
+/** The header tick box of a group: every result of the group's first listable kind. */
+function groupSel(hits: { href: string }[]): { kind: ListKind; ids: string[] } | null {
+  const recs = hits.map((h) => recordOf(h.href)).filter((x): x is { kind: ListKind; id: string } => Boolean(x));
+  return recs.length ? { kind: recs[0].kind, ids: recs.filter((r) => r.kind === recs[0].kind).map((r) => r.id) } : null;
+}
 
 export default async function SearchPage({ searchParams }: { searchParams: SP }) {
   const q = one(searchParams.q).slice(0, 80);
@@ -55,10 +69,12 @@ export default async function SearchPage({ searchParams }: { searchParams: SP })
           {res.groups.map((g) => (
             <section key={g.kind} className="card max-w-3xl overflow-hidden">
               <div className="flex items-center justify-between border-b border-[var(--border)] px-3.5 py-2.5">
-                <h2 className="section flex items-center gap-2"><KindIcon kind={g.kind} size={14} />{g.label}</h2>
+                <h2 className="section flex items-center gap-2">{groupSel(g.hits) && <SelectAll kind={groupSel(g.hits)!.kind} ids={groupSel(g.hits)!.ids} label={`Tick every ${g.label.toLowerCase()} result shown`} />}<KindIcon kind={g.kind} size={14} />{g.label}</h2>
                 <span className="muted text-xs tabular-nums">{g.total > g.hits.length ? <>{g.hits.length} of {many(g.total)} · {!only && <Link href={href(g.kind)} className="rec-link">See all</Link>}{only && "showing the first 100"}</> : `${many(g.total)}`}</span>
               </div>
-              {g.hits.map((h) => <HitRow key={`${h.kind}:${h.id}`} hit={h} />)}
+              {g.hits.map((h) => { const r = recordOf(h.href); return r ? (
+                <div key={`${h.kind}:${h.id}`} className="flex items-center"><span className="shrink-0 pl-3.5"><SelectBox kind={r.kind} id={r.id} label={`Tick ${h.title}`} /></span><div className="min-w-0 flex-1"><HitRow hit={h} /></div></div>
+              ) : <HitRow key={`${h.kind}:${h.id}`} hit={h} />; })}
             </section>
           ))}
           {!res.groups.length && !res.locked && (

@@ -22,7 +22,7 @@ export function PhoneNav({ main, setup, on }: { main: NavSection[]; setup: NavSe
     window.addEventListener("keydown", esc);
     return () => { window.removeEventListener("keydown", esc); document.documentElement.classList.remove("pn-open"); };
   }, [open]);
-  const inSetup = setup.some((s) => inside(s, on));
+  const inSetup = [...setup, ...main.filter((s) => s.phoneMore)].some((s) => inside(s, on));
   return (
     <>
       {open && (
@@ -43,7 +43,7 @@ export function PhoneNav({ main, setup, on }: { main: NavSection[]; setup: NavSe
         </div>
       )}
       <nav className="pn md:hidden" aria-label="Pages">
-        {main.map((sec) => (
+        {main.filter((sec) => !sec.phoneMore).map((sec) => (
           <Link key={sec.href} href={sec.href} className={inside(sec, on) ? "on" : ""} aria-current={inside(sec, on) ? "page" : undefined}>
             <NavIcon name={sec.icon} /><span>{sec.label}</span>
           </Link>

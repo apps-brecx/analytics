@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AddToList } from "@/components/lists/AddToList";
 import { ChannelLink } from "@/components/marketing/ChannelLink";
 import { notFound } from "next/navigation";
 import { Shell } from "@/components/Shell";
@@ -63,11 +64,12 @@ export default async function SessionPage({ params, searchParams }: { params: { 
         <CountryTag c={s.country} />
         <span className="muted inline-flex items-center gap-1 text-sm"><DeviceIcon device={s.device} />{s.browser}{s.os ? ` · ${s.os}` : ""}</span>
         <span className="muted text-sm">{clock(new Date(s.startedAt))} · {dur(s.engagedMs)} active · {s.pageviews} pages</span>
-        <span className="ml-auto flex flex-wrap gap-1.5">
+        <span className="ml-auto flex flex-wrap items-center gap-1.5">
           <Chip><ChannelLink channel={s.channel} className="hover:underline" />{s.campaign ? ` · ${s.campaign}` : ""}</Chip>
           {s.rageClicks > 0 && <Chip color="var(--st-critical)">{s.rageClicks} rage</Chip>}
           {s.deadClicks > 0 && <Chip color="var(--st-warn)">{s.deadClicks} dead</Chip>}
           <Chip color={OUTCOME[out].color}>{OUTCOME[out].label}{d.order ? ` · order ${d.order.name}` : ""}</Chip>
+          <AddToList kind="session" id={s.id} small />
         </span>
       </div>
       <ReplayPlayer sessionId={s.id} items={items} sessionStart={new Date(s.startedAt).getTime()} />

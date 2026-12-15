@@ -680,3 +680,19 @@ html.pn-open .ask-launch { display: none; }
 .psrch-clear:hover { background: var(--surface-2); color: var(--text-primary); }
 .psrch-pop { padding: 4px; max-width: 520px; }
 .psrch-pop .srch-opt { border-radius: 6px; }
+
+/* Saved lists: row tick boxes and the bar that floats while rows are ticked (components/lists). */
+.sel-box { width: 15px; height: 15px; margin: 0; accent-color: var(--accent); cursor: pointer; vertical-align: middle; }
+.sel-cell { width: 28px; padding-right: 0 !important; }
+.sel-bar { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 45; display: flex; align-items: center; gap: 10px; max-width: calc(100vw - 24px);
+  padding: 8px 10px 8px 14px; background: var(--surface-1); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); box-shadow: var(--shadow-pop); font-size: 13px; }
+.sel-bar-clear { color: var(--text-secondary); padding: 4px 6px; border-radius: var(--radius); }
+.sel-bar-clear:hover { color: var(--text-primary); background: var(--surface-2); }
+@media (max-width: 767px) { body:has(.sel-bar) .ask-launch { bottom: calc(132px + env(safe-area-inset-bottom)); } .sel-bar { z-index: 56; left: 12px; right: 12px; transform: none; justify-content: space-between; bottom: calc(70px + env(safe-area-inset-bottom)); white-space: nowrap; } }
+.list-card:hover { border-color: var(--border-strong); background: color-mix(in srgb, var(--accent) 3%, var(--surface-1)); }
+.list-more > summary { list-style: none; cursor: pointer; }
+.list-more > summary::-webkit-details-marker { display: none; }
+.list-more-pop { position: absolute; right: 0; top: calc(100% + 6px); width: min(320px, calc(100vw - 24px)); }
+.ui-pop.lists-pop { z-index: 70; }
+.sess-row:hover { background: color-mix(in srgb, var(--accent) 5%, var(--surface-1)); }
+.sess-row > .rowlink:hover { background: transparent; }

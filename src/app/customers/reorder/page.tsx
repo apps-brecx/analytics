@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SelectAll, SelectBox } from "@/components/lists/SelectBox";
 import { productHref } from "@/lib/search";
 import { Shell } from "@/components/Shell";
 import { Stat } from "@/components/Stat";
@@ -79,12 +80,13 @@ export default async function ReorderPage({ searchParams }: { searchParams: SP }
         <Panel title={`Customers due to reorder (${fmt(due.length, "int")}${due.length >= 500 ? ", first 500" : ""})`}
           right={<Seg label="Due within" options={[["7", "Next 7 days"], ["14", "Next 14 days"], ["30", "Next 30 days"]]} on={String(ahead)} href={(v) => `/customers/reorder${qs(f, { ...keep, ahead: v === "14" ? null : v })}`} />}>
           <table className="data">
-            <thead><tr><th>Customer</th><th>Product</th><th>Last bought</th><th className="num">Qty</th><th className="num">Usual days</th><th>Due</th><th>Ordered since</th><th className="num">Other products due</th></tr></thead>
+            <thead><tr><th className="sel-cell"><SelectAll kind="customer" ids={due.map((d) => d.customerId)} label="Tick every customer shown" /></th><th>Customer</th><th>Product</th><th>Last bought</th><th className="num">Qty</th><th className="num">Usual days</th><th>Due</th><th>Ordered since</th><th className="num">Other products due</th></tr></thead>
             <tbody>
               {due.map((d) => {
                 const left = Math.round((d.dueAt.getTime() - now) / DAY);
                 return (
                   <tr key={d.customerId}>
+                    <td className="sel-cell"><SelectBox kind="customer" id={d.customerId} label={`Tick customer ${d.customerId}`} /></td>
                     <td><Link className="rec-link rec-id" href={`/customers/${d.customerId}${qs(f, {})}`}>{d.customerId}</Link>{!d.emailHash && <span className="muted ml-2 text-xs" title="No email on the Shopify customer, so an email reminder cannot reach them">no email</span>}</td>
                     <td className="max-w-[18rem] truncate"><Link className="rec-link" href={productHref({ title: d.title })}>{d.title}</Link></td>
                     <td>{day(d.lastBought)}</td>
@@ -96,7 +98,7 @@ export default async function ReorderPage({ searchParams }: { searchParams: SP }
                   </tr>
                 );
               })}
-              {!due.length && <tr><td colSpan={8} className="muted">Nobody is due in this window.</td></tr>}
+              {!due.length && <tr><td colSpan={9} className="muted">Nobody is due in this window.</td></tr>}
             </tbody>
           </table>
         </Panel>

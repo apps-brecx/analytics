@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SelectAll, SelectBox } from "@/components/lists/SelectBox";
 import { productHref } from "@/lib/search";
 import { Shell } from "@/components/Shell";
 import { Stat } from "@/components/Stat";
@@ -29,6 +30,9 @@ export default async function Products({ searchParams }: { searchParams: SP }) {
   const seen = new Map<string, number>();
   for (const r of rows) seen.set(r.title, (seen.get(r.title) ?? 0) + 1);
   const name = (r: ProductRow) => ((seen.get(r.title) ?? 0) > 1 && r.sku ? `${r.title} · ${r.sku}` : r.title);
+  // Rows keyed by a Shopify product id can go on a list (rows keyed by a SKU or title are items no longer in the catalogue).
+  const pid = (r: ProductRow) => (r.key !== r.title && r.key !== r.sku?.toLowerCase() ? r.key : null);
+  const pids = sorted.map(pid).filter((x): x is string => Boolean(x));
 
   return (
     <Shell path="/products" sp={searchParams}>
@@ -46,7 +50,7 @@ export default async function Products({ searchParams }: { searchParams: SP }) {
       </section>
 
       <section className="card overflow-x-auto p-4" data-ask="Products table">
-        <FilterTable placeholder="Search products or SKUs" label="Search products in this table" noun={["product", "products"]} allHref="/search?in=product&q=" colSpan={15}
+        <FilterTable placeholder="Search products or SKUs" label="Search products in this table" noun={["product", "products"]} allHref="/search?in=product&q=" colSpan={16}
           empty="No product sales for these dates."
           toolbar={<>
             <h2 className="section mr-1">Sort by</h2>
@@ -54,13 +58,14 @@ export default async function Products({ searchParams }: { searchParams: SP }) {
               <Link key={k} href={`/products${qs(f, { sort: k })}`} className={`btn btn-sm ${k === sort ? "!border-[var(--text-primary)] !bg-[var(--surface-2)] font-semibold" : "font-normal"}`}>{label}</Link>
             ))}
           </>}
-          head={<tr><th>Product</th><th className="num">Orders<InfoTip term="productOrders" /></th><th className="num">Units<InfoTip term="units" /></th><th className="num">Gross sales<InfoTip term="grossSales" /></th><th className="num">Discounts<InfoTip term="discounts" /></th><th className="num">Returns<InfoTip term="returns" /></th><th className="num">Net sales<InfoTip term="netSales" /></th><th className="num">COGS<InfoTip term="cogs" /></th><th className="num">Gross profit<InfoTip label="Gross profit" text="Net sales − COGS for this product (shipping is not included here)." /></th><th className="num">Margin<InfoTip term="productMargin" /></th>
+          head={<tr><th className="sel-cell"><SelectAll kind="product" ids={pids} label="Tick every product in the table" /></th><th>Product</th><th className="num">Orders<InfoTip term="productOrders" /></th><th className="num">Units<InfoTip term="units" /></th><th className="num">Gross sales<InfoTip term="grossSales" /></th><th className="num">Discounts<InfoTip term="discounts" /></th><th className="num">Returns<InfoTip term="returns" /></th><th className="num">Net sales<InfoTip term="netSales" /></th><th className="num">COGS<InfoTip term="cogs" /></th><th className="num">Gross profit<InfoTip label="Gross profit" text="Net sales − COGS for this product (shipping is not included here)." /></th><th className="num">Margin<InfoTip term="productMargin" /></th>
               <th className="num">New-customer orders<InfoTip term="productNewOrders" /></th><th className="num">Buyers who reordered<InfoTip term="productReorder" /></th><th className="num">Views<InfoTip term="productViews" /></th><th className="num">Add to cart<InfoTip term="productAtc" /></th><th className="num">Stock<InfoTip term="stock" /></th></tr>}
           rows={sorted.map((r) => {
             const gp = r.revenue - r.cogs, m = rate(gp, r.revenue);
             return { key: r.key, find: `${r.title} ${r.sku ?? ""}`, node: (
                 <tr>
-                  <td className="max-w-[20rem] truncate" title={`${r.title}${r.sku ? ` (${r.sku})` : ""}`}><Link className="rec-link" href={productHref({ productId: r.key !== r.title && r.key !== r.sku?.toLowerCase() ? r.key : null, sku: r.sku, title: r.title })}>{name(r)}</Link></td>
+                  <td className="sel-cell">{pid(r) && <SelectBox kind="product" id={pid(r)!} label={`Tick ${name(r)}`} />}</td>
+                  <td className="max-w-[20rem] truncate" title={`${r.title}${r.sku ? ` (${r.sku})` : ""}`}><Link className="rec-link" href={productHref({ productId: pid(r), sku: r.sku, title: r.title })}>{name(r)}</Link></td>
                   <td className="num">{fmt(r.orders, "int")}</td>
                   <td className="num">{fmt(r.units, "int")}</td>
                   <td className="num">{fmt(r.gross, "money")}</td>

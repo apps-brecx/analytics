@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AddToList } from "@/components/lists/AddToList";
 import { notFound } from "next/navigation";
 import { Shell } from "@/components/Shell";
 import { TrendChart } from "@/components/TrendChart";
@@ -44,6 +45,7 @@ export default async function ProductPage({ params, searchParams }: { params: { 
         {p ? <Tag tone={p.status === "ACTIVE" ? "good" : undefined}>{p.status ? p.status.charAt(0) + p.status.slice(1).toLowerCase() : "Product"}</Tag> : <Tag>Not in the Shopify catalogue</Tag>}
         {p?.productType && <Tag>{p.productType}</Tag>}
         <span className="muted ml-auto text-sm">Selected sales channels · {f.range.from} to {f.range.to}</span>
+        {p && <AddToList kind="product" id={p.id} small />}
       </div>
 
       <section className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
