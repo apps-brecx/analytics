@@ -52,7 +52,7 @@ const base = {
   expenses: { label: "Custom expenses", what: "Overheads and other costs entered on the Costs page.", how: "Monthly costs spread evenly by day, one-time costs on their date, % of revenue, per-order and per-item costs." },
   netProfit: { label: "Net profit", what: "What the business kept after every cost the dashboard knows about.", how: "Profit − custom expenses." },
   netMargin: { label: "Net margin", what: "Net profit as a share of net sales.", how: "Net profit ÷ net sales." },
-  profitPerOrder: { label: "Profit per order", what: "Net profit spread over every order.", how: "Net profit ÷ orders." },
+  profitPerOrder: { label: "Net profit per order", what: "Net profit spread over every order.", how: "Net profit ÷ orders." },
   costCoverage: { label: "Product cost coverage", what: "How much of the sales have a product cost on file. Below 100% means profit reads too high.", how: "1 − (net sales of orders with a line that has no cost ÷ net sales)." },
 
   // ------------------------------------------------------------ marketing efficiency
@@ -274,7 +274,7 @@ const base = {
   refunded: { label: "Refunded", what: "Money paid back to the customer.", how: "Refunds Shopify has recorded on this order.", from: "From Shopify." },
   netPayment: { label: "Net payment", what: "What the store kept from the customer's payment.", how: "Customer paid − refunded." },
   orderCosts: { label: "Costs on this order", what: "What this order cost the business.", how: "Product cost + shipping label + payment fee + marketplace fee." },
-  orderProfit: { label: "Profit", what: "What this order earned before ads and overheads.", how: "Net sales + shipping charged − product cost − shipping label − payment fee − marketplace fee." },
+  orderProfit: { label: "Order profit (before ads)", what: "What this order earned before ads and overheads.", how: "Net sales + shipping charged − product cost − shipping label − payment fee − marketplace fee." },
   lifetimeNet: { label: "Lifetime net sales", what: "Everything this customer bought, after discounts and refunds.", how: "Net sales of all their orders (not cancelled), all sales channels." },
   lifetimeProfit: { label: "Lifetime profit", what: "What this customer earned the business before ads and overheads.", how: "Net sales + shipping charged − product cost − shipping labels − payment fees, over all their orders (not cancelled)." },
   firstCameFrom: { label: "First came from", what: "The channel credited with this customer's first order.", how: "The channel with the most credit on their first order (not cancelled), by the model picked at the top." },

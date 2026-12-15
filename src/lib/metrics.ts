@@ -310,7 +310,7 @@ const CARD_LIST: Omit<CardDef, "formula">[] = [
   { section: "Profit", key: "expenses", label: "Custom expenses", fmt: "money", good: "down" },
   { section: "Profit", key: "netProfit", label: "Net profit", fmt: "money", good: "up" },
   { section: "Profit", key: "netMargin", label: "Net margin", fmt: "pct", good: "up" },
-  { section: "Profit", key: "profitPerOrder", label: "Profit per order", fmt: "money", good: "up" },
+  { section: "Profit", key: "profitPerOrder", label: "Net profit per order", fmt: "money", good: "up" },
   { section: "Profit", key: "costCoverage", label: "Product cost coverage", fmt: "pct", good: "up" },
   // Marketing
   { section: "Marketing", key: "mer", label: "Sales per ad dollar (MER)", fmt: "ratio", good: "up" },

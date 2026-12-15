@@ -68,7 +68,7 @@ export default async function CustomerPage({ params, searchParams }: { params: {
           <section className="card overflow-x-auto p-4">
             <h2 className="section mb-2">Orders</h2>
             <table className="data">
-              <thead><tr><th>Order</th><th>Date</th><th>Sales channel</th><th className="num">Items</th><th className="num">Net sales</th><th className="num">Profit</th><th>Code</th></tr></thead>
+              <thead><tr><th>Order</th><th>Date</th><th>Sales channel</th><th className="num">Items</th><th className="num">Net sales</th><th className="num">Order profit (before ads)</th><th>Code</th></tr></thead>
               <tbody>
                 {orders.map((o) => (
                   <tr key={o.id}>
