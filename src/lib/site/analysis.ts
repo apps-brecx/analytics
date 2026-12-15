@@ -23,33 +23,33 @@ import { RecordingDigest, maskText, mmss, safePath, type RrEvent } from "./recor
 import { sessionDetail } from "./queries";
 
 // ------------------------------------------------------------------ the report
-const Moment = z.object({
-  at: z.number().describe("Seconds from the start of the visit, taken from the m:ss times in the data"),
-  text: z.string().describe("What happened, in one short sentence"),
-  kind: z.enum(["normal", "problem", "good"]),
-});
-const Problem = z.object({
-  title: z.string().describe("Short name of the problem, e.g. 'Add to cart button did nothing on the bundle page'"),
-  detail: z.string().describe("What happened and the evidence, with times (m:ss) where useful. One or two sentences."),
-  severity: z.enum(["high", "medium", "low"]).describe("high = likely cost this sale or will cost others; low = small annoyance"),
-  area: z.enum(["website", "product or price", "shipping or checkout", "marketing", "shopper"]).describe("Where the problem sits. 'shopper' = nothing the store did wrong (just browsing, price shopping, distracted)."),
-  fix: z.string().describe("The one thing to change or check, plainly"),
-  others: z.string().nullable().describe("How many other visits hit the same thing, from the comparison section, e.g. 'Same error in 212 visits this fortnight, 0.5% of them bought vs 2.1% overall'. null if not known."),
-  at: z.number().nullable().describe("Seconds from the start where it can be seen in the recording, or null"),
+// Meilech, 2026-12-15: a simple summary and a few key points in everyday language, short enough
+// to read in under a minute (the Ask panel's style, a little longer). Nothing more.
+const Point = z.object({
+  text: z.string().describe("One short, plain sentence, the way you'd say it out loud. Include the m:ss time in the sentence only if it helps."),
+  kind: z.enum(["problem", "good", "note"]).describe("problem = something that got in their way; good = something that worked; note = useful context"),
+  at: z.number().nullable().describe("Seconds from the start of the visit where this can be seen in the recording, or null"),
 });
 export const VisitReport = z.object({
-  headline: z.string().describe("One plain sentence saying what happened in this visit"),
-  verdict: z.string().describe("One or two sentences: why they did or did not buy, and how sure we can be"),
-  confidence: z.enum(["high", "medium", "low"]),
-  shopper: z.string().describe("Who this was in one sentence: new or returning, where they came from, what they had bought before"),
-  intent: z.string().describe("What they seemed to be trying to do, in one sentence"),
-  moments: z.array(Moment).describe("3 to 6 moments that tell the story, in time order. Only the turning points."),
-  problems: z.array(Problem).describe("What went wrong, most costly first. Up to 3. Empty if nothing went wrong."),
-  wentWell: z.array(z.string()).describe("Up to 2 things that worked, one short sentence each. Empty if none stand out."),
-  nextSteps: z.array(z.string()).describe("1 or 2 things for the store to do, most valuable first"),
-  blindSpots: z.string().nullable().describe("What we could not see that matters for this visit (e.g. checkout pages are not recorded), one sentence, or null"),
+  summary: z.string().describe("Two or three short sentences, like telling a colleague what happened: who this was, what they did, and why they did or didn't buy. Say once if the reason is a guess."),
+  points: z.array(Point).describe("3 to 5 key points, most important first. Problems first, then anything that worked or helps explain the visit."),
+  fix: z.string().nullable().describe("The one thing the store should change or check, in one sentence. null if nothing went wrong on the store's side."),
 });
 export type VisitReportT = z.infer<typeof VisitReport>;
+
+/** Reads a saved report. Breakdowns made before 2026-12-15 17:30Z used a longer layout; turn those into the short one. */
+function toReport(raw: unknown): VisitReportT | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.summary === "string") return r as unknown as VisitReportT;
+  type Old = { headline?: string; verdict?: string; problems?: { title: string; at: number | null }[]; wentWell?: string[]; nextSteps?: string[] };
+  const o = r as Old;
+  const points = [
+    ...(o.problems ?? []).map((p) => ({ text: p.title, kind: "problem" as const, at: p.at ?? null })),
+    ...(o.wentWell ?? []).map((w) => ({ text: w, kind: "good" as const, at: null })),
+  ].slice(0, 5);
+  return { summary: [o.headline, o.verdict].filter(Boolean).join(" "), points, fix: o.nextSteps?.[0] ?? null };
+}
 
 export type AnalysisRow = { sessionId: string; status: "running" | "done" | "failed"; createdAt: Date; updatedAt: Date; model: string | null; speed: string | null; report: VisitReportT | null; costUsd: number | null; error: string | null; requestedBy: string | null };
 
@@ -57,7 +57,7 @@ export async function getAnalysis(sessionId: string): Promise<AnalysisRow | null
   try {
     const a = await prisma.sessionAnalysis.findUnique({ where: { sessionId } });
     if (!a) return null;
-    return { sessionId: a.sessionId, status: a.status as AnalysisRow["status"], createdAt: a.createdAt, updatedAt: a.updatedAt, model: a.model, speed: a.speed, report: (a.report as VisitReportT | null) ?? null, costUsd: a.costUsd == null ? null : Number(a.costUsd), error: a.error, requestedBy: a.requestedBy };
+    return { sessionId: a.sessionId, status: a.status as AnalysisRow["status"], createdAt: a.createdAt, updatedAt: a.updatedAt, model: a.model, speed: a.speed, report: toReport(a.report), costUsd: a.costUsd == null ? null : Number(a.costUsd), error: a.error, requestedBy: a.requestedBy };
   } catch { return null; } // table not there yet
 }
 
@@ -284,10 +284,10 @@ What you get:
 Limits of the data, keep them in mind:
 - The video starts when the visitor first scrolls or taps, so the first seconds of a visit can be missing. Checkout and account pages are never recorded; for checkout only the steps are known.
 - Typed text is hidden (except search). "No movement" can mean reading, deciding or being away.
-- Most visits that don't buy are just people looking. Don't invent a website problem when the data shows normal browsing; say plainly that nothing went wrong, and use area "shopper" for reasons that are about the shopper (price shopping, just browsing, distracted).
+- Most visits that don't buy are just people looking. Don't invent a website problem when the data shows normal browsing; say plainly that nothing went wrong; reasons can be about the shopper (price shopping, just browsing, distracted).
 - Use only what is in the data. When a reason is a guess, say so once and say what would confirm it.
 
-How to write: for busy owners who are not technical. Short, plain sentences. Say what a person would say out loud: "They tapped Add to cart three times and nothing happened" rather than element names or code. Name buttons by their words. Times go in as m:ss in text, and as seconds in the "at" fields. Put the most costly problem first. Give fixes the store can act on. Keep it short: the whole breakdown should take under a minute to read, so leave out anything that does not change what the store should do. No filler, no praise, no chatbot phrases (delve, insights, leverage, robust, overall, it's worth noting), no emojis, no long dashes.`;
+How to write: like a sharp colleague telling the owner about this visit in person. Everyday words, short sentences, no jargon, no element names or code: "They tapped Add to cart three times and nothing happened." Name buttons by their words. Start with the plain story, then a few key points, then the one fix. The whole thing should take well under a minute to read (about 120 words). Skip anything that doesn't change what the owner understands or should do. No numbers dumps: use a number only when it makes the point clearer ("212 other people hit the same error this fortnight"). Never open with praise or "This visit...", don't narrate your work ("I analyzed", "Based on the data"). No filler or chatbot words (delve, insights, leverage, robust, landscape, overall, it's worth noting, key takeaway), no emojis, no exclamation marks, no long dashes.`;
 
 export const ANALYSIS_MODEL = MODELS.opus;
 
