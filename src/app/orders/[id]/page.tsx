@@ -76,7 +76,7 @@ export default async function OrderPage({ params, searchParams }: { params: { id
           </>
         )}
         <Tile label="Costs on this order" info="orderCosts" value={usd(costs)} sub={o.channelFees != null ? "product, shipping label, payment and marketplace fees" : "product, shipping label, payment fee"} />
-        <Tile label="Profit" info="orderProfit" value={usd(profit)} sub={costed ? `${income > 0 ? `${fmt(profit / income, "pct")} margin, ` : ""}before ad spend and overheads` : "product cost missing"} status={!costed || o.uncostedLines > 0 ? "warn" : profit < 0 ? "bad" : null} statusLabel={!costed || o.uncostedLines > 0 ? "Cost missing" : "Loss"} />
+        <Tile label="Order profit (before ads)" info="orderProfit" value={usd(profit)} sub={costed ? `${income > 0 ? `${fmt(profit / income, "pct")} margin, ` : ""}before ad spend and overheads` : "product cost missing"} status={!costed || o.uncostedLines > 0 ? "warn" : profit < 0 ? "bad" : null} statusLabel={!costed || o.uncostedLines > 0 ? "Cost missing" : "Loss"} />
       </section>
 
       <div className="grid gap-6 xl:grid-cols-3">
@@ -84,7 +84,7 @@ export default async function OrderPage({ params, searchParams }: { params: { id
           <section className="card overflow-x-auto p-4">
             <h2 className="section mb-2">Items</h2>
             <table className="data">
-              <thead><tr><th>Product</th><th>SKU</th><th className="num">Qty</th><th className="num">Price</th><th className="num">Discount</th><th className="num">Sales</th><th className="num">Unit cost</th><th className="num">Cost</th><th className="num">Profit</th><th className="num">Margin</th></tr></thead>
+              <thead><tr><th>Product</th><th>SKU</th><th className="num">Qty</th><th className="num">Price</th><th className="num">Discount</th><th className="num">Sales</th><th className="num">Unit cost</th><th className="num">Cost</th><th className="num">Profit before ads</th><th className="num">Margin</th></tr></thead>
               <tbody>
                 {o.lines.map((l) => {
                   const sales = N(l.price) * l.quantity - N(l.discount), cost = l.unitCost == null ? null : N(l.unitCost) * (l.costQuantity ?? l.quantity);
@@ -136,7 +136,7 @@ export default async function OrderPage({ params, searchParams }: { params: { id
                   ...(o.channelFees != null || !["online_store", "shop", "facebook_and_instagram", "meta_ai_and_muse", "draft_orders"].includes(o.channelKey)
                     ? [{ label: "Marketplace fee", value: o.channelFees == null ? null : N(o.channelFees), kind: "minus" as const, hint: o.channelFeesSource === "faire" ? "Faire's commission, from the order" : o.channelFeesSource === "rule" ? "marketplace fee rule on the Costs page" : undefined, missing: "no fee rule yet" }]
                     : []),
-                  { label: "Profit on this order", value: profit, kind: "total" },
+                  { label: "Order profit (before ads)", value: profit, kind: "total" },
                 ]} />
                 <p className="muted mt-2 text-xs">Ad spend and fixed costs are not tied to single orders, so they are not taken off here. They are on the Home page.</p>
               </div>

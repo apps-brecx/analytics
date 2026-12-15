@@ -48,11 +48,11 @@ const base = {
   channelFees: { label: "Marketplace fees", what: "What marketplaces such as Faire, Target+, Temu, Shein and Etsy kept from each sale as their commission.", how: "Faire's commission as written on each Faire order; for other marketplaces, the marketplace fee % rule on the Costs page.", from: ORDER_DAY },
   adSpend: { label: "Ad spend", what: "Total spent on advertising.", how: "Meta + Google Ads + TikTok spend + Impact affiliate commissions + spend typed in on the Costs page.", from: ADS },
   cmBeforeAds: { label: "Contribution before ads", what: "Profit from orders before any ad spend.", how: "Gross profit − shipping cost − payment fees − marketplace fees." },
-  contribution: { label: "Contribution profit", what: "Profit after the costs that come with every order and after ads, before overheads.", how: "Gross profit − shipping cost − payment fees − marketplace fees − ad spend." },
+  contribution: { label: "Profit", what: "Profit after the costs that come with every order and after ads, before overheads (the industry calls it contribution margin, or CM3).", how: "Gross profit − shipping cost − payment fees − marketplace fees − ad spend." },
   expenses: { label: "Custom expenses", what: "Overheads and other costs entered on the Costs page.", how: "Monthly costs spread evenly by day, one-time costs on their date, % of revenue, per-order and per-item costs." },
-  netProfit: { label: "Net profit", what: "What the business kept after every cost the dashboard knows about.", how: "Contribution profit − custom expenses." },
+  netProfit: { label: "Net profit", what: "What the business kept after every cost the dashboard knows about.", how: "Profit − custom expenses." },
   netMargin: { label: "Net margin", what: "Net profit as a share of net sales.", how: "Net profit ÷ net sales." },
-  profitPerOrder: { label: "Profit per order", what: "Net profit spread over every order.", how: "Net profit ÷ orders." },
+  profitPerOrder: { label: "Net profit per order", what: "Net profit spread over every order.", how: "Net profit ÷ orders." },
   costCoverage: { label: "Product cost coverage", what: "How much of the sales have a product cost on file. Below 100% means profit reads too high.", how: "1 − (net sales of orders with a line that has no cost ÷ net sales)." },
 
   // ------------------------------------------------------------ marketing efficiency
@@ -61,6 +61,7 @@ const base = {
   cac: { label: "Ad cost per customer (CAC)", what: "Ad spend for every customer who ordered.", how: "Ad spend ÷ customers who ordered in these dates (new and returning)." },
   ncac: { label: "Ad cost per new customer", what: "Ad spend for every new customer.", how: "Ad spend ÷ new customers." },
   poas: { label: "Profit per ad dollar (POAS)", what: "Order profit for every $1 of ad spend. Above 1 means ads paid for themselves.", how: "(Gross profit − shipping cost − payment fees − marketplace fees) ÷ ad spend." },
+  affiliateRevenue: { label: "Affiliate revenue (our model)", what: "Real sales our model credits to affiliates and influencers (Impact partners, creators and similar links).", how: "Each order's net sales × the share of credit affiliate visits get (our model, 30-day clicks).", from: "Every order placed in these dates, credited from our tracking's visits (or Shopify's record of the visit when our tracking missed it). Counted on the order date." },
   breakEvenRoas: { label: "Break-even ROAS", what: "The ROAS needed for ads to pay for themselves, given today's margins.", how: "Net sales ÷ contribution before ads (that is, 1 ÷ the margin left after product, shipping and fees)." },
 
   // ------------------------------------------------------------ website (Summary cards)
@@ -273,7 +274,7 @@ const base = {
   refunded: { label: "Refunded", what: "Money paid back to the customer.", how: "Refunds Shopify has recorded on this order.", from: "From Shopify." },
   netPayment: { label: "Net payment", what: "What the store kept from the customer's payment.", how: "Customer paid − refunded." },
   orderCosts: { label: "Costs on this order", what: "What this order cost the business.", how: "Product cost + shipping label + payment fee + marketplace fee." },
-  orderProfit: { label: "Profit", what: "What this order earned before ads and overheads.", how: "Net sales + shipping charged − product cost − shipping label − payment fee − marketplace fee." },
+  orderProfit: { label: "Order profit (before ads)", what: "What this order earned before ads and overheads.", how: "Net sales + shipping charged − product cost − shipping label − payment fee − marketplace fee." },
   lifetimeNet: { label: "Lifetime net sales", what: "Everything this customer bought, after discounts and refunds.", how: "Net sales of all their orders (not cancelled), all sales channels." },
   lifetimeProfit: { label: "Lifetime profit", what: "What this customer earned the business before ads and overheads.", how: "Net sales + shipping charged − product cost − shipping labels − payment fees, over all their orders (not cancelled)." },
   firstCameFrom: { label: "First came from", what: "The channel credited with this customer's first order.", how: "The channel with the most credit on their first order (not cancelled), by the model picked at the top." },

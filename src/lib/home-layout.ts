@@ -7,7 +7,11 @@ import type { CardDef } from "./metrics";
 
 export const LAYOUT_KEY = "home_layout";
 export const personalLayoutKey = (viewer: string) => `${LAYOUT_KEY}:${viewer}`;
+/** Lines a person ticked on Home charts with the "Lines" button: { [chart block id]: metric keys }. */
+export const chartLinesKey = (viewer: string) => `chart_lines:${viewer}`;
 export const COLS = 12;
+/** Most lines one chart can show at once (one colour each). */
+export const MAX_LINES = 8;
 
 const id = z.string().regex(/^[a-z0-9_-]{1,40}$/i);
 const width = z.number().int().min(1).max(COLS);
@@ -16,7 +20,7 @@ const title = z.string().max(80);
 
 export const BlockSchema = z.discriminatedUnion("type", [
   z.object({ id, type: z.literal("metric"), w: width, metric: metricKey }),
-  z.object({ id, type: z.literal("chart"), w: width, title, metrics: z.array(metricKey).min(1).max(4), style: z.enum(["line", "bars"]), h: z.enum(["s", "m", "l"]) }),
+  z.object({ id, type: z.literal("chart"), w: width, title, metrics: z.array(metricKey).min(1).max(MAX_LINES), style: z.enum(["line", "bars"]), h: z.enum(["s", "m", "l"]) }),
   z.object({ id, type: z.literal("table"), w: width, title, metrics: z.array(metricKey).min(1).max(40) }),
   z.object({ id, type: z.literal("platforms"), w: width }),
   z.object({ id, type: z.literal("attribution"), w: width }),
@@ -39,11 +43,24 @@ export const WIDTHS: { w: number; label: string }[] = [
 ];
 export const CHART_HEIGHT = { s: 180, m: 260, l: 360 } as const;
 
-/** Metrics that also have a day-by-day series, so they can be drawn on a chart. */
-export const DAILY_METRICS = [
-  "netSales", "totalSales", "orders", "aov", "newCustomers", "cogs", "grossProfit", "shippingCost", "paymentFees", "channelFees", "adSpend", "contribution", "mer",
-  "metaSpend", "googleSpend", "tiktokSpend", "visitors", "sessions", "sessionCvr",
-] as const;
+/**
+ * The lines a chart can show, as the "Lines" picker on a chart lists them. One chart only ever shows lines in one unit
+ * (dollars with dollars, counts with counts), so the picker offers the lines in the chart's unit: for a dollar chart,
+ * the revenue lines first and the other dollar lines under "More lines". Every key here has a day-by-day series in
+ * lib/home-data.ts that follows the same rules as its total.
+ */
+export const CHART_MAIN = ["netSales", "totalSales", "grossSales", "newRevenue", "returningRevenue", "metaRevenue", "googleRevenue", "affiliateRevenue", "emailRevenue", "smsRevenue", "adSpend", "contribution"];
+export const CHART_MORE: { group: string; keys: string[] }[] = [
+  { group: "Ad revenue", keys: ["tiktokRevenue", "metaPlatRevenue", "googlePlatRevenue", "tiktokPlatRevenue"] },
+  { group: "Costs", keys: ["cogs", "shippingCost", "paymentFees", "channelFees", "discounts", "returns", "metaSpend", "googleSpend", "tiktokSpend"] },
+  { group: "Profit", keys: ["grossProfit", "netProfit"] },
+  { group: "Per order and per customer", keys: ["aov", "ncac"] },
+  { group: "Orders and customers", keys: ["orders", "units", "newCustomers", "returningCustomers"] },
+  { group: "Website", keys: ["visitors", "newVisitors", "sessions"] },
+  { group: "Rates", keys: ["sessionCvr", "atcRate", "checkoutRate", "grossMargin"] },
+  { group: "Per ad dollar", keys: ["mer", "poas", "ncroas"] },
+];
+export const DAILY_METRICS = [...CHART_MAIN, ...CHART_MORE.flatMap((g) => g.keys)];
 export const isDaily = (k: string) => (DAILY_METRICS as readonly string[]).includes(k);
 
 /** Which page a metric opens when you click it. */
@@ -52,7 +69,7 @@ const PAGE_BY_KEY: Record<string, string> = {
   units: "/products", returns: "/products", refundRate: "/products", discounts: "/products", grossSales: "/products",
   cogs: "/products", costCoverage: "/costs", shippingCost: "/costs", paymentFees: "/costs", channelFees: "/costs", expenses: "/costs",
   grossProfit: "/products", grossMargin: "/products", contribution: "/marketing", contributionMargin: "/marketing", netProfit: "/costs", netMargin: "/costs", profitPerOrder: "/costs",
-  adSpend: "/marketing", atcRate: "/funnel", checkoutRate: "/funnel", checkoutCompletion: "/funnel",
+  adSpend: "/marketing", affiliateRevenue: "/marketing/affiliates", atcRate: "/funnel", checkoutRate: "/funnel", checkoutCompletion: "/funnel",
   emailRevenue: "/marketing/email", emailClicks: "/marketing/email", emailRecipients: "/marketing/email", smsRevenue: "/marketing/sms",
 };
 const PAGE_BY_SECTION: Record<string, string> = {
@@ -61,7 +78,7 @@ const PAGE_BY_SECTION: Record<string, string> = {
 export const PAGE_NAMES: Record<string, string> = {
   "/customers": "Customers", "/customers/ltv": "Lifetime value", "/customers/reorder": "Due to reorder", "/products": "Products", "/costs": "Costs",
   "/marketing": "Marketing channels", "/marketing/meta": "Meta Ads", "/marketing/google": "Google Ads", "/marketing/tiktok": "TikTok Ads", "/marketing/email": "Email",
-  "/marketing/sms": "SMS", "/funnel": "Funnel details", "/site": "Website", "/email": "Email & SMS",
+  "/marketing/sms": "SMS", "/marketing/affiliates": "Affiliates & influencers", "/funnel": "Funnel details", "/site": "Website", "/email": "Email & SMS",
 };
 
 /** The page a metric drills down to, keeping the date filters (`keep` is "?range=..."). */
@@ -89,6 +106,21 @@ export function defaultLayout(strip: string[], withPlatforms = true): Layout {
       ...(withPlatforms ? [{ id: "platforms-0", type: "platforms" as const, w: 12 }] : []),
       { id: "attribution-0", type: "attribution", w: 12 },
     ],
+  };
+}
+
+/** Put a person's ticked chart lines onto a layout's charts (unknown metrics dropped; a chart left empty keeps its own). */
+export function withChartLines(layout: Layout, raw: unknown, known: Set<string>): Layout {
+  if (!raw || typeof raw !== "object") return layout;
+  const picks = raw as Record<string, unknown>;
+  return {
+    ...layout,
+    blocks: layout.blocks.map((b) => {
+      const want = b.type === "chart" ? picks[b.id] : undefined;
+      if (b.type !== "chart" || !Array.isArray(want)) return b;
+      const metrics = [...new Set(want.filter((k): k is string => typeof k === "string" && known.has(k) && isDaily(k)))].slice(0, MAX_LINES);
+      return metrics.length ? { ...b, metrics } : b;
+    }),
   };
 }
 
