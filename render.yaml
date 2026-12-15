@@ -20,7 +20,7 @@ envVarGroups:
 
 databases:
   - name: syruvia-analytics-db
-    plan: basic-1gb
+    plan: pro-4gb  # 1 CPU, 4 GB ($55/mo): the whole database fits in memory
     region: ohio
     postgresMajorVersion: "17"
 
