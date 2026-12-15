@@ -89,8 +89,8 @@ export function DateRangePicker({ preset, range, today, go }: { preset: Preset; 
       <button ref={btn} type="button" className={`input ui-trigger ${open ? "open" : ""}`} aria-haspopup="dialog" aria-expanded={open} aria-label={`Date range: ${PRESET_LABELS[preset]}, ${fmtRange(range)}`} title={fmtRange(range)} onClick={toggle}
         onKeyDown={(e) => { if (e.key === "ArrowDown" && !open) { e.preventDefault(); toggle(); } }}>
         <CalendarIcon />
-        {preset !== "custom" && <span className="font-medium">{PRESET_LABELS[preset]}</span>}
-        <span className={preset === "custom" ? "font-medium" : "muted hidden 2xl:inline"}>{fmtRange(range)}</span>
+        {preset !== "custom" && <><span className="ui-long font-medium">{PRESET_LABELS[preset]}</span><span className="ui-short font-medium">{PRESET_SHORT[preset]}</span></>}
+        <span className={preset === "custom" ? "font-medium" : "muted ui-dates"}>{fmtRange(range)}</span>
         <Chevron open={open} />
       </button>
       <Popover open={open} onClose={() => setOpen(false)} anchor={btn} label="Date range" className="ui-range-pop">
@@ -118,6 +118,9 @@ export function DateRangePicker({ preset, range, today, go }: { preset: Preset; 
 
 type Compare = "previous_period" | "previous_year" | "custom" | "none";
 const COMPARE_LABELS: Record<Compare, string> = { previous_period: "Previous period", previous_year: "Same period last year", custom: "Custom range", none: "No comparison" };
+/** Shorter trigger labels for when the header is short of room (the full name stays in the menu and the button's label). */
+const COMPARE_SHORT: Record<Compare, string> = { previous_period: "Previous", previous_year: "Last year", custom: "Custom", none: "None" };
+const PRESET_SHORT: Record<Preset, string> = { today: "Today", yesterday: "Yesterday", "7d": "7 days", "14d": "14 days", "30d": "30 days", "90d": "90 days", mtd: "MTD", qtd: "QTD", ytd: "YTD", custom: "Custom" };
 
 /** What the numbers are compared with: the period before, the same dates last year, or any dates picked on the calendar. */
 export function ComparePicker({ compare, compareRange, range, today, go }: { compare: Compare; compareRange: Range | null; range: Range; today: string; go: Go }) {
@@ -152,8 +155,8 @@ export function ComparePicker({ compare, compareRange, range, today, go }: { com
         aria-label={`Compare with: ${COMPARE_LABELS[compare]}${compareRange ? `, ${fmtRange(compareRange)}` : ""}`} title={compareRange ? fmtRange(compareRange) : undefined} onClick={toggle}
         onKeyDown={(e) => { if (e.key === "ArrowDown" && !open) { e.preventDefault(); toggle(); } }}>
         <span className="muted">vs</span>
-        {compare !== "custom" && <span className="font-medium">{COMPARE_LABELS[compare]}</span>}
-        {compareRange && <span className={compare === "custom" ? "font-medium" : "muted hidden 2xl:inline"}>{fmtRange(compareRange)}</span>}
+        {compare !== "custom" && <><span className="ui-long font-medium">{COMPARE_LABELS[compare]}</span><span className="ui-short font-medium">{COMPARE_SHORT[compare]}</span></>}
+        {compareRange && <span className={compare === "custom" ? "font-medium" : "muted ui-dates"}>{fmtRange(compareRange)}</span>}
         <Chevron open={open} />
       </button>
       <Popover open={open} onClose={() => setOpen(false)} anchor={btn} label="Compare with" className="ui-range-pop">
