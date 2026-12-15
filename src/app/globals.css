@@ -643,3 +643,14 @@ html.pn-open .ask-launch { display: none; }
 .lv-facts dt { color: var(--text-secondary); }
 .lv-trail { display: flex; flex-direction: column; font-size: 12.5px; border-left: 2px solid var(--border); margin-left: 4px; }
 .lv-trail > li { display: flex; gap: 8px; padding: 3px 0 3px 10px; }
+
+/* Search box at the top of a list page (Customers, Products) */
+.psrch { position: relative; display: flex; align-items: center; width: 100%; max-width: 360px; }
+.psrch-ico { position: absolute; left: 9px; color: var(--text-secondary); pointer-events: none; }
+.psrch-input { width: 100%; padding-left: 30px; padding-right: 28px; }
+.psrch-input::-webkit-search-cancel-button { display: none; }
+.psrch-spin { position: absolute; right: 9px; }
+.psrch-clear { position: absolute; right: 4px; width: 22px; height: 22px; border-radius: 4px; color: var(--text-secondary); font-size: 16px; line-height: 1; }
+.psrch-clear:hover { background: var(--surface-2); color: var(--text-primary); }
+.psrch-pop { padding: 4px; max-width: 520px; }
+.psrch-pop .srch-opt { border-radius: 6px; }

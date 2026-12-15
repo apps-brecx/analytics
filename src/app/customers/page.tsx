@@ -10,6 +10,7 @@ import { byModel } from "@/lib/attribution";
 import { fmt } from "@/lib/format";
 import { CustomerTabs } from "@/components/customers/Tabs";
 import { InfoTip } from "@/components/ui/InfoTip";
+import { PageSearch } from "@/components/search/PageSearch";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -33,9 +34,12 @@ export default async function Customers({ searchParams }: { searchParams: SP }) 
 
   return (
     <Shell path="/customers" sp={searchParams}>
-      <div className="flex items-baseline justify-between">
-        <h1 className="page">Customers</h1>
-        <span className="muted text-sm">Selected sales channels · {f.range.from} to {f.range.to}</span>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="flex flex-wrap items-baseline gap-x-3">
+          <h1 className="page">Customers</h1>
+          <span className="muted text-sm">Selected sales channels · {f.range.from} to {f.range.to}</span>
+        </div>
+        <PageSearch kind="customer" placeholder="Search customers by name, email or phone" label="Search customers" className="sm:w-80" />
       </div>
       <CustomerTabs f={f} active="/customers" />
 
