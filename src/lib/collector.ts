@@ -120,7 +120,10 @@ export async function ingest(b: IncomingBatch, meta: { ua: string; country?: str
     }
   }
 
-  let maxStep = session.maxStep || 1, pageviews = session.pageviews, engagedMs = session.engagedMs, orderId = session.orderId, revenue = session.revenue;
+  // Several batches of one visit often land at the same moment (the checkout pixel sends the
+  // purchase, the email and the page view separately). Each batch writes only what it saw, as
+  // increments or "raise to", so a batch without the purchase can't wipe out the one with it.
+  let maxStep = 1, pageviews = 0, engagedMs = 0, orderId: string | null = null, revenue: number | null = null;
   let rage = 0, dead = 0, errors = 0, exitPath = session.exitPath;
   for (const e of events) {
     maxStep = Math.max(maxStep, STEP_OF[e.t] ?? 0);
@@ -129,14 +132,20 @@ export async function ingest(b: IncomingBatch, meta: { ua: string; country?: str
     if (e.t === "dead_click") dead++;
     if (e.t === "js_error") errors++;
     if (e.t === "page_hidden" && typeof e.p?.engagedMs === "number") engagedMs += Math.min(1_800_000, Math.max(0, e.p.engagedMs));
-    if (e.t === "checkout_completed" && e.p?.orderId) { orderId = String(e.p.orderId).replace(/\D/g, "").slice(0, 30) || null; revenue = (Number(e.p.value) || null) as never; }
+    if (e.t === "checkout_completed" && e.p?.orderId) { orderId = String(e.p.orderId).replace(/\D/g, "").slice(0, 30) || null; revenue = Number(e.p.value) || null; }
   }
   if (!ua.isBot) await rememberBrowsers(batchKeys(b)).then(() => linkVisitor(b.v, batchKeys(b))).catch((err) => console.error("[identity]", (err as Error).message));
   await prisma.event.createMany({ data: events.map((e) => ({ ts: e.ts, visitorId: b.v, sessionId: b.s, type: e.t, path: pathOf(e.url), url: clip(e.url, 1000), props: (e.p ?? undefined) as object | undefined })) });
   const last = events[events.length - 1].ts;
   // Consent can be withdrawn mid-visit: a "no" sticks for the rest of the visit.
   const marketing = b.mk === false ? false : session.marketing ?? (typeof b.mk === "boolean" ? b.mk : null);
-  await prisma.webSession.update({ where: { id: b.s }, data: { endedAt: last > session.endedAt ? last : session.endedAt, maxStep, pageviews, engagedMs, events: { increment: events.length }, orderId, revenue, exitPath, rageClicks: { increment: rage }, deadClicks: { increment: dead }, errors: { increment: errors }, marketing } });
+  await prisma.webSession.update({ where: { id: b.s }, data: {
+    endedAt: last > session.endedAt ? last : session.endedAt, pageviews: { increment: pageviews }, engagedMs: { increment: engagedMs },
+    events: { increment: events.length }, exitPath, rageClicks: { increment: rage }, deadClicks: { increment: dead }, errors: { increment: errors }, marketing,
+    ...(orderId ? { orderId, revenue } : {}),
+  } });
+  if (maxStep > session.maxStep) await prisma.webSession.updateMany({ where: { id: b.s, maxStep: { lt: maxStep } }, data: { maxStep } });
+  // The purchase ties the order to this visitor (our own checkout pixel, no Shopify signal).
   if (orderId) await prisma.order.updateMany({ where: { id: orderId, visitorId: null }, data: { visitorId: b.v } });
   return { accepted: events.length };
 }
