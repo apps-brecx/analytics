@@ -18,6 +18,8 @@ const CREDIT = "From our attribution: each order placed in these dates (not canc
 const KLAVIYO = "From Klaviyo's own reports. Campaigns count on the day they were sent; flows on the day each message went out.";
 const PLAT_CLAIM = "The platform's own count: it includes people who only saw an ad without clicking, and platforms don't know about each other, so the same order can be claimed by several of them.";
 
+const LIVE = "From our own tracking on syruvia.com, right now: real people only (known bots and one-page scraper visits left out). Updates every 10 seconds.";
+
 const base = {
   // ------------------------------------------------------------ store (Summary cards)
   totalSales: { label: "Total sales", what: "Everything customers were charged: net sales plus shipping and taxes.", how: "Net sales + shipping charged + taxes + duties and other fees.", from: LEDGER },
@@ -238,10 +240,20 @@ const base = {
   byDay: { label: "By day", what: "Spend and sales credited for each day.", how: "Spend by the day the platform shows it; sales credited on the order date." },
 
   // ------------------------------------------------------------ live
-  liveNow: { label: "On site now", what: "Visits with activity in the last 5 minutes.", how: "Visits whose last event was under 5 minutes ago, bots left out.", from: "From our tracking, right now. Refreshes every 15 seconds." },
-  liveCart: { label: "With items in cart", what: "People on the site now who added to cart and haven't bought.", how: "Live visits that added to cart and have no order yet." },
-  liveCheckout: { label: "In checkout", what: "People on the site now who started checkout and haven't bought.", how: "Live visits that started checkout and have no order yet." },
-  liveOrders: { label: "Orders in the last hour", what: "Orders placed in the last 60 minutes, on every sales channel.", how: "Count of orders; below it, their total sales (incl. shipping and tax).", from: "From Shopify, as orders arrive." },
+  liveNow: { label: "On site now", what: "People with activity on the site in the last 5 minutes (or 30, if you switch the window).", how: "Visits whose last page view, click or step was inside the window.", from: LIVE },
+  liveBrowsing: { label: "Just looking", what: "People on the site now who haven't opened a product yet.", how: "Live visits that reached the home page, a collection or another page, but no product page.", from: LIVE },
+  liveProduct: { label: "Looking at products", what: "People on the site now who opened a product but haven't added anything to the cart.", how: "Live visits whose furthest step is a product view.", from: LIVE },
+  liveCart: { label: "Have a cart", what: "People on the site now with something in the cart who haven't started checkout.", how: "Live visits whose furthest step is add to cart or viewing the cart, with no order yet.", from: LIVE },
+  liveCheckout: { label: "In checkout", what: "People on the site now who started checkout and haven't bought yet.", how: "Live visits that started checkout and have no order yet. The cart value is what the checkout showed.", from: LIVE },
+  liveBought: { label: "Bought this visit", what: "People still on the site who already placed an order during this visit.", how: "Live visits with an order.", from: LIVE },
+  liveOrders: { label: "Orders today", what: "Orders placed since midnight (store time) on every sales channel, and how that compares with a usual day by this time.", how: "Count of orders, leaving out cancelled, test and $0 orders (such as free replacement drafts); below it, their total sales (incl. shipping and tax). The usual day is the average of the same weekday over the last 4 weeks.", from: "From Shopify, as orders arrive." },
+  livePace: { label: "Today vs a usual day", what: "Running total since midnight compared with a usual day at the same time, and where today is heading.", how: "Usual day = average of the same weekday over the last 4 weeks (visits: every day we have, until there are 2 weeks of visit data). The end-of-day estimate scales today's total by how much of a usual day is normally done by now.", from: "Orders and sales from Shopify (all sales channels); visits from our tracking." },
+  livePeople: { label: "People on the site", what: "Everyone on the site in the window, newest activity first. Click a person to see what they've done, watch their recording or open their history.", how: "Names are shown for past customers we recognise; everyone else gets a made-up name that stays the same for that browser.", from: LIVE },
+  livePages: { label: "Pages people are on", what: "The page each person on the site has open (their latest page).", how: "Count of live visits by their latest page.", from: LIVE },
+  liveSources: { label: "Where they came from", what: "How the people on the site now got here.", how: "Live visits by the marketing channel of the link they arrived on.", from: LIVE },
+  liveGeo: { label: "Where they are", what: "Country and device of the people on the site now.", how: "Country from the visitor's internet address; device from their browser.", from: LIVE },
+  liveJustBought: { label: "Orders as they come in", what: "Today's orders, newest first, with how the shopper got here when our tracking saw the visit.", how: "Orders placed today on every sales channel ($0 orders left out). Website orders are linked to the visit that placed them.", from: "From Shopify, as orders arrive; visits from our tracking." },
+  liveAttention: { label: "Worth a look", what: "Things happening right now that may need you: people in checkout, people rage-clicking, past customers back on the site.", how: "Counted from the people on the site in the window.", from: LIVE },
 
   // ------------------------------------------------------------ data health
   orderMatch: { label: "Orders matched to a tracked visitor", what: "How many Online Store orders our tracking can tie to a visit. Higher means better attribution.", how: "Online Store orders in the last 7 days with a tracked visitor ÷ all Online Store orders in the last 7 days. Target above 90%." },
