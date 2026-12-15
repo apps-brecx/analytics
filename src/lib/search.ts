@@ -271,7 +271,8 @@ function docHit(d: Doc, p: Parsed): Hit {
       if (d.key.startsWith("sold:")) return { kind: "product", id: d.key, title: d.title, flag: d.flag ?? undefined, href: productHref({ sku: d.extra, title: d.title }),
         sub: [d.extra ? `SKU ${d.extra}` : null, `sold on ${plural(n(d.n), "order line")}`, d.at ? `last sold ${dateShort(d.at)}` : null].filter(Boolean).join(" · ") };
       const skus = (d.extra ?? "").split(" ").filter(Boolean);
-      const hit = skus.find((x) => x.toLowerCase() === t) ?? skus.find((x) => x.toLowerCase().includes(t)) ?? null;
+      const ws = searchWords(t);
+      const hit = skus.find((x) => x.toLowerCase() === t) ?? skus.find((x) => ws.every((w) => x.toLowerCase().includes(w))) ?? null;
       const bits = [hit ? `SKU ${hit}` : skus.length > 1 ? plural(skus.length, "variant") : skus[0] ? `SKU ${skus[0]}` : d.sub, d.n == null ? null : `${n(d.n).toLocaleString("en-US")} in stock`].filter(Boolean);
       return { kind: "product", id: d.key, title: d.title, sub: bits.join(" · ") || "Product", meta: d.amount == null ? undefined : usd(d.amount), flag: d.flag ?? undefined, href: productHref({ productId: d.key, sku: hit }) };
     }
@@ -297,33 +298,59 @@ function docHit(d: Doc, p: Parsed): Hit {
   }
 }
 
-/** Orders, products, ads, email sends and discount codes in one indexed query: exact keys first, then words that start with the term, then any part. */
-async function findIndexed(p: Parsed, kinds: Kind[], limit: number): Promise<Map<Kind, { hits: Hit[]; total: number }>> {
-  const out = new Map<Kind, { hits: Hit[]; total: number }>();
+/** Orders, products, ads, email sends, discount codes and customers in one indexed query.
+ *  Several words match in any order ("custom pack" finds SKU sy-reg-custom-3-pack). Each row gets a score:
+ *  4 exact key (order number, SKU, email), 3 the title starts with the term or has it at a word start,
+ *  2 every word is in the title, 1 the term starts a word elsewhere (an email, a tag), 0 it is inside a word. */
+async function findIndexed(p: Parsed, kinds: Kind[], limit: number): Promise<Map<Kind, { hits: Hit[]; total: number; best: number }>> {
+  const out = new Map<Kind, { hits: Hit[]; total: number; best: number }>();
   if (!kinds.length) return out;
   // A full email matches its fingerprint (rows from before emails were kept) or the email itself; anything else matches keys and words.
   const w = p.term.toLowerCase();
   const t = p.email ? emailFingerprint(p.email) : w;
-  const esc = w.replace(/[\\%_]/g, (c) => `\\${c}`);
-  const like = `%${esc}%`, start = `${esc}%`, word = `% ${esc}%`;
-  const text = Prisma.sql`OR d.keys @> ARRAY[${w}]::text[] OR d.words LIKE ${like}`;
-  const match = Prisma.sql`(d.keys @> ARRAY[${t}]::text[] ${text})`;
+  const esc = (x: string) => x.replace(/[\\%_]/g, (c) => `\\${c}`);
+  const e = esc(w);
+  const start = `${e}%`, word = `% ${e}%`, part = `%-${e}%`;
+  const terms = searchWords(w);
+  const everyWord = Prisma.join(terms.map((x) => Prisma.sql`d.words LIKE ${`%${esc(x)}%`}`), " AND ");
+  const everyInTitle = Prisma.join(terms.map((x) => Prisma.sql`lower(d.title) LIKE ${`%${esc(x)}%`}`), " AND ");
+  const exact = Prisma.sql`(d.keys @> ARRAY[${t}]::text[] OR d.keys @> ARRAY[${w}]::text[])`;
+  const match = Prisma.sql`(${exact} OR (${everyWord}))`;
+  const score = Prisma.sql`CASE WHEN ${exact} THEN 4
+    WHEN lower(d.title) LIKE ${start} OR lower(d.title) LIKE ${word} THEN 3
+    WHEN ${everyInTitle} THEN 2
+    WHEN d.words LIKE ${start} OR d.words LIKE ${word} OR d.words LIKE ${part} THEN 1 ELSE 0 END`;
   // Per kind: the best few by a top-N sort, and a count that stops at COUNT_CAP, so a term that matches
   // most rows (two letters, "gmail") costs about the same as a precise one.
-  const rows = await prisma.$queryRaw<Doc[]>`
+  const rows = await prisma.$queryRaw<(Doc & { score: number })[]>`
     SELECT x.*, c.total FROM unnest(ARRAY[${Prisma.join(kinds)}]::text[]) k(kind)
     CROSS JOIN LATERAL (
-      SELECT d.kind, d.key, d.title, d.sub, d.extra, d.flag, d.at, d.amount, d.n
+      SELECT d.kind, d.key, d.title, d.sub, d.extra, d.flag, d.at, d.amount, d.n, ${score} AS score
         FROM "SearchDoc" d WHERE d.kind = k.kind AND ${match}
-       ORDER BY (d.keys @> ARRAY[${t}]::text[] OR d.keys @> ARRAY[${w}]::text[]) DESC, (d.words LIKE ${start} OR d.words LIKE ${word}) DESC, d.sort DESC, d.title
+       ORDER BY score DESC, d.sort DESC NULLS LAST, d.title
        LIMIT ${limit}) x
     CROSS JOIN LATERAL (SELECT COUNT(*)::int total FROM (SELECT 1 FROM "SearchDoc" d WHERE d.kind = k.kind AND ${match} LIMIT ${COUNT_CAP}) z) c`;
   for (const r of rows) {
-    const g = out.get(r.kind) ?? { hits: [], total: Number(r.total) };
+    const g = out.get(r.kind) ?? { hits: [], total: Number(r.total), best: Number(r.score) };
     g.hits.push(docHit(r, p));
     out.set(r.kind, g);
   }
   return out;
+}
+
+/** The separate words of a search, at most six. */
+export function searchWords(term: string): string[] {
+  const ws = term.toLowerCase().split(" ").filter(Boolean);
+  return (ws.length ? ws : [term.toLowerCase()]).slice(0, 6);
+}
+
+/** How well a result from one of the direct lookups matches, on the same scale as the index score. */
+export function titleScore(title: string, term: string): number {
+  const s = title.toLowerCase(), t = term.toLowerCase();
+  if (s === t) return 4;
+  if (s.startsWith(t) || s.includes(` ${t}`)) return 3;
+  if (searchWords(t).every((x) => s.includes(x))) return 2;
+  return 1;
 }
 
 let ready: { v: Kind[]; at: number } = { v: [], at: 0 };
@@ -357,11 +384,17 @@ export async function search(input: string | null | undefined, opts: { owner: bo
   const canIndex = await indexedKinds();
   const fromIndex = kinds.filter((k) => canIndex.includes(k));
   const [indexed, direct] = await Promise.all([
-    findIndexed(p, fromIndex, limit).catch(() => new Map<Kind, { hits: Hit[]; total: number }>()),
+    findIndexed(p, fromIndex, limit).catch(() => new Map<Kind, { hits: Hit[]; total: number; best: number }>()),
     Promise.all(kinds.filter((k) => !fromIndex.includes(k)).map(async (k) => [k, await FINDERS[k](p, limit, Boolean(opts.deep)).catch(() => ({ hits: [] as Hit[], total: 0 }))] as const)),
   ]);
-  const byKind = new Map([...indexed, ...direct]);
+  const byKind = new Map<Kind, { hits: Hit[]; total: number; best?: number }>([...indexed, ...direct]);
   const found = kinds.map((k) => byKind.get(k) ?? { hits: [] as Hit[], total: 0 });
-  const groups = kinds.map((k, i) => ({ kind: k, label: GROUP_LABEL[k], hits: found[i].hits, total: Math.max(found[i].total, found[i].hits.length) })).filter((g) => g.hits.length);
+  // The group with the closest match comes first ("custom" puts the Custom Pouch product above shoppers whose
+  // email holds "custom"); equal matches keep the usual order: customers, orders, products, ads, ...
+  const best = (f: { hits: Hit[]; best?: number }) => f.best ?? Math.max(0, ...f.hits.map((h) => titleScore(h.title, p.term)));
+  const groups = kinds.map((k, i) => ({ kind: k, label: GROUP_LABEL[k], hits: found[i].hits, total: Math.max(found[i].total, found[i].hits.length), rank: best(found[i]), i }))
+    .filter((g) => g.hits.length)
+    .sort((a, b) => b.rank - a.rank || a.i - b.i)
+    .map(({ kind, label, hits, total }) => ({ kind, label, hits, total }));
   return { q: p.raw, groups, locked: !opts.owner, count: groups.reduce((a, g) => a + g.total, 0) };
 }
