@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { AddToList } from "@/components/lists/AddToList";
+import { SelectAll, SelectBox } from "@/components/lists/SelectBox";
 import { channelHref } from "@/lib/marketing-links";
 import { notFound } from "next/navigation";
 import { Shell } from "@/components/Shell";
@@ -52,6 +54,7 @@ export default async function CustomerPage({ params, searchParams }: { params: {
         <Tag>{t.orders > 1 ? "Repeat customer" : t.orders === 1 ? "One order" : "No orders"}</Tag>
         {d.place && <Tag>{d.place}</Tag>}
         {c.tags.map((g) => <Tag key={g}>{g}</Tag>)}
+        <span className="ml-auto"><AddToList kind="customer" id={c.id} small /></span>
       </div>
 
       <section className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
@@ -68,10 +71,11 @@ export default async function CustomerPage({ params, searchParams }: { params: {
           <section className="card overflow-x-auto p-4">
             <h2 className="section mb-2">Orders</h2>
             <table className="data">
-              <thead><tr><th>Order</th><th>Date</th><th>Sales channel</th><th className="num">Items</th><th className="num">Net sales</th><th className="num">Order profit (before ads)</th><th>Code</th></tr></thead>
+              <thead><tr><th className="sel-cell"><SelectAll kind="order" ids={orders.map((o) => o.id)} label="Tick every order shown" /></th><th>Order</th><th>Date</th><th>Sales channel</th><th className="num">Items</th><th className="num">Net sales</th><th className="num">Order profit (before ads)</th><th>Code</th></tr></thead>
               <tbody>
                 {orders.map((o) => (
                   <tr key={o.id}>
+                    <td className="sel-cell"><SelectBox kind="order" id={o.id} label={`Tick order ${o.name}`} /></td>
                     <td><Link className="rec-link" href={orderHref(o.id)}>{o.name}</Link>{o.cancelledAt && <span className="muted ml-2 text-xs">cancelled</span>}{Number(o.returns) > 0 && <span className="muted ml-2 text-xs">refunded {usd(o.returns)}</span>}</td>
                     <td>{dateShort(o.processedAt)}</td>
                     <td>{o.channelName}</td>

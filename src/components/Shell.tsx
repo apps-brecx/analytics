@@ -11,18 +11,20 @@ import { UserMenu } from "./shell/UserMenu";
 import { currentUser, signinRequired } from "@/lib/users";
 import { redirect } from "next/navigation";
 import { GlobalSearch } from "./search/GlobalSearch";
+import { SelectionBar } from "./lists/SelectionBar";
 import { freshness } from "@/lib/live/freshness";
 import { ORDER_MAP_VERSION } from "@/lib/integrations/shopify";
 
 /** One menu section: a main page, its icon, and the pages listed under it while you are in that section. */
-export type NavSection = { href: string; label: string; icon: string; subs?: [href: string, label: string][] };
-/** The side menu: five sections everyone uses, then a smaller Setup group for whoever runs the data. Every page keeps its own address. */
+export type NavSection = { href: string; label: string; icon: string; subs?: [href: string, label: string][]; /** On phones, listed under More instead of the bottom bar. */ phoneMore?: boolean };
+/** The side menu: the sections everyone uses (Lists last), then a smaller Setup group for whoever runs the data. Every page keeps its own address. */
 export const NAV_MAIN: NavSection[] = [
   { href: "/", label: "Home", icon: "summary", subs: [["/", "Overview"], ["/live", "Live now"], ["/insights", "Alerts"]] },
   { href: "/marketing", label: "Marketing", icon: "channels", subs: [["/marketing", "Channels"], ["/creative", "Ads"], ["/email", "Email & SMS"], ["/journeys", "Customer paths"], ["/attribution", "Who gets credit"]] },
   { href: "/products", label: "Products", icon: "products" },
   { href: "/customers", label: "Customers", icon: "customers", subs: [["/customers", "Overview"], ["/customers/ltv", "Lifetime value"], ["/customers/reorder", "Due to reorder"]] },
   { href: "/site", label: "Website", icon: "site", subs: [["/site", "Overview"], ["/site/sessions", "Recordings"], ["/site/visitors", "Visitors"], ["/site/heatmaps", "Heat maps"], ["/site/friction", "Problems"], ["/funnel", "Funnel details"]] },
+  { href: "/lists", label: "Lists", icon: "lists", phoneMore: true },
 ];
 export const NAV_SETUP: NavSection[] = [
   { href: "/costs", label: "Costs", icon: "costs" },
@@ -77,6 +79,7 @@ export async function Shell({ path, sp, children }: { path: string; sp: SP; chil
         {AUTO_REFRESH.has(path) && <AutoRefresh seconds={60} />}
         <main className="space-y-4 px-4 py-4 sm:px-6"><PhoneSubs main={NAV_MAIN} setup={NAV_SETUP} on={on} />{children}</main>
         <PhoneNav main={NAV_MAIN} setup={NAV_SETUP} on={on} />
+        <SelectionBar />
       </div>
     </div>
   );

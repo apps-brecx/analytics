@@ -30,6 +30,32 @@ model TeamMember {
   signOutAt  DateTime? // "Sign out everywhere": sessions made before this stop working
 }
 
+// Saved lists: a person's named group of orders, customers, products, ads, visitors or recordings.
+// A list holds one kind of record. It belongs to whoever made it (signed-in person id, else this browser's id,
+// see lib/viewer.ts) and only they see it until they press Share, which shows it to everyone who can open the dashboard.
+model SavedList {
+  id        String          @id @default(cuid())
+  ownerId   String
+  ownerName String?
+  name      String
+  kind      String          // order | customer | product | ad | visitor | session
+  shared    Boolean         @default(false)
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+  items     SavedListItem[]
+
+  @@index([ownerId])
+}
+
+model SavedListItem {
+  listId  String
+  list    SavedList @relation(fields: [listId], references: [id], onDelete: Cascade)
+  refId   String    // the record's id: Order.id, Customer.id, Product.id, AdEntity.id, Visitor.id, WebSession.id
+  addedAt DateTime  @default(now())
+
+  @@id([listId, refId])
+}
+
 model SyncStatus {
   source    String   @id // shopify-orders | inventory-hub | meta | google | tiktok | klaviyo | ...
   ranAt     DateTime?
