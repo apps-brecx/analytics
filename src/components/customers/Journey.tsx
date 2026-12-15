@@ -7,7 +7,7 @@ import { Chip, DeviceIcon } from "@/components/site/Bits";
 import { OUTCOME, dur, outcomeOf, visitorName } from "@/lib/site/common";
 import { Tag } from "@/components/search/Bits";
 
-export const JOURNEY_SHOW = { all: "Everything", orders: "Orders", ads: "Ad clicks", email: "Email clicks", visits: "All visits" } as const;
+export const JOURNEY_SHOW = { all: "Everything", orders: "Orders", ads: "Ad clicks", email: "Email clicks", visits: "All visits", recorded: "Recordings" } as const;
 export type JourneyShow = keyof typeof JOURNEY_SHOW;
 
 const usd = (v: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(v);
@@ -27,6 +27,7 @@ export function keepItem(i: JourneyItem, show: JourneyShow) {
   if (show === "all") return true;
   if (show === "orders") return i.kind === "order" || i.kind === "refund";
   if (show === "visits") return i.kind === "visit" || i.kind === "shopify_visit";
+  if (show === "recorded") return i.kind === "visit" && Boolean(i.session.recorded);
   const ch = i.kind === "visit" ? i.session.channel : i.kind === "shopify_visit" ? i.channel : "";
   if (show === "ads") return ch.endsWith("_paid");
   return ch === "email" || ch === "sms";

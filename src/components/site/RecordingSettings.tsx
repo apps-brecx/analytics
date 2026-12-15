@@ -14,7 +14,7 @@ export async function RecordingSettings() {
     <section className="card flex flex-wrap items-center gap-x-6 gap-y-3 p-4 text-sm">
       <div>
         <div className="font-medium">{cfg.enabled ? "● Recording every visitor who scrolls or taps" : "■ Recording is paused"}</div>
-        <div className="muted text-xs">{st.sessions.toLocaleString()} recorded visits stored · kept {cfg.retentionDays} days · account and checkout pages never recorded</div>
+        <div className="muted text-xs">{st.sessions.toLocaleString()} recorded visits stored · kept {cfg.retentionDays} days · card numbers and passwords hidden</div>
       </div>
       <div className="min-w-[14rem] flex-1">
         <div className="h-2 rounded bg-[var(--grid)]"><div className="h-2 rounded" style={{ width: `${Math.max(0.5, Math.min(1, used) * 100)}%`, background: used > 0.9 ? "var(--st-warn)" : "var(--series-1)" }} /></div>

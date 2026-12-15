@@ -29,6 +29,27 @@ const RAMP = (() => {
 })();
 const reachColor = (v: number) => { const i = Math.round(Math.max(0, Math.min(1, v)) * 255) * 3; return `rgba(${RAMP[i]},${RAMP[i + 1]},${RAMP[i + 2]},0.34)`; };
 
+/**
+ * Make the saved copy look like the finished page: end every entrance animation at once, show sections a theme
+ * reveals on scroll (they stay hidden in a copy, since its scripts don't run), bring back a header that hid itself
+ * on scroll, and load images that a lazy-loader script would have filled in.
+ */
+const SETTLE_CSS = `
+*,*::before,*::after{animation-delay:0s!important;animation-duration:0s!important;transition:none!important}
+.scroll-trigger,.scroll-trigger--offscreen,[data-aos],.aos-init,.aos-animate,.wow,.reveal-on-scroll,[data-animate],[class*="animate--"]{opacity:1!important;transform:none!important;visibility:visible!important}
+.shopify-section-header-hidden,.header--hidden,.header-hidden{transform:none!important;top:0!important}
+img.lazyload,img.lazyloading,img[data-src]{opacity:1!important}
+.replayer-mouse,.replayer-mouse-tail{display:none!important}`;
+function settle(doc: Document | null | undefined) {
+  if (!doc?.head) return;
+  const st = doc.createElement("style");
+  st.textContent = SETTLE_CSS;
+  doc.head.appendChild(st);
+  doc.querySelectorAll<HTMLImageElement>("img[data-src]:not([src]),img[data-src][src^='data:']").forEach((im) => { im.src = im.getAttribute("data-src") ?? ""; });
+  doc.querySelectorAll<HTMLImageElement>("img[data-srcset]:not([srcset])").forEach((im) => { im.srcset = im.getAttribute("data-srcset") ?? ""; });
+  doc.querySelectorAll<HTMLImageElement>("img[loading='lazy']").forEach((im) => { im.loading = "eager"; });
+}
+
 /** Clicks (or scroll reach) drawn over a saved copy of the real page. Scroll the frame like the page itself. */
 export function HeatmapView({ path, device, mode, from, to }: { path: string; device: "desktop" | "mobile"; mode: HeatMode; from: string; to: string }) {
   const outer = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null), layer = useRef<HTMLDivElement>(null);
@@ -78,10 +99,15 @@ export function HeatmapView({ path, device, mode, from, to }: { path: string; de
             w = snap.vw || w; vh = Math.min(snap.vh || vh, 1100);
             const { Replayer } = await import("@rrweb/replay");
             if (dead) return;
-            const rep = new Replayer(ev as never, { root: stageEl, mouseTail: false, showWarning: false, skipInactive: false, triggerFocus: false } as never) as unknown as Rep;
+            // pauseAnimation off: rrweb freezes CSS animations while paused, and the theme's fade/slide-in
+            // sections start at opacity 0.01, so a paused copy showed most of the page blank.
+            const rep = new Replayer(ev as never, { root: stageEl, mouseTail: false, showWarning: false, skipInactive: false, triggerFocus: false, pauseAnimation: false } as never) as unknown as Rep;
             replayer = rep;
-            rep.pause(ev[ev.length - 1].timestamp - ev[0].timestamp);
+            // The page right after it was copied, before the visitor opened drawers or pop-ups.
+            const full = ev.find((e) => e.type === 2)!;
+            rep.pause(Math.min(ev[ev.length - 1].timestamp, full.timestamp + 2000) - ev[0].timestamp);
             const iframe = rep.iframe;
+            settle(iframe.contentDocument);
             frame.current = iframe;
             iframe.setAttribute("width", String(w)); iframe.setAttribute("height", String(vh));
             iframe.style.width = `${w}px`; iframe.style.height = `${vh}px`;

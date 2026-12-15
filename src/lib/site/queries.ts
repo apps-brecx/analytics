@@ -134,7 +134,35 @@ export type SessionRow = {
   id: string; visitorId: string; startedAt: Date; endedAt: Date; landingPage: string | null; exitPath: string | null; channel: string; campaign: string | null;
   device: string | null; browser: string | null; os: string | null; country: string | null; pageviews: number; engagedMs: number; maxStep: number; orderId: string | null;
   revenue: number | null; rageClicks: number; deadClicks: number; errors: number; recorded: boolean; replayBytes: number;
+  /** Who it was, when we know: the customer on the visit's order, else the customer our tracking linked this browser to. */
+  customerId?: string | null; who?: string | null; known?: boolean;
 };
+
+// Who a visit belongs to. In order: the customer on the order this visit placed, then the customer our own
+// tracking linked the browser to (person id or email fingerprint), then the customer on any order placed from this browser.
+const WHO_JOIN = Prisma.sql`
+  LEFT JOIN "Visitor" wv ON wv.id = s."visitorId"
+  LEFT JOIN "Person" wp ON wp.id = wv."personId"
+  LEFT JOIN LATERAL (
+    SELECT c.id, c."firstName", c."lastName", c.email FROM (
+      SELECT o."customerId" cid, 1 pr FROM "Order" o WHERE o.id = s."orderId"
+      UNION ALL SELECT wp."customerId", 2 WHERE wp."customerId" IS NOT NULL
+      UNION ALL SELECT c2.id, 3 FROM "Customer" c2 WHERE wp."emailHash" IS NOT NULL AND c2."emailHash" = wp."emailHash"
+      UNION ALL SELECT o2."customerId", 4 FROM "Order" o2 WHERE o2."visitorId" = s."visitorId"
+    ) k JOIN "Customer" c ON c.id = k.cid ORDER BY k.pr, c."ordersCount" DESC LIMIT 1) wc ON true`;
+const WHO_COLS = Prisma.sql`wc.id "customerId", NULLIF(TRIM(CONCAT_WS(' ', wc."firstName", wc."lastName")), '') "whoName", wc.email "whoEmail", (wp."emailHash" IS NOT NULL OR wc.id IS NOT NULL) known`;
+export type Who = { customerId: string | null; who: string | null; known: boolean };
+/** Who each visit was, by visit id (only visits we know something about are in the map). */
+export async function sessionWho(ids: string[]) {
+  const out = new Map<string, Who>();
+  if (!ids.length) return out;
+  const rows = await timedSql<Row>`SELECT s.id, ${WHO_COLS} FROM "WebSession" s ${WHO_JOIN} WHERE s.id IN (${Prisma.join(ids)})`;
+  for (const r of rows) {
+    if (!r.known && !r.customerId) continue;
+    out.set(String(r.id), { customerId: (r.customerId as string | null) ?? null, who: (r.whoName as string | null) || (r.whoEmail as string | null) || null, known: Boolean(r.known) });
+  }
+  return out;
+}
 export const STRIP_TYPES = ["page_view", "click", "add_to_cart", "rage_click", "dead_click", "search_submitted", "checkout_started", "checkout_completed", "remove_from_cart"];
 
 function sessionWhere(f: SessionFilter) {
@@ -181,7 +209,8 @@ export async function sessionList(f: SessionFilter) {
         FROM "WebSession" s LEFT JOIN "Replay" r ON r."sessionId" = s.id WHERE ${where} ORDER BY ${order} LIMIT ${f.limit ?? 40} OFFSET ${f.offset ?? 0}`,
     timedSql<Row>`SELECT COUNT(*)::int n, COUNT(r."sessionId")::int recorded FROM "WebSession" s LEFT JOIN "Replay" r ON r."sessionId" = s.id WHERE ${where}`,
   ]);
-  const sessions = rows.map((r) => ({ ...r, revenue: r.revenue == null ? null : n(r.revenue), replayBytes: n(r.replayBytes), recorded: Boolean(r.recorded) })) as unknown as SessionRow[];
+  const who = await sessionWho(rows.map((r) => String(r.id)));
+  const sessions = rows.map((r) => ({ ...r, ...who.get(String(r.id)), revenue: r.revenue == null ? null : n(r.revenue), replayBytes: n(r.replayBytes), recorded: Boolean(r.recorded) })) as unknown as SessionRow[];
   const [strips, marks] = await Promise.all([sessionStrips(sessions.map((s) => s.id)), sessionMarks(sessions.filter((s) => s.recorded).map((s) => s.id))]);
   return { sessions, strips, marks, total: n(c.n), recorded: n(c.recorded) };
 }
@@ -199,9 +228,32 @@ export async function sessionDetail(id: string) {
   const [s] = await timedSql<Row>`SELECT s.*, (r."sessionId" IS NOT NULL) recorded, COALESCE(r.bytes, 0) "replayBytes", r."startedAt" "replayStart" FROM "WebSession" s LEFT JOIN "Replay" r ON r."sessionId" = s.id WHERE s.id = ${id}`;
   if (!s) return null;
   const events = await prisma.event.findMany({ where: { sessionId: id, type: { notIn: ["scroll", "web_vitals", "engaged", "identify", "session_start"] } }, orderBy: [{ ts: "asc" }, { id: "asc" }], take: 3000, select: { ts: true, type: true, path: true, props: true } });
-  const order = s.orderId ? await prisma.order.findUnique({ where: { id: String(s.orderId) }, select: { name: true, netSales: true } }) : null;
-  return { session: { ...s, revenue: s.revenue == null ? null : n(s.revenue), recorded: Boolean(s.recorded), replayBytes: n(s.replayBytes) } as unknown as SessionRow & { replayStart: Date | null }, events, order };
+  const [order, who] = await Promise.all([
+    s.orderId ? prisma.order.findUnique({ where: { id: String(s.orderId) }, select: { id: true, name: true, netSales: true, totalSales: true, processedAt: true, customerOrderIndex: true, units: true, discountCodes: true, lines: { select: { title: true, quantity: true }, take: 12 } } }) : null,
+    whoDetail(String(s.visitorId), id),
+  ]);
+  return { session: { ...s, ...who.short, revenue: s.revenue == null ? null : n(s.revenue), recorded: Boolean(s.recorded), replayBytes: n(s.replayBytes) } as unknown as SessionRow & { replayStart: Date | null }, events, order, who };
 }
+
+/** Everything we know about who a browser belongs to, for the top of a recording or a visitor page. */
+export async function whoDetail(visitorId: string, sessionId?: string) {
+  const [short, visitor] = await Promise.all([
+    sessionId ? sessionWho([sessionId]).then((m) => m.get(sessionId) ?? null)
+      : timedSql<Row>`SELECT s.id FROM "WebSession" s WHERE s."visitorId" = ${visitorId} ORDER BY s."orderId" IS NULL, s."startedAt" DESC LIMIT 1`.then(async ([r]) => (r ? (await sessionWho([String(r.id)])).get(String(r.id)) ?? null : null)),
+    prisma.visitor.findUnique({ where: { id: visitorId }, select: { personId: true, person: { select: { emailHash: true, createdAt: true } } } }),
+  ]);
+  const [customer, browsers] = await Promise.all([
+    short?.customerId ? prisma.customer.findUnique({ where: { id: short.customerId }, select: { id: true, firstName: true, lastName: true, email: true, phone: true, ordersCount: true, totalSpent: true, firstOrderAt: true, lastOrderAt: true, province: true, country: true } }) : null,
+    visitor?.personId ? prisma.visitor.count({ where: { personId: visitor.personId } }) : 1,
+  ]);
+  return {
+    short: short ?? { customerId: null, who: null, known: false },
+    customer: customer ? { ...customer, name: [customer.firstName, customer.lastName].filter(Boolean).join(" ").trim() || null, totalSpent: n(customer.totalSpent) } : null,
+    /** Our tracking knows their email (typed on the site, or from an email link) even if they never ordered. */
+    knownEmail: Boolean(visitor?.person?.emailHash), knownSince: visitor?.person?.createdAt ?? null, browsers,
+  };
+}
+export type WhoDetail = Awaited<ReturnType<typeof whoDetail>>;
 
 // ---------------------------------------------------------------- visitors
 export async function visitorList(range: Range, device: Device, show: string | null, limit = 50, offset = 0) {
@@ -261,7 +313,8 @@ export async function visitorDetail(id: string) {
   const all = await prisma.webSession.findMany({ where: { visitorId: id }, select: { orderId: true } });
   const orderIds = all.map((s) => s.orderId).filter(Boolean) as string[];
   const orders = await prisma.order.findMany({ where: { OR: [{ visitorId: id }, ...(orderIds.length ? [{ id: { in: orderIds } }] : [])] }, select: { id: true, name: true, processedAt: true, netSales: true }, orderBy: { processedAt: "desc" }, take: 20 });
-  return { visitor: v, sessions, strips, marks, orders };
+  const who = await whoDetail(id);
+  return { visitor: v, sessions, strips, marks, orders, who };
 }
 
 // ---------------------------------------------------------------- heat maps

@@ -341,8 +341,8 @@
   window.addEventListener("unhandledrejection", function (e) { onErr(e.reason && e.reason.message || e.reason, "promise"); });
 
   // ---- session recording: loaded separately so the page is never slowed down. The server
-  // decides whether recording is on; account and checkout pages are never recorded.
-  if (!/^\/(account|challenge|checkouts?|orders|tools|\d+\/(checkouts|orders))(\/|$)/i.test(path) && window.MutationObserver && window.fetch) {
+  // decides whether recording is on. Checkout is Shopify's own page and can't be recorded.
+  if (!/^\/(challenge|checkouts?|orders|tools|\d+\/(checkouts|orders))(\/|$)/i.test(path) && window.MutationObserver && window.fetch) {
     var recStarted = false;
     var startRec = function () {
       if (recStarted) return; recStarted = true;
