@@ -35,35 +35,37 @@ export function ListPicker({ kind, ids, onAdded }: { kind: ListKind; ids: string
     setBusy(false);
   }
 
+  // Laid out like the site's other menus (Sales channels, account): a small grey heading, rows that tint on hover,
+  // and a name box with the blue button at the bottom.
   if (done) {
     return (
-      <div className="w-72 max-w-full p-3 text-sm" role="status">
-        <div className="font-medium">{done.added ? `Added ${done.added.toLocaleString()} to “${done.name}”` : `Already on “${done.name}”`}</div>
+      <div role="status">
+        <div className="text-sm font-medium">{done.added ? `Added ${done.added.toLocaleString()} to “${done.name}”` : `Already on “${done.name}”`}</div>
         <div className="muted mt-0.5 text-xs">The list now has {done.total.toLocaleString()} {done.total === 1 ? k.one : k.many}.</div>
-        <Link href={`/lists/${done.listId}`} className="btn btn-sm mt-2">Open the list</Link>
+        <div className="mt-3 flex justify-end"><Link href={`/lists/${done.listId}`} className="btn btn-primary">Open the list</Link></div>
       </div>
     );
   }
   const n = ids.length;
   return (
-    <div className="w-72 max-w-full">
-      <div className="muted px-3 pb-1 pt-2.5 text-xs font-semibold">Add {n === 1 ? `this ${k.one}` : `${n.toLocaleString()} ${k.many}`} to</div>
-      <div className="ui-list" role="list">
-        {lists === null && !err && <div className="muted px-2 py-1.5 text-sm">Loading your lists…</div>}
+    <div>
+      <div className="mb-2 text-xs"><span className="muted">Add {n === 1 ? `this ${k.one}` : `${n.toLocaleString()} ${k.many}`} to a list</span></div>
+      <div className="max-h-72 space-y-0.5 overflow-auto">
+        {lists === null && !err && <p className="muted py-1 text-sm">Loading your lists…</p>}
         {lists?.map((l) => (
-          <button key={l.id} type="button" className="ui-option" disabled={busy} onClick={() => add({ listId: l.id })}>
-            <span className="min-w-0 flex-1"><span className="ui-option-label">{l.name}</span>{l.shared && <span className="ui-option-hint">Shared with the team</span>}</span>
-            <span className="muted text-xs tabular-nums">{l.count.toLocaleString()}</span>
+          <button key={l.id} type="button" disabled={busy} onClick={() => add({ listId: l.id })}
+            className="flex w-full items-center justify-between gap-2 rounded-md px-1.5 py-1.5 text-left text-sm hover:bg-[var(--surface-2)] disabled:opacity-60">
+            <span className="min-w-0 truncate">{l.name}{l.shared && <span className="muted text-xs"> · shared</span>}</span>
+            <span className="muted shrink-0 text-xs tabular-nums">{l.count.toLocaleString()} {l.count === 1 ? k.one : k.many}</span>
           </button>
         ))}
-        {lists && !lists.length && <div className="muted px-2 py-1 text-xs">You have no {k.one} lists yet. Name one below.</div>}
+        {lists && !lists.length && <p className="muted py-1 text-sm">No {k.one} lists yet. Name your first one below.</p>}
       </div>
-      <form className="flex gap-1.5 border-t border-[var(--border)] p-2" onSubmit={(e) => { e.preventDefault(); if (name.trim()) add({ newName: name }); }}>
-        <label className="sr-only" htmlFor={`new-list-${kind}`}>New list name</label>
-        <input ref={input} id={`new-list-${kind}`} className="input min-w-0 flex-1" placeholder="Name a new list" title={`For example “${EXAMPLE[kind]}”`} value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
-        <button type="submit" className="btn btn-primary btn-sm" disabled={busy || !name.trim()}>Create</button>
+      <form className="mt-3 flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (name.trim()) add({ newName: name }); }}>
+        <input ref={input} className="input min-w-0 flex-1" placeholder="New list name" aria-label="New list name" title={`For example “${EXAMPLE[kind]}”`} value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
+        <button type="submit" className="btn btn-primary" disabled={busy || !name.trim()}>{busy ? "Adding…" : "Create"}</button>
       </form>
-      {err && <div className="px-3 pb-2 text-xs text-[var(--bad-text)]" role="alert">{err}</div>}
+      {err && <p className="mt-2 text-xs text-[var(--bad-text)]" role="alert">{err}</p>}
     </div>
   );
 }

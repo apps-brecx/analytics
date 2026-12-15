@@ -18,13 +18,13 @@ export function SelectionBar() {
   const k = KIND[cur.kind], n = cur.ids.length;
   return (
     <div className="sel-bar" role="region" aria-label="Ticked rows">
-      <span className="font-semibold tabular-nums">{n.toLocaleString()}<span className="hidden sm:inline"> {n === 1 ? k.one : k.many}</span> {open && !s.ids.length ? "added" : "ticked"}</span>
+      <span className="font-semibold tabular-nums">{n.toLocaleString()}<span className="hidden sm:inline"> {n === 1 ? k.one : k.many}</span> {open && !s.ids.length ? "added" : "selected"}</span>
       <button ref={btn} type="button" className="btn btn-primary" aria-expanded={!!open} aria-haspopup="dialog" onClick={() => setOpen((o) => (o ? null : cur))}>
         <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden><path d="M8 3v10M3 8h10" /></svg>
         Add to list
       </button>
-      <button type="button" className="sel-bar-clear" onClick={() => { setOpen(null); clearSelection(); }}>Clear</button>
-      <Popover open={!!open} onClose={() => setOpen(null)} anchor={btn} label="Add to list" className="ui-list-pop lists-pop">
+      <button type="button" className="btn" onClick={() => { setOpen(null); clearSelection(); }}>Clear</button>
+      <Popover open={!!open} onClose={() => setOpen(null)} anchor={btn} label="Add to list" className="ui-menu-pop lists-pop">
         {open && <ListPicker kind={open.kind} ids={open.ids} onAdded={() => clearSelection()} />}
       </Popover>
     </div>
