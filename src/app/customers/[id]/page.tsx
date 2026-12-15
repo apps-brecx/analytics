@@ -95,6 +95,7 @@ export default async function CustomerPage({ params, searchParams }: { params: {
               <h2 className="section">Journey <span className="muted font-normal">· {[
                 plural(d.journey.counts.orders, "order"), plural(d.journey.counts.visits + d.journey.counts.shopifyVisits, "visit"),
                 plural(d.journey.counts.adClicks, "ad click"), plural(d.journey.counts.emailClicks, "email click"),
+                plural(d.journey.items.filter((i) => keepItem(i, "recorded")).length, "recording"),
               ].join(" · ")}</span></h2>
               <Seg label="Show" options={Object.entries(JOURNEY_SHOW) as [string, string][]} on={show} href={(v) => `/customers/${c.id}${qs(f, { show: v === "all" ? null : v })}#journey`} />
             </div>

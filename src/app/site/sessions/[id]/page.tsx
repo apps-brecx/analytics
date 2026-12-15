@@ -13,6 +13,8 @@ import { aiEnabled } from "@/lib/ai";
 import { ownerState } from "@/lib/connect/owner";
 import { getAnalysis } from "@/lib/site/analysis";
 import { FLAG_BY_KEY, sessionMarks } from "@/lib/site/flags";
+import { WhoCard } from "@/components/site/WhoCard";
+import { customerHref } from "@/lib/search";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -68,7 +70,7 @@ export default async function SessionPage({ params, searchParams }: { params: { 
       <SiteTabs f={f} active="/site/sessions" device="all" showDevice={false} />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <Link href={`/site/sessions${qs(f, {})}`} className="muted text-sm hover:underline">← All recordings</Link>
-        <h1 className="page"><Link href={`/site/visitors/${s.visitorId}${qs(f, {})}`} className="hover:underline">{visitorName(s.visitorId)}</Link></h1>
+        <h1 className="page">{d.who.customer ? <Link href={customerHref(d.who.customer.id)} className="hover:underline">{d.who.customer.name || d.who.customer.email || visitorName(s.visitorId)}</Link> : <Link href={`/site/visitors/${s.visitorId}${qs(f, {})}`} className="hover:underline">{visitorName(s.visitorId)}</Link>}</h1>
         <CountryTag c={s.country} />
         <span className="muted inline-flex items-center gap-1 text-sm"><DeviceIcon device={s.device} />{s.browser}{s.os ? ` · ${s.os}` : ""}</span>
         <span className="muted text-sm">{clock(new Date(s.startedAt))} · {dur(s.engagedMs)} active · {s.pageviews} pages</span>
@@ -80,9 +82,10 @@ export default async function SessionPage({ params, searchParams }: { params: { 
           <AddToList kind="session" id={s.id} small />
         </span>
       </div>
+      <WhoCard who={d.who} order={d.order} visitorId={s.visitorId} visitorHref={`/site/visitors/${s.visitorId}${qs(f, {})}`} />
       <VisitBreakdown sessionId={s.id} sessionStart={new Date(s.startedAt).getTime()} initial={initial} reasons={reasons} recorded={s.recorded} canRun={owner.isOwner} enabled={enabled} />
       <ReplayPlayer sessionId={s.id} items={items} sessionStart={new Date(s.startedAt).getTime()} />
-      <p className="muted text-xs">Typed text, emails and long numbers are hidden before they leave the visitor&apos;s browser. Checkout and account pages are never recorded, so a visit that goes to checkout pauses there and shows the checkout steps in the list only.</p>
+      <p className="muted text-xs">Only card numbers and passwords are hidden. Checkout is Shopify&apos;s own page and can&apos;t be recorded, so a visit that goes to checkout pauses there and shows the checkout steps in the list only.</p>
     </Shell>
   );
 }

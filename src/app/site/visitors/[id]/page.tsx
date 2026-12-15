@@ -9,6 +9,7 @@ import { channelLabel } from "@/lib/channels";
 import { getFilters, qs } from "@/lib/filters";
 import { clock, dur, visitorName } from "@/lib/site/common";
 import { visitorDetail } from "@/lib/site/queries";
+import { WhoCard } from "@/components/site/WhoCard";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -17,7 +18,7 @@ export default async function VisitorPage({ params, searchParams }: { params: { 
   const f = await getFilters(searchParams);
   const d = /^[A-Za-z0-9_-]{8,64}$/.test(params.id) ? await visitorDetail(params.id) : null;
   if (!d) notFound();
-  const { visitor: v, sessions, strips, marks, orders } = d;
+  const { visitor: v, sessions, strips, marks, orders, who } = d;
   const last = sessions[0];
   const pages = sessions.reduce((a, s) => a + s.pageviews, 0), time = sessions.reduce((a, s) => a + s.engagedMs, 0);
   const spent = orders.reduce((a, o) => a + Number(o.netSales ?? 0), 0);
@@ -26,10 +27,11 @@ export default async function VisitorPage({ params, searchParams }: { params: { 
       <SiteTabs f={f} active="/site/visitors" device="all" showDevice={false} />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <Link href={`/site/visitors${qs(f, {})}`} className="muted text-sm hover:underline">← All visitors</Link>
-        <h1 className="page">{visitorName(v.id)}</h1>
+        <h1 className="page">{who.customer?.name || who.customer?.email || visitorName(v.id)}</h1>
         {last && <><CountryTag c={last.country} /><span className="muted inline-flex items-center gap-1 text-sm"><DeviceIcon device={last.device} />{last.browser}{last.os ? ` · ${last.os}` : ""}</span></>}
         <span className="ml-auto"><AddToList kind="visitor" id={v.id} small /></span>
       </div>
+      <WhoCard who={who} order={null} visitorId={v.id} visitorHref={`/site/visitors/${v.id}${qs(f, {})}`} />
       <section className="kpis grid-cols-2 lg:grid-cols-5">
         <Tile label="First seen" infoText="When our tracking first saw this browser, and the channel of that first visit." value={clock(v.firstSeen)} sub={v.firstChannel ? `came from ${channelLabel(v.firstChannel)}` : undefined} />
         <Tile label="Visits" infoText="Visits from this browser (the latest 100). A visit ends after 30 minutes without activity." value={String(sessions.length)} sub={`last on ${last ? clock(new Date(last.startedAt)) : "–"}`} />

@@ -139,7 +139,7 @@ export default async function SiteHealth({ searchParams }: { searchParams: SP })
 
       <Note>
         Visits and drop-off go back to Dec 9, 2026, when tracking was installed. Click positions, heat maps and recordings only exist from the moment this update went live on the store, so those views fill in from then.
-        Account and checkout pages are never recorded, and anything a visitor types is hidden before it leaves their browser.
+        Recordings show everything visitors see and type except card numbers and passwords. Checkout is Shopify&apos;s own page and can&apos;t be recorded; its steps show in the list.
       </Note>
     </Shell>
   );

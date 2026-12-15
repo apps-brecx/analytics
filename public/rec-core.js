@@ -1,6 +1,7 @@
 /* Syruvia Analytics session recorder. Served by /rec.js right after rrweb's record build.
-   Typed text is masked in the browser, so it never reaches our server. Account and checkout
-   pages never load this file (see p.js). */
+   Everything shoppers see and type is recorded except card numbers (and passwords), which are
+   starred out in the browser so they never reach our server. Checkout is Shopify's own page and
+   can't load this file. */
 (function () {
   "use strict";
   var sa = window.__sa, lib = window.rrwebRecord, rec = lib && (lib.record || lib);
@@ -10,16 +11,24 @@
   var EP = sa.recUrl || sa.origin + "/api/rec", page = sa.page || 1, seq = 0, buf = [], sent = 0, started = Date.now(), stopFn = null, done = false;
   var MAX_BYTES = 4000000, MAX_MS = 30 * 60000, BEACON_MAX = 60000;
 
-  // Emails and long numbers (phones, cards, order numbers) are starred out wherever they appear in page text.
-  // Elements that show a shopper's name (the theme's account initial, greetings) are starred out completely.
-  var NAMES = ".customer-initial,[class*=customer-name],[class*=customerName],[class*=greeting],[data-sa-mask],.sa-mask";
-  function maskText(t, el) {
-    try { if (el && el.closest && el.closest(NAMES)) return String(t).replace(/\S/g, "*"); } catch (e) {}
-    return mask(t);
+  // Card numbers are the only text hidden: any run of 13-19 digits that passes the card checksum.
+  function luhn(d) {
+    var s = 0, alt = false;
+    for (var i = d.length - 1; i >= 0; i--) { var n = +d.charAt(i); if (alt) { n *= 2; if (n > 9) n -= 9; } s += n; alt = !alt; }
+    return s % 10 === 0;
   }
-  function mask(t) {
-    return String(t).replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, function (m) { return m.replace(/[^@.]/g, "*"); })
-      .replace(/\d[\d\s().-]{6,}\d/g, function (m) { return m.replace(/\d/g, "*"); });
+  function cards(t) {
+    return String(t).replace(/\d(?:[ -]?\d){12,18}/g, function (m) { var d = m.replace(/\D/g, ""); return luhn(d) ? m.replace(/\d/g, "*") : m; });
+  }
+  // Fields that ask for card details or a password are hidden whatever is typed in them.
+  var SECRET = /card|cc-?num|cvv|cvc|csc|security.?code|expir/i;
+  function maskInput(text, el) {
+    try {
+      var ac = (el && el.getAttribute && el.getAttribute("autocomplete")) || "";
+      if (el && (el.type === "password" || el.hasAttribute("data-rr-is-password") || /^cc-/.test(ac) || SECRET.test((el.name || "") + " " + (el.id || "") + " " + (el.getAttribute("placeholder") || ""))))
+        return String(text).replace(/./g, "*");
+    } catch (e) {}
+    return cards(text);
   }
   function url(gz, n, ts) {
     return EP + "?s=" + sa.sid() + "&v=" + sa.vid + "&p=" + page + "&n=" + n + "&gz=" + gz + "&w=" + innerWidth + "&h=" + innerHeight + "&t=" + ts + "&path=" + encodeURIComponent(location.pathname.slice(0, 300));
@@ -61,9 +70,11 @@
           else if (buf.length >= 600) send(false);
         },
         maskAllInputs: false,
-        maskInputOptions: { password: true, email: true, tel: true, text: true, textarea: true, number: true, url: true, date: true, "datetime-local": true, month: true, week: true, time: true, color: true, search: false, range: false, select: false },
+        // every field goes through maskInput, which only hides passwords and card details
+        maskInputOptions: { input: true, textarea: true, password: true },
+        maskInputFn: maskInput,
         maskTextSelector: "*",
-        maskTextFn: maskText,
+        maskTextFn: function (t) { return cards(t); },
         blockSelector: "[data-sa-block],.sa-block",
         slimDOMOptions: "all",
         inlineStylesheet: false,

@@ -24,7 +24,8 @@ function RowBody({ s, strip, href, showVisitor, marks }: { s: Row; strip: StripE
     <Link href={href} className="rowlink min-w-0 flex-1 !border-b-0 py-2.5 pl-2.5 pr-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
         <span className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs ${s.recorded ? "bg-[var(--accent)] text-white" : "border border-[var(--border)] text-[var(--text-secondary)]"}`} title={s.recorded ? "Recording available" : "No recording, steps only"}>{s.recorded ? "▶" : "≡"}</span>
-        {showVisitor && <span className="font-medium">{visitorName(s.visitorId)}</span>}
+        {showVisitor && <span className="font-medium">{s.who ?? visitorName(s.visitorId)}</span>}
+        {showVisitor && !s.who && s.known && <span className="muted text-xs" title="Our tracking knows this shopper's email, but they have not ordered yet">known shopper</span>}
         <CountryTag c={s.country} />
         <span className="inline-flex items-center gap-1 text-[var(--text-secondary)]"><DeviceIcon device={s.device} /><span className="text-xs">{s.browser}{s.os ? ` · ${s.os}` : ""}</span></span>
         <span className="muted text-xs">{clock(new Date(s.startedAt))} · {dur(Math.max(s.engagedMs, 0))} active · {s.pageviews} page{s.pageviews === 1 ? "" : "s"}</span>
