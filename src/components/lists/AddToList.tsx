@@ -17,7 +17,7 @@ export function AddToList({ kind, id, ids, label = "Add to list", small = false,
         <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden><path d="M8 3v10M3 8h10" /></svg>
         {label}
       </button>
-      <Popover open={open} onClose={() => setOpen(false)} anchor={btn} label="Add to list" className="ui-list-pop lists-pop">
+      <Popover open={open} onClose={() => setOpen(false)} anchor={btn} label="Add to list" className="ui-menu-pop lists-pop">
         {open && <ListPicker kind={kind} ids={all} />}
       </Popover>
     </>

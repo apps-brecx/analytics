@@ -4,6 +4,7 @@ import { Shell } from "@/components/Shell";
 import { Crumbs, Locked } from "@/components/search/Bits";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { SubmitButton } from "@/components/SubmitButton";
+import { ListMenu } from "@/components/lists/ListMenu";
 import { deleteList, removeFromList, renameList, setListShared } from "@/app/actions/lists";
 import { ownerState } from "@/lib/connect/owner";
 import { getFilters, qs } from "@/lib/filters";
@@ -67,24 +68,7 @@ export default async function ListPage({ params, searchParams }: { params: { id:
             </form>
           )}
           <a className="btn" href={`/api/lists/${list.id}/csv`} download>Download</a>
-          {list.mine && (
-            <details className="list-more relative">
-              <summary className="btn">Rename or delete</summary>
-              <div className="ui-pop list-more-pop p-3">
-                <form action={renameList} className="flex gap-1.5">
-                  <input type="hidden" name="list" value={list.id} />
-                  <label className="sr-only" htmlFor="list-name">List name</label>
-                  <input id="list-name" name="name" className="input min-w-0 flex-1" defaultValue={list.name} maxLength={80} />
-                  <SubmitButton className="btn btn-sm">Rename</SubmitButton>
-                </form>
-                <form action={deleteList} className="mt-3 border-t border-[var(--border)] pt-3">
-                  <input type="hidden" name="list" value={list.id} />
-                  <p className="muted mb-2 text-xs">Deleting the list does not touch the {k.many} on it.</p>
-                  <SubmitButton className="btn btn-sm text-[var(--bad-text)]">Delete this list</SubmitButton>
-                </form>
-              </div>
-            </details>
-          )}
+          {list.mine && <ListMenu id={list.id} name={list.name} many={k.many} rename={renameList} remove={deleteList} />}
         </div>
       </div>
 
