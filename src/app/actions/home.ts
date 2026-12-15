@@ -44,8 +44,10 @@ export async function resetHomeLayout(): Promise<Result> {
 export async function saveChartLines(blockId: string, metrics: string[] | null): Promise<Result> {
   await requireOwner();
   if (!/^[a-z0-9_-]{1,40}$/i.test(blockId)) return { ok: false, error: "Unknown chart." };
-  const known = new Set(CARDS.map((c) => c.key));
-  const keep = metrics ? [...new Set(metrics)].filter((k) => known.has(k) && isDaily(k)).slice(0, MAX_LINES) : null;
+  // One unit per chart: lines that don't share the first line's unit are dropped.
+  const fmtOf = new Map(CARDS.map((c) => [c.key, c.fmt]));
+  const valid = metrics ? [...new Set(metrics)].filter((k) => fmtOf.has(k) && isDaily(k)) : null;
+  const keep = valid ? valid.filter((k) => fmtOf.get(k) === fmtOf.get(valid[0])).slice(0, MAX_LINES) : null;
   if (metrics && !keep?.length) return { ok: false, error: "Pick at least one line." };
   const me = await ensureViewerId();
   const key = chartLinesKey(me);

@@ -10,8 +10,9 @@ import { SERIES_COLORS } from "./HomeChart";
 type Box = { top: number; left: number; right: number; bottom: number };
 
 /**
- * The "Lines" button on a Home chart: a checklist of what the chart can draw. The main lines are listed first; the
- * rest sit under "More lines" so the list stays short. A ticked line's box takes the colour of its line on the chart.
+ * The "Lines" button on a Home chart: a checklist of what the chart can draw. Only lines in the chart's own unit are
+ * offered (a dollar chart lists dollar lines), so every line on a chart can be read against the same scale. The main
+ * lines come first; the rest sit under "More lines" so the list stays short. A ticked box takes its line's colour.
  */
 export function ChartLines({ selected, byKey, onChange, onReset, canReset }: {
   selected: string[]; byKey: Map<string, CardDef>; onChange: (keys: string[]) => void; onReset: () => void; canReset: boolean;
@@ -19,10 +20,15 @@ export function ChartLines({ selected, byKey, onChange, onReset, canReset }: {
   const uid = useId();
   const btn = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
-  const extra = CHART_MORE.flatMap((g) => g.keys);
+  const unit = byKey.get(selected[0])?.fmt ?? "money";
+  const fits = (k: string) => byKey.get(k)?.fmt === unit;
+  const main = CHART_MAIN.filter(fits);
+  const groups = CHART_MORE.map((g) => ({ ...g, keys: g.keys.filter(fits) })).filter((g) => g.keys.length);
+  const extra = groups.flatMap((g) => g.keys);
   const [more, setMore] = useState(false);
   const [tip, setTip] = useState<{ key: string; at: Box } | null>(null);
-  const showMore = more || selected.some((k) => extra.includes(k));
+  // With few main lines in this unit (a count or % chart), show everything without the extra click.
+  const showMore = more || main.length < 3 || selected.some((k) => extra.includes(k));
   const full = selected.length >= MAX_LINES;
 
   // The explanation shows when pointing with a mouse or moving with the keyboard, not on a tap (it would cover the list).
@@ -62,11 +68,13 @@ export function ChartLines({ selected, byKey, onChange, onReset, canReset }: {
       </button>
       <Popover open={open} onClose={() => { setOpen(false); setTip(null); }} anchor={btn} label="Lines on this chart" role="menu" className="ui-list-pop cl-pop">
         <div className="ui-list" onClick={(e) => e.stopPropagation()}>
-          {CHART_MAIN.map(row)}
-          <button type="button" className="cl-more" aria-expanded={showMore} onClick={() => setMore(!showMore)}>
-            <Chevron open={showMore} /> {showMore ? "Fewer lines" : "More lines"}
-          </button>
-          {showMore && CHART_MORE.map((g) => (
+          {main.map(row)}
+          {main.length >= 3 && extra.length > 0 && (
+            <button type="button" className="cl-more" aria-expanded={showMore} onClick={() => setMore(!showMore)}>
+              <Chevron open={showMore} /> {showMore ? "Fewer lines" : "More lines"}
+            </button>
+          )}
+          {showMore && groups.map((g) => (
             <div key={g.group} role="group" aria-label={g.group}>
               <div className="cl-group">{g.group}</div>
               {g.keys.map(row)}

@@ -44,16 +44,20 @@ export const WIDTHS: { w: number; label: string }[] = [
 export const CHART_HEIGHT = { s: 180, m: 260, l: 360 } as const;
 
 /**
- * The lines a chart can show, as the "Lines" picker on a chart lists them: the main ones first, the rest under
- * "More lines". Every key here has a day-by-day series in lib/home-data.ts that follows the same rules as its total.
+ * The lines a chart can show, as the "Lines" picker on a chart lists them. One chart only ever shows lines in one unit
+ * (dollars with dollars, counts with counts), so the picker offers the lines in the chart's unit: for a dollar chart,
+ * the revenue lines first and the other dollar lines under "More lines". Every key here has a day-by-day series in
+ * lib/home-data.ts that follows the same rules as its total.
  */
-export const CHART_MAIN = ["netSales", "orders", "aov", "newCustomers", "adSpend", "cogs", "contribution", "mer", "visitors", "sessionCvr"] as const;
+export const CHART_MAIN = ["netSales", "totalSales", "grossSales", "newRevenue", "returningRevenue", "emailRevenue", "smsRevenue", "adSpend", "contribution"];
 export const CHART_MORE: { group: string; keys: string[] }[] = [
-  { group: "Sales", keys: ["totalSales", "grossSales", "discounts", "returns", "units", "returningCustomers", "newRevenue", "returningRevenue"] },
-  { group: "Costs", keys: ["shippingCost", "paymentFees", "channelFees", "metaSpend", "googleSpend", "tiktokSpend"] },
-  { group: "Profit", keys: ["grossProfit", "grossMargin", "netProfit"] },
-  { group: "Marketing", keys: ["poas", "ncroas", "ncac", "emailRevenue", "smsRevenue"] },
-  { group: "Website", keys: ["newVisitors", "sessions", "atcRate", "checkoutRate"] },
+  { group: "Costs", keys: ["cogs", "shippingCost", "paymentFees", "channelFees", "discounts", "returns", "metaSpend", "googleSpend", "tiktokSpend"] },
+  { group: "Profit", keys: ["grossProfit", "netProfit"] },
+  { group: "Per order and per customer", keys: ["aov", "ncac"] },
+  { group: "Orders and customers", keys: ["orders", "units", "newCustomers", "returningCustomers"] },
+  { group: "Website", keys: ["visitors", "newVisitors", "sessions"] },
+  { group: "Rates", keys: ["sessionCvr", "atcRate", "checkoutRate", "grossMargin"] },
+  { group: "Per ad dollar", keys: ["mer", "poas", "ncroas"] },
 ];
 export const DAILY_METRICS = [...CHART_MAIN, ...CHART_MORE.flatMap((g) => g.keys)];
 export const isDaily = (k: string) => (DAILY_METRICS as readonly string[]).includes(k);

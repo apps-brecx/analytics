@@ -492,11 +492,12 @@ function BlockSettings({ b, p, byKey, update, remove, move, index, count }: {
       )}
 
       {b.type === "chart" && (() => {
-        const addable = p.cards.filter((d) => isDaily(d.key) && !b.metrics.includes(d.key));
+        const unit = byKey.get(b.metrics[0])?.fmt;
+        const addable = p.cards.filter((d) => isDaily(d.key) && !b.metrics.includes(d.key) && (!unit || d.fmt === unit));
         return (
           <>
             <MetricList keys={b.metrics} byKey={byKey} max={MAX_LINES} min={1} onChange={(metrics) => update({ metrics })}
-              addOptions={addable.map(option)} note={`Up to ${MAX_LINES}. Dollars, counts and percentages can share a chart: the second kind gets its own scale on the right.`} />
+              addOptions={addable.map(option)} note={unit ? `Up to ${MAX_LINES}. Lines on one chart share a unit, so only ${unitName(unit)} metrics can be added to this one.` : undefined} />
             <div className="hb-field"><span>Draw as</span>
               <Seg value={b.style} options={[["line", "Lines"], ["bars", "Bars"]]} onChange={(v) => update({ style: v as "line" | "bars" })} />
             </div>
@@ -567,3 +568,5 @@ function Seg({ value, options, onChange }: { value: string; options: (readonly [
     </div>
   );
 }
+
+const unitName = (f: string) => ({ money: "dollar", int: "count", pct: "percentage", ratio: "ratio", num: "number", duration: "time" } as Record<string, string>)[f] ?? f;
