@@ -1,5 +1,6 @@
 // What happens to one order the moment it lands or changes: store it, refresh
 // its customer, cost it, and attribute it. Used by the webhook and the reconcile.
+import { Prisma } from "@prisma/client";
 import { prisma } from "../db";
 import { CostBook, applyCosts } from "../costs";
 import { rebuildCustomer, syncOrderById } from "../integrations/shopify";
@@ -28,6 +29,12 @@ export async function finishOrder(id: string) {
     const s = await prisma.webSession.findFirst({ where: { orderId: id, startedAt: { gte: new Date(o.processedAt.getTime() - 2 * 86_400_000) } }, select: { visitorId: true } });
     if (s) { visitorId = s.visitorId; await prisma.order.update({ where: { id }, data: { visitorId } }); }
   }
+  if (!visitorId) {
+    // Or straight from the purchase event itself (a visit can hold more than one order).
+    const day = 86_400_000;
+    const [e] = await checkoutVisitors(new Date(o.processedAt.getTime() - day), new Date(o.processedAt.getTime() + day), id);
+    if (e) { visitorId = e.visitorId; await prisma.order.updateMany({ where: { id, visitorId: null }, data: { visitorId } }); }
+  }
   await linkOrder(id, { ...o, visitorId }).catch((e) => console.error("[identity] order", id, (e as Error).message));
   if (o.customerId) await rebuildCustomer(o.customerId);
   await applyCosts({ id }, { book: await costBook() });
@@ -35,6 +42,35 @@ export async function finishOrder(id: string) {
   await indexOrders([id]).catch((e) => console.error("[search] index order", id, (e as Error).message));
   if (o.customerId) await indexCustomers([o.customerId]).catch((e) => console.error("[search] index customer", o.customerId, (e as Error).message));
   return true;
+}
+
+/**
+ * Orders our checkout pixel saw being bought (its purchase event names the order), still
+ * without a visitor. Our own data only, no Shopify signal. `id` narrows it to one order.
+ */
+async function checkoutVisitors(since: Date, until: Date, id?: string) {
+  return prisma.$queryRaw<{ id: string; visitorId: string }[]>`
+    SELECT DISTINCT ON (o.id) o.id, e."visitorId"
+    FROM "Event" e JOIN "Order" o ON o.id = e.props->>'orderId'
+    WHERE e.type = 'checkout_completed' AND e.ts >= ${since} AND e.ts < ${until}
+      AND o."visitorId" IS NULL AND NOT o.test ${id ? Prisma.sql`AND o.id = ${id}` : Prisma.empty}
+    ORDER BY o.id, e.ts`;
+}
+
+/**
+ * Safety net, every few minutes: ties each order to the visitor whose purchase our checkout
+ * pixel saw, when the live link missed it (the event and the order arrive in either order,
+ * and before 2026-12-16 a second batch of the same visit could wipe the purchase off it).
+ */
+export async function linkCheckoutOrders(days = 14) {
+  const rows = await checkoutVisitors(new Date(Date.now() - days * 86_400_000), new Date(Date.now() + 3_600_000));
+  const linked: string[] = [];
+  for (const r of rows) {
+    const u = await prisma.order.updateMany({ where: { id: r.id, visitorId: null }, data: { visitorId: r.visitorId } });
+    if (u.count) linked.push(r.id);
+  }
+  for (let i = 0; i < linked.length; i += 200) await attributeOrders(linked.slice(i, i + 200));
+  return { linked: linked.length };
 }
 
 /** Read the order from Shopify and run it through everything. */
