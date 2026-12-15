@@ -83,7 +83,7 @@ export function VisitBreakdown({ sessionId, sessionStart, initial, reasons, reco
         <div className="flex items-center gap-3 px-4 py-5 text-sm">
           <span className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-[var(--border)] border-t-[var(--accent)]" />
           <span>{STEPS[step]}…</span>
-          <span className="muted ml-auto text-xs">Usually 20 to 60 seconds. You can leave this page; it will be here when you come back.</span>
+          <span className="muted ml-auto text-xs">Usually 30 to 90 seconds. You can leave this page; it will be here when you come back.</span>
         </div>
       </section>
     );

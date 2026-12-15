@@ -30,7 +30,7 @@ const Moment = z.object({
 });
 const Problem = z.object({
   title: z.string().describe("Short name of the problem, e.g. 'Add to cart button did nothing on the bundle page'"),
-  detail: z.string().describe("What happened and the evidence, with times (m:ss) where useful. One to three sentences."),
+  detail: z.string().describe("What happened and the evidence, with times (m:ss) where useful. One or two sentences."),
   severity: z.enum(["high", "medium", "low"]).describe("high = likely cost this sale or will cost others; low = small annoyance"),
   area: z.enum(["website", "product or price", "shipping or checkout", "marketing", "shopper"]).describe("Where the problem sits. 'shopper' = nothing the store did wrong (just browsing, price shopping, distracted)."),
   fix: z.string().describe("The one thing to change or check, plainly"),
@@ -39,14 +39,14 @@ const Problem = z.object({
 });
 export const VisitReport = z.object({
   headline: z.string().describe("One plain sentence saying what happened in this visit"),
-  verdict: z.string().describe("Two or three sentences: why they did or did not buy, and how sure we can be"),
+  verdict: z.string().describe("One or two sentences: why they did or did not buy, and how sure we can be"),
   confidence: z.enum(["high", "medium", "low"]),
-  shopper: z.string().describe("Who this was in one or two sentences: new or returning, where they came from, what they had bought before"),
+  shopper: z.string().describe("Who this was in one sentence: new or returning, where they came from, what they had bought before"),
   intent: z.string().describe("What they seemed to be trying to do, in one sentence"),
-  moments: z.array(Moment).describe("4 to 10 moments that tell the story, in time order"),
-  problems: z.array(Problem).describe("What went wrong, most costly first. Up to 5. Empty if nothing went wrong."),
-  wentWell: z.array(z.string()).describe("Up to 3 things that worked, one short sentence each. Empty if none stand out."),
-  nextSteps: z.array(z.string()).describe("1 to 3 things for the store to do, most valuable first"),
+  moments: z.array(Moment).describe("3 to 6 moments that tell the story, in time order. Only the turning points."),
+  problems: z.array(Problem).describe("What went wrong, most costly first. Up to 3. Empty if nothing went wrong."),
+  wentWell: z.array(z.string()).describe("Up to 2 things that worked, one short sentence each. Empty if none stand out."),
+  nextSteps: z.array(z.string()).describe("1 or 2 things for the store to do, most valuable first"),
   blindSpots: z.string().nullable().describe("What we could not see that matters for this visit (e.g. checkout pages are not recorded), one sentence, or null"),
 });
 export type VisitReportT = z.infer<typeof VisitReport>;
@@ -287,7 +287,7 @@ Limits of the data, keep them in mind:
 - Most visits that don't buy are just people looking. Don't invent a website problem when the data shows normal browsing; say plainly that nothing went wrong, and use area "shopper" for reasons that are about the shopper (price shopping, just browsing, distracted).
 - Use only what is in the data. When a reason is a guess, say so once and say what would confirm it.
 
-How to write: for busy owners who are not technical. Short, plain sentences. Say what a person would say out loud: "They tapped Add to cart three times and nothing happened" rather than element names or code. Name buttons by their words. Times go in as m:ss in text, and as seconds in the "at" fields. Put the most costly problem first. Give fixes the store can act on. No filler, no praise, no chatbot phrases (delve, insights, leverage, robust, overall, it's worth noting), no emojis, no long dashes.`;
+How to write: for busy owners who are not technical. Short, plain sentences. Say what a person would say out loud: "They tapped Add to cart three times and nothing happened" rather than element names or code. Name buttons by their words. Times go in as m:ss in text, and as seconds in the "at" fields. Put the most costly problem first. Give fixes the store can act on. Keep it short: the whole breakdown should take under a minute to read, so leave out anything that does not change what the store should do. No filler, no praise, no chatbot phrases (delve, insights, leverage, robust, overall, it's worth noting), no emojis, no long dashes.`;
 
 export const ANALYSIS_MODEL = MODELS.opus;
 
@@ -301,7 +301,8 @@ export async function analyzeVisit(sessionId: string, opts: { requestedBy?: stri
     update: { status: "running", error: null, model: ANALYSIS_MODEL, requestedBy: opts.requestedBy ?? null, sent: dossier.sizes },
   });
   const client = await chatClient();
-  let speed: "fast" | "standard" = opts.speed ?? "fast";
+  // Standard speed and medium effort: about a third of the cost of fast + high (Meilech, 2026-12-15).
+  let speed: "fast" | "standard" = opts.speed ?? "standard";
   const t0 = Date.now();
   try {
     let msg;
@@ -313,7 +314,7 @@ export async function analyzeVisit(sessionId: string, opts: { requestedBy?: stri
           max_tokens: 16000,
           betas: ["server-side-fallback-2026-07-01"],
           fallbacks: "default",
-          output_config: { effort: "high", format: betaZodOutputFormat(VisitReport) },
+          output_config: { effort: "medium", format: betaZodOutputFormat(VisitReport) },
           system: SYSTEM,
           messages: [{ role: "user", content: `Here is one visit. Write the breakdown.\n\n${dossier.text}` }],
         }, speed === "fast" ? { maxRetries: 0 } : undefined);
