@@ -4,6 +4,7 @@ import { Shell } from "@/components/Shell";
 import { Empty, Pager, SiteTabs } from "@/components/site/Bits";
 import { RecordingSettings } from "@/components/site/RecordingSettings";
 import { SessionRow } from "@/components/site/SessionRow";
+import { InfoTip } from "@/components/ui/InfoTip";
 import { StripLegend } from "@/components/site/SessionStrip";
 import { getFilters, qs } from "@/lib/filters";
 import { deviceOf, elementLabel } from "@/lib/site/common";
@@ -13,7 +14,7 @@ export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? null;
 const PER = 40;
-const SHOW: [string | null, string][] = [[null, "All visits"], ["recorded", "With recording"], ["rage", "Rage clicks"], ["dead", "Dead clicks"], ["cart", "Left with a cart"], ["checkout", "Left at checkout"], ["purchased", "Purchased"], ["bounced", "Bounced"], ["long", "2+ minutes"]];
+const SHOW: [string | null, string][] = [[null, "All visits"], ["suggested", "Worth analyzing"], ["analyzed", "Analyzed"], ["recorded", "With recording"], ["rage", "Rage clicks"], ["dead", "Dead clicks"], ["cart", "Left with a cart"], ["checkout", "Left at checkout"], ["purchased", "Purchased"], ["bounced", "Bounced"], ["long", "2+ minutes"]];
 const SORT: [string | null, string][] = [[null, "Newest"], ["frustrated", "Most frustrated"], ["longest", "Longest"]];
 
 export default async function Sessions({ searchParams }: { searchParams: SP }) {
@@ -23,7 +24,7 @@ export default async function Sessions({ searchParams }: { searchParams: SP }) {
   const stage = one(searchParams.stage) != null && /^\d$/.test(one(searchParams.stage)!) ? Number(one(searchParams.stage)) : null;
   const p = Math.max(0, (Number(one(searchParams.p)) || 1) - 1);
   const keep = { dev: device === "all" ? null : device, show, sort, page, type, el, text, msg, exit, stage: stage == null ? null : String(stage) };
-  const { sessions, strips, total, recorded } = await sessionList({ range: f.range, device, show: show ?? undefined, sort, page, type, el, text, msg, exit, stage, limit: PER, offset: p * PER });
+  const { sessions, strips, marks, total, recorded } = await sessionList({ range: f.range, device, show: show ?? undefined, sort, page, type, el, text, msg, exit, stage, limit: PER, offset: p * PER });
 
   const narrowed: string[] = [];
   if (type === "rage_click") narrowed.push(`rage-clicked ${elementLabel(text, el)}`);
@@ -48,6 +49,10 @@ export default async function Sessions({ searchParams }: { searchParams: SP }) {
         {SORT.map(([k, label]) => <Link key={label} href={`/site/sessions${qs(f, { ...keep, sort: k, p: null })}`} className={`text-xs ${sort === k ? "font-semibold underline" : "muted hover:underline"}`}>{label}</Link>)}
       </div>
 
+      {show === "suggested" && (
+        <div className="muted flex items-center gap-1 text-[13px]">Recorded visits where something probably went wrong, most telling first. Open one and press Analyze for a full breakdown. <InfoTip term="worthAnalyzing" /></div>
+      )}
+
       {narrowed.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[var(--accent)] bg-[var(--surface-1)] px-3 py-2 text-sm">
           <span>Showing visits that {narrowed.join(" and ")}.</span>
@@ -58,7 +63,7 @@ export default async function Sessions({ searchParams }: { searchParams: SP }) {
       {sessions.length ? (
         <section className="card">
           <div className="flex flex-wrap items-center gap-3 border-b border-[var(--border)] px-3 py-2"><SelectAll kind="session" ids={sessions.map((s) => s.id)} label="Tick every visit on this page" /><StripLegend /></div>
-          {sessions.map((s) => <SessionRow key={s.id} s={s} strip={strips.get(s.id) ?? []} href={`/site/sessions/${s.id}${qs(f, {})}`} />)}
+          {sessions.map((s) => <SessionRow key={s.id} s={s} strip={strips.get(s.id) ?? []} href={`/site/sessions/${s.id}${qs(f, {})}`} marks={marks.get(s.id)} />)}
         </section>
       ) : <Empty title="No visits match">Try a wider date range or clear the filters.</Empty>}
       <Pager base="/site/sessions" f={f} keep={keep} page={p} total={total} per={PER} />

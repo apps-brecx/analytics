@@ -2,21 +2,22 @@ import Link from "next/link";
 import { channelLabel } from "@/lib/channels";
 import { OUTCOME, clock, dur, outcomeOf, visitorName } from "@/lib/site/common";
 import type { SessionRow as Row, StripEvent } from "@/lib/site/queries";
+import { flagLine, type SessionMarks } from "@/lib/site/flags";
 import { Chip, DeviceIcon, CountryTag } from "./Bits";
 import { SessionStrip } from "./SessionStrip";
 import { SelectBox } from "@/components/lists/SelectBox";
 
 /** One visit as a row: who, when, what happened, and a timeline you can read at a glance. A tick box on the left adds it to a list. */
-export function SessionRow({ s, strip, href, showVisitor = true }: { s: Row; strip: StripEvent[]; href: string; showVisitor?: boolean }) {
+export function SessionRow({ s, strip, href, showVisitor = true, marks }: { s: Row; strip: StripEvent[]; href: string; showVisitor?: boolean; marks?: SessionMarks }) {
   return (
     <div className="sess-row flex border-b border-[var(--grid)]">
       <div className="shrink-0 pl-3 pt-[15px]"><SelectBox kind="session" id={s.id} label={`Tick the ${clock(new Date(s.startedAt))} visit`} /></div>
-      <RowBody s={s} strip={strip} href={href} showVisitor={showVisitor} />
+      <RowBody s={s} strip={strip} href={href} showVisitor={showVisitor} marks={marks} />
     </div>
   );
 }
 
-function RowBody({ s, strip, href, showVisitor }: { s: Row; strip: StripEvent[]; href: string; showVisitor: boolean }) {
+function RowBody({ s, strip, href, showVisitor, marks }: { s: Row; strip: StripEvent[]; href: string; showVisitor: boolean; marks?: SessionMarks }) {
   const out = outcomeOf(s);
   const start = new Date(s.startedAt).getTime(), end = new Date(s.endedAt).getTime();
   return (
@@ -28,6 +29,8 @@ function RowBody({ s, strip, href, showVisitor }: { s: Row; strip: StripEvent[];
         <span className="inline-flex items-center gap-1 text-[var(--text-secondary)]"><DeviceIcon device={s.device} /><span className="text-xs">{s.browser}{s.os ? ` · ${s.os}` : ""}</span></span>
         <span className="muted text-xs">{clock(new Date(s.startedAt))} · {dur(Math.max(s.engagedMs, 0))} active · {s.pageviews} page{s.pageviews === 1 ? "" : "s"}</span>
         <span className="ml-auto flex flex-wrap items-center gap-1.5">
+          {marks?.analyzed ? <Chip color="var(--accent)" title="A visit breakdown is ready">Breakdown ready</Chip>
+            : marks?.flags.length ? <span className="text-xs font-medium text-[var(--accent)]" title="Worth analyzing">Worth analyzing{flagLine(marks.flags) ? `: ${flagLine(marks.flags).toLowerCase()}` : ""}</span> : null}
           {s.rageClicks > 0 && <Chip color="var(--st-critical)">{s.rageClicks} rage</Chip>}
           {s.deadClicks > 0 && <Chip color="var(--st-warn)">{s.deadClicks} dead</Chip>}
           <Chip color={OUTCOME[out].color}>{OUTCOME[out].label}{out === "purchased" && s.revenue ? ` $${Math.round(s.revenue)}` : ""}</Chip>

@@ -5,6 +5,7 @@ import { prisma } from "../db";
 import { hot, timedSql } from "../timed";
 import { utcBounds, type Range } from "../tz";
 import { HUMAN, PAGE_TYPE, dayOf, deviceSql, n, type Device } from "./common";
+import { ANALYZED_SQL, FLAG_SCORE_SQL, SUGGESTED_SQL, sessionMarks } from "./flags";
 
 type Row = Record<string, unknown>;
 const inRange = (range: Range) => { const b = utcBounds(range); return Prisma.sql`s."startedAt" >= ${b.gte} AND s."startedAt" < ${b.lt}`; };
@@ -150,6 +151,8 @@ function sessionWhere(f: SessionFilter) {
     case "purchased": parts.push(Prisma.sql`s."maxStep" >= 10`); break;
     case "bounced": parts.push(Prisma.sql`s.pageviews <= 1 AND s."engagedMs" < 10000`); break;
     case "long": parts.push(Prisma.sql`s."engagedMs" >= 120000`); break;
+    case "suggested": parts.push(SUGGESTED_SQL); break;
+    case "analyzed": parts.push(ANALYZED_SQL); break;
   }
   if (f.exit) parts.push(Prisma.sql`COALESCE(s."exitPath", s."landingPage", '/') = ${f.exit}`);
   if (f.stage != null && f.stage >= 0 && f.stage < STAGE_MIN_STEP.length) {
@@ -171,7 +174,7 @@ function sessionWhere(f: SessionFilter) {
 
 export async function sessionList(f: SessionFilter) {
   const where = sessionWhere(f);
-  const order = f.sort === "frustrated" ? Prisma.sql`(s."rageClicks" * 3 + s."deadClicks") DESC, s."startedAt" DESC` : f.sort === "longest" ? Prisma.sql`s."engagedMs" DESC` : Prisma.sql`s."startedAt" DESC`;
+  const order = f.show === "suggested" && !f.sort ? Prisma.sql`${FLAG_SCORE_SQL} DESC, s."startedAt" DESC` : f.sort === "frustrated" ? Prisma.sql`(s."rageClicks" * 3 + s."deadClicks") DESC, s."startedAt" DESC` : f.sort === "longest" ? Prisma.sql`s."engagedMs" DESC` : Prisma.sql`s."startedAt" DESC`;
   const [rows, [c]] = await Promise.all([
     timedSql<Row>`
       SELECT s.*, (r."sessionId" IS NOT NULL) recorded, COALESCE(r.bytes, 0) "replayBytes"
@@ -179,8 +182,8 @@ export async function sessionList(f: SessionFilter) {
     timedSql<Row>`SELECT COUNT(*)::int n, COUNT(r."sessionId")::int recorded FROM "WebSession" s LEFT JOIN "Replay" r ON r."sessionId" = s.id WHERE ${where}`,
   ]);
   const sessions = rows.map((r) => ({ ...r, revenue: r.revenue == null ? null : n(r.revenue), replayBytes: n(r.replayBytes), recorded: Boolean(r.recorded) })) as unknown as SessionRow[];
-  const strips = await sessionStrips(sessions.map((s) => s.id));
-  return { sessions, strips, total: n(c.n), recorded: n(c.recorded) };
+  const [strips, marks] = await Promise.all([sessionStrips(sessions.map((s) => s.id)), sessionMarks(sessions.filter((s) => s.recorded).map((s) => s.id))]);
+  return { sessions, strips, marks, total: n(c.n), recorded: n(c.recorded) };
 }
 
 export type StripEvent = { t: number; type: string };
@@ -254,11 +257,11 @@ async function visitorMixNow(range: Range, device: Device) {
 export async function visitorDetail(id: string) {
   const v = await prisma.visitor.findUnique({ where: { id } });
   if (!v) return null;
-  const { sessions, strips } = await sessionList({ device: "all", visitorId: id, limit: 100 });
+  const { sessions, strips, marks } = await sessionList({ device: "all", visitorId: id, limit: 100 });
   const all = await prisma.webSession.findMany({ where: { visitorId: id }, select: { orderId: true } });
   const orderIds = all.map((s) => s.orderId).filter(Boolean) as string[];
   const orders = await prisma.order.findMany({ where: { OR: [{ visitorId: id }, ...(orderIds.length ? [{ id: { in: orderIds } }] : [])] }, select: { id: true, name: true, processedAt: true, netSales: true }, orderBy: { processedAt: "desc" }, take: 20 });
-  return { visitor: v, sessions, strips, orders };
+  return { visitor: v, sessions, strips, marks, orders };
 }
 
 // ---------------------------------------------------------------- heat maps
