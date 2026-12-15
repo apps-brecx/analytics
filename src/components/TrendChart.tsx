@@ -6,9 +6,10 @@ export type Series = { key: string; label: string; color: string };
 const short = (v: number) => (Math.abs(v) >= 1000 ? `$${(v / 1000).toFixed(Math.abs(v) >= 10000 ? 0 : 1)}k` : `$${Math.round(v)}`);
 
 /** Daily lines on ONE axis, crosshair tooltip, legend. */
-export function TrendChart({ data, series, height = 260, fmt = "money" }: { data: Record<string, number | string>[]; series: Series[]; height?: number; fmt?: "money" | "int" | "pct" }) {
-  const tick = (v: number) => (fmt === "money" ? short(v) : fmt === "pct" ? `${(v * 100).toFixed(0)}%` : v.toLocaleString());
-  const tip = (v: number) => (fmt === "money" ? `$${v.toLocaleString(undefined, { maximumFractionDigits: 0 })}` : fmt === "pct" ? `${(v * 100).toFixed(1)}%` : v.toLocaleString());
+/** `fmt="price"` is for small money amounts such as a price per unit: cents are shown. */
+export function TrendChart({ data, series, height = 260, fmt = "money" }: { data: Record<string, number | string>[]; series: Series[]; height?: number; fmt?: "money" | "int" | "pct" | "price" }) {
+  const tick = (v: number) => (fmt === "money" ? short(v) : fmt === "price" ? `$${v.toFixed(v >= 100 ? 0 : 2)}` : fmt === "pct" ? `${(v * 100).toFixed(0)}%` : v.toLocaleString());
+  const tip = (v: number) => (fmt === "money" ? `$${v.toLocaleString(undefined, { maximumFractionDigits: 0 })}` : fmt === "price" ? `$${v.toFixed(2)}` : fmt === "pct" ? `${(v * 100).toFixed(1)}%` : v.toLocaleString());
   return (
     <div style={{ height }}>
       <ResponsiveContainer width="100%" height="100%">

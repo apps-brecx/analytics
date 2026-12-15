@@ -101,7 +101,7 @@ export async function orderDetail(id: string, model: string, window: number) {
 
 export type ProductKey = { productId: string } | { sku: string } | { title: string };
 
-function lineMatch(key: ProductKey) {
+export function lineMatch(key: ProductKey) {
   if ("productId" in key) return Prisma.sql`l."productId" = ${key.productId}`;
   if ("sku" in key) return Prisma.sql`lower(l.sku) = lower(${key.sku})`;
   return Prisma.sql`l.title = ${key.title}`;
@@ -123,9 +123,11 @@ export async function productDetail(key: ProductKey, range: Range, channels: str
     prisma.$queryRaw<Row[]>`
       SELECT COUNT(DISTINCT o.id)::int orders, COALESCE(SUM(l.quantity), 0)::int units, COALESCE(SUM(l.price * l.quantity - l.discount), 0)::float8 revenue, MIN(o."processedAt") first, MAX(o."processedAt") last, MAX(l.title) title
         FROM "OrderLine" l JOIN "Order" o ON o.id = l."orderId" WHERE ${match} AND ${live}`,
+    // Net sales by day from Shopify's per-product sales ledger (the day each sale or refund happened), like the Products list.
     prisma.$queryRaw<Row[]>`
-      SELECT ${dayOf(Prisma.sql`o."processedAt"`)} AS day, SUM(l.quantity)::int units, SUM(l.price * l.quantity - l.discount)::float8 revenue
-        FROM "OrderLine" l JOIN "Order" o ON o.id = l."orderId" WHERE ${match} AND ${inRange} AND ${live} ${ch} GROUP BY 1`,
+      SELECT ${dayOf(Prisma.sql`s."happenedAt"`)} AS day, SUM(s.quantity)::int units, SUM(s.gross - s.discounts - s.returns)::float8 revenue
+        FROM "SaleLine" s JOIN "OrderLine" l ON l.id = s."lineId" JOIN "Order" o ON o.id = s."orderId"
+       WHERE ${match} AND s."happenedAt" >= ${b.gte} AND s."happenedAt" < ${b.lt} AND NOT o.test ${ch} GROUP BY 1`,
     prisma.$queryRaw<Row[]>`
       SELECT l.sku, MAX(l.variant) variant, SUM(l.quantity)::int units, SUM(l.price * l.quantity - l.discount)::float8 revenue, SUM(l."unitCost" * COALESCE(l."costQuantity", l.quantity))::float8 cogs, COUNT(DISTINCT o.id)::int orders
         FROM "OrderLine" l JOIN "Order" o ON o.id = l."orderId" WHERE ${match} AND ${inRange} AND ${live} ${ch} GROUP BY 1 ORDER BY 4 DESC LIMIT 60`,
@@ -148,7 +150,8 @@ export async function productDetail(key: ProductKey, range: Range, channels: str
   if (!product && !n(life?.orders)) return null;
 
   // Cost history for every SKU of the product (or the one SKU asked for).
-  const skus = product ? product.variants.map((v) => v.sku).filter(Boolean) as string[] : "sku" in key ? [key.sku] : bySku.map((r) => r.sku).filter(Boolean) as string[];
+  // Catalogue SKUs plus any other SKU it sold under (a wholesale case SKU, an old SKU), so each row of the SKU table has its cost.
+  const skus = [...(product ? product.variants.map((v) => v.sku) : "sku" in key ? [key.sku] : []), ...bySku.map((r) => r.sku)].filter(Boolean) as string[];
   const lower = [...new Set(skus.map((s) => s.toLowerCase()))];
   const costs = lower.length ? await prisma.$queryRaw<Row[]>`SELECT sku, "effectiveFrom", cost::float8 cost, source, note FROM "UnitCost" WHERE lower(sku) IN (${Prisma.join(lower)}) ORDER BY "effectiveFrom" DESC LIMIT 400` : [];
   // Cost in effect today per SKU: the latest row not in the future, a cost you entered beating Inventory Hub on the same day.
