@@ -51,8 +51,8 @@ export default async function Creative({ searchParams }: { searchParams: SP }) {
 
   return (
     <Shell path="/creative" sp={searchParams}>
-      <div className="flex items-baseline justify-between">
-        <h1 className="page">Creative</h1>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <h1 className="page">Ads</h1>
         <span className="muted text-sm">Every ad, credited by {byModel(f.model)} · {f.range.from} to {f.range.to}</span>
       </div>
 
