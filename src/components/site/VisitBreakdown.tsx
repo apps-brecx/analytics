@@ -3,6 +3,7 @@
 // runs the breakdown, and the finished breakdown. Times in it jump the video to that moment.
 import { useEffect, useRef, useState } from "react";
 import { InfoTip } from "@/components/ui/InfoTip";
+import { NavIcon } from "@/components/shell/NavIcon";
 import type { VisitReportT } from "@/lib/site/analysis";
 
 export type BreakdownData = { status: "running" | "done" | "failed"; createdAt: string; report: VisitReportT | null; costUsd: number | null; error: string | null; requestedBy: string | null; speed: string | null };
@@ -104,7 +105,7 @@ export function VisitBreakdown({ sessionId, sessionStart, initial, reasons, reco
             )}
             {!recorded && <div className="muted mt-1 text-xs">No video for this visit, so the breakdown uses the step list and their history only.</div>}
           </div>
-          {canRun && enabled && <button type="button" className="btn btn-primary" onClick={run}>Analyze this visit</button>}
+          {canRun && enabled && <button type="button" className="btn btn-primary" onClick={run}><NavIcon name="analyze" />Analyze</button>}
           {canRun && !enabled && <a className="btn" href="/connections?setup=1">Add the Claude key to analyze</a>}
           {!canRun && <a className="btn" href="/signin">Sign in to analyze</a>}
         </div>
