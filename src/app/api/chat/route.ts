@@ -7,23 +7,18 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { prisma } from "@/lib/db";
 import { aiEnabled } from "@/lib/ai";
 import { ownerState, requireOwner } from "@/lib/connect/owner";
 import { saveConn } from "@/lib/connect/store";
 import { getFilters } from "@/lib/filters";
 import { pageContext } from "@/lib/chat/prompt";
 import { prefetchNumbers } from "@/lib/chat/prefetch";
-import { chatClient, EFFORTS, MODELS, runChat, SPEEDS, type ChatEvent, type Usage } from "@/lib/chat/run";
-import { todayKey } from "@/lib/tz";
+import { chatClient, EFFORTS, MODELS, runChat, SPEEDS, type ChatEvent } from "@/lib/chat/run";
+import { addUsage, DAILY_LIMIT, usageToday } from "@/lib/chat/usage";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export const maxDuration = 300;
-
-const DAILY_LIMIT = Number(process.env.AI_CHAT_DAILY_LIMIT) || 200;
-const USAGE_KEY = "chat_usage";
-type Day = { day: string; questions: number; input: number; output: number };
 
 const Pick = z.object({ kind: z.enum(["card", "chart", "table", "row", "section", "text"]), label: z.string().max(300), text: z.string().max(6000) });
 const Body = z.object({
@@ -33,17 +28,6 @@ const Body = z.object({
   speed: z.enum(SPEEDS).optional(),
   page: z.object({ path: z.string().max(300).optional(), search: z.string().max(2000).optional(), title: z.string().max(300).optional(), text: z.string().max(60_000).optional(), selected: z.string().max(6000).optional(), picked: z.array(Pick).max(8).optional() }).default({}),
 });
-
-async function usageToday(): Promise<Day> {
-  const row = await prisma.setting.findUnique({ where: { key: USAGE_KEY } });
-  const v = row?.value as Day | undefined;
-  return v && v.day === todayKey() ? v : { day: todayKey(), questions: 0, input: 0, output: 0 };
-}
-async function addUsage(add: { questions?: number; usage?: Usage }) {
-  const d = await usageToday(), u = add.usage;
-  const value: Day = { day: d.day, questions: d.questions + (add.questions ?? 0), input: d.input + (u ? u.input + u.cacheRead + u.cacheWrite : 0), output: d.output + (u?.output ?? 0) };
-  await prisma.setting.upsert({ where: { key: USAGE_KEY }, create: { key: USAGE_KEY, value }, update: { value } });
-}
 
 async function state() {
   const [owner, enabled, used] = await Promise.all([ownerState(), aiEnabled(), usageToday()]);

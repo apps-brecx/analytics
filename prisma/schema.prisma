@@ -750,3 +750,24 @@ model ShippingAdjustment {
 
   @@index([month])
 }
+
+// A written breakdown of one website visit, made by Claude when a person asks for it (Recordings page).
+// Kept after the recording itself is deleted, so a breakdown stays readable.
+model SessionAnalysis {
+  sessionId    String   @id
+  visitorId    String
+  status       String   // running | done | failed
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  model        String?
+  speed        String?
+  report       Json?    // see VisitReport in src/lib/site/analysis.ts
+  sent         Json?    // sizes of what was sent (characters per section), never the text
+  inputTokens  Int      @default(0)
+  outputTokens Int      @default(0)
+  costUsd      Decimal? @db.Decimal(8, 4)
+  error        String?
+  requestedBy  String?
+
+  @@index([createdAt])
+}

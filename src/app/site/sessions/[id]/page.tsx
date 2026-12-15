@@ -7,6 +7,11 @@ import { ReplayPlayer, type TimelineItem } from "@/components/site/ReplayPlayer"
 import { getFilters, qs } from "@/lib/filters";
 import { OUTCOME, clock, dur, elementLabel, outcomeOf, visitorName } from "@/lib/site/common";
 import { sessionDetail } from "@/lib/site/queries";
+import { VisitBreakdown, type BreakdownData } from "@/components/site/VisitBreakdown";
+import { aiEnabled } from "@/lib/ai";
+import { ownerState } from "@/lib/connect/owner";
+import { getAnalysis } from "@/lib/site/analysis";
+import { FLAG_BY_KEY, sessionMarks } from "@/lib/site/flags";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -54,6 +59,9 @@ export default async function SessionPage({ params, searchParams }: { params: { 
   if (!d) notFound();
   const s = d.session, out = outcomeOf(s);
   const items = toItems(d.events);
+  const [analysis, marks, owner, enabled] = await Promise.all([getAnalysis(s.id), sessionMarks([s.id]), ownerState(), aiEnabled()]);
+  const reasons = (marks.get(s.id)?.flags ?? []).map((k) => ({ label: FLAG_BY_KEY[k].label, why: FLAG_BY_KEY[k].why }));
+  const initial: BreakdownData | null = analysis ? { status: analysis.status, createdAt: new Date(analysis.createdAt).toISOString(), report: analysis.report, costUsd: analysis.costUsd, error: analysis.error, requestedBy: analysis.requestedBy, speed: analysis.speed } : null;
   return (
     <Shell path="/site/sessions" sp={searchParams}>
       <SiteTabs f={f} active="/site/sessions" device="all" showDevice={false} />
@@ -70,6 +78,7 @@ export default async function SessionPage({ params, searchParams }: { params: { 
           <Chip color={OUTCOME[out].color}>{OUTCOME[out].label}{d.order ? ` · order ${d.order.name}` : ""}</Chip>
         </span>
       </div>
+      <VisitBreakdown sessionId={s.id} sessionStart={new Date(s.startedAt).getTime()} initial={initial} reasons={reasons} recorded={s.recorded} canRun={owner.isOwner} enabled={enabled} />
       <ReplayPlayer sessionId={s.id} items={items} sessionStart={new Date(s.startedAt).getTime()} />
       <p className="muted text-xs">Typed text, emails and long numbers are hidden before they leave the visitor&apos;s browser. Checkout and account pages are never recorded, so a visit that goes to checkout pauses there and shows the checkout steps in the list only.</p>
     </Shell>

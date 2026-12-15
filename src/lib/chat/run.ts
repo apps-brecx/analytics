@@ -162,7 +162,7 @@ export async function runChat(opts: {
   }
 }
 
-function fastUnavailable(e: unknown): boolean {
+export function fastUnavailable(e: unknown): boolean {
   if (e instanceof Anthropic.RateLimitError || (e instanceof Anthropic.APIError && (e.status ?? 0) >= 500)) return true;
   return e instanceof Anthropic.APIError && (e.status === 400 || e.status === 403) && /speed|fast/i.test(e.message);
 }

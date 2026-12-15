@@ -46,6 +46,18 @@ export function ReplayPlayer({ sessionId, items, sessionStart }: { sessionId: st
     return () => { dead = true; try { player.current?.getReplayer?.().pause(); player.current?.$destroy?.(); } catch { /* already gone */ } player.current = null; };
   }, [sessionId]);
 
+  // The visit breakdown's times ask to play from a moment.
+  useEffect(() => {
+    const on = (e: Event) => {
+      const ts = Number((e as CustomEvent<{ ts: number }>).detail?.ts);
+      if (!player.current || start == null || !Number.isFinite(ts)) return;
+      player.current.goto(Math.max(0, ts - start - 1500), true);
+      box.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    };
+    window.addEventListener("replay:goto", on);
+    return () => window.removeEventListener("replay:goto", on);
+  }, [start]);
+
   const base = start ?? sessionStart;
   const shown = hideClicks ? items.filter((i) => i.kind !== "click" && i.kind !== "error") : items;
   let current = -1;

@@ -48,6 +48,7 @@ const TABLE_NOTES: Record<string, string> = {
   Person: "A person = one or more visitor ids joined by a known customer.",
   Visitor: "A browser seen by our own pixel (cookie id).",
   WebSession: "One visit to the storefront, from our own pixel. The dashboard counts rows WHERE NOT \"isBot\". channel is the MARKETING channel the visit arrived by. maxStep is the furthest funnel step reached (numbers below). orderId / revenue are set when the visit ended in a purchase. engagedMs is active time on the page.",
+  SessionAnalysis: "A written breakdown of one visit (WebSession.id = sessionId), made by Claude when someone pressed Analyze on a recording. Only rows WHERE status = 'done' have a report. report is JSON: headline, verdict, confidence, shopper, intent, moments[{at,text,kind}], problems[{title,detail,severity high|medium|low,area,fix,others,at}], wentWell[], nextSteps[], blindSpots. Good for questions like 'what keeps going wrong in analyzed visits': read problems across rows. costUsd is what the breakdown cost.",
   Replay: "One row per recorded session (size and page count only; the recording itself is not readable here).",
   Event: "Raw pixel events (very large: always filter on ts, and on type where you can). type is one of page_view, product_viewed, add_to_cart, cart_viewed, checkout_started, checkout_completed, search_submitted, rage_click, dead_click, js_error, web_vitals, click, scroll, form_abandon and a few more. props is JSON whose keys depend on the type.",
   Touchpoint: "Visits and email/SMS clicks that can earn attribution credit.",

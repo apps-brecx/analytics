@@ -30,7 +30,7 @@ async function sameShopper(visitorId: string): Promise<{ visitorIds: string[]; p
   return { visitorIds: ids, personId: v.personId };
 }
 
-async function sessionsFor(visitorIds: string[], opts: { from?: Date; to?: Date; limit?: number } = {}): Promise<{ sessions: SessionRow[]; strips: Map<string, StripEvent[]> }> {
+export async function sessionsFor(visitorIds: string[], opts: { from?: Date; to?: Date; limit?: number } = {}): Promise<{ sessions: SessionRow[]; strips: Map<string, StripEvent[]> }> {
   if (!visitorIds.length) return { sessions: [], strips: new Map() };
   const rows = await prisma.$queryRaw<Row[]>`
     SELECT s.*, (r."sessionId" IS NOT NULL) recorded, COALESCE(r.bytes, 0) "replayBytes"
@@ -43,7 +43,7 @@ async function sessionsFor(visitorIds: string[], opts: { from?: Date; to?: Date;
 }
 
 /** Names for the campaign, ad set and ad ids on credits and touchpoints. */
-async function adNames(rows: { platform: string | null; campaignId: string | null; adsetId: string | null; adId: string | null }[]) {
+export async function adNames(rows: { platform: string | null; campaignId: string | null; adsetId: string | null; adId: string | null }[]) {
   const ids = new Set<string>();
   for (const r of rows) {
     if (!r.platform) continue;
