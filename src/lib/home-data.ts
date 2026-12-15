@@ -13,11 +13,12 @@ export type Daily = { days: string[]; series: Record<string, number[]> };
 
 export async function dailyHome(r: Range, channels: string[]): Promise<Daily> {
   const b = utcBounds(r);
-  const [store, spend, plat, web, mail] = await Promise.all([
+  const ch = channels.length ? Prisma.sql`AND o."channelKey" IN (${Prisma.join(channels)})` : Prisma.sql`AND false`;
+  const [store, spend, plat, web, mail, credit] = await Promise.all([
     dailyStore(r, channels),
     dailySpend(r),
-    prisma.$queryRaw<{ day: string; platform: string; spend: unknown }[]>`
-      SELECT to_char(date, 'YYYY-MM-DD') AS day, platform, SUM(spend) spend
+    prisma.$queryRaw<{ day: string; platform: string; spend: unknown; value: unknown }[]>`
+      SELECT to_char(date, 'YYYY-MM-DD') AS day, platform, SUM(spend) spend, SUM("platValue") value
         FROM "AdStatDaily" WHERE date >= ${new Date(r.from)} AND date <= ${new Date(r.to)} GROUP BY 1, 2`,
     // Same rules as webAgg: a new visitor is one first seen on that day.
     prisma.$queryRaw<{ day: string; visitors: number; newVisitors: number; sessions: number; bought: number; atc: number; checkout: number }[]>`
@@ -30,10 +31,19 @@ export async function dailyHome(r: Range, channels: string[]): Promise<Daily> {
     prisma.$queryRaw<{ day: string; channel: string; revenue: unknown }[]>`
       SELECT to_char(date, 'YYYY-MM-DD') AS day, channel, SUM("platRevenue") revenue
         FROM "EmailStatDaily" WHERE date >= ${new Date(r.from)} AND date <= ${new Date(r.to)} GROUP BY 1, 2`,
+    // Ad platform revenue by our model: the same rule as the Home tile (House model, 30-day window, order date).
+    prisma.$queryRaw<{ day: string; channel: string; revenue: unknown }[]>`
+      SELECT ${dayOf(Prisma.sql`o."processedAt"`)} AS day, c.channel, SUM(c.revenue) revenue
+        FROM "AttributionCredit" c JOIN "Order" o ON o.id = c."orderId"
+       WHERE c.model = 'house' AND c.window = 30 AND c.channel IN ('meta_paid', 'google_paid', 'tiktok_paid', 'affiliate')
+         AND o."processedAt" >= ${b.gte} AND o."processedAt" < ${b.lt} AND o."cancelledAt" IS NULL ${ch}
+       GROUP BY 1, 2`,
   ]);
   const days = eachDay(r.from, r.to);
   const sp = new Map(spend.map((x) => [x.day, x.spend]));
   const pl = new Map(plat.map((x) => [`${x.day}|${x.platform}`, n(x.spend)]));
+  const pv = new Map(plat.map((x) => [`${x.day}|${x.platform}`, n(x.value)]));
+  const cr = new Map(credit.map((x) => [`${x.day}|${x.channel}`, n(x.revenue)]));
   const wb = new Map(web.map((x) => [x.day, x]));
   const st = new Map(store.map((x) => [x.day, x]));
   const ml = new Map(mail.map((x) => [`${x.day}|${x.channel}`, n(x.revenue)]));
@@ -71,9 +81,14 @@ export async function dailyHome(r: Range, channels: string[]): Promise<Daily> {
   put("poas", (d) => div(beforeAds(d), ads(d)));
   put("ncroas", (d) => div(s(d).newRevenue, ads(d)));
   put("ncac", (d) => div(ads(d), s(d).newCustomers));
+  put("affiliateRevenue", (d) => cr.get(`${d}|affiliate`) ?? 0);
   put("emailRevenue", (d) => ml.get(`${d}|email`) ?? 0);
   put("smsRevenue", (d) => ml.get(`${d}|sms`) ?? 0);
-  for (const p of ["meta", "google", "tiktok"]) put(`${p}Spend`, (d) => pl.get(`${d}|${p}`) ?? 0);
+  for (const p of ["meta", "google", "tiktok"]) {
+    put(`${p}Spend`, (d) => pl.get(`${d}|${p}`) ?? 0);
+    put(`${p}Revenue`, (d) => cr.get(`${d}|${p}_paid`) ?? 0);
+    put(`${p}PlatRevenue`, (d) => pv.get(`${d}|${p}`) ?? 0);
+  }
   put("visitors", (d) => wb.get(d)?.visitors ?? 0);
   put("sessions", (d) => wb.get(d)?.sessions ?? 0);
   put("newVisitors", (d) => wb.get(d)?.newVisitors ?? 0);

@@ -49,8 +49,9 @@ export const CHART_HEIGHT = { s: 180, m: 260, l: 360 } as const;
  * the revenue lines first and the other dollar lines under "More lines". Every key here has a day-by-day series in
  * lib/home-data.ts that follows the same rules as its total.
  */
-export const CHART_MAIN = ["netSales", "totalSales", "grossSales", "newRevenue", "returningRevenue", "emailRevenue", "smsRevenue", "adSpend", "contribution"];
+export const CHART_MAIN = ["netSales", "totalSales", "grossSales", "newRevenue", "returningRevenue", "metaRevenue", "googleRevenue", "affiliateRevenue", "emailRevenue", "smsRevenue", "adSpend", "contribution"];
 export const CHART_MORE: { group: string; keys: string[] }[] = [
+  { group: "Ad revenue", keys: ["tiktokRevenue", "metaPlatRevenue", "googlePlatRevenue", "tiktokPlatRevenue"] },
   { group: "Costs", keys: ["cogs", "shippingCost", "paymentFees", "channelFees", "discounts", "returns", "metaSpend", "googleSpend", "tiktokSpend"] },
   { group: "Profit", keys: ["grossProfit", "netProfit"] },
   { group: "Per order and per customer", keys: ["aov", "ncac"] },
@@ -68,7 +69,7 @@ const PAGE_BY_KEY: Record<string, string> = {
   units: "/products", returns: "/products", refundRate: "/products", discounts: "/products", grossSales: "/products",
   cogs: "/products", costCoverage: "/costs", shippingCost: "/costs", paymentFees: "/costs", channelFees: "/costs", expenses: "/costs",
   grossProfit: "/products", grossMargin: "/products", contribution: "/marketing", contributionMargin: "/marketing", netProfit: "/costs", netMargin: "/costs", profitPerOrder: "/costs",
-  adSpend: "/marketing", atcRate: "/funnel", checkoutRate: "/funnel", checkoutCompletion: "/funnel",
+  adSpend: "/marketing", affiliateRevenue: "/marketing/affiliates", atcRate: "/funnel", checkoutRate: "/funnel", checkoutCompletion: "/funnel",
   emailRevenue: "/marketing/email", emailClicks: "/marketing/email", emailRecipients: "/marketing/email", smsRevenue: "/marketing/sms",
 };
 const PAGE_BY_SECTION: Record<string, string> = {
@@ -77,7 +78,7 @@ const PAGE_BY_SECTION: Record<string, string> = {
 export const PAGE_NAMES: Record<string, string> = {
   "/customers": "Customers", "/customers/ltv": "Lifetime value", "/customers/reorder": "Due to reorder", "/products": "Products", "/costs": "Costs",
   "/marketing": "Marketing channels", "/marketing/meta": "Meta Ads", "/marketing/google": "Google Ads", "/marketing/tiktok": "TikTok Ads", "/marketing/email": "Email",
-  "/marketing/sms": "SMS", "/funnel": "Funnel details", "/site": "Website", "/email": "Email & SMS",
+  "/marketing/sms": "SMS", "/marketing/affiliates": "Affiliates & influencers", "/funnel": "Funnel details", "/site": "Website", "/email": "Email & SMS",
 };
 
 /** The page a metric drills down to, keeping the date filters (`keep` is "?range=..."). */

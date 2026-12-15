@@ -61,6 +61,7 @@ const base = {
   cac: { label: "Ad cost per customer (CAC)", what: "Ad spend for every customer who ordered.", how: "Ad spend ÷ customers who ordered in these dates (new and returning)." },
   ncac: { label: "Ad cost per new customer", what: "Ad spend for every new customer.", how: "Ad spend ÷ new customers." },
   poas: { label: "Profit per ad dollar (POAS)", what: "Order profit for every $1 of ad spend. Above 1 means ads paid for themselves.", how: "(Gross profit − shipping cost − payment fees − marketplace fees) ÷ ad spend." },
+  affiliateRevenue: { label: "Affiliate revenue (our model)", what: "Real sales our model credits to affiliates and influencers (Impact partners, creators and similar links).", how: "Each order's net sales × the share of credit affiliate visits get (our model, 30-day clicks).", from: "Every order placed in these dates, credited from our tracking's visits (or Shopify's record of the visit when our tracking missed it). Counted on the order date." },
   breakEvenRoas: { label: "Break-even ROAS", what: "The ROAS needed for ads to pay for themselves, given today's margins.", how: "Net sales ÷ contribution before ads (that is, 1 ÷ the margin left after product, shipping and fees)." },
 
   // ------------------------------------------------------------ website (Summary cards)

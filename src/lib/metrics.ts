@@ -267,6 +267,7 @@ export async function computeTotals(r: Range, channels: string[]): Promise<Total
     atcRate: div(web.atcSessions, web.sessions), checkoutRate: div(web.checkoutSessions, web.sessions), checkoutCompletion: div(web.purchaseSessions, web.checkoutSessions),
     ...email,
   };
+  t.affiliateRevenue = Number(ownAttr.find((x) => x.channel === "affiliate")?.revenue ?? 0);
   for (const p of ["meta", "google", "tiktok"]) {
     const a = byP(p);
     t[`${p}Spend`] = a.spend; t[`${p}Impressions`] = a.impressions; t[`${p}Clicks`] = a.clicks;
@@ -314,6 +315,7 @@ const CARD_LIST: Omit<CardDef, "formula">[] = [
   // Marketing
   { section: "Marketing", key: "mer", label: "Sales per ad dollar (MER)", fmt: "ratio", good: "up" },
   { section: "Marketing", key: "ncroas", label: "New-customer ROAS", fmt: "ratio", good: "up" },
+  { section: "Marketing", key: "affiliateRevenue", label: "Affiliate revenue (our model)", fmt: "money", good: "up" },
   { section: "Marketing", key: "cac", label: "Ad cost per customer (CAC)", fmt: "money", good: "down" },
   { section: "Marketing", key: "ncac", label: "Ad cost per new customer", fmt: "money", good: "down" },
   { section: "Marketing", key: "poas", label: "Profit per ad dollar (POAS)", fmt: "ratio", good: "up" },
