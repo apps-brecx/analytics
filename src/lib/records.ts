@@ -101,10 +101,11 @@ export async function orderDetail(id: string, model: string, window: number) {
 
 export type ProductKey = { productId: string } | { sku: string } | { title: string };
 
-export function lineMatch(key: ProductKey) {
-  if ("productId" in key) return Prisma.sql`l."productId" = ${key.productId}`;
-  if ("sku" in key) return Prisma.sql`lower(l.sku) = lower(${key.sku})`;
-  return Prisma.sql`l.title = ${key.title}`;
+export function lineMatch(key: ProductKey, alias: "l" | "x" = "l") {
+  const a = Prisma.raw(alias);
+  if ("productId" in key) return Prisma.sql`${a}."productId" = ${key.productId}`;
+  if ("sku" in key) return Prisma.sql`lower(${a}.sku) = lower(${key.sku})`;
+  return Prisma.sql`${a}.title = ${key.title}`;
 }
 
 export async function productDetail(key: ProductKey, range: Range, channels: string[]) {

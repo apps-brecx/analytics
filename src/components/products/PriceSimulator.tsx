@@ -57,7 +57,7 @@ export function PriceSimulator({ items }: { items: SimItem[] }) {
         <span className="muted">Lowest price that still makes money<InfoTip term="breakEven" />: </span>
         {Number.isFinite(be) && be > 0 ? <><b className="tabular-nums">{usd(be)}</b> paid on average ({usd(full(be))} full price at today&apos;s discount level), {usd(beBefore)} if ads are left out.</> : "–"}
       </p>
-      <p className="muted text-xs">Product cost, shipping and ad cost per unit stay the same; fees move with the price. It doesn&apos;t guess how many more people would buy at a lower price, it shows how many more you would need.</p>
+      <p className="muted text-xs">Product cost, shipping (one unit on its own) and ad cost per unit stay the same; fees move with the price. It doesn&apos;t guess how many more people would buy at a lower price, it shows how many more you would need.</p>
     </div>
   );
 }
