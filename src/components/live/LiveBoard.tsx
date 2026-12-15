@@ -3,6 +3,7 @@
 // The server sends one snapshot (lib/site/live.ts); this re-reads it every 10 seconds while the tab is open
 // and does every filter and count in the browser, so clicking around costs the database nothing.
 import Link from "next/link";
+import { AddToList } from "@/components/lists/AddToList";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { channelLabel } from "@/lib/channels";
 import { channelHref } from "@/lib/marketing-links";
@@ -504,6 +505,8 @@ function Drawer({ v, now, onClose }: { v: LiveVisitor; now: number; onClose: () 
             <Link className="lv-action" href={`/site/visitors/${v.visitorId}`}>All their visits</Link>
             {v.customerId && <Link className="lv-action" href={`/customers/${v.customerId}`}>Customer record</Link>}
             {v.orderId && <Link className="lv-action" href={`/orders/${v.orderId}`}>Their order{v.revenue ? ` (${money(v.revenue)})` : ""}</Link>}
+            <AddToList kind="session" id={v.id} label="Add visit to a list" className="lv-action" />
+            <AddToList kind="visitor" id={v.visitorId} label="Add visitor to a list" className="lv-action" />
           </div>
           {v.recorded && <p className="muted -mt-2 text-xs">The recording plays up to about 10 seconds ago.</p>}
 

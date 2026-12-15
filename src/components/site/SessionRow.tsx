@@ -4,13 +4,23 @@ import { OUTCOME, clock, dur, outcomeOf, visitorName } from "@/lib/site/common";
 import type { SessionRow as Row, StripEvent } from "@/lib/site/queries";
 import { Chip, DeviceIcon, CountryTag } from "./Bits";
 import { SessionStrip } from "./SessionStrip";
+import { SelectBox } from "@/components/lists/SelectBox";
 
-/** One visit as a row: who, when, what happened, and a timeline you can read at a glance. */
+/** One visit as a row: who, when, what happened, and a timeline you can read at a glance. A tick box on the left adds it to a list. */
 export function SessionRow({ s, strip, href, showVisitor = true }: { s: Row; strip: StripEvent[]; href: string; showVisitor?: boolean }) {
+  return (
+    <div className="sess-row flex border-b border-[var(--grid)]">
+      <div className="shrink-0 pl-3 pt-[15px]"><SelectBox kind="session" id={s.id} label={`Tick the ${clock(new Date(s.startedAt))} visit`} /></div>
+      <RowBody s={s} strip={strip} href={href} showVisitor={showVisitor} />
+    </div>
+  );
+}
+
+function RowBody({ s, strip, href, showVisitor }: { s: Row; strip: StripEvent[]; href: string; showVisitor: boolean }) {
   const out = outcomeOf(s);
   const start = new Date(s.startedAt).getTime(), end = new Date(s.endedAt).getTime();
   return (
-    <Link href={href} className="rowlink px-3 py-2.5">
+    <Link href={href} className="rowlink min-w-0 flex-1 !border-b-0 py-2.5 pl-2.5 pr-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
         <span className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs ${s.recorded ? "bg-[var(--accent)] text-white" : "border border-[var(--border)] text-[var(--text-secondary)]"}`} title={s.recorded ? "Recording available" : "No recording, steps only"}>{s.recorded ? "▶" : "≡"}</span>
         {showVisitor && <span className="font-medium">{visitorName(s.visitorId)}</span>}

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SelectAll, SelectBox } from "@/components/lists/SelectBox";
 import { ChannelLink } from "@/components/marketing/ChannelLink";
 import { adHref } from "@/lib/search";
 import { Shell } from "@/components/Shell";
@@ -97,12 +98,13 @@ export default async function Creative({ searchParams }: { searchParams: SP }) {
         <h2 className="section mb-2">All ads</h2>
         <table className="data">
           <thead>
-            <tr><th>Ad</th><th>Platform</th><th className="num">Spend<InfoTip term="spend" /></th><th className="num">CPM<InfoTip term="cpm" /></th><th className="num">CTR<InfoTip term="ctr" /></th><th className="num">Hook rate<InfoTip term="hookRate" /></th><th className="num">Watched to end<InfoTip term="watchedToEnd" /></th>
+            <tr><th className="sel-cell"><SelectAll kind="ad" ids={rows.filter((r) => r.platform && r.key !== "(unknown)").map((r) => `${r.platform}:ad:${r.key}`)} label="Tick every ad in the table" /></th><th>Ad</th><th>Platform</th><th className="num">Spend<InfoTip term="spend" /></th><th className="num">CPM<InfoTip term="cpm" /></th><th className="num">CTR<InfoTip term="ctr" /></th><th className="num">Hook rate<InfoTip term="hookRate" /></th><th className="num">Watched to end<InfoTip term="watchedToEnd" /></th>
               <th className="num">Orders<InfoTip term="creditedOrders" /></th><th className="num">Revenue<InfoTip term="creditedRevenue" /></th><th className="num">ROAS<InfoTip term="roas" /></th><th className="num">NC ROAS<InfoTip term="ncRoas" /></th><th className="num">Platform ROAS<InfoTip term="platformRoas" /></th><th>Verdict<InfoTip term="verdict" /></th></tr>
           </thead>
           <tbody>
             {rows.map((r, i) => (
               <tr key={r.platform + r.key}>
+                <td className="sel-cell">{r.platform && r.key !== "(unknown)" && <SelectBox kind="ad" id={`${r.platform}:ad:${r.key}`} label={`Tick ${r.name}`} />}</td>
                 <td className="max-w-[20rem] truncate" title={r.name}>{r.platform && r.key !== "(unknown)" ? <Link className="rec-link" href={`${adHref(`${r.platform}:ad:${r.key}`)}${qs(f)}`}>{r.name}</Link> : r.name}</td>
                 <td>{r.platform ? <ChannelLink channel={r.platform} keep={qs(f)} label={PLATFORM[r.platform]} /> : ""}</td>
                 <td className="num">{fmt(r.spend, "money")}</td>

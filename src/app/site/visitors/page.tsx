@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SelectAll, SelectBox } from "@/components/lists/SelectBox";
 import { ChannelLink } from "@/components/marketing/ChannelLink";
 import { Shell } from "@/components/Shell";
 import { Chip, DeviceIcon, Empty, Pager, SiteTabs, Tile, CountryTag } from "@/components/site/Bits";
@@ -80,10 +81,11 @@ export default async function Visitors({ searchParams }: { searchParams: SP }) {
 
           <section className="card overflow-x-auto">
             <table className="data">
-              <thead><tr><th>Visitor</th><th>Last seen</th><th>Came from</th><th>Visits</th><th className="num">Pages</th><th className="num">Time on site</th><th>Furthest they got</th><th /></tr></thead>
+              <thead><tr><th className="sel-cell"><SelectAll kind="visitor" ids={list.visitors.map((v) => v.id)} label="Tick every visitor shown" /></th><th>Visitor</th><th>Last seen</th><th>Came from</th><th>Visits</th><th className="num">Pages</th><th className="num">Time on site</th><th>Furthest they got</th><th /></tr></thead>
               <tbody>
                 {list.visitors.map((v) => (
                   <tr key={v.id}>
+                    <td className="sel-cell"><SelectBox kind="visitor" id={v.id} label={`Tick ${visitorName(v.id)}`} /></td>
                     <td>
                       <Link href={`/site/visitors/${v.id}${qs(f, {})}`} className="font-medium hover:underline">{visitorName(v.id)}</Link>
                       <div className="muted flex items-center gap-1.5 text-xs"><CountryTag c={v.country} /><DeviceIcon device={v.device} />{v.browser}{v.os ? ` · ${v.os}` : ""}{v.isNew ? "" : " · returning"}</div>

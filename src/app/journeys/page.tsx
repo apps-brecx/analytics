@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SelectAll, SelectBox } from "@/components/lists/SelectBox";
 import { ChannelLink } from "@/components/marketing/ChannelLink";
 import { Shell } from "@/components/Shell";
 import { Stat } from "@/components/Stat";
@@ -142,12 +143,13 @@ export default async function Journeys({ searchParams }: { searchParams: SP }) {
           {filtered && <Link href={here({ path: null, first: null, last: null, page: null }) + "#orders"} className="rec-link ml-auto text-sm">Show all</Link>}
         </div>
         <table className="data">
-          <thead><tr><th>Order</th><th>When</th><th className="num">Net sales</th><th>Customer</th><th>Journey</th><th /></tr></thead>
+          <thead><tr>{isOwner && <th className="sel-cell"><SelectAll kind="order" ids={shown.map((p) => p.orderId)} label="Tick every order shown" /></th>}<th>Order</th><th>When</th><th className="num">Net sales</th><th>Customer</th><th>Journey</th><th /></tr></thead>
           <tbody>
             {shown.map((p) => {
               const who = people.get(p.orderId);
               return (
                 <tr key={p.orderId}>
+                  {isOwner && <td className="sel-cell"><SelectBox kind="order" id={p.orderId} label={`Tick order ${p.name}`} /></td>}
                   <td><Link className="rec-link" href={orderHref(p.orderId)}>{p.name}</Link></td>
                   <td className="whitespace-nowrap">{when(p.ts)}</td>
                   <td className="num">{fmt(p.netSales, "money")}</td>
@@ -160,7 +162,7 @@ export default async function Journeys({ searchParams }: { searchParams: SP }) {
                 </tr>
               );
             })}
-            {!shown.length && <tr><td colSpan={6} className="muted">No orders.</td></tr>}
+            {!shown.length && <tr><td colSpan={isOwner ? 7 : 6} className="muted">No orders.</td></tr>}
           </tbody>
         </table>
         {listed.length > PER && (

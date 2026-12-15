@@ -1,6 +1,6 @@
 "use client";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { saveChannelSet, saveIncludedChannels, deleteChannelSet } from "@/app/actions/channels";
 import type { Preset, Range } from "@/lib/days";
 import { ComparePicker, DateRangePicker } from "./ui/DatePickers";
@@ -20,6 +20,14 @@ const WINDOW_TIP: Record<number, string> = {
   30: "Clicks in the 30 days before an order count. The default, and the same as Google Ads' default.",
   90: "Clicks in the 90 days before an order count. Shows ads that started longer buying journeys.",
 };
+/** The header is always one line. When it doesn't fit, it gives up detail step by step until it does:
+ *  1 the dates beside "Last 30 days", 2 the words before each value ("Sales channels", "Model"…),
+ *  3 the search box's words (icon only), 4 shorter values ("30 days", "Previous", "4/9"), 5 the arrows,
+ *  6 comparison, channels, model and lookback move behind a "More filters" button (they open in a row under it),
+ *  and only past that does the row scroll sideways. Hover or the button's label always gives the full text. */
+const FIT_STEPS = 7;
+const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
+
 const WINDOWS = [1, 7, 30, 90].map((w) => ({ value: String(w), label: w === 1 ? "1 day" : `${w} days`, tip: `${WINDOW_TIP[w]} Applies to every model; the platform columns keep each platform's own window.` }));
 
 export function FilterBar(props: { preset: Preset; range: Range; compare: "previous_period" | "previous_year" | "custom" | "none"; compareRange: Range | null; today: string; model: string; window: number; channels: Ch[]; sets: { id: string; name: string; keys: string[] }[]; showAttribution: boolean; lead?: React.ReactNode; trail?: React.ReactNode; userId?: string | null }) {
@@ -29,6 +37,17 @@ export function FilterBar(props: { preset: Preset; range: Range; compare: "previ
   const [pending, start] = useTransition();
   const [open, setOpen] = useState(false);
   const chBtn = useRef<HTMLButtonElement>(null);
+  const bar = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState(false);
+  const fit = useCallback(() => {
+    const el = bar.current;
+    if (!el) return;
+    if (el.classList.contains("more-open")) return; // the opened filters row is meant to sit under the bar
+    for (let step = 0; step <= FIT_STEPS; step++) {
+      el.dataset.fit = String(step);
+      if (el.scrollWidth <= el.clientWidth + 1) return;
+    }
+  }, []);
   const saved = props.channels.filter((c) => c.included).map((c) => c.key);
   const [sel, setSel] = useState<string[]>(saved);
   const [setName, setSetName] = useState("");
@@ -50,15 +69,46 @@ export function FilterBar(props: { preset: Preset; range: Range; compare: "previ
   const included = props.channels.filter((c) => c.included);
   const label = included.length === props.channels.length ? "All channels" : included.length === 0 ? "No channels" : included.length <= 2 ? included.map((c) => c.name).join(", ") : `${included.length} of ${props.channels.length}`;
 
+  // How many of the filters behind "More filters" differ from their defaults.
+  const extra = (props.compare !== "previous_period" ? 1 : 0) + (included.length !== props.channels.length ? 1 : 0) + (props.showAttribution && props.model !== "house" ? 1 : 0) + (props.showAttribution && props.window !== 30 ? 1 : 0);
+  const shortLabel = included.length === props.channels.length ? "All" : included.length === 0 ? "None" : `${included.length}/${props.channels.length}`;
+  // Re-fit when the width changes (window, side menu) or when what the buttons say changes.
+  useIsoLayoutEffect(() => {
+    fit();
+    const el = bar.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => fit());
+    ro.observe(el);
+    document.fonts?.ready.then(fit).catch(() => {});
+    return () => ro.disconnect();
+  }, [fit]);
+  useIsoLayoutEffect(() => { if (!more) fit(); }, [more]); // eslint-disable-line react-hooks/exhaustive-deps
+  useIsoLayoutEffect(() => { setMore(false); }, [path]);
+  // Close the "More filters" panel on a click outside it (its own dropdowns open in portals, so ignore those) or Escape.
+  useEffect(() => {
+    if (!more) return;
+    const down = (e: PointerEvent) => {
+      const t = e.target as Element | null;
+      if (!t || bar.current?.contains(t) || t.closest(".ui-pop, .ui-scrim")) return;
+      setMore(false);
+    };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.querySelector(".ui-pop")) setMore(false); };
+    document.addEventListener("pointerdown", down);
+    document.addEventListener("keydown", key);
+    return () => { document.removeEventListener("pointerdown", down); document.removeEventListener("keydown", key); };
+  }, [more]);
+  useIsoLayoutEffect(() => { fit(); }, [fit, path, label, pending, props.preset, props.compare, props.model, props.window, props.showAttribution, props.range.from, props.range.to]);
+
   return (
-    <div className="flex flex-wrap items-center gap-2 border-b border-[var(--border)] bg-[var(--surface-1)] px-4 py-2 sm:px-6">
+    <div ref={bar} data-fit="0" className={`${more ? "more-open " : ""}hdr-bar flex items-center gap-2 border-b border-[var(--border)] bg-[var(--surface-1)] px-4 py-2 sm:px-6`}>
       {props.lead}
       <DateRangePicker preset={props.preset} range={props.range} today={props.today} go={go} />
+      <div className={`hdr-extra ${more ? "open" : ""}`}>
       <ComparePicker compare={props.compare} compareRange={props.compareRange} range={props.range} today={props.today} go={go} />
 
       <span className="hdr-sep" aria-hidden />
-      <button ref={chBtn} type="button" className={`input ui-trigger ${open ? "open" : ""}`} aria-haspopup="dialog" aria-expanded={open} onClick={() => { if (!open) setSel(saved); setOpen(!open); }}>
-        <span className="muted">Sales channels</span><span className="truncate font-medium">{label}</span><Chevron open={open} />
+      <button ref={chBtn} type="button" className={`input ui-trigger ${open ? "open" : ""}`} aria-haspopup="dialog" aria-expanded={open} aria-label={`Sales channels: ${label}`} title={`Sales channels: ${label}`} onClick={() => { if (!open) setSel(saved); setOpen(!open); }}>
+        <span className="muted ui-prefix">Sales channels</span><span className="ui-long truncate font-medium">{label}</span><span className="ui-short font-medium">{shortLabel}</span><Chevron open={open} />
       </button>
       <Popover open={open} onClose={() => setOpen(false)} anchor={chBtn} label="Sales channels" className="ui-menu-pop">
         <div className="mb-2 flex items-center justify-between text-xs">
@@ -99,10 +149,18 @@ export function FilterBar(props: { preset: Preset; range: Range; compare: "previ
           <Select ariaLabel="Lookback" prefix="Lookback" options={WINDOWS} value={String(props.window)} onChange={(v) => go({ window: v === "30" ? null : v })} />
         </>
       )}
-      <span className="ml-auto flex items-center gap-2">
+      </div>
+      <button type="button" className={`input ui-trigger hdr-more ${more ? "open" : ""}`} aria-expanded={more} aria-label={`More filters${extra ? ` (${extra} changed)` : ""}`} title="Comparison, sales channels and more" onClick={() => setMore(!more)}>
+        <FiltersIcon />{extra > 0 && <span className="hdr-badge">{extra}</span>}
+      </button>
+      <span className="hdr-trail ml-auto flex items-center gap-2">
         {pending && <span className="hdr-ghost" aria-live="polite">Loading…</span>}
         {props.trail}
       </span>
     </div>
   );
+}
+
+function FiltersIcon() {
+  return <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden><path d="M2 4h7M13 4h1M2 12h1M7 12h7" /><circle cx="11" cy="4" r="2" /><circle cx="5" cy="12" r="2" /></svg>;
 }

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AddToList } from "@/components/lists/AddToList";
 import { channelHref } from "@/lib/marketing-links";
 import { notFound } from "next/navigation";
 import { Shell } from "@/components/Shell";
@@ -42,6 +43,7 @@ export default async function AdPage({ params, searchParams }: { params: { id: s
         {st && <Tag tone={/^(active|enabled|enable)$/i.test(e.status ?? "") ? "good" : undefined}>{st}</Tag>}
         {e.format && <Tag>{e.format}</Tag>}
         <span className="muted ml-auto text-sm">{f.range.from} to {f.range.to} · {MODEL_LABELS[f.model]}, {f.window}-day window</span>
+        <AddToList kind="ad" id={e.id} small />
       </div>
 
       <section className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">

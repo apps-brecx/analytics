@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { Shell } from "@/components/Shell";
+import { AddToList } from "@/components/lists/AddToList";
 import { ProductRecord, PRODUCT_TABS, type ProductTab, type ProductView } from "@/components/products/ProductRecord";
 import { ownerState } from "@/lib/connect/owner";
 import { getFilters, qs } from "@/lib/filters";
@@ -58,7 +59,7 @@ export default async function ProductPage({ params, searchParams }: { params: { 
 
   return (
     <Shell path="/products" sp={searchParams}>
-      <ProductRecord d={view} tab={tab} tabHref={tabHref} productsHref={`/products${qs(f, {})}`} isOwner={isOwner} />
+      <ProductRecord d={view} tab={tab} tabHref={tabHref} productsHref={`/products${qs(f, {})}`} isOwner={isOwner} actions={p && <AddToList kind="product" id={p.id} small />} />
     </Shell>
   );
 }
