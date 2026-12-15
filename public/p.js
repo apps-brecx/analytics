@@ -350,13 +350,26 @@
       sc.src = PLAIN ? REC_BASE + "/r.js" : ORIGIN + "/rec.js"; sc.async = true;
       (document.head || document.documentElement).appendChild(sc);
     };
-    // wait for a quiet moment so the recorder never competes with the page's own loading
-    var idle = function () { if (window.requestIdleCallback) requestIdleCallback(startRec, { timeout: 2000 }); else setTimeout(startRec, 400); };
-    // Only record people who actually do something: the first scroll, tap or key press starts it,
-    // so bots and visitors who leave straight away cost nothing. Later pages of the visit start at once.
+    // 1 in 10 visitors (fixed per visitor) is never recorded, so speed can be compared fairly
+    // between recorded and unrecorded shoppers. Phones with 2 GB of memory or less are skipped too.
+    var h = 0; for (var i = 0; i < vid.length; i++) h = (h * 31 + vid.charCodeAt(i)) | 0;
+    var hold = Math.abs(h) % 10 === 0, slow = navigator.deviceMemory && navigator.deviceMemory <= 2;
+    // Start only at a quiet moment: once the visitor has stopped scrolling or tapping for 1.5 s and
+    // the browser is idle, so copying the page never lands on top of a tap.
+    var quiet = 0;
+    var ready = function () {
+      if (recStarted) return;
+      if (hold || slow) { recStarted = true; window.__sa.recSkip = hold ? "hold" : "slow"; return; }
+      if (window.requestIdleCallback) requestIdleCallback(startRec, { timeout: 3000 }); else setTimeout(startRec, 400);
+    };
+    var settle = function () { clearTimeout(quiet); quiet = setTimeout(ready, 1500); };
+    // Only record people who actually do something: the first scroll, tap or key press arms it,
+    // so bots and visitors who leave straight away cost nothing. Later pages of the visit arm on load.
     var INT = "_sa_int", acts = ["scroll", "pointerdown", "touchstart", "keydown"];
-    var go = function () { acts.forEach(function (a) { window.removeEventListener(a, go, true); }); sstore(INT, "1"); idle(); };
-    if (sstore(INT)) idle(); else acts.forEach(function (a) { window.addEventListener(a, go, { capture: true, passive: true }); });
+    var armed = false;
+    var seen = function () { if (recStarted) return; if (!armed) { armed = true; sstore(INT, "1"); } settle(); };
+    acts.forEach(function (a) { window.addEventListener(a, seen, { capture: true, passive: true }); });
+    if (sstore(INT)) { if (document.readyState === "complete") settle(); else window.addEventListener("load", settle); }
   }
 
   try {
@@ -370,6 +383,7 @@
       document.removeEventListener("visibilitychange", once);
       if (nav) { vitals.ttfb = Math.round(nav.responseStart); vitals.load = Math.round(nav.loadEventEnd); }
       vitals.rec = window.__sa && window.__sa.recording ? 1 : 0; // to compare speed with and without recording
+      if (window.__sa && window.__sa.recSkip) vitals.skip = window.__sa.recSkip; // "hold": would have been recorded
       track("web_vitals", vitals); flush(true);
     });
   } catch (e) {}

@@ -49,29 +49,35 @@
   }
   function stop() { if (done) return; done = true; try { if (stopFn) stopFn(); } catch (e) {} send(false); }
 
-  try {
-    stopFn = rec({
-      emit: function (ev) {
-        if (done) return;
-        buf.push(ev);
-        if (ev.type === 2) setTimeout(function () { send(false); }, 0); // ship the page snapshot straight away
-        else if (buf.length >= 600) send(false);
-      },
-      maskAllInputs: false,
-      maskInputOptions: { password: true, email: true, tel: true, text: true, textarea: true, number: true, url: true, date: true, "datetime-local": true, month: true, week: true, time: true, color: true, search: false, range: false, select: false },
-      maskTextSelector: "*",
-      maskTextFn: maskText,
-      blockSelector: "[data-sa-block],.sa-block",
-      slimDOMOptions: "all",
-      inlineStylesheet: false,
-      inlineImages: false,
-      collectFonts: false,
-      recordCanvas: false,
-      recordCrossOriginIframes: false,
-      recordAfter: "DOMContentLoaded",
-      sampling: { mousemove: 120, scroll: 150, media: 800, input: "last" },
-    });
-  } catch (e) { return; }
+  var touch = !!(window.matchMedia && matchMedia("(pointer: coarse)").matches); // phones have no mouse to follow
+  function begin() {
+    if (done || stopFn) return;
+    try {
+      stopFn = rec({
+        emit: function (ev) {
+          if (done) return;
+          buf.push(ev);
+          if (ev.type === 2) setTimeout(function () { send(false); }, 0); // ship the page snapshot straight away
+          else if (buf.length >= 600) send(false);
+        },
+        maskAllInputs: false,
+        maskInputOptions: { password: true, email: true, tel: true, text: true, textarea: true, number: true, url: true, date: true, "datetime-local": true, month: true, week: true, time: true, color: true, search: false, range: false, select: false },
+        maskTextSelector: "*",
+        maskTextFn: maskText,
+        blockSelector: "[data-sa-block],.sa-block",
+        slimDOMOptions: "all",
+        inlineStylesheet: false,
+        inlineImages: false,
+        collectFonts: false,
+        recordCanvas: false,
+        recordCrossOriginIframes: false,
+        recordAfter: "DOMContentLoaded",
+        sampling: { mousemove: touch ? false : 120, scroll: 150, media: 800, input: "last" },
+      });
+    } catch (e) { done = true; }
+  }
+  // copy the page when the browser has nothing else to do
+  if (window.requestIdleCallback) requestIdleCallback(begin, { timeout: 3000 }); else setTimeout(begin, 0);
 
   var timer = setInterval(function () {
     if (done) { clearInterval(timer); return; }
