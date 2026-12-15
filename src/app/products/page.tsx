@@ -6,6 +6,7 @@ import { getFilters, qs } from "@/lib/filters";
 import { boughtTogether, firstProducts, productTable, type ProductRow } from "@/lib/products";
 import { fmt } from "@/lib/format";
 import { InfoTip } from "@/components/ui/InfoTip";
+import { FilterTable } from "@/components/search/FilterTable";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -45,22 +46,20 @@ export default async function Products({ searchParams }: { searchParams: SP }) {
       </section>
 
       <section className="card overflow-x-auto p-4" data-ask="Products table">
-        <div className="mb-2 flex flex-wrap items-center gap-2">
-          <h2 className="section mr-2">Sort by</h2>
-          {Object.entries(SORTS).map(([k, [label]]) => (
-            <Link key={k} href={`/products${qs(f, { sort: k })}`} className={`btn btn-sm ${k === sort ? "!border-[var(--text-primary)] !bg-[var(--surface-2)] font-semibold" : "font-normal"}`}>{label}</Link>
-          ))}
-        </div>
-        <table className="data">
-          <thead>
-            <tr><th>Product</th><th className="num">Orders<InfoTip term="productOrders" /></th><th className="num">Units<InfoTip term="units" /></th><th className="num">Gross sales<InfoTip term="grossSales" /></th><th className="num">Discounts<InfoTip term="discounts" /></th><th className="num">Returns<InfoTip term="returns" /></th><th className="num">Net sales<InfoTip term="netSales" /></th><th className="num">COGS<InfoTip term="cogs" /></th><th className="num">Gross profit<InfoTip label="Gross profit" text="Net sales − COGS for this product (shipping is not included here)." /></th><th className="num">Margin<InfoTip term="productMargin" /></th>
-              <th className="num">New-customer orders<InfoTip term="productNewOrders" /></th><th className="num">Buyers who reordered<InfoTip term="productReorder" /></th><th className="num">Views<InfoTip term="productViews" /></th><th className="num">Add to cart<InfoTip term="productAtc" /></th><th className="num">Stock<InfoTip term="stock" /></th></tr>
-          </thead>
-          <tbody>
-            {sorted.map((r) => {
-              const gp = r.revenue - r.cogs, m = rate(gp, r.revenue);
-              return (
-                <tr key={r.key}>
+        <FilterTable placeholder="Search products or SKUs" label="Search products in this table" noun={["product", "products"]} allHref="/search?in=product&q=" colSpan={15}
+          empty="No product sales for these dates."
+          toolbar={<>
+            <h2 className="section mr-1">Sort by</h2>
+            {Object.entries(SORTS).map(([k, [label]]) => (
+              <Link key={k} href={`/products${qs(f, { sort: k })}`} className={`btn btn-sm ${k === sort ? "!border-[var(--text-primary)] !bg-[var(--surface-2)] font-semibold" : "font-normal"}`}>{label}</Link>
+            ))}
+          </>}
+          head={<tr><th>Product</th><th className="num">Orders<InfoTip term="productOrders" /></th><th className="num">Units<InfoTip term="units" /></th><th className="num">Gross sales<InfoTip term="grossSales" /></th><th className="num">Discounts<InfoTip term="discounts" /></th><th className="num">Returns<InfoTip term="returns" /></th><th className="num">Net sales<InfoTip term="netSales" /></th><th className="num">COGS<InfoTip term="cogs" /></th><th className="num">Gross profit<InfoTip label="Gross profit" text="Net sales − COGS for this product (shipping is not included here)." /></th><th className="num">Margin<InfoTip term="productMargin" /></th>
+              <th className="num">New-customer orders<InfoTip term="productNewOrders" /></th><th className="num">Buyers who reordered<InfoTip term="productReorder" /></th><th className="num">Views<InfoTip term="productViews" /></th><th className="num">Add to cart<InfoTip term="productAtc" /></th><th className="num">Stock<InfoTip term="stock" /></th></tr>}
+          rows={sorted.map((r) => {
+            const gp = r.revenue - r.cogs, m = rate(gp, r.revenue);
+            return { key: r.key, find: `${r.title} ${r.sku ?? ""}`, node: (
+                <tr>
                   <td className="max-w-[20rem] truncate" title={`${r.title}${r.sku ? ` (${r.sku})` : ""}`}><Link className="rec-link" href={productHref({ productId: r.key !== r.title && r.key !== r.sku?.toLowerCase() ? r.key : null, sku: r.sku, title: r.title })}>{name(r)}</Link></td>
                   <td className="num">{fmt(r.orders, "int")}</td>
                   <td className="num">{fmt(r.units, "int")}</td>
@@ -77,11 +76,8 @@ export default async function Products({ searchParams }: { searchParams: SP }) {
                   <td className="num">{r.views ? fmt(rate(r.atc, r.views), "pct") : "–"}</td>
                   <td className="num">{r.inventory == null ? "–" : fmt(r.inventory, "int")}</td>
                 </tr>
-              );
-            })}
-            {!rows.length && <tr><td colSpan={15} className="muted">No product sales for these dates.</td></tr>}
-          </tbody>
-        </table>
+            ) };
+          })} />
         <p className="muted mt-2 text-xs">Sales follow Shopify&apos;s sales by product: units are sold minus returned, and a return counts on the day it was refunded. Costs come from Inventory Hub (or what you entered on Costs). &quot;Missing&quot; means a product sold with no cost; add it on the Costs page so profit is right.</p>
       </section>
 

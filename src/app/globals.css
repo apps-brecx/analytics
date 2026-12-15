@@ -545,6 +545,22 @@ html.hb-editing .ask-launch { display: none; }
 html.hb-editing .pn { display: none; }
 html.pn-open .ask-launch { display: none; }
 
+/* chart lines picker: the "Lines" button on Home charts (components/home/ChartLines.tsx) */
+.cl-count { display: inline-grid; place-items: center; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 99px; background: var(--surface-2, var(--grid)); font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+.ui-pop.cl-pop:not(.ui-sheet) { width: 19.5rem; }
+.cl-row { display: flex; align-items: center; gap: 2px; padding-right: 6px; border-radius: var(--radius, 7px); }
+.cl-row:hover { background: var(--surface-2, var(--grid)); }
+.cl-toggle { display: flex; flex: 1; min-width: 0; align-items: center; gap: 9px; padding: 6px 8px; border-radius: var(--radius, 7px); text-align: left; cursor: pointer; }
+.cl-row.is-locked .cl-toggle { cursor: default; }
+.cl-row.is-locked .cl-toggle[aria-checked="false"] .ui-option-label { color: var(--text-secondary); }
+.ui-sheet .cl-toggle { min-height: 44px; padding: 8px 12px; font-size: 15px; }
+.cl-box { display: inline-grid; place-items: center; flex: none; width: 15px; height: 15px; border: 1.5px solid var(--border-strong, var(--border)); border-radius: 4px; background: var(--surface-1); }
+.cl-more { display: flex; width: 100%; align-items: center; gap: 6px; margin-top: 4px; padding: 7px 8px; border-top: 1px solid var(--border); color: var(--text-secondary); font-size: 12.5px; font-weight: 500; text-align: left; }
+.cl-more:hover { color: var(--text-primary); }
+.cl-group { padding: 8px 8px 2px; font-size: 11px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--text-secondary); }
+.cl-foot { position: sticky; bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 12px; border-top: 1px solid var(--border); background: var(--surface-1); font-size: 12px; color: var(--text-secondary); }
+.ui-sheet .cl-foot { padding-bottom: max(7px, env(safe-area-inset-bottom)); }
+
 /* live now (components/live/LiveBoard.tsx) */
 .lv-live { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-secondary); }
 .lv-dot { display: inline-block; width: 8px; height: 8px; border-radius: 999px; flex: none; }
@@ -627,3 +643,14 @@ html.pn-open .ask-launch { display: none; }
 .lv-facts dt { color: var(--text-secondary); }
 .lv-trail { display: flex; flex-direction: column; font-size: 12.5px; border-left: 2px solid var(--border); margin-left: 4px; }
 .lv-trail > li { display: flex; gap: 8px; padding: 3px 0 3px 10px; }
+
+/* Search box at the top of a list page (Customers, Products) */
+.psrch { position: relative; display: flex; align-items: center; width: 100%; max-width: 360px; }
+.psrch-ico { position: absolute; left: 9px; color: var(--text-secondary); pointer-events: none; }
+.psrch-input { width: 100%; padding-left: 30px; padding-right: 28px; }
+.psrch-input::-webkit-search-cancel-button { display: none; }
+.psrch-spin { position: absolute; right: 9px; }
+.psrch-clear { position: absolute; right: 4px; width: 22px; height: 22px; border-radius: 4px; color: var(--text-secondary); font-size: 16px; line-height: 1; }
+.psrch-clear:hover { background: var(--surface-2); color: var(--text-primary); }
+.psrch-pop { padding: 4px; max-width: 520px; }
+.psrch-pop .srch-opt { border-radius: 6px; }

@@ -8,14 +8,16 @@ import { Select } from "@/components/ui/Select";
 import { fmt } from "@/lib/format";
 import type { CardDef } from "@/lib/metrics";
 import {
-  BLOCK_NAMES, CHART_HEIGHT, COLS, MIN_W, WIDTHS, isDaily, metricHref, metricPageName, newId,
+  BLOCK_NAMES, CHART_HEIGHT, COLS, MAX_LINES, MIN_W, WIDTHS, isDaily, metricHref, metricPageName, newId,
   type Block, type BlockType, type Layout,
 } from "@/lib/home-layout";
-import { resetHomeLayout, saveHomeLayout } from "@/app/actions/home";
+import { resetHomeLayout, saveChartLines, saveHomeLayout } from "@/app/actions/home";
+import { ChartLines } from "./ChartLines";
 import { HomeChart } from "./HomeChart";
 
 type Props = {
-  layout: Layout;
+  layout: Layout;              // with the lines this person ticked on its charts already applied
+  chartBase: Record<string, string[]>; // each chart's own lines from the layout ("Reset" on a chart goes back to them)
   standard: Layout;            // the default everyone starts with ("Restore the default layout" goes back to it)
   personal: boolean;           // this person has saved their own layout
   cards: CardDef[];
@@ -92,6 +94,17 @@ export function HomeBoard(p: Props) {
       setMsg("Could not save. If the dashboard asks you to sign in, sign in and try again.");
     } finally { setBusy(false); }
   }
+  // Ticking lines on a chart (outside Customize) redraws at once and is saved for this person a moment later.
+  const lineSave = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const setLines = (id: string, keys: string[] | null) => {
+    const metrics = keys ?? p.chartBase[id];
+    if (!metrics?.length) return;
+    const put = (bs: Block[]) => bs.map((b) => (b.id === id && b.type === "chart" ? { ...b, metrics } : b));
+    setBlocks(put); setBase(put);
+    clearTimeout(lineSave.current[id]);
+    lineSave.current[id] = setTimeout(() => { saveChartLines(id, keys).catch(() => undefined); }, 500);
+  };
+
   const cancel = () => { setBlocks(base); setEditing(false); setDrawer(false); setPane({ kind: "add" }); setMsg(null); };
 
   // ---- drag to reorder (whole block), drag the right edge to resize
@@ -159,7 +172,7 @@ export function HomeBoard(p: Props) {
       <div ref={grid} className="hb-grid">
         {blocks.map((b) => {
           const style = { ["--w" as string]: b.w, ["--wm" as string]: spanM(b.w), ["--ws" as string]: spanS(b.w) } as React.CSSProperties;
-          const body = <BlockBody b={b} p={p} byKey={byKey} editing={editing} onDay={openDay} />;
+          const body = <BlockBody b={b} p={p} byKey={byKey} editing={editing} onDay={openDay} setLines={setLines} />;
           if (!editing) return <div key={b.id} id={`hb-${b.id}`} className={`hb-b t-${b.type}`} style={style}>{body}</div>;
           const isSel = selected?.id === b.id;
           return (
@@ -248,7 +261,7 @@ function blockTitle(b: Block, byKey: Map<string, CardDef>): string {
 
 // ------------------------------------------------------------------ what a block shows
 
-function BlockBody({ b, p, byKey, editing, onDay }: { b: Block; p: Props; byKey: Map<string, CardDef>; editing: boolean; onDay: (d: string) => void }) {
+function BlockBody({ b, p, byKey, editing, onDay, setLines }: { b: Block; p: Props; byKey: Map<string, CardDef>; editing: boolean; onDay: (d: string) => void; setLines?: (id: string, keys: string[] | null) => void }) {
   const val = (k: string) => p.cur[k] ?? 0;
   const pv = (k: string) => (p.prev ? p.prev[k] ?? 0 : null);
   switch (b.type) {
@@ -261,10 +274,18 @@ function BlockBody({ b, p, byKey, editing, onDay }: { b: Block; p: Props; byKey:
     }
     case "chart": {
       const defs = b.metrics.map((k) => byKey.get(k)).filter((d): d is CardDef => Boolean(d));
-      const lines = defs.map((d) => ({ key: d.key, label: d.label, values: p.daily.series[d.key] ?? [] }));
+      const lines = defs.map((d) => ({ key: d.key, label: d.label, fmt: d.fmt, values: p.daily.series[d.key] ?? [] }));
+      const own = p.chartBase[b.id];
+      const right = !editing && (
+        <>
+          <span className="hidden sm:inline">Click a day to open it</span>
+          {setLines && <ChartLines selected={b.metrics} byKey={byKey} onChange={(k) => setLines(b.id, k)} onReset={() => setLines(b.id, null)}
+            canReset={Boolean(own) && own.join() !== b.metrics.join()} />}
+        </>
+      );
       return (
-        <Panel title={b.title || "Chart"} pad right={!editing && <span>Click a day to open it</span>}>
-          <HomeChart days={p.daily.days} lines={lines} unit={defs[0]?.fmt ?? "money"} style={b.style} height={CHART_HEIGHT[b.h]} onDay={editing ? undefined : onDay} />
+        <Panel title={b.title || "Chart"} pad right={right}>
+          <HomeChart days={p.daily.days} lines={lines} style={b.style} height={CHART_HEIGHT[b.h]} onDay={editing ? undefined : onDay} />
         </Panel>
       );
     }
@@ -312,7 +333,7 @@ function describe(c: Cand, byKey: Map<string, CardDef>): { text: string; opens?:
   const names = (ks: string[]) => ks.map((k) => byKey.get(k)?.label ?? k);
   const list = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}` : xs[0] ?? "");
   if (b.type === "metric") { const d = byKey.get(b.metric); return { text: d?.formula ?? "", opens: d ? `Clicking the tile opens ${metricPageName(d)}.` : undefined }; }
-  if (b.type === "chart") return { text: c.open ? "Starts with one line. After adding it, pick up to four metrics, lines or bars, and the height." : `Day by day over the dates you picked: ${list(names(b.metrics))}.`, opens: "Clicking a day opens Summary for just that day." };
+  if (b.type === "chart") return { text: c.open ? "Starts with one line. After adding it, pick up to eight lines, lines or bars, and the height." : `Day by day over the dates you picked: ${list(names(b.metrics))}.`, opens: "Clicking a day opens Summary for just that day." };
   if (b.type === "table") return { text: c.open ? "Starts with one row. After adding it, pick the metrics and their order." : `Value, previous period and change for ${b.metrics.length} metrics: ${list(names(b.metrics).slice(0, 6))}${b.metrics.length > 6 ? " and more" : ""}.`, opens: "Each row opens the page behind that number." };
   return { text: FIXED_TEXT[b.type] };
 }
@@ -475,8 +496,8 @@ function BlockSettings({ b, p, byKey, update, remove, move, index, count }: {
         const addable = p.cards.filter((d) => isDaily(d.key) && !b.metrics.includes(d.key) && (!unit || d.fmt === unit));
         return (
           <>
-            <MetricList keys={b.metrics} byKey={byKey} max={4} min={1} onChange={(metrics) => update({ metrics })}
-              addOptions={addable.map(option)} note={unit ? `Lines on one chart share a unit, so only ${unitName(unit)} metrics can be added to this one.` : undefined} />
+            <MetricList keys={b.metrics} byKey={byKey} max={MAX_LINES} min={1} onChange={(metrics) => update({ metrics })}
+              addOptions={addable.map(option)} note={unit ? `Up to ${MAX_LINES}. Lines on one chart share a unit, so only ${unitName(unit)} metrics can be added to this one.` : undefined} />
             <div className="hb-field"><span>Draw as</span>
               <Seg value={b.style} options={[["line", "Lines"], ["bars", "Bars"]]} onChange={(v) => update({ style: v as "line" | "bars" })} />
             </div>
@@ -510,7 +531,6 @@ function BlockSettings({ b, p, byKey, update, remove, move, index, count }: {
   );
 }
 
-const unitName = (f: string) => ({ money: "dollar", int: "count", pct: "percentage", ratio: "ratio", num: "number", duration: "time" } as Record<string, string>)[f] ?? f;
 
 function MetricList({ keys, byKey, max, min, onChange, addOptions, note }: {
   keys: string[]; byKey: Map<string, CardDef>; max: number; min: number; onChange: (k: string[]) => void;
@@ -548,3 +568,5 @@ function Seg({ value, options, onChange }: { value: string; options: (readonly [
     </div>
   );
 }
+
+const unitName = (f: string) => ({ money: "dollar", int: "count", pct: "percentage", ratio: "ratio", num: "number", duration: "time" } as Record<string, string>)[f] ?? f;

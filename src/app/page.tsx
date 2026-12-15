@@ -9,7 +9,7 @@ import { WorthPanel, WorthSkeleton } from "@/components/home/WorthPanel";
 import { getFilters, qs } from "@/lib/filters";
 import { CARDS, SECTIONS, adAgg, attributedByChannel, computeTotals } from "@/lib/metrics";
 import { dailyHome } from "@/lib/home-data";
-import { LAYOUT_KEY, cleanLayout, defaultLayout, personalLayoutKey } from "@/lib/home-layout";
+import { LAYOUT_KEY, chartLinesKey, cleanLayout, defaultLayout, personalLayoutKey, withChartLines } from "@/lib/home-layout";
 import { viewerId } from "@/lib/viewer";
 import { MODEL_LABELS, OVERLAPPING_MODELS } from "@/lib/attribution";
 import { fmt } from "@/lib/format";
@@ -22,13 +22,14 @@ type SP = Record<string, string | string[] | undefined>;
 export default async function Summary({ searchParams }: { searchParams: SP }) {
   const [f, me] = await Promise.all([getFilters(searchParams), viewerId()]);
   const mine = me ? personalLayoutKey(me) : null;
+  const lines = me ? chartLinesKey(me) : null;
   const [cur, prev, daily, attr, ads, settings] = await Promise.all([
     computeTotals(f.range, f.channels),
     f.compareRange ? computeTotals(f.compareRange, f.channels) : Promise.resolve(null),
     dailyHome(f.range, f.channels),
     attributedByChannel(f.range, f.channels, f.model, f.window),
     adAgg(f.range),
-    prisma.setting.findMany({ where: { key: { in: ["targets", "board_cards", LAYOUT_KEY, ...(mine ? [mine] : [])] } } }),
+    prisma.setting.findMany({ where: { key: { in: ["targets", "board_cards", LAYOUT_KEY, ...(mine ? [mine] : []), ...(lines ? [lines] : [])] } } }),
   ]);
   const get = (k: string) => settings.find((x) => x.key === k)?.value;
   const tgt = (get("targets") ?? {}) as Record<string, number>;
@@ -54,6 +55,10 @@ export default async function Summary({ searchParams }: { searchParams: SP }) {
   // What this person sees: their own layout, else the default for everyone, else the standard one.
   const teamDefault = cleanLayout(get(LAYOUT_KEY), known);
   const own = mine ? cleanLayout(get(mine), known) : null;
+  // Lines this person ticked on a chart with its "Lines" button sit on top of whichever layout they see.
+  const layout = own ?? teamDefault ?? standard;
+  const shown = lines ? withChartLines(layout, get(lines), known) : layout;
+  const chartBase = Object.fromEntries(layout.blocks.flatMap((b) => (b.type === "chart" ? [[b.id, b.metrics]] : [])));
 
   const platformsPanel = (
     <Panel title="Ad platforms" right={<span>Revenue and ROAS use our model. Platform-reported figures come from each platform and overlap.</span>}>
@@ -113,7 +118,7 @@ export default async function Summary({ searchParams }: { searchParams: SP }) {
   return (
     <Shell path="/" sp={searchParams}>
       <HomeBoard
-        layout={own ?? teamDefault ?? standard} standard={teamDefault ?? standard} personal={Boolean(own)}
+        layout={shown} chartBase={chartBase} standard={teamDefault ?? standard} personal={Boolean(own)}
         cards={CARDS} sections={SECTIONS} sectionTitles={SECTION_TITLES}
         cur={cur} prev={prev} daily={daily} targets={tgt} keep={qs(f)}
         fixed={{ platforms: platformsPanel, attribution: attributionPanel, worth: <Suspense fallback={<WorthSkeleton />}><WorthPanel keep={qs(f)} /></Suspense> }}

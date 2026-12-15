@@ -70,17 +70,20 @@ export async function dailyStore(r: Range, channels: string[]) {
   const ch = channels.length ? Prisma.sql`AND o."channelKey" IN (${Prisma.join(channels)})` : Prisma.sql`AND false`;
   const day = (col: Prisma.Sql) => Prisma.sql`to_char((${col} AT TIME ZONE 'UTC') AT TIME ZONE ${STORE_TZ}, 'YYYY-MM-DD')`;
   const [sales, costs] = await Promise.all([
-    prisma.$queryRaw<{ day: string; orders: number; net: unknown; total: unknown; shipch: unknown }[]>`
+    prisma.$queryRaw<{ day: string; orders: number; net: unknown; total: unknown; shipch: unknown; gross: unknown; disc: unknown; ret: unknown; units: number; newrev: unknown; retrev: unknown }[]>`
       SELECT ${day(Prisma.sql`e."happenedAt"`)} AS day, COUNT(*) FILTER (WHERE e.counted)::int orders,
-             SUM(e.gross - e.discounts - e.returns) net, SUM(e.gross - e.discounts - e.returns + e.shipping + e.taxes + e.other) total, SUM(e.shipping) shipch
+             SUM(e.gross - e.discounts - e.returns) net, SUM(e.gross - e.discounts - e.returns + e.shipping + e.taxes + e.other) total, SUM(e.shipping) shipch,
+             SUM(e.gross) gross, SUM(e.discounts) disc, SUM(e.returns) ret, COALESCE(SUM(e.units),0)::int units,
+             SUM(e.gross - e.discounts - e.returns) FILTER (WHERE o."isFirstOrder") newrev, SUM(e.gross - e.discounts - e.returns) FILTER (WHERE NOT o."isFirstOrder") retrev
         FROM "SaleEntry" e JOIN "Order" o ON o.id = e."orderId"
        WHERE NOT o.test AND e."happenedAt" >= ${b.gte} AND e."happenedAt" < ${b.lt} ${ch}
        GROUP BY 1`,
-    prisma.$queryRaw<{ day: string; cogs: unknown; ship: unknown; fees: unknown; mfees: unknown; newc: number; paid: number }[]>`
+    prisma.$queryRaw<{ day: string; cogs: unknown; ship: unknown; fees: unknown; mfees: unknown; newc: number; retc: number; paid: number }[]>`
       SELECT ${day(Prisma.sql`o."processedAt"`)} AS day, SUM(COALESCE(cogs,0)) FILTER (WHERE "cancelledAt" IS NULL) cogs,
              SUM(COALESCE("shippingCost",0) + COALESCE(a.amount,0)) FILTER (WHERE "cancelledAt" IS NULL) ship, SUM(COALESCE("paymentFees",0)) FILTER (WHERE "cancelledAt" IS NULL) fees,
              SUM(COALESCE("channelFees",0)) FILTER (WHERE "cancelledAt" IS NULL) mfees,
-             COUNT(*) FILTER (WHERE "isFirstOrder")::int newc, COUNT(*) FILTER (WHERE "totalSales" > 0)::int paid
+             COUNT(*) FILTER (WHERE "isFirstOrder")::int newc, COUNT(DISTINCT "customerId") FILTER (WHERE NOT "isFirstOrder")::int retc,
+             COUNT(*) FILTER (WHERE "totalSales" > 0)::int paid
         FROM "Order" o LEFT JOIN "ShippingAdjustment" a ON a."orderId" = o.id
        WHERE NOT test AND "processedAt" >= ${b.gte} AND "processedAt" < ${b.lt} ${ch}
        GROUP BY 1`,
@@ -88,7 +91,11 @@ export async function dailyStore(r: Range, channels: string[]) {
   const s = new Map(sales.map((x) => [x.day, x])), c = new Map(costs.map((x) => [x.day, x]));
   return eachDay(r.from, r.to).map((d) => {
     const x = s.get(d), y = c.get(d);
-    return { day: d, orders: x?.orders ?? 0, netSales: n(x?.net), totalSales: n(x?.total), shippingCharged: n(x?.shipch), cogs: n(y?.cogs), shippingCost: n(y?.ship), paymentFees: n(y?.fees), channelFees: n(y?.mfees), newCustomers: y?.newc ?? 0, paidOrders: y?.paid ?? 0 };
+    return {
+      day: d, orders: x?.orders ?? 0, netSales: n(x?.net), totalSales: n(x?.total), shippingCharged: n(x?.shipch),
+      grossSales: n(x?.gross), discounts: n(x?.disc), returns: n(x?.ret), units: x?.units ?? 0, newRevenue: n(x?.newrev), returningRevenue: n(x?.retrev),
+      cogs: n(y?.cogs), shippingCost: n(y?.ship), paymentFees: n(y?.fees), channelFees: n(y?.mfees), newCustomers: y?.newc ?? 0, returningCustomers: y?.retc ?? 0, paidOrders: y?.paid ?? 0,
+    };
   });
 }
 
@@ -148,6 +155,31 @@ export async function expenseTotal(r: Range, channels: string[], agg: StoreAgg):
     total += v;
   }
   return { total, byCategory };
+}
+
+/**
+ * The same custom expenses, day by day, for the Home chart's net profit line: monthly costs spread evenly, one-time
+ * costs on their date, % of revenue / per order / per item from that day's sales. Over a range where every rule is
+ * active the whole time, the days add up to expenseTotal.
+ */
+export async function dailyExpenses(r: Range, channels: string[], days: { day: string; netSales: number; orders: number; units: number }[]): Promise<number[]> {
+  const rules = await prisma.expenseRule.findMany({ where: { kind: { in: ["fixed_monthly", "one_time", "pct_revenue", "per_order", "per_item"] } } });
+  const out = days.map(() => 0);
+  for (const e of rules) {
+    if (e.channelKeys.length && !e.channelKeys.some((k) => channels.includes(k))) continue;
+    const start = e.startDate.toISOString().slice(0, 10);
+    const end = e.endDate ? e.endDate.toISOString().slice(0, 10) : "9999-12-31";
+    const amt = Number(e.amount);
+    days.forEach((d, i) => {
+      if (d.day < start || d.day > end || d.day < r.from || d.day > r.to) return;
+      if (e.kind === "fixed_monthly") out[i] += amt * 12 / 365;
+      else if (e.kind === "one_time") out[i] += d.day === start ? amt : 0;
+      else if (e.kind === "pct_revenue") out[i] += d.netSales * amt / 100;
+      else if (e.kind === "per_order") out[i] += d.orders * amt;
+      else if (e.kind === "per_item") out[i] += d.units * amt;
+    });
+  }
+  return out;
 }
 
 // ------------------------------------------------------------------ web
@@ -235,6 +267,7 @@ export async function computeTotals(r: Range, channels: string[]): Promise<Total
     atcRate: div(web.atcSessions, web.sessions), checkoutRate: div(web.checkoutSessions, web.sessions), checkoutCompletion: div(web.purchaseSessions, web.checkoutSessions),
     ...email,
   };
+  t.affiliateRevenue = Number(ownAttr.find((x) => x.channel === "affiliate")?.revenue ?? 0);
   for (const p of ["meta", "google", "tiktok"]) {
     const a = byP(p);
     t[`${p}Spend`] = a.spend; t[`${p}Impressions`] = a.impressions; t[`${p}Clicks`] = a.clicks;
@@ -273,15 +306,16 @@ const CARD_LIST: Omit<CardDef, "formula">[] = [
   { section: "Profit", key: "paymentFees", label: "Payment fees", fmt: "money", good: "down" },
   { section: "Profit", key: "channelFees", label: "Marketplace fees", fmt: "money", good: "down" },
   { section: "Profit", key: "adSpend", label: "Ad spend", fmt: "money", good: "neutral" },
-  { section: "Profit", key: "contribution", label: "Contribution profit", fmt: "money", good: "up" },
+  { section: "Profit", key: "contribution", label: "Profit", fmt: "money", good: "up" },
   { section: "Profit", key: "expenses", label: "Custom expenses", fmt: "money", good: "down" },
   { section: "Profit", key: "netProfit", label: "Net profit", fmt: "money", good: "up" },
   { section: "Profit", key: "netMargin", label: "Net margin", fmt: "pct", good: "up" },
-  { section: "Profit", key: "profitPerOrder", label: "Profit per order", fmt: "money", good: "up" },
+  { section: "Profit", key: "profitPerOrder", label: "Net profit per order", fmt: "money", good: "up" },
   { section: "Profit", key: "costCoverage", label: "Product cost coverage", fmt: "pct", good: "up" },
   // Marketing
   { section: "Marketing", key: "mer", label: "Sales per ad dollar (MER)", fmt: "ratio", good: "up" },
   { section: "Marketing", key: "ncroas", label: "New-customer ROAS", fmt: "ratio", good: "up" },
+  { section: "Marketing", key: "affiliateRevenue", label: "Affiliate revenue (our model)", fmt: "money", good: "up" },
   { section: "Marketing", key: "cac", label: "Ad cost per customer (CAC)", fmt: "money", good: "down" },
   { section: "Marketing", key: "ncac", label: "Ad cost per new customer", fmt: "money", good: "down" },
   { section: "Marketing", key: "poas", label: "Profit per ad dollar (POAS)", fmt: "ratio", good: "up" },

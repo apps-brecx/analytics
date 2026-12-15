@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { emailFingerprint, parseQuery, productHref } from "./search";
+import { emailFingerprint, parseQuery, productHref, searchWords, titleScore } from "./search";
 import { hashEmail } from "./integrations/shopify";
 
 describe("parseQuery", () => {
@@ -38,5 +38,19 @@ describe("productHref", () => {
     expect(productHref({ productId: "123", sku: "SY-1" })).toBe("/products/123?sku=SY-1");
     expect(productHref({ sku: "SY 1/2" })).toBe("/products/sku?sku=SY%201%2F2");
     expect(productHref({ title: "Gift card" })).toBe("/products/item?title=Gift%20card");
+  });
+});
+
+describe("several words and ranking", () => {
+  it("splits a search into words, in any order", () => {
+    expect(searchWords("custom pack")).toEqual(["custom", "pack"]);
+    expect(searchWords("Pack")).toEqual(["pack"]);
+  });
+  it("scores a title that starts with the term above one that only holds every word", () => {
+    expect(titleScore("Custom Pouch", "custom")).toBe(3);
+    expect(titleScore("Flavors to Custom Pack", "custom")).toBe(3);
+    expect(titleScore("Pack, Custom", "custom pack")).toBe(2);
+    expect(titleScore("Online Store", "custom")).toBe(1);
+    expect(titleScore("Online Store", "online store")).toBe(4);
   });
 });
