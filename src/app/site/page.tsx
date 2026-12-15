@@ -52,7 +52,7 @@ export default async function SiteHealth({ searchParams }: { searchParams: SP })
         <Tile label="Visits with a rage click" info="siteRage" value={pct(rate(o.rage, o.sessions))} sub={`${o.rage.toLocaleString()} visits hammered something`} status={band(rate(o.rage, o.sessions), 0.02, 0.06)} series={s("rage")} href={`/site/friction${qs(f, { dev })}`} />
         <Tile label="Visits with a dead click" info="siteDead" value={pct(rate(o.dead, o.sessions))} sub={`${o.dead.toLocaleString()} visits clicked something that did nothing`} status={band(rate(o.dead, o.sessions), 0.08, 0.2)} series={s("dead")} href={`/site/friction${qs(f, { dev })}`} />
         <Tile label="Visits that hit a script error" info="siteErrors" value={pct(rate(o.err, o.sessions))} sub="a piece of the page failed to run" status={band(rate(o.err, o.sessions), 0.05, 0.25)} series={s("err")} href={`/site/friction${qs(f, { dev })}#errors`} />
-        <Tile label="Page load (main content)" info="siteLcp" value={lcpS == null ? "–" : `${lcpS.toFixed(1)}s`} sub={`75% of page loads are this fast or faster`} status={lcpS == null ? null : lcpS <= 2.5 ? "good" : lcpS <= 4 ? "warn" : "bad"} statusLabel={lcpS == null ? undefined : lcpS <= 2.5 ? "Fast" : lcpS <= 4 ? "Slow-ish" : "Slow"} href={`/site/speed${qs(f, { dev })}`} />
+        <Tile label="Page load (main content)" info="siteLcp" value={lcpS == null ? "–" : `${lcpS.toFixed(1)}s`} sub={`75% of page loads are this fast or faster`} status={lcpS == null ? null : lcpS <= 2.5 ? "good" : lcpS <= 4 ? "warn" : "bad"} statusLabel={lcpS == null ? undefined : lcpS <= 2.5 ? "Fast" : lcpS <= 4 ? "Slow-ish" : "Slow"} href={`/site/friction${qs(f, { dev })}#speed`} />
       </section>
 
       <section className="card p-4">

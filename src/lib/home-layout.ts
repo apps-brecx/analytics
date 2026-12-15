@@ -20,6 +20,7 @@ export const BlockSchema = z.discriminatedUnion("type", [
   z.object({ id, type: z.literal("table"), w: width, title, metrics: z.array(metricKey).min(1).max(40) }),
   z.object({ id, type: z.literal("platforms"), w: width }),
   z.object({ id, type: z.literal("attribution"), w: width }),
+  z.object({ id, type: z.literal("worth"), w: width }),
   z.object({ id, type: z.literal("heading"), w: width, title }),
 ]);
 export const LayoutSchema = z.object({ v: z.literal(1), blocks: z.array(BlockSchema).max(80) });
@@ -29,9 +30,9 @@ export type BlockType = Block["type"];
 export type Layout = z.infer<typeof LayoutSchema>;
 
 /** Narrowest each kind of block may get (in twelfths of the page width). */
-export const MIN_W: Record<BlockType, number> = { metric: 2, chart: 3, table: 3, platforms: 6, attribution: 6, heading: 2 };
+export const MIN_W: Record<BlockType, number> = { metric: 2, chart: 3, table: 3, platforms: 6, attribution: 6, worth: 3, heading: 2 };
 export const BLOCK_NAMES: Record<BlockType, string> = {
-  metric: "Number tile", chart: "Chart", table: "Metric table", platforms: "Ad platforms table", attribution: "Attributed revenue by channel", heading: "Section title",
+  metric: "Number tile", chart: "Chart", table: "Metric table", platforms: "Ad platforms table", attribution: "Attributed revenue by channel", worth: "Worth a look", heading: "Section title",
 };
 export const WIDTHS: { w: number; label: string }[] = [
   { w: 2, label: "1/6" }, { w: 3, label: "1/4" }, { w: 4, label: "1/3" }, { w: 6, label: "1/2" }, { w: 8, label: "2/3" }, { w: 9, label: "3/4" }, { w: 12, label: "Full" },
@@ -73,14 +74,18 @@ export const metricPageName = (def: Pick<CardDef, "key" | "section">) => PAGE_NA
 let n = 0;
 export const newId = (type: string) => `${type}-${Date.now().toString(36)}${(n++).toString(36)}`;
 
-/** The Summary page as it was before it could be customized. */
-export function defaultLayout(strip: string[], sections: { title: string; metrics: string[] }[], withPlatforms = true): Layout {
+/**
+ * The standard Home page: the headline tiles, the daily chart beside "Worth a look" (unusual days and website
+ * leaks), and the two channel panels. The per-section metric tables are left out to keep it short; anyone can add
+ * them back with Customize ("Tables and panels").
+ */
+export function defaultLayout(strip: string[], withPlatforms = true): Layout {
   return {
     v: 1,
     blocks: [
       ...strip.map((m, i) => ({ id: `metric-${i}`, type: "metric" as const, w: 2, metric: m })),
-      { id: "chart-0", type: "chart", w: 12, title: "Performance by day", metrics: ["netSales", "adSpend", "contribution"], style: "line", h: "m" },
-      ...sections.map((s, i) => ({ id: `table-${i}`, type: "table" as const, w: 4, title: s.title, metrics: s.metrics })),
+      { id: "chart-0", type: "chart", w: 8, title: "Performance by day", metrics: ["netSales", "adSpend", "contribution"], style: "line", h: "m" },
+      { id: "worth-0", type: "worth", w: 4 },
       ...(withPlatforms ? [{ id: "platforms-0", type: "platforms" as const, w: 12 }] : []),
       { id: "attribution-0", type: "attribution", w: 12 },
     ],

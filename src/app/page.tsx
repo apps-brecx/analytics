@@ -3,7 +3,9 @@ import { ChannelLink } from "@/components/marketing/ChannelLink";
 import { Shell } from "@/components/Shell";
 import { Change } from "@/components/Card";
 import { Panel } from "@/components/Panel";
+import { Suspense } from "react";
 import { HomeBoard } from "@/components/home/HomeBoard";
+import { WorthPanel, WorthSkeleton } from "@/components/home/WorthPanel";
 import { getFilters, qs } from "@/lib/filters";
 import { CARDS, SECTIONS, adAgg, attributedByChannel, computeTotals } from "@/lib/metrics";
 import { dailyHome } from "@/lib/home-data";
@@ -44,13 +46,11 @@ export default async function Summary({ searchParams }: { searchParams: SP }) {
   const platforms = PLATFORMS.filter(([p]) => ["Spend", "Revenue", "PlatRevenue"].some((m) => val(`${p}${m}`)));
   const def = (k: string) => CARDS.find((c) => c.key === k)!;
 
-  // The standard layout: the headline numbers picked earlier in Settings (or our six), the daily chart, a table
-  // per section that has data, and the two channel panels.
+  // The standard layout: the headline numbers picked earlier in Settings (or our six), the daily chart beside
+  // "Worth a look", and the two channel panels. The per-section tables can be added back with Customize.
   const board = ((get("board_cards") ?? []) as string[]).filter((k) => known.has(k));
   const strip = board.length ? board : DEFAULT_STRIP;
-  const tables = SECTIONS.filter((sec) => !PLATFORM_SECTIONS.has(sec)).map((sec) => [sec, CARDS.filter((c) => c.section === sec)] as const)
-    .filter(([sec, defs]) => sec === "Store" || sec === "Profit" || defs.some((d) => val(d.key)));
-  const standard = defaultLayout(strip, tables.map(([sec, defs]) => ({ title: SECTION_TITLES[sec] ?? sec, metrics: defs.map((d) => d.key) })), platforms.length > 0);
+  const standard = defaultLayout(strip, platforms.length > 0);
   // What this person sees: their own layout, else the default for everyone, else the standard one.
   const teamDefault = cleanLayout(get(LAYOUT_KEY), known);
   const own = mine ? cleanLayout(get(mine), known) : null;
@@ -116,7 +116,7 @@ export default async function Summary({ searchParams }: { searchParams: SP }) {
         layout={own ?? teamDefault ?? standard} standard={teamDefault ?? standard} personal={Boolean(own)}
         cards={CARDS} sections={SECTIONS} sectionTitles={SECTION_TITLES}
         cur={cur} prev={prev} daily={daily} targets={tgt} keep={qs(f)}
-        fixed={{ platforms: platformsPanel, attribution: attributionPanel }}
+        fixed={{ platforms: platformsPanel, attribution: attributionPanel, worth: <Suspense fallback={<WorthSkeleton />}><WorthPanel keep={qs(f)} /></Suspense> }}
         head={
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <h1 className="page">Home</h1>
@@ -133,5 +133,4 @@ export default async function Summary({ searchParams }: { searchParams: SP }) {
 
 const DEFAULT_STRIP = ["netSales", "orders", "aov", "adSpend", "mer", "contribution"];
 const PLATFORMS = [["meta", "Meta"], ["google", "Google Ads"], ["tiktok", "TikTok"]] as const;
-const PLATFORM_SECTIONS = new Set(["Meta", "Google Ads", "TikTok"]);
 const SECTION_TITLES: Record<string, string> = { Marketing: "Marketing efficiency", "Email & SMS": "Email and SMS" };

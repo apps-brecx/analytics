@@ -1,5 +1,6 @@
 import { Shell, ago } from "@/components/Shell";
 import { SubmitButton } from "@/components/SubmitButton";
+import { SyncPanel } from "@/components/SyncPanel";
 import { origin } from "@/lib/connect/origin";
 import { ownerState } from "@/lib/connect/owner";
 import { PROVIDERS, USER_FACING, appCreds, check, redirectUrl, type Provider } from "@/lib/connect/providers";
@@ -63,6 +64,7 @@ export default async function Connections({ searchParams }: { searchParams: SP }
         {setupMode && owner.isOwner && <div className="mt-3 grid gap-4 xl:grid-cols-2">{internal.map(({ p, s }) => <section key={p.id} id={p.id} className="card scroll-mt-20 space-y-2 p-4"><h2 className="section">{p.name}</h2><SetupForm p={p} s={s} fill={(t) => t} /></section>)}</div>}
       </section>
 
+      <SyncPanel />
     </Shell>
   );
 }

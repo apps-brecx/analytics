@@ -192,24 +192,9 @@ export default async function Funnel({ searchParams }: { searchParams: SP }) {
           </table>
         </section>
 
-        <section className="card overflow-x-auto p-4">
-          <h2 className="section mb-2">Friction: rage clicks, dead clicks, errors<InfoTip term="frictionTable" /></h2>
-          <table className="data">
-            <thead><tr><th>Signal</th><th>Where</th><th>What</th><th className="num">Sessions</th><th className="num">Those sessions bought</th></tr></thead>
-            <tbody>
-              {fric.map((x, i) => (
-                <tr key={i}>
-                  <td>{x.type === "rage_click" ? "Rage click" : x.type === "dead_click" ? "Dead click" : "JS error"}</td>
-                  <td className="max-w-[10rem] truncate" title={x.path ?? ""}>{x.path}</td>
-                  <td className="max-w-[16rem] truncate text-xs" title={`${x.what ?? ""} ${x.detail ?? ""}`}>{x.what}{x.detail ? ` · ${x.detail}` : ""}</td>
-                  <td className="num">{fmt(x.sessions, "int")}</td>
-                  <td className="num">{fmt(rate(x.purchases, x.sessions), "pct")}</td>
-                </tr>
-              ))}
-              {!fric.length && <tr><td colSpan={5} className="muted">No friction signals recorded.</td></tr>}
-            </tbody>
-          </table>
-          <p className="muted mt-2 text-xs">Store average conversion is {fmt(cvr, "pct")}; friction rows far below it are worth fixing first.</p>
+        <section className="card p-4">
+          <h2 className="section mb-2">Rage clicks, dead clicks and errors</h2>
+          <p className="text-sm">These are on <Link className="underline" href={`/site/friction${qs(f, {})}`}>Problems</Link>, each with recordings of the visits where it happened and a link to the heat map.</p>
         </section>
       </div>
     </Shell>

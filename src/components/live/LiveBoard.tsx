@@ -284,7 +284,7 @@ function PacePanel({ data }: { data: LiveData }) {
   const path = (pts: [number, number][]) => pts.map(([a, b], i) => `${i ? "L" : "M"}${x(a).toFixed(1)},${y(b).toFixed(1)}`).join("");
   const fmtV = (v: number) => (m === "sales" ? money(v) : num(v));
   const c = vsUsual(p.soFar, p.typicalSoFar);
-  const projected = p.typicalSoFar > 0 ? (p.soFar / p.typicalSoFar) * p.typicalDay : null;
+  const projected = p.typicalSoFar > 0 && p.soFar > 0 ? (p.soFar / p.typicalSoFar) * p.typicalDay : null;
   const ticks = [0, 0.25, 0.5, 0.75, 1].map((t) => t * max);
   const hv = hover == null ? null : { hr: hover, typ: interp(typPts, hover), today: hover <= nowX ? interp(todayPts, hover) : null };
   const noun = m === "orders" ? "orders" : m === "sales" ? "in sales" : "visits";
@@ -457,12 +457,12 @@ function GeoPanel({ vs, active, onPick, device, onDevice }: { vs: LiveVisitor[];
   return (
     <section className="card flush min-w-0">
       <div className="panel-head"><h2 className="section">Where they are</h2><InfoTip term="liveGeo" /></div>
-      <div className="px-3.5 pt-2.5">
+      {vs.length > 0 && <div className="px-3.5 pt-2.5">
         <div className="lv-split" role="group" aria-label="Device">
           <button className={device === "mobile" ? "on" : ""} style={{ flexGrow: Math.max(phones, 0.6) }} onClick={() => onDevice("mobile")}><Device d="mobile" /> Phone {Math.round((phones / total) * 100)}%</button>
           <button className={device === "desktop" ? "on" : ""} style={{ flexGrow: Math.max(vs.length - phones, 0.6) }} onClick={() => onDevice("desktop")}><Device d="desktop" /> Computer {Math.round(((vs.length - phones) / total) * 100)}%</button>
         </div>
-      </div>
+      </div>}
       <ul className="py-1">
         {rows.slice(0, 6).map(([c, n]) => (
           <li key={c}>

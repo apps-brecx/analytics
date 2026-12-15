@@ -6,7 +6,7 @@ import { InfoTip } from "@/components/ui/InfoTip";
 
 export const SITE_TABS: [string, string][] = [
   ["/site", "Overview"], ["/site/sessions", "Recordings"], ["/site/visitors", "Visitors"], ["/site/heatmaps", "Heat maps"],
-  ["/site/friction", "Rage clicks and errors"], ["/site/speed", "Speed"], ["/funnel", "Funnel details"],
+  ["/site/friction", "Problems"], ["/funnel", "Funnel details"],
 ];
 
 /** Sub-navigation for the website health section, with the device switch every page shares. */

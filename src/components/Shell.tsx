@@ -4,6 +4,7 @@ import { FilterBar } from "./FilterBar";
 import { AutoRefresh } from "./AutoRefresh";
 import { cookies } from "next/headers";
 import { SideMenu } from "./shell/SideMenu";
+import { PhoneNav, PhoneSubs } from "./shell/PhoneNav";
 import { SB_COOKIE, readSideMenu } from "./shell/sideMenuState";
 import { SyncStatus } from "./shell/SyncStatus";
 import { UserMenu } from "./shell/UserMenu";
@@ -21,7 +22,7 @@ export const NAV_MAIN: NavSection[] = [
   { href: "/marketing", label: "Marketing", icon: "channels", subs: [["/marketing", "Channels"], ["/creative", "Ads"], ["/email", "Email & SMS"], ["/journeys", "Customer paths"], ["/attribution", "Who gets credit"]] },
   { href: "/products", label: "Products", icon: "products" },
   { href: "/customers", label: "Customers", icon: "customers", subs: [["/customers", "Overview"], ["/customers/ltv", "Lifetime value"], ["/customers/reorder", "Due to reorder"]] },
-  { href: "/site", label: "Website", icon: "site", subs: [["/site", "Overview"], ["/site/sessions", "Recordings"], ["/site/visitors", "Visitors"], ["/site/heatmaps", "Heat maps"], ["/site/friction", "Rage clicks and errors"], ["/site/speed", "Speed"], ["/funnel", "Funnel details"]] },
+  { href: "/site", label: "Website", icon: "site", subs: [["/site", "Overview"], ["/site/sessions", "Recordings"], ["/site/visitors", "Visitors"], ["/site/heatmaps", "Heat maps"], ["/site/friction", "Problems"], ["/funnel", "Funnel details"]] },
 ];
 export const NAV_SETUP: NavSection[] = [
   { href: "/costs", label: "Costs", icon: "costs" },
@@ -74,7 +75,8 @@ export async function Shell({ path, sp, children }: { path: string; sp: SP; chil
             lead={<div className="hdr-search"><GlobalSearch pages={NAV} compact /></div>} trail={<><span className="hidden sm:inline-flex">{synced}</span><UserMenu me={me} /></>} userId={me?.id ?? null} />
         </div>
         {AUTO_REFRESH.has(path) && <AutoRefresh seconds={60} />}
-        <main className="space-y-4 px-4 py-4 sm:px-6">{children}</main>
+        <main className="space-y-4 px-4 py-4 sm:px-6"><PhoneSubs main={NAV_MAIN} setup={NAV_SETUP} on={on} />{children}</main>
+        <PhoneNav main={NAV_MAIN} setup={NAV_SETUP} on={on} />
       </div>
     </div>
   );

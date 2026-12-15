@@ -21,7 +21,7 @@ export default async function VisitorPage({ params, searchParams }: { params: { 
   const pages = sessions.reduce((a, s) => a + s.pageviews, 0), time = sessions.reduce((a, s) => a + s.engagedMs, 0);
   const spent = orders.reduce((a, o) => a + Number(o.netSales ?? 0), 0);
   return (
-    <Shell path="/site" sp={searchParams}>
+    <Shell path="/site/visitors" sp={searchParams}>
       <SiteTabs f={f} active="/site/visitors" device="all" showDevice={false} />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <Link href={`/site/visitors${qs(f, {})}`} className="muted text-sm hover:underline">← All visitors</Link>
