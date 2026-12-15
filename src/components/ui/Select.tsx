@@ -120,7 +120,7 @@ export function Select({ options, value, defaultValue, onChange, name, id, ariaL
         aria-activedescendant={open && !search && shown[active] ? `${uid}-o${active}` : undefined}
         aria-describedby={tip && tipAt ? `${uid}-tip` : undefined}
         className={`input ui-trigger ${open ? "open" : ""} ${className}`} onClick={() => (open ? hide() : show())} onKeyDown={onKey}>
-        {prefix && <span className="muted">{prefix}</span>}
+        {prefix && <span className="muted ui-prefix">{prefix}</span>}
         <span className={`truncate ${selected ? "" : "muted"}`}>{selected?.label ?? placeholder}</span>
         <Chevron open={open} />
       </button>

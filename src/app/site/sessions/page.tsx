@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SelectAll } from "@/components/lists/SelectBox";
 import { Shell } from "@/components/Shell";
 import { Empty, Pager, SiteTabs } from "@/components/site/Bits";
 import { RecordingSettings } from "@/components/site/RecordingSettings";
@@ -61,7 +62,7 @@ export default async function Sessions({ searchParams }: { searchParams: SP }) {
 
       {sessions.length ? (
         <section className="card">
-          <div className="border-b border-[var(--border)] px-3 py-2"><StripLegend /></div>
+          <div className="flex flex-wrap items-center gap-3 border-b border-[var(--border)] px-3 py-2"><SelectAll kind="session" ids={sessions.map((s) => s.id)} label="Tick every visit on this page" /><StripLegend /></div>
           {sessions.map((s) => <SessionRow key={s.id} s={s} strip={strips.get(s.id) ?? []} href={`/site/sessions/${s.id}${qs(f, {})}`} marks={marks.get(s.id)} />)}
         </section>
       ) : <Empty title="No visits match">Try a wider date range or clear the filters.</Empty>}

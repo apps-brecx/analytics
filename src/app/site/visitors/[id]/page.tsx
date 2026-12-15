@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AddToList } from "@/components/lists/AddToList";
 import { notFound } from "next/navigation";
 import { Shell } from "@/components/Shell";
 import { DeviceIcon, SiteTabs, Tile, CountryTag } from "@/components/site/Bits";
@@ -27,6 +28,7 @@ export default async function VisitorPage({ params, searchParams }: { params: { 
         <Link href={`/site/visitors${qs(f, {})}`} className="muted text-sm hover:underline">← All visitors</Link>
         <h1 className="page">{visitorName(v.id)}</h1>
         {last && <><CountryTag c={last.country} /><span className="muted inline-flex items-center gap-1 text-sm"><DeviceIcon device={last.device} />{last.browser}{last.os ? ` · ${last.os}` : ""}</span></>}
+        <span className="ml-auto"><AddToList kind="visitor" id={v.id} small /></span>
       </div>
       <section className="kpis grid-cols-2 lg:grid-cols-5">
         <Tile label="First seen" infoText="When our tracking first saw this browser, and the channel of that first visit." value={clock(v.firstSeen)} sub={v.firstChannel ? `came from ${channelLabel(v.firstChannel)}` : undefined} />

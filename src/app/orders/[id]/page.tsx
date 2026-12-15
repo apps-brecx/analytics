@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AddToList } from "@/components/lists/AddToList";
 import { ChannelLink } from "@/components/marketing/ChannelLink";
 import { notFound } from "next/navigation";
 import { Shell } from "@/components/Shell";
@@ -59,6 +60,7 @@ export default async function OrderPage({ params, searchParams }: { params: { id
         {o.test && <Tag>Test order</Tag>}
         <Tag>{o.isFirstOrder ? "New customer" : `Returning customer, ${ordinal(o.customerOrderIndex)} order`}</Tag>
         <span className="muted ml-auto text-sm">{clock(o.processedAt)}, {o.processedAt.getUTCFullYear()}</span>
+        <AddToList kind="order" id={o.id} small />
       </div>
 
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-5">
