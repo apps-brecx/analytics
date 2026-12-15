@@ -4,9 +4,13 @@
 // How a product's per-unit numbers are built (the glossary says the same in words):
 //  - Sales side comes from Shopify's per-product sales ledger, counted on the day each sale or refund happened
 //    (the same data as the Products list): full price, discounts, refunds, product cost of units that shipped.
-//  - Order costs (shipping label, payment fee, marketplace fee) live on the whole order, so each order's cost is
-//    shared over its lines: the label by units (labels scale with how many items are in the box), the fees by
-//    the line's share of what was paid. Counted for orders placed in these dates (not cancelled).
+//  - Shipping and payment fees are costs of the item itself, as if it were the only thing in the order: the label
+//    and the fee of orders that had only this product (per unit), shipping the buyer paid in those orders too.
+//    Orders with other items in the box would make it look cheaper than it is (the box's label split many ways).
+//    When fewer than MIN_ALONE orders had only this product, its share of mixed orders' labels is used instead,
+//    split by what each item in the box costs to ship on its own (not by item count) and marked as an estimate.
+//  - Marketplace fees are a percentage of what was paid, so they are shared over the order by value.
+//    Counted for orders placed in these dates (not cancelled).
 //  - Ad cost: each ad channel's spend for these dates is shared over the orders our attribution credits to it,
 //    by sales; this product carries the share of its lines in those orders. Shop Campaigns are paid per sale on
 //    the Shop app, so their cost is shared over Shop orders. Spend with no credited sales to go on is spread
@@ -16,10 +20,39 @@
 export type Econ = {
   sold: number; returned: number; gross: number; discounts: number; returns: number; cogs: number; uncostedUnits: number;
   ordered: number; ship: number; shipCharged: number; payFees: number; chanFees: number; ads: number; noShipUnits: number; noFeeUnits: number;
+  /** orders with only this product (and a label): how many, units, their labels and shipping paid */
+  aloneOrders: number; aloneUnits: number; aloneShip: number; aloneShipCharged: number;
+  /** orders with only this product (and a payment fee): units and fees */
+  aloneFeeOrders: number; aloneFeeUnits: number; aloneFees: number; noPayUnits: number;
+  /** orders with other items too (and a label): units, and this product's fair share of those labels */
+  mixedUnits: number; mixedShip: number;
 };
 export type EconRow = Econ & { channelKey: string; channelName: string; sku: string | null; variant: string | null };
 
-export const ZERO: Econ = { sold: 0, returned: 0, gross: 0, discounts: 0, returns: 0, cogs: 0, uncostedUnits: 0, ordered: 0, ship: 0, shipCharged: 0, payFees: 0, chanFees: 0, ads: 0, noShipUnits: 0, noFeeUnits: 0 };
+export const ZERO: Econ = {
+  sold: 0, returned: 0, gross: 0, discounts: 0, returns: 0, cogs: 0, uncostedUnits: 0, ordered: 0, ship: 0, shipCharged: 0, payFees: 0, chanFees: 0, ads: 0, noShipUnits: 0, noFeeUnits: 0,
+  aloneOrders: 0, aloneUnits: 0, aloneShip: 0, aloneShipCharged: 0, aloneFeeOrders: 0, aloneFeeUnits: 0, aloneFees: 0, noPayUnits: 0, mixedUnits: 0, mixedShip: 0,
+};
+
+/** Orders with only this product needed before their label is trusted as "what it costs to ship on its own". */
+export const MIN_ALONE = 5;
+
+/** What one unit costs to ship and take payment for on its own (per unit that has a label / a payment fee). */
+export type ItemRates = { ship: number; shipCharged: number; payFee: number; basis: "alone" | "shared"; aloneOrders: number };
+
+/** The item's own rates from orders that had only this product; falls back to `fallback`, then to its share of mixed orders. */
+export function itemRates(e: Econ, fallback?: ItemRates | null): ItemRates {
+  const labeled = e.ordered - e.noShipUnits, payable = e.ordered - e.noPayUnits;
+  const alone = e.aloneOrders >= MIN_ALONE && e.aloneUnits > 0;
+  const ship = alone
+    ? { ship: e.aloneShip / e.aloneUnits, shipCharged: e.aloneShipCharged / e.aloneUnits, basis: "alone" as const }
+    : fallback && fallback.basis === "alone"
+      ? { ship: fallback.ship, shipCharged: fallback.shipCharged, basis: "alone" as const }
+      : { ship: e.mixedUnits > 0 ? e.mixedShip / e.mixedUnits : div(e.ship, labeled), shipCharged: div(e.shipCharged, labeled), basis: "shared" as const };
+  const payFee = e.aloneFeeOrders >= MIN_ALONE && e.aloneFeeUnits > 0 ? e.aloneFees / e.aloneFeeUnits
+    : fallback && fallback.basis === "alone" ? fallback.payFee : div(e.payFees, payable);
+  return { ...ship, payFee, aloneOrders: alone || !fallback || fallback.basis !== "alone" ? e.aloneOrders : fallback.aloneOrders };
+}
 
 export function sumEcon(rows: Econ[]): Econ {
   const out = { ...ZERO };
@@ -35,16 +68,24 @@ export type PerUnit = {
   netSales: number; profitTotal: number; profitBeforeAdsTotal: number;
   /** shares of units with something missing, 0..1 */
   missingCost: number; missingShip: number; missingFee: number;
+  /** how shipping was costed: "alone" = orders with only this product; "shared" = its share of mixed orders (estimate) */
+  shipBasis: "alone" | "shared"; aloneOrders: number;
+  /** label per unit when it shipped with other items (its fair share of the box), and the share of labeled units that did */
+  shipMixed: number | null; mixedShare: number;
 };
 
 const div = (a: number, b: number) => (b ? a / b : 0);
 
-/** Per-unit numbers from summed sales and costs. Order costs are a rate per ordered unit, applied to units sold. */
-export function perUnit(e: Econ): PerUnit {
+/** Per-unit numbers from summed sales and costs. Order costs are a rate per ordered unit, applied to units sold.
+ *  Shipping and payment fee are the item's own (see itemRates); `fallback` is the whole product's, for a channel or SKU with few orders of its own. */
+export function perUnit(e: Econ, fallback?: ItemRates | null): PerUnit {
   const u = e.sold, o = e.ordered;
   const fullPrice = div(e.gross, u), discount = div(e.discounts, u), refunds = div(e.returns, u);
   const netPrice = fullPrice - discount - refunds;
-  const shipCharged = div(e.shipCharged, o), ship = div(e.ship, o), payFee = div(e.payFees, o), chanFee = div(e.chanFees, o), ads = div(e.ads, o);
+  const r = itemRates(e, fallback);
+  const labeledShare = div(e.ordered - e.noShipUnits, o), payShare = div(e.ordered - e.noPayUnits, o);
+  const shipCharged = r.shipCharged * labeledShare, ship = r.ship * labeledShare, payFee = r.payFee * payShare;
+  const chanFee = div(e.chanFees, o), ads = div(e.ads, o);
   const cost = div(e.cogs, u);
   const profitBeforeAds = netPrice + shipCharged - cost - ship - payFee - chanFee;
   const profit = profitBeforeAds - ads;
@@ -53,6 +94,8 @@ export function perUnit(e: Econ): PerUnit {
     profitBeforeAds, profit, margin: netPrice > 0 ? profit / netPrice : null, marginBeforeAds: netPrice > 0 ? profitBeforeAds / netPrice : null,
     netSales: e.gross - e.discounts - e.returns, profitTotal: profit * u, profitBeforeAdsTotal: profitBeforeAds * u,
     missingCost: div(e.uncostedUnits, u), missingShip: div(e.noShipUnits, o), missingFee: div(e.noFeeUnits, o),
+    shipBasis: r.basis, aloneOrders: r.aloneOrders,
+    shipMixed: e.mixedUnits > 0 ? e.mixedShip / e.mixedUnits : null, mixedShare: div(e.mixedUnits, e.mixedUnits + e.aloneUnits),
   };
 }
 

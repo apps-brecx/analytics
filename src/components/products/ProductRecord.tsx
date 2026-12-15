@@ -7,7 +7,7 @@ import { Tile } from "@/components/site/Bits";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { PriceSimulator, type SimItem } from "./PriceSimulator";
 import { fmt } from "@/lib/format";
-import { perUnit, productLink, quickRead, sumEcon, usd, type ChannelUnit, type Customers, type EconRow, type PerUnit, type RangeMix } from "@/lib/product-math";
+import { itemRates, perUnit, productLink, quickRead, sumEcon, usd, type ChannelUnit, type Customers, type EconRow, type PerUnit, type RangeMix } from "@/lib/product-math";
 import type { TermKey } from "@/lib/glossary";
 
 export type ProductTab = "overview" | "profit" | "customers";
@@ -65,13 +65,15 @@ export function ProductRecord({ d, tab, tabHref, productsHref, isOwner, actions 
   const p = d.product;
   const sel = d.econ.rows.filter((r) => d.selected.includes(r.channelKey));
   const total = sumEcon(sel);
-  const u = perUnit(total);
+  // Shipping and payment fee as the item's own cost; a channel or SKU with few orders of its own uses the product's.
+  const own = itemRates(total, itemRates(sumEcon(d.econ.rows)));
+  const u = perUnit(total, own);
   // Every sales channel, for the channel table (and the quick read's channel comparison among the picked ones).
   const byCh = new Map<string, EconRow[]>();
   for (const r of d.econ.rows) byCh.set(r.channelKey, [...(byCh.get(r.channelKey) ?? []), r]);
   const channels: (ChannelUnit & { picked: boolean; e: ReturnType<typeof sumEcon> })[] = [...byCh].map(([k, rs]) => {
     const e = sumEcon(rs);
-    return { channelKey: k, channelName: rs[0].channelName, p: perUnit(e), e, picked: d.selected.includes(k) };
+    return { channelKey: k, channelName: rs[0].channelName, p: perUnit(e, own), e, picked: d.selected.includes(k) };
   }).sort((a, b) => b.p.netSales - a.p.netSales);
   const read = quickRead(u, { channels: channels.filter((c) => c.picked), customers: d.customers, mix: d.mix });
   const rebuy = rebuyRate(d.customers);
@@ -192,6 +194,15 @@ function Overview({ d, read, channels, isOwner, profitHref }: { d: ProductView; 
 
 // ---------------------------------------------------------------- Profit and pricing
 
+/** Under the shipping label: where the number comes from, and what it costs when it shares a box. */
+function shipNote(u: PerUnit): string | null {
+  if (u.units < 1) return null;
+  const mixed = u.shipMixed != null && u.mixedShare >= 0.05 ? ` When it shared a box with other items (${pct0(u.mixedShare)} of units), its share of that label was ${usd(u.shipMixed)}.` : "";
+  return u.shipBasis === "alone"
+    ? `What one unit costs to ship on its own, from ${fmt(u.aloneOrders, "int")} orders with only this product.${mixed}`
+    : `Estimate: only ${fmt(u.aloneOrders, "int")} orders had just this product, so this is its share of mixed orders' labels, split by what each item costs to ship on its own.`;
+}
+
 type Line = { label: string; term: TermKey; v: number; sign: "" | "−" | "+" | "="; strong?: boolean; note?: string | null; bad?: boolean; above?: boolean };
 
 function Profit({ d, u, total, sel, channels }: { d: ProductView; u: PerUnit; total: ReturnType<typeof sumEcon>; sel: EconRow[]; channels: (ChannelUnit & { picked: boolean })[] }) {
@@ -207,7 +218,7 @@ function Profit({ d, u, total, sel, channels }: { d: ProductView; u: PerUnit; to
     { label: "Average price paid", term: "unitNetPrice", v: u.netPrice, sign: "=", strong: true },
     { label: "Shipping the buyer paid", term: "unitShipCharged", v: u.shipCharged, sign: "+" },
     { label: "Product cost", term: "unitCost", v: u.cost, sign: "−", note: noCost.length ? `No cost on file for ${units(noCost)} units` : null, bad: noCost.length > 0 },
-    { label: "Shipping label", term: "unitShipping", v: u.ship, sign: "−", note: noShip.length ? `No label cost for ${units(noShip)} units (${names(noShip)})` : null, bad: noShip.length > 0 },
+    { label: "Shipping label", term: "unitShipping", v: u.ship, sign: "−", note: [shipNote(u), noShip.length ? `No label cost for ${units(noShip)} units (${names(noShip)}).` : null].filter(Boolean).join(" "), bad: noShip.length > 0 || u.shipBasis === "shared" },
     { label: "Payment fee", term: "unitPayFee", v: u.payFee, sign: "−" },
     { label: "Marketplace fee", term: "unitChanFee", v: u.chanFee, sign: "−", note: noFee.length ? `Not loaded yet for ${units(noFee)} units (${names(noFee)})` : null, bad: noFee.length > 0 },
     { label: "Profit before ads", term: "unitProfitBeforeAds", v: u.profitBeforeAds, sign: "=", strong: true },
@@ -218,7 +229,7 @@ function Profit({ d, u, total, sel, channels }: { d: ProductView; u: PerUnit; to
   // Items for the simulator: everything together, then each SKU with enough sales.
   const bySku = new Map<string, EconRow[]>();
   for (const r of sel) { const k = (r.sku ?? "").toLowerCase(); bySku.set(k, [...(bySku.get(k) ?? []), r]); }
-  const skuRows = [...bySku].map(([k, rs]) => ({ key: k, sku: rs[0].sku, variant: d.variants.find((v) => (v.sku ?? "").toLowerCase() === k)?.name ?? rs.find((r) => r.variant && r.variant !== "Default Title")?.variant ?? null, p: perUnit(sumEcon(rs)) }))
+  const skuRows = [...bySku].map(([k, rs]) => ({ key: k, sku: rs[0].sku, variant: d.variants.find((v) => (v.sku ?? "").toLowerCase() === k)?.name ?? rs.find((r) => r.variant && r.variant !== "Default Title")?.variant ?? null, p: perUnit(sumEcon(rs), itemRates(total, itemRates(sumEcon(d.econ.rows)))) }))
     .sort((a, b) => b.p.units - a.p.units);
   const sim: SimItem[] = [{ key: "*", label: skuRows.length > 1 ? "All variants together" : d.title, p: u },
     ...(skuRows.length > 1 ? skuRows.filter((s) => s.p.units >= 20).map((s) => ({ key: s.key, label: [s.variant, s.sku].filter(Boolean).join(" · ") || "No SKU", p: s.p })) : [])];
@@ -247,7 +258,7 @@ function Profit({ d, u, total, sel, channels }: { d: ProductView; u: PerUnit; to
             </tbody>
           </table>
           <p className="muted mt-2 text-xs">
-            A unit is one item as it sells (a 3-pack is one unit). Order costs are shared over the items in each order: the label by units, fees by what was paid.
+            A unit is one item as it sells (a 3-pack is one unit). Shipping and payment fee are what one unit costs when it is the only thing in the order. Marketplace fees are shared by what was paid.
             {d.econ.adSpend > 0 && ` Ad cost is this product's share of ${fmt(d.econ.adSpend, "money")} spent on ads in these dates, by what each channel's credited orders bought.`}
           </p>
         </section>

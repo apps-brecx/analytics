@@ -6,7 +6,7 @@ import { lineMatch, type ProductKey } from "./records";
 import { cached, timedQuery } from "./timed";
 import { STORE_TZ, utcBounds, type Range } from "./tz";
 import { reorderStats } from "./reorder";
-import type { Customers, EconRow, RangeMix } from "./product-math";
+import { ZERO, type Customers, type EconRow, type RangeMix } from "./product-math";
 
 const n = (v: unknown) => (v == null ? 0 : Number(v));
 type Row = Record<string, unknown>;
@@ -46,14 +46,38 @@ function adBasis(range: Range, model: string, window: number): Promise<AdBasis> 
   });
 }
 
+// ---------------------------------------------------------------- what each product costs to ship on its own
+
+type ShipRates = { json: string; median: number };
+
+/** Label per unit for every product, from the last 180 days of orders that had only that product (3+ orders). Used to
+ *  split a mixed order's label fairly: a 6-pack carries more of the box than a pump. Same for every product, kept an hour. */
+function shipRates(): Promise<ShipRates> {
+  return cached("product-ship-rates", 60 * 60_000, async () => {
+    const rows = await timedQuery<Row>(Prisma.sql`
+      WITH ord AS (
+        SELECT o.id, o."shippingCost" sc FROM "Order" o WHERE o."processedAt" >= now() - interval '180 days' AND ${live} AND o."shippingCost" > 0
+      ), ln AS (
+        SELECT l."orderId" oid, l."productId" pid, SUM(l.quantity) q FROM "OrderLine" l JOIN ord ON ord.id = l."orderId" WHERE l.price > 0 GROUP BY 1, 2
+      ), one AS (SELECT oid FROM ln GROUP BY 1 HAVING COUNT(*) = 1)
+      SELECT ln.pid, (SUM(ord.sc) / SUM(ln.q))::float8 rate FROM ln JOIN one USING (oid) JOIN ord ON ord.id = ln.oid
+       WHERE ln.pid IS NOT NULL GROUP BY 1 HAVING COUNT(*) >= 3`, 30_000);
+    const m: Record<string, number> = {};
+    for (const r of rows) if (n(r.rate) > 0) m[String(r.pid)] = n(r.rate);
+    const v = Object.values(m).sort((a, b) => a - b);
+    return { json: JSON.stringify(m), median: v.length ? v[Math.floor(v.length / 2)] : 1 };
+  });
+}
+
 // ---------------------------------------------------------------- per-unit sales and costs
 
 export type Economics = { rows: EconRow[]; adSpend: number; adShared: number; adChannels: { channel: string; spend: number; share: number }[] };
 
 export async function productEconomics(key: ProductKey, range: Range, model: string, window: number): Promise<Economics> {
   const b = utcBounds(range);
-  const match = lineMatch(key);
+  const match = lineMatch(key), matchX = lineMatch(key, "x");
   const inRange = Prisma.sql`o."processedAt" >= ${b.gte} AND o."processedAt" < ${b.lt}`;
+  const rates = await shipRates();
   const [ledger, orders, credits, ads] = await Promise.all([
     // Sales side: Shopify's per-product ledger, every sales channel, on the day each sale or refund happened.
     timedQuery<Row>(Prisma.sql`
@@ -65,7 +89,9 @@ export async function productEconomics(key: ProductKey, range: Range, model: str
         FROM "SaleLine" s JOIN "OrderLine" l ON l.id = s."lineId" JOIN "Order" o ON o.id = s."orderId"
        WHERE ${match} AND s."happenedAt" >= ${b.gte} AND s."happenedAt" < ${b.lt} AND NOT o.test
        GROUP BY 1, 3`),
-    // Order costs, shared over the order's lines: the label by units, fees by what was paid. Orders placed in these dates.
+    // Order costs. The label, shipping paid and payment fee as the item's own: orders with only this product
+    // ("alone"), split over its units. Orders with other items too: its fair share of the label, split by what each
+    // item costs to ship on its own (shipRates), for when too few orders had it alone. Marketplace fees by value.
     timedQuery<Row>(Prisma.sql`
       SELECT o."channelKey" ck, MAX(o."channelName") cn, lower(l.sku) sku, MAX(l.sku) "skuRaw", MAX(l.variant) variant, SUM(l.quantity)::float8 ordered,
              COALESCE(SUM(o."shippingCost" * l.quantity / NULLIF(t.q, 0)), 0)::float8 ship,
@@ -73,9 +99,25 @@ export async function productEconomics(key: ProductKey, range: Range, model: str
              COALESCE(SUM(o."paymentFees" * ${lineRev} / NULLIF(t.rev, 0)), 0)::float8 "payFees",
              COALESCE(SUM(o."channelFees" * ${lineRev} / NULLIF(t.rev, 0)), 0)::float8 "chanFees",
              COALESCE(SUM(l.quantity) FILTER (WHERE o."shippingCost" IS NULL), 0)::float8 "noShip",
-             COALESCE(SUM(l.quantity) FILTER (WHERE o."channelFees" IS NULL AND o."channelKey" IN (${Prisma.join(MARKETPLACES)})), 0)::float8 "noFee"
+             COALESCE(SUM(l.quantity) FILTER (WHERE o."channelFees" IS NULL AND o."channelKey" IN (${Prisma.join(MARKETPLACES)})), 0)::float8 "noFee",
+             COALESCE(SUM(l.quantity) FILTER (WHERE o."paymentFees" IS NULL), 0)::float8 "noPay",
+             COUNT(DISTINCT o.id) FILTER (WHERE t.other = 0 AND o."shippingCost" IS NOT NULL)::float8 "aloneOrders",
+             COALESCE(SUM(l.quantity) FILTER (WHERE t.other = 0 AND o."shippingCost" IS NOT NULL), 0)::float8 "aloneUnits",
+             COALESCE(SUM(o."shippingCost" * l.quantity / NULLIF(t.pq, 0)) FILTER (WHERE t.other = 0), 0)::float8 "aloneShip",
+             COALESCE(SUM(o."shippingCharged" * l.quantity / NULLIF(t.pq, 0)) FILTER (WHERE t.other = 0 AND o."shippingCost" IS NOT NULL), 0)::float8 "aloneShipCharged",
+             COUNT(DISTINCT o.id) FILTER (WHERE t.other = 0 AND o."paymentFees" IS NOT NULL)::float8 "aloneFeeOrders",
+             COALESCE(SUM(l.quantity) FILTER (WHERE t.other = 0 AND o."paymentFees" IS NOT NULL), 0)::float8 "aloneFeeUnits",
+             COALESCE(SUM(o."paymentFees" * l.quantity / NULLIF(t.pq, 0)) FILTER (WHERE t.other = 0), 0)::float8 "aloneFees",
+             COALESCE(SUM(l.quantity) FILTER (WHERE t.other > 0 AND o."shippingCost" IS NOT NULL), 0)::float8 "mixedUnits",
+             COALESCE(SUM(o."shippingCost" * l.quantity * COALESCE((${rates.json}::jsonb ->> l."productId")::float8, ${rates.median}) / NULLIF(t.w, 0)) FILTER (WHERE t.other > 0), 0)::float8 "mixedShip"
         FROM "OrderLine" l JOIN "Order" o ON o.id = l."orderId"
-        JOIN LATERAL (SELECT SUM(x.quantity) q, SUM(x.price * x.quantity - x.discount) rev FROM "OrderLine" x WHERE x."orderId" = o.id) t ON true
+        JOIN LATERAL (
+          SELECT SUM(x.quantity) q, SUM(x.price * x.quantity - x.discount) rev,
+                 SUM(x.quantity) FILTER (WHERE ${matchX}) pq,
+                 COUNT(*) FILTER (WHERE x.price > 0 AND NOT COALESCE(${matchX}, false)) other,
+                 SUM(x.quantity * COALESCE((${rates.json}::jsonb ->> x."productId")::float8, ${rates.median})) w
+            FROM "OrderLine" x WHERE x."orderId" = o.id
+        ) t ON true
        WHERE ${match} AND ${inRange} AND ${live}
        GROUP BY 1, 3`),
     // The product's sales in each ad channel's credited orders (weight × line), plus its Shop and all-order sales for the other two rules.
@@ -97,14 +139,18 @@ export async function productEconomics(key: ProductKey, range: Range, model: str
     let x = rows.get(id);
     if (!x) {
       x = { channelKey: String(r.ck), channelName: String(r.cn ?? r.ck), sku: (r.skuRaw as string | null) ?? null, variant: (r.variant as string | null) ?? null,
-        sold: 0, returned: 0, gross: 0, discounts: 0, returns: 0, cogs: 0, uncostedUnits: 0, ordered: 0, ship: 0, shipCharged: 0, payFees: 0, chanFees: 0, ads: 0, noShipUnits: 0, noFeeUnits: 0 };
+        ...ZERO };
       rows.set(id, x);
     }
     if (!x.variant && r.variant) x.variant = String(r.variant);
     return x;
   };
   for (const r of ledger) Object.assign(get(r), { sold: n(r.sold), returned: n(r.returned), gross: n(r.gross), discounts: n(r.discounts), returns: n(r.returns), cogs: n(r.cogs), uncostedUnits: n(r.uncosted) });
-  for (const r of orders) Object.assign(get(r), { ordered: n(r.ordered), ship: n(r.ship), shipCharged: n(r.shipCharged), payFees: n(r.payFees), chanFees: n(r.chanFees), noShipUnits: n(r.noShip), noFeeUnits: n(r.noFee) });
+  for (const r of orders) Object.assign(get(r), {
+    ordered: n(r.ordered), ship: n(r.ship), shipCharged: n(r.shipCharged), payFees: n(r.payFees), chanFees: n(r.chanFees), noShipUnits: n(r.noShip), noFeeUnits: n(r.noFee),
+    noPayUnits: n(r.noPay), aloneOrders: n(r.aloneOrders), aloneUnits: n(r.aloneUnits), aloneShip: n(r.aloneShip), aloneShipCharged: n(r.aloneShipCharged),
+    aloneFeeOrders: n(r.aloneFeeOrders), aloneFeeUnits: n(r.aloneFeeUnits), aloneFees: n(r.aloneFees), mixedUnits: n(r.mixedUnits), mixedShip: n(r.mixedShip),
+  });
 
   // Ad cost: spend × (this product's credited sales in the channel ÷ all credited sales in it).
   const prodAll = new Map<string, number>(), prodBy = new Map<string, Map<string, number>>();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ZERO, breakEvenPrice, perUnit, quickRead, simulate, sumEcon, unitsWords, type Econ } from "./product-math";
+import { ZERO, breakEvenPrice, itemRates, perUnit, quickRead, simulate, sumEcon, unitsWords, type Econ } from "./product-math";
 
 // 100 units at $10 full price, $2 off each, one $10 refund; label $3/unit, buyer paid $1/unit shipping; cost $3; fees $0.50; ads $1.
 const e: Econ = { ...ZERO, sold: 100, gross: 1000, discounts: 200, returns: 10, cogs: 300, ordered: 100, ship: 300, shipCharged: 100, payFees: 50, ads: 100 };
@@ -27,6 +27,30 @@ describe("perUnit", () => {
   });
   it("sums rows", () => {
     expect(sumEcon([e, e]).sold).toBe(200);
+  });
+});
+
+describe("shipping as the item's own cost", () => {
+  // 60 units shipped alone in 50 orders ($9 a label per unit), 40 in mixed boxes where its fair share was $4.
+  const mixed: Econ = { ...e, aloneOrders: 50, aloneUnits: 60, aloneShip: 540, aloneShipCharged: 30, aloneFeeOrders: 50, aloneFeeUnits: 60, aloneFees: 72, mixedUnits: 40, mixedShip: 160 };
+  it("uses orders with only this product, not the split of mixed boxes", () => {
+    const p = perUnit(mixed);
+    expect(p.shipBasis).toBe("alone");
+    expect(p.ship).toBe(9);
+    expect(p.shipCharged).toBeCloseTo(0.5);
+    expect(p.payFee).toBeCloseTo(1.2);
+    expect(p.shipMixed).toBe(4);
+    expect(p.mixedShare).toBeCloseTo(0.4);
+  });
+  it("only charges labels to units that had one", () => {
+    expect(perUnit({ ...mixed, noShipUnits: 50 }).ship).toBeCloseTo(4.5);
+  });
+  it("falls back to the product's own rate, then to its fair share of mixed boxes", () => {
+    const few: Econ = { ...mixed, aloneOrders: 2 };
+    expect(perUnit(few, itemRates(mixed)).ship).toBe(9);
+    const p = perUnit(few);
+    expect(p.shipBasis).toBe("shared");
+    expect(p.ship).toBe(4);
   });
 });
 
