@@ -7,7 +7,11 @@ import type { CardDef } from "./metrics";
 
 export const LAYOUT_KEY = "home_layout";
 export const personalLayoutKey = (viewer: string) => `${LAYOUT_KEY}:${viewer}`;
+/** Lines a person ticked on Home charts with the "Lines" button: { [chart block id]: metric keys }. */
+export const chartLinesKey = (viewer: string) => `chart_lines:${viewer}`;
 export const COLS = 12;
+/** Most lines one chart can show at once (one colour each). */
+export const MAX_LINES = 8;
 
 const id = z.string().regex(/^[a-z0-9_-]{1,40}$/i);
 const width = z.number().int().min(1).max(COLS);
@@ -16,7 +20,7 @@ const title = z.string().max(80);
 
 export const BlockSchema = z.discriminatedUnion("type", [
   z.object({ id, type: z.literal("metric"), w: width, metric: metricKey }),
-  z.object({ id, type: z.literal("chart"), w: width, title, metrics: z.array(metricKey).min(1).max(4), style: z.enum(["line", "bars"]), h: z.enum(["s", "m", "l"]) }),
+  z.object({ id, type: z.literal("chart"), w: width, title, metrics: z.array(metricKey).min(1).max(MAX_LINES), style: z.enum(["line", "bars"]), h: z.enum(["s", "m", "l"]) }),
   z.object({ id, type: z.literal("table"), w: width, title, metrics: z.array(metricKey).min(1).max(40) }),
   z.object({ id, type: z.literal("platforms"), w: width }),
   z.object({ id, type: z.literal("attribution"), w: width }),
@@ -39,11 +43,19 @@ export const WIDTHS: { w: number; label: string }[] = [
 ];
 export const CHART_HEIGHT = { s: 180, m: 260, l: 360 } as const;
 
-/** Metrics that also have a day-by-day series, so they can be drawn on a chart. */
-export const DAILY_METRICS = [
-  "netSales", "totalSales", "orders", "aov", "newCustomers", "cogs", "grossProfit", "shippingCost", "paymentFees", "channelFees", "adSpend", "contribution", "mer",
-  "metaSpend", "googleSpend", "tiktokSpend", "visitors", "sessions", "sessionCvr",
-] as const;
+/**
+ * The lines a chart can show, as the "Lines" picker on a chart lists them: the main ones first, the rest under
+ * "More lines". Every key here has a day-by-day series in lib/home-data.ts that follows the same rules as its total.
+ */
+export const CHART_MAIN = ["netSales", "orders", "aov", "newCustomers", "adSpend", "cogs", "contribution", "mer", "visitors", "sessionCvr"] as const;
+export const CHART_MORE: { group: string; keys: string[] }[] = [
+  { group: "Sales", keys: ["totalSales", "grossSales", "discounts", "returns", "units", "returningCustomers", "newRevenue", "returningRevenue"] },
+  { group: "Costs", keys: ["shippingCost", "paymentFees", "channelFees", "metaSpend", "googleSpend", "tiktokSpend"] },
+  { group: "Profit", keys: ["grossProfit", "grossMargin", "netProfit"] },
+  { group: "Marketing", keys: ["poas", "ncroas", "ncac", "emailRevenue", "smsRevenue"] },
+  { group: "Website", keys: ["newVisitors", "sessions", "atcRate", "checkoutRate"] },
+];
+export const DAILY_METRICS = [...CHART_MAIN, ...CHART_MORE.flatMap((g) => g.keys)];
 export const isDaily = (k: string) => (DAILY_METRICS as readonly string[]).includes(k);
 
 /** Which page a metric opens when you click it. */
@@ -89,6 +101,21 @@ export function defaultLayout(strip: string[], withPlatforms = true): Layout {
       ...(withPlatforms ? [{ id: "platforms-0", type: "platforms" as const, w: 12 }] : []),
       { id: "attribution-0", type: "attribution", w: 12 },
     ],
+  };
+}
+
+/** Put a person's ticked chart lines onto a layout's charts (unknown metrics dropped; a chart left empty keeps its own). */
+export function withChartLines(layout: Layout, raw: unknown, known: Set<string>): Layout {
+  if (!raw || typeof raw !== "object") return layout;
+  const picks = raw as Record<string, unknown>;
+  return {
+    ...layout,
+    blocks: layout.blocks.map((b) => {
+      const want = b.type === "chart" ? picks[b.id] : undefined;
+      if (b.type !== "chart" || !Array.isArray(want)) return b;
+      const metrics = [...new Set(want.filter((k): k is string => typeof k === "string" && known.has(k) && isDaily(k)))].slice(0, MAX_LINES);
+      return metrics.length ? { ...b, metrics } : b;
+    }),
   };
 }
 

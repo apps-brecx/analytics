@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { requireOwner } from "@/lib/connect/owner";
 import { CARDS } from "@/lib/metrics";
-import { LAYOUT_KEY, cleanLayout, personalLayoutKey } from "@/lib/home-layout";
+import { LAYOUT_KEY, MAX_LINES, chartLinesKey, cleanLayout, isDaily, personalLayoutKey } from "@/lib/home-layout";
 import { ensureViewerId, viewerId } from "@/lib/viewer";
 
 type Result = { ok: true } | { ok: false; error: string };
@@ -19,6 +19,8 @@ export async function saveHomeLayout(raw: unknown, scope: "me" | "everyone" = "m
   const me = await ensureViewerId();
   const key = scope === "everyone" ? LAYOUT_KEY : personalLayoutKey(me);
   await prisma.setting.upsert({ where: { key }, create: { key, value: layout }, update: { value: layout } });
+  // The saved layout already holds the lines ticked on its charts (the editor starts from them), so forget the separate choice.
+  await prisma.setting.deleteMany({ where: { key: chartLinesKey(me) } });
   // Saving the default for everyone also puts this person back on it.
   if (scope === "everyone") await prisma.setting.deleteMany({ where: { key: personalLayoutKey(me) } });
   revalidatePath("/");
@@ -29,7 +31,27 @@ export async function saveHomeLayout(raw: unknown, scope: "me" | "everyone" = "m
 export async function resetHomeLayout(): Promise<Result> {
   await requireOwner();
   const me = await viewerId();
-  if (me) await prisma.setting.deleteMany({ where: { key: personalLayoutKey(me) } });
+  if (me) await prisma.setting.deleteMany({ where: { key: { in: [personalLayoutKey(me), chartLinesKey(me)] } } });
   revalidatePath("/");
+  return { ok: true };
+}
+
+/**
+ * Remember which lines this person ticked on a Home chart (the "Lines" button), without touching their layout.
+ * `metrics` null forgets the choice, so the chart shows the lines its layout gives it again.
+ * No page refresh: the chart has already redrawn in the browser.
+ */
+export async function saveChartLines(blockId: string, metrics: string[] | null): Promise<Result> {
+  await requireOwner();
+  if (!/^[a-z0-9_-]{1,40}$/i.test(blockId)) return { ok: false, error: "Unknown chart." };
+  const known = new Set(CARDS.map((c) => c.key));
+  const keep = metrics ? [...new Set(metrics)].filter((k) => known.has(k) && isDaily(k)).slice(0, MAX_LINES) : null;
+  if (metrics && !keep?.length) return { ok: false, error: "Pick at least one line." };
+  const me = await ensureViewerId();
+  const key = chartLinesKey(me);
+  const row = await prisma.setting.findUnique({ where: { key } });
+  const all = { ...((row?.value ?? {}) as Record<string, string[]>) };
+  if (keep) all[blockId] = keep; else delete all[blockId];
+  await prisma.setting.upsert({ where: { key }, create: { key, value: all }, update: { value: all } });
   return { ok: true };
 }
