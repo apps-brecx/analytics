@@ -113,19 +113,27 @@ export function VisitBreakdown({ sessionId, sessionStart, initial, reasons, reco
   return (
     <section className="card">
       {header}
-      <div className="max-w-[72ch] px-4 pb-4 pt-3 text-sm leading-relaxed">
-        <p className="text-[15px] leading-relaxed">{rep.summary}</p>
+      <div className="max-w-[75ch] px-4 pb-4 pt-3 text-sm leading-relaxed">
+        <div className="space-y-2 text-[14.5px] leading-relaxed">{rep.story.split(/\n\s*\n/).map((para, i) => <p key={i}>{para}</p>)}</div>
         {rep.points.length > 0 && (
-          <ul className="mt-3 space-y-1.5">
-            {rep.points.map((p, i) => (
-              <li key={i} className="flex items-start gap-2.5">
-                <span className="mt-[7px] h-2 w-2 shrink-0 rounded-full" style={{ background: KIND[p.kind] ?? KIND.note }} />
-                <span className="min-w-0">{p.text}{p.at != null && <> <Time at={p.at} sessionStart={sessionStart} can={can} /></>}</span>
-              </li>
-            ))}
-          </ul>
+          <>
+            <h3 className="muted mb-1.5 mt-4 text-xs font-semibold">Key points</h3>
+            <ul className="space-y-2">
+              {rep.points.map((p, i) => (
+                <li key={i} className="flex items-start gap-2.5">
+                  <span className="mt-[7px] h-2 w-2 shrink-0 rounded-full" style={{ background: KIND[p.kind] ?? KIND.note }} />
+                  <span className="min-w-0">{p.text}{p.at != null && <> <Time at={p.at} sessionStart={sessionStart} can={can} /></>}</span>
+                </li>
+              ))}
+            </ul>
+          </>
         )}
-        {rep.fix && <p className="mt-3"><span className="font-medium">What to do: </span>{rep.fix}</p>}
+        {rep.fix && (
+          <>
+            <h3 className="muted mb-1 mt-4 text-xs font-semibold">What to do</h3>
+            <p>{rep.fix}</p>
+          </>
+        )}
       </div>
     </section>
   );

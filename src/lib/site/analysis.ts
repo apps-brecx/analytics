@@ -23,17 +23,17 @@ import { RecordingDigest, maskText, mmss, safePath, type RrEvent } from "./recor
 import { sessionDetail } from "./queries";
 
 // ------------------------------------------------------------------ the report
-// Meilech, 2026-12-15: a simple summary and a few key points in everyday language, short enough
-// to read in under a minute (the Ask panel's style, a little longer). Nothing more.
+// Meilech, 2026-12-15: a short story of the visit and a few key points, told the way a person
+// would explain it out loud (full sentences, everyday words), then what to do. Under a page.
 const Point = z.object({
-  text: z.string().describe("One short, plain sentence, the way you'd say it out loud. Include the m:ss time in the sentence only if it helps."),
-  kind: z.enum(["problem", "good", "note"]).describe("problem = something that got in their way; good = something that worked; note = useful context"),
+  text: z.string().describe("Two or three complete, plain sentences: what happened, and why it matters to the store."),
+  kind: z.enum(["problem", "good", "note"]).describe("problem = something that got in their way; good = something that worked; note = useful background"),
   at: z.number().nullable().describe("Seconds from the start of the visit where this can be seen in the recording, or null"),
 });
 export const VisitReport = z.object({
-  summary: z.string().describe("Two or three short sentences, like telling a colleague what happened: who this was, what they did, and why they did or didn't buy. Say once if the reason is a guess."),
-  points: z.array(Point).describe("3 to 5 key points, most important first. Problems first, then anything that worked or helps explain the visit."),
-  fix: z.string().nullable().describe("The one thing the store should change or check, in one sentence. null if nothing went wrong on the store's side."),
+  story: z.string().describe("Two short paragraphs separated by a blank line. First: who this shopper was and what they came to do. Second: what happened, in order, and why they most likely did or didn't buy."),
+  points: z.array(Point).describe("3 or 4 key points, most important first."),
+  fix: z.string().nullable().describe("What the store should do about it, in one or two plain sentences, most valuable first. null if nothing went wrong on the store's side."),
 });
 export type VisitReportT = z.infer<typeof VisitReport>;
 
@@ -41,14 +41,14 @@ export type VisitReportT = z.infer<typeof VisitReport>;
 function toReport(raw: unknown): VisitReportT | null {
   if (!raw || typeof raw !== "object") return null;
   const r = raw as Record<string, unknown>;
-  if (typeof r.summary === "string") return r as unknown as VisitReportT;
+  if (typeof r.story === "string") return r as unknown as VisitReportT;
   type Old = { headline?: string; verdict?: string; problems?: { title: string; at: number | null }[]; wentWell?: string[]; nextSteps?: string[] };
   const o = r as Old;
   const points = [
     ...(o.problems ?? []).map((p) => ({ text: p.title, kind: "problem" as const, at: p.at ?? null })),
     ...(o.wentWell ?? []).map((w) => ({ text: w, kind: "good" as const, at: null })),
   ].slice(0, 5);
-  return { summary: [o.headline, o.verdict].filter(Boolean).join(" "), points, fix: o.nextSteps?.[0] ?? null };
+  return { story: [o.headline, o.verdict].filter(Boolean).join("\n\n"), points, fix: o.nextSteps?.[0] ?? null };
 }
 
 export type AnalysisRow = { sessionId: string; status: "running" | "done" | "failed"; createdAt: Date; updatedAt: Date; model: string | null; speed: string | null; report: VisitReportT | null; costUsd: number | null; error: string | null; requestedBy: string | null };
@@ -287,7 +287,14 @@ Limits of the data, keep them in mind:
 - Most visits that don't buy are just people looking. Don't invent a website problem when the data shows normal browsing; say plainly that nothing went wrong; reasons can be about the shopper (price shopping, just browsing, distracted).
 - Use only what is in the data. When a reason is a guess, say so once and say what would confirm it.
 
-How to write: like a sharp colleague telling the owner about this visit in person. Everyday words, short sentences, no jargon, no element names or code: "They tapped Add to cart three times and nothing happened." Name buttons by their words. Start with the plain story, then a few key points, then the one fix. The whole thing should take well under a minute to read (about 120 words). Skip anything that doesn't change what the owner understands or should do. No numbers dumps: use a number only when it makes the point clearer ("212 other people hit the same error this fortnight"). Never open with praise or "This visit...", don't narrate your work ("I analyzed", "Based on the data"). No filler or chatbot words (delve, insights, leverage, robust, landscape, overall, it's worth noting, key takeaway), no emojis, no exclamation marks, no long dashes.`;
+How to write: imagine a store manager explaining this visit to the owner out loud. Use full, natural sentences with all the small connecting words left in, and the everyday words a regular person would use ("pressed the button", "nothing was added", "in the last two weeks", "left without buying"). Tell it as a story in order, then pull out the key points, then say what to do. When you use a number, say what it means ("212 other visitors had the same problem in the last two weeks"). Aim for about 200 to 250 words in total: long enough to be clear, short enough to read in a minute.
+
+Never write in clipped notes or shorthand. Don't drop words like "the", "they" or "was". No technical terms (no "rage click", "dead click", "session", "conversion rate", "CTA", "element", "fortnight"); describe what the person did instead. No code or page addresses.
+
+Bad (clipped, reads like notes): "Tapped + Add 5x on bundle page, nothing added. Same issue 212 visits this fortnight. Day 83 of reorder cycle."
+Good (how a person talks): "They pressed the + Add button on Sugar Free Vanilla five times, and nothing was added to the bundle. 212 other visitors ran into the same problem in the last two weeks. They usually reorder about every 80 days, and it had been 83 days, so they came back right on time."
+
+Times go in the "at" fields as seconds; leave them out of the sentences unless they help. Don't open with praise or "This visit...", and don't narrate your work ("I analyzed", "Based on the data"). No filler or chatbot words (delve, insights, leverage, robust, landscape, overall, it's worth noting, key takeaway), no emojis, no exclamation marks, no long dashes.`;
 
 export const ANALYSIS_MODEL = MODELS.opus;
 
