@@ -10,10 +10,15 @@
 //  - Profit = net sales + shipping charged - product cost - shipping labels - payment fees (Order fields,
 //    the same formula as the customer and order pages). Ad spend and overheads are not in it.
 //  - Only customers whose first order is at least N days old count towards the N-day figures.
+//  - Where they first came from: the earliest visit we know of before the first order. That is our own
+//    tracking's earliest visit on any of their browsers or devices (the browsers on their orders, plus every
+//    browser joined to the same shopper) when it is more than 30 minutes older than Shopify's record of
+//    their first visit, or when Shopify kept no visit time; otherwise Shopify's record. Our tracking started
+//    on Dec 9 2026, so its share grows as customers who first visited after that reach the N-day mark.
 import { Prisma } from "@prisma/client";
 import { prisma } from "./db";
 import { cached, timedQuery } from "./timed";
-import { channelLabel, classifyLanding, platformOf, MARKETING_CHANNELS } from "./channels";
+import { channelLabel, classifyLanding, platformOf, MARKETING_CHANNELS, type Classified, type MarketingChannel } from "./channels";
 import type { ShopifyVisit } from "./integrations/shopify";
 
 const DAY = 86_400_000;
@@ -35,9 +40,13 @@ export type LtvCohort = keyof typeof LTV_COHORTS;
 export type CustRow = {
   cid: string; fid: string; ft: Date; fch: string; fchn: string;
   ls: string | null; rs: string | null; fv: ShopifyVisit | null; codes: string[];
+  /** Our tracking's earliest visit before the first order, on any of the customer's browsers. */
+  px: PixelFirst | null;
   fnet: number; n90: number; n180: number; n365: number; p90: number; p180: number; p365: number;
   c90: number; c180: number; c365: number; uncosted: boolean; pid: string | null; ptitle: string | null;
 };
+
+export type PixelFirst = { at: Date; channel: string; campaign: string | null };
 
 const num = (v: unknown) => (v == null ? 0 : Number(v));
 
@@ -68,6 +77,19 @@ export function ltvCustomers(channels: string[]): Promise<CustRow[]> {
           FROM c JOIN "Order" o ON o."customerId" = c.cid AND o."cancelledAt" IS NULL AND NOT o.test AND o."channelKey" IN (${Prisma.join(channels)})
                                 AND o."processedAt" < c.ft + interval '365 days'
          GROUP BY c.cid
+      ), pv AS (
+        -- Browsers our tracking tied to the customer's orders, and every browser joined to the same shopper.
+        SELECT DISTINCT c.fid, c.ft, o."visitorId" vid
+          FROM c JOIN "Order" o ON o."customerId" = c.cid AND o."visitorId" IS NOT NULL
+      ), pb AS (
+        SELECT fid, ft, vid FROM pv
+        UNION
+        SELECT pv.fid, pv.ft, v.id FROM pv JOIN "Visitor" v0 ON v0.id = pv.vid JOIN "Visitor" v ON v."personId" = v0."personId"
+         WHERE v0."personId" IS NOT NULL
+      ), px AS (
+        SELECT DISTINCT ON (pb.fid) pb.fid, t.ts pts, t.channel pch, t."campaignId" pcamp
+          FROM pb JOIN "Touchpoint" t ON t."personKey" = pb.vid AND t.ts <= pb.ft
+         ORDER BY pb.fid, t.ts, t.id
       ), fp AS (
         SELECT DISTINCT ON (l."orderId") l."orderId" fid, l."productId" pid, l.title
           FROM "OrderLine" l JOIN c ON c.fid = l."orderId" WHERE l.price > 0
@@ -75,21 +97,36 @@ export function ltvCustomers(channels: string[]): Promise<CustRow[]> {
       )
       SELECT c.cid, c.fid, c.ft, c.fch, c.fchn, c.ls, c.rs, c.fv, c.codes, c.fnet::float8 fnet,
              v.n90::float8 n90, v.n180::float8 n180, v.n365::float8 n365, v.p90::float8 p90, v.p180::float8 p180, v.p365::float8 p365,
-             v.c90::int c90, v.c180::int c180, v.c365::int c365, v.uncosted, fp.pid, fp.title ptitle
-        FROM c JOIN v USING (cid) LEFT JOIN fp ON fp.fid = c.fid`, 30_000);
+             v.c90::int c90, v.c180::int c180, v.c365::int c365, v.uncosted, fp.pid, fp.title ptitle,
+             px.pts, px.pch, px.pcamp
+        FROM c JOIN v USING (cid) LEFT JOIN fp ON fp.fid = c.fid LEFT JOIN px ON px.fid = c.fid`, 30_000);
     return rows.map((r) => ({
       cid: String(r.cid), fid: String(r.fid), ft: r.ft as Date, fch: String(r.fch), fchn: String(r.fchn),
       ls: (r.ls as string | null) ?? null, rs: (r.rs as string | null) ?? null, fv: (r.fv as ShopifyVisit | null) ?? null, codes: (r.codes as string[]) ?? [],
       fnet: num(r.fnet), n90: num(r.n90), n180: num(r.n180), n365: num(r.n365), p90: num(r.p90), p180: num(r.p180), p365: num(r.p365),
       c90: num(r.c90), c180: num(r.c180), c365: num(r.c365), uncosted: Boolean(r.uncosted), pid: (r.pid as string | null) ?? null, ptitle: (r.ptitle as string | null) ?? null,
+      px: r.pts && r.pch ? { at: new Date(r.pts as Date), channel: String(r.pch), campaign: (r.pcamp as string | null) ?? null } : null,
     }));
   });
 }
 
-/** Where a customer's first visit came from: Shopify's record of the visit (with its UTM tags) or the order's landing page and referrer. */
-export function firstSource(r: Pick<CustRow, "fv" | "ls" | "rs" | "fch" | "fchn">) {
+export type FirstSource = Pick<Classified, "channel" | "campaign" | "campaignId"> & {
+  /** tracking = our own tracking's earliest visit; shopify = Shopify's record of the visit (or the order's landing page). */
+  from: "tracking" | "shopify";
+};
+
+const EARLIER = 30 * 60_000;
+
+/**
+ * Where a customer's first visit came from. Shopify's record of the visit before the first order (with its UTM
+ * tags), or the order's landing page and referrer, unless our own tracking saw them earlier: its earliest visit
+ * on any of their browsers wins when it is more than 30 minutes older than Shopify's first visit, or when Shopify
+ * kept no visit time. Within 30 minutes it is the same visit, and Shopify's record (which always has the landing
+ * page) is kept, the same rule the attribution models use.
+ */
+export function firstSource(r: Pick<CustRow, "fv" | "ls" | "rs" | "fch" | "fchn"> & { px?: PixelFirst | null }): FirstSource | null {
   const abs = (u: string) => (/^https?:\/\//i.test(u) ? u : `https://syruvia.com${u.startsWith("/") ? "" : "/"}${u}`);
-  let url: string | null = null, ref: string | null = null;
+  let url: string | null = null, ref: string | null = null, at: number | null = null;
   if (r.fv && (r.fv.url || r.fv.ref || r.fv.utm)) {
     try {
       const u = new URL(abs(r.fv.url || "/"));
@@ -97,9 +134,17 @@ export function firstSource(r: Pick<CustRow, "fv" | "ls" | "rs" | "fch" | "fchn"
       url = u.toString();
     } catch { url = null; }
     ref = r.fv.ref;
+    const t = Date.parse(r.fv.at);
+    at = Number.isFinite(t) ? t : null;
   } else if (r.ls || r.rs) { url = abs(r.ls || "/"); ref = r.rs; }
+  const px = r.px;
+  if (px && (!url || at == null || px.at.getTime() < at - EARLIER)) {
+    const camp = px.campaign || null;
+    return { channel: px.channel as MarketingChannel, campaign: camp, campaignId: camp && /^\d{6,}$/.test(camp) ? camp : null, from: "tracking" };
+  }
   if (!url) return null;
-  return classifyLanding({ url, referrer: ref });
+  const c = classifyLanding({ url, referrer: ref });
+  return { channel: c.channel, campaign: c.campaign, campaignId: c.campaignId, from: "shopify" };
 }
 
 export type LtvGroup = {
@@ -122,6 +167,7 @@ export async function ltvBySource(channels: string[], dim: LtvDim, win: LtvWindo
   // Names for campaign and product keys.
   const classified = new Map<string, ReturnType<typeof firstSource>>();
   for (const r of mature) classified.set(r.cid, firstSource(r));
+  const fromTracking = [...classified.values()].filter((c) => c?.from === "tracking").length;
   const campaignIds = new Set<string>();
   if (dim === "campaign") for (const c of classified.values()) { const p = c && platformOf(c.channel); if (c?.campaignId && p) campaignIds.add(`${p}:campaign:${c.campaignId}`); }
   const ents = campaignIds.size ? await prisma.adEntity.findMany({ where: { id: { in: [...campaignIds] } }, select: { id: true, name: true } }) : [];
@@ -200,11 +246,11 @@ export async function ltvBySource(channels: string[], dim: LtvDim, win: LtvWindo
   const strip = (g: LtvGroup & { fts: Date[] }): LtvGroup => { const { fts, ...rest } = g; void fts; return rest; };
   const firsts = mature.map((r) => r.ft.getTime());
   // Web first orders read only from the landing page and referrer (Shopify's visit record with its ad tags not loaded yet).
-  const web = mature.filter((r) => r.ls || r.rs || r.fv);
-  const noTags = web.filter((r) => !r.fv).length;
+  const web = mature.filter((r) => r.ls || r.rs || r.fv || r.px);
+  const noTags = web.filter((r) => !r.fv && !r.px).length;
   return {
     groups: big.map(strip), total, tooNew, start: firsts.length ? new Date(Math.min(...firsts)) : null, end,
-    loaded: rows.length, web: web.length, noTags,
+    loaded: rows.length, web: web.length, noTags, fromTracking,
   };
 }
 
