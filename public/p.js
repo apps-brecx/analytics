@@ -350,16 +350,15 @@
       sc.src = PLAIN ? REC_BASE + "/r.js" : ORIGIN + "/rec.js"; sc.async = true;
       (document.head || document.documentElement).appendChild(sc);
     };
-    // 1 in 10 visitors (fixed per visitor) is never recorded, so speed can be compared fairly
-    // between recorded and unrecorded shoppers. Phones with 2 GB of memory or less are skipped too.
-    var h = 0; for (var i = 0; i < vid.length; i++) h = (h * 31 + vid.charCodeAt(i)) | 0;
-    var hold = Math.abs(h) % 10 === 0, slow = navigator.deviceMemory && navigator.deviceMemory <= 2;
+    // Every visitor is recorded (the 1-in-10 comparison group ended 2026-12-16), except phones with
+    // 2 GB of memory or less, where copying the page would make taps lag.
+    var slow = navigator.deviceMemory && navigator.deviceMemory <= 2;
     // Start only at a quiet moment: once the visitor has stopped scrolling or tapping for 1.5 s and
     // the browser is idle, so copying the page never lands on top of a tap.
     var quiet = 0;
     var ready = function () {
       if (recStarted) return;
-      if (hold || slow) { recStarted = true; window.__sa.recSkip = hold ? "hold" : "slow"; return; }
+      if (slow) { recStarted = true; window.__sa.recSkip = "slow"; return; }
       if (window.requestIdleCallback) requestIdleCallback(startRec, { timeout: 3000 }); else setTimeout(startRec, 400);
     };
     var settle = function () { clearTimeout(quiet); quiet = setTimeout(ready, 1500); };
@@ -383,7 +382,7 @@
       document.removeEventListener("visibilitychange", once);
       if (nav) { vitals.ttfb = Math.round(nav.responseStart); vitals.load = Math.round(nav.loadEventEnd); }
       vitals.rec = window.__sa && window.__sa.recording ? 1 : 0; // to compare speed with and without recording
-      if (window.__sa && window.__sa.recSkip) vitals.skip = window.__sa.recSkip; // "hold": would have been recorded
+      if (window.__sa && window.__sa.recSkip) vitals.skip = window.__sa.recSkip; // "slow": low-memory phone, not recorded
       track("web_vitals", vitals); flush(true);
     });
   } catch (e) {}
