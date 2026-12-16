@@ -22,6 +22,7 @@ export type NavSection = { href: string; label: string; icon: string; subs?: [hr
 /** The side menu: the sections everyone uses (Lists last), then a smaller Setup group for whoever runs the data. Every page keeps its own address. */
 export const NAV_MAIN: NavSection[] = [
   { href: "/", label: "Home", icon: "summary", subs: [["/", "Overview"], ["/live", "Live now"], ["/insights", "Alerts"]] },
+  { href: "/orders", label: "Orders", icon: "orders", phoneMore: true },
   { href: "/marketing", label: "Marketing", icon: "channels", subs: [["/marketing", "Channels"], ["/creative", "Ads"], ["/email", "Email & SMS"], ["/journeys", "Customer paths"], ["/attribution", "Who gets credit"]] },
   { href: "/products", label: "Products", icon: "products" },
   { href: "/customers", label: "Customers", icon: "customers", subs: [["/customers", "Overview"], ["/customers/ltv", "Lifetime value"], ["/customers/reorder", "Due to reorder"]] },

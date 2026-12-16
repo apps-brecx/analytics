@@ -153,6 +153,7 @@ model Order {
   gateway            String?
 
   discountCodes      String[]
+  shipPromos         String[]  @default([]) // discounts on shipping only (e.g. "Custom Pack Free Shipping"): automatic titles and codes
   landingSite        String?
   referringSite      String?
   visits             Json?     // Shopify's first and last visit before the order: {first,last} with at, url, ref, utm
@@ -191,6 +192,8 @@ model OrderLine {
   discount   Decimal @default(0) @db.Decimal(12, 2) // total discount on the line
   unitCost   Decimal? @db.Decimal(12, 4)
   costQuantity Int? // units that carry a product cost (not refunded before shipping or returned to stock); NULL = quantity
+  promos     String[] @default([]) // names of the discounts on this line: automatic discount titles and discount codes
+  compareAt  Decimal? @db.Decimal(12, 2) // the variant's "compare at" price when the order was first read (only for orders read within 2 days)
 
   @@index([orderId])
   @@index([productId])
