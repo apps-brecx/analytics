@@ -23,6 +23,7 @@ const PATHS: Record<string, React.ReactNode> = {
   ask: <path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z" />,
   pick: <><circle cx="8" cy="8" r="4.5" /><path d="M8 1v3M8 12v3M1 8h3M12 8h3" /></>,
   analyze: <><circle cx="7" cy="7" r="5" /><path d="M10.6 10.6L14.5 14.5M4.2 7.2h1.3l1-1.9 1.5 3.6 1-1.7h.9" /></>,
+  edit: <path d="M10.5 2.5l3 3L6 13H3v-3z M9 4l3 3" />,
   sidebar: <><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" /><path d="M6 2.5v11" /></>,
 };
 
