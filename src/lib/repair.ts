@@ -57,14 +57,14 @@ export async function fixOrderPositions(days = 30): Promise<number> {
     UPDATE "Order" o SET "customerOrderIndex" = x.real, "isFirstOrder" = (x.real = 1)
       FROM (SELECT o2.id, (SELECT COUNT(*) FROM "Order" p WHERE p."customerId" = o2."customerId" AND NOT p.test AND p."processedAt" <= o2."processedAt")::int AS real
               FROM "Order" o2 WHERE o2."customerId" IS NOT NULL AND NOT o2.test AND o2."channelKey" <> ALL(${MARKETPLACES}::text[])
-               AND o2."processedAt" >= now() - make_interval(days => ${days}) AND o2."processedAt" < now() - interval '10 minutes') x
+               AND o2."processedAt" >= now() - make_interval(days => ${days}::int) AND o2."processedAt" < now() - interval '10 minutes') x
      WHERE o.id = x.id AND o."customerOrderIndex" <> x.real`;
 }
 
 /** Orders of the last few days that no channel has been credited with yet (Attribution): credit them. */
 export async function creditMissingOrders(days = 8): Promise<number> {
   const rows = await prisma.$queryRaw<{ id: string }[]>`
-    SELECT o.id FROM "Order" o WHERE NOT o.test AND o."cancelledAt" IS NULL AND o."processedAt" >= now() - make_interval(days => ${days})
+    SELECT o.id FROM "Order" o WHERE NOT o.test AND o."cancelledAt" IS NULL AND o."processedAt" >= now() - make_interval(days => ${days}::int)
        AND NOT EXISTS (SELECT 1 FROM "AttributionCredit" c WHERE c."orderId" = o.id) LIMIT 2000`;
   for (let i = 0; i < rows.length; i += 200) await attributeOrders(rows.slice(i, i + 200).map((r) => r.id));
   return rows.length;
