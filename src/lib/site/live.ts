@@ -26,7 +26,7 @@ export type LiveOrder = {
 };
 export type Pace = { today: number[]; typical: number[]; soFar: number; typicalSoFar: number; typicalDay: number; basis: string };
 export type LiveData = {
-  at: number; hour: number; minute: number; weekday: string;
+  at: number; hour: number; minute: number; weekday: string; channelCount: number;
   visitors: LiveVisitor[];
   orders: LiveOrder[];
   pace: { orders: Pace; sales: Pace; visitors: Pace };
@@ -83,14 +83,15 @@ function storeClock(d: Date) {
 type Hourly = { day: string; h: number; orders: number; sales: number; visitors: number };
 
 /** Orders, sales and visitors per store-zone hour for the days from `fromDay` up to (not incl.) `toDay`. */
-async function hourly(fromDay: string, toDay: string): Promise<Hourly[]> {
+async function hourly(fromDay: string, toDay: string, channels: string[]): Promise<Hourly[]> {
   const gte = startOfDayUtc(fromDay), lt = startOfDayUtc(toDay);
   const local = (col: Prisma.Sql) => Prisma.sql`((${col} AT TIME ZONE 'UTC') AT TIME ZONE ${STORE_TZ})`;
   const [o, v] = await Promise.all([
     prisma.$queryRaw<{ day: string; h: number; n: bigint; v: number }[]>`
       SELECT to_char(${local(Prisma.sql`"processedAt"`)}, 'YYYY-MM-DD') AS day, extract(hour from ${local(Prisma.sql`"processedAt"`)})::int AS h,
              count(*) AS n, coalesce(sum("totalSales"), 0)::float8 AS v
-      FROM "Order" WHERE "processedAt" >= ${gte} AND "processedAt" < ${lt} AND NOT test AND "cancelledAt" IS NULL AND "totalSales" > 0 GROUP BY 1, 2`,
+      FROM "Order" WHERE "processedAt" >= ${gte} AND "processedAt" < ${lt} AND NOT test AND "cancelledAt" IS NULL AND "totalSales" > 0
+        AND "channelKey" IN (${channels.length ? Prisma.join(channels) : Prisma.sql`NULL`}) GROUP BY 1, 2`,
     prisma.$queryRaw<{ day: string; h: number; n: bigint }[]>`
       SELECT to_char(${local(Prisma.sql`s."startedAt"`)}, 'YYYY-MM-DD') AS day, extract(hour from ${local(Prisma.sql`s."startedAt"`)})::int AS h, count(*) AS n
       FROM "WebSession" s WHERE s."startedAt" >= ${gte} AND s."startedAt" < ${lt} AND ${HUMAN} GROUP BY 1, 2`,
@@ -106,9 +107,9 @@ async function hourly(fromDay: string, toDay: string): Promise<Hourly[]> {
  * A typical day for this weekday: the average of the same weekday over the last 4 weeks. Where fewer than 2 such
  * days have data (visit tracking only started recently), the average of every day we have in the last 4 weeks.
  */
-async function typicalDay(today: string, weekday: string) {
-  return cached(`live:typical:${today}`, 10 * 60_000, async () => {
-    const rows = await hourly(addDayKey(today, -28), today);
+async function typicalDay(today: string, weekday: string, channels: string[]) {
+  return cached(`live:typical:${today}:${channels.join(",")}`, 10 * 60_000, async () => {
+    const rows = await hourly(addDayKey(today, -28), today, channels);
     const sameDay = (d: string) => (addDayKeyDiff(today, d) % 7 === 0);
     const pick = (metric: "orders" | "sales" | "visitors") => {
       const days = new Set(rows.filter((r) => r[metric] > 0).map((r) => r.day));
@@ -132,8 +133,13 @@ function pace(todayHours: number[], typicalHours: number[], hour: number, minute
   return { today: t.slice(0, hour + 1), typical: ty, soFar: t[hour] ?? 0, typicalSoFar, typicalDay: ty[23] ?? 0, basis };
 }
 
-/** The snapshot. `windowMin` is how far back "on the site" reaches (30 covers both page views: 5 and 30 minutes). */
-export async function liveData(now = new Date()): Promise<LiveData> {
+/** The sales channels picked in the header (one choice for the whole dashboard, saved for everyone). */
+export async function includedChannels(): Promise<string[]> {
+  return (await prisma.salesChannel.findMany({ where: { included: true }, select: { key: true } })).map((c) => c.key);
+}
+
+/** The snapshot. Orders, sales and the usual-day line count only `channels` (sales channel keys). */
+export async function liveData(channels: string[], now = new Date()): Promise<LiveData> {
   const since = new Date(now.getTime() - 30 * 60_000);
   const startFloor = new Date(now.getTime() - 6 * 3600_000); // lets Postgres use the startedAt index; visits end after 30 idle minutes
   const today = todayKey(now);
@@ -169,11 +175,11 @@ export async function liveData(now = new Date()): Promise<LiveData> {
       FROM "Event" e WHERE e.type = 'checkout_started' AND e.ts >= ${startFloor} AND e."sessionId" IN (${Prisma.join(ids)})
       ORDER BY e."sessionId", e.ts DESC` : Promise.resolve([]),
     prisma.order.findMany({
-      where: { processedAt: { gte: dayStart }, test: false, cancelledAt: null, totalSales: { gt: 0 } }, orderBy: { processedAt: "desc" }, take: 40,
+      where: { processedAt: { gte: dayStart }, test: false, cancelledAt: null, totalSales: { gt: 0 }, channelKey: { in: channels } }, orderBy: { processedAt: "desc" }, take: 40,
       select: { id: true, name: true, processedAt: true, totalSales: true, units: true, channelName: true, channelKey: true, isFirstOrder: true, visitorId: true, customer: { select: { firstName: true, lastName: true } } },
     }),
-    hourly(today, addDayKey(today, 1)),
-    typicalDay(today, weekday),
+    hourly(today, addDayKey(today, 1), channels),
+    typicalDay(today, weekday, channels),
   ]);
 
   // Product titles for the pages people are on.
@@ -227,7 +233,7 @@ export async function liveData(now = new Date()): Promise<LiveData> {
 
   const byHour = (m: "orders" | "sales" | "visitors") => { const a = Array<number>(24).fill(0); for (const r of todayRows) a[r.h] += r[m]; return a; };
   return {
-    at: now.getTime(), hour, minute, weekday,
+    at: now.getTime(), hour, minute, weekday, channelCount: channels.length,
     visitors, orders: liveOrders,
     pace: {
       orders: pace(byHour("orders"), typical.orders.hours, hour, minute, typical.orders.basis),
