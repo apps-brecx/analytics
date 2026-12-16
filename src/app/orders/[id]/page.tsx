@@ -1,3 +1,4 @@
+import { safeDecode } from "@/lib/clean";
 import Link from "next/link";
 import { AddToList } from "@/components/lists/AddToList";
 import { ChannelLink } from "@/components/marketing/ChannelLink";
@@ -27,7 +28,7 @@ export default async function OrderPage({ params, searchParams }: { params: { id
   const f = await getFilters(searchParams);
   const { isOwner } = await ownerState();
   if (!isOwner) return <Shell path="/search" sp={searchParams}><Locked what="Orders" /></Shell>;
-  const id = decodeURIComponent(params.id);
+  const id = safeDecode(params.id);
   const d = /^[A-Za-z0-9_-]{1,40}$/.test(id) ? await orderDetail(id, f.model, f.window) : null;
   if (!d) notFound();
   const { order: o, labels, credits, survey, customer, siblings, journey } = d;

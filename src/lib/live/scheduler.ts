@@ -173,16 +173,45 @@ const TASKS: Task[] = [
   { name: "tracking-lift", everyMs: every("TRACKING_LIFT", 60), firstMs: 20 * MIN, run: async () => { const r = await refreshLift(); return { meta: r.meta.length, google: r.google.length, batches: r.googleBatches.length, errors: r.errors }; } },
 ];
 
+/** How each live task last went, kept in Setting "live_tasks" so the hourly checks can tell a task that stopped or keeps failing. */
+export type TaskHealth = { everyMin: number; lastStart: string; lastOk: string | null; lastError: string | null; lastErrorAt: string | null; failsInRow: number; stuck?: string };
+const health: Record<string, TaskHealth> = {};
+let healthSaved = 0;
+async function saveHealth(force = false) {
+  // One write a minute at most: every task shares this one row.
+  if (!force && Date.now() - healthSaved < MIN) return;
+  healthSaved = Date.now();
+  const value = { at: new Date().toISOString(), tasks: health };
+  await prisma.setting.upsert({ where: { key: "live_tasks" }, create: { key: "live_tasks", value }, update: { value } }).catch(() => {});
+}
+
+/** A run that has not finished after this long is treated as stuck, so the task starts again instead of stopping for good. */
+export const stuckAfterMs = (everyMs: number) => Math.max(30 * MIN, 4 * everyMs);
+
 async function runTask(t: Task) {
-  if (live.running.has(t.name)) return; // the last run is still going
-  live.running.add(t.name);
+  const began = live.running.get(t.name);
+  if (began !== undefined) {
+    if (Date.now() - began < stuckAfterMs(t.everyMs)) return; // the last run is still going
+    // A call that never answered (a platform that hangs) used to stop this task until the next restart.
+    console.error(`[live] ${t.name} stuck for ${Math.round((Date.now() - began) / MIN)} min; starting a new run`);
+    (health[t.name] ??= { everyMin: Math.round(t.everyMs / MIN), lastStart: "", lastOk: null, lastError: null, lastErrorAt: null, failsInRow: 0 }).stuck = new Date().toISOString();
+  }
   const t0 = Date.now();
+  live.running.set(t.name, t0);
+  const h = (health[t.name] ??= { everyMin: Math.round(t.everyMs / MIN), lastStart: "", lastOk: null, lastError: null, lastErrorAt: null, failsInRow: 0 });
+  h.lastStart = new Date(t0).toISOString();
   try {
     const r = await t.run();
     console.log(`[live] ${t.name} ${Date.now() - t0}ms ${JSON.stringify(r)?.slice(0, 300)}`);
+    h.lastOk = new Date().toISOString(); h.failsInRow = 0; delete h.stuck;
   } catch (e) {
     console.error(`[live] ${t.name} failed after ${Date.now() - t0}ms: ${(e as Error).message}`);
-  } finally { live.running.delete(t.name); }
+    h.lastError = String((e as Error).message).slice(0, 300); h.lastErrorAt = new Date().toISOString(); h.failsInRow++;
+  } finally {
+    // Only clear the mark this run set (a stuck run that finishes late must not clear a newer run's mark).
+    if (live.running.get(t.name) === t0) live.running.delete(t.name);
+    await saveHealth(h.failsInRow === 1);
+  }
 }
 
 /** Start the timers once per process. LIVE_SYNC=off turns it all off; outside production it is off unless LIVE_SYNC=on. */
