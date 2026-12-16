@@ -588,6 +588,12 @@ export async function checkTracking(): Promise<{ checks: Check[]; note: string }
     FROM "Order" o WHERE o."channelKey" = 'online_store' AND NOT o.test AND o."totalSales" > 0 AND o."visitorId" IS NOT NULL
      AND o."processedAt" >= now() - interval '7 days' AND o."processedAt" < now() - interval '15 minutes'`;
   if (b?.total) out.push({ area, label: `Website orders with a tracked visitor that show as a visit that bought (${b.marked} of ${b.total}); must be at least 97%`, period: "last 7 days", unit: "pct", ours: b.marked / b.total, theirs: 0.97, ok: b.marked / b.total >= 0.97 });
+  // Shopify's abandoned checkouts tied to the store visit they came from (cart carries our visit id, or the checkout
+  // steps carry its token). Drops when the theme loses our tracking line or checkout steps stop reaching us.
+  const [ck] = await prisma.$queryRaw<{ total: number; linked: number }[]>`SELECT COUNT(*)::int total,
+      COUNT(*) FILTER (WHERE "sessionId" IS NOT NULL AND "sessionId" NOT LIKE 'ck%')::int linked
+    FROM "ShopifyCheckout" WHERE "createdAt" >= now() - interval '4 hours' AND "createdAt" < now() - interval '30 minutes'`;
+  if (ck && ck.total >= 5) out.push({ area, label: `Shopify checkouts tied to the store visit they came from (${ck.linked} of ${ck.total}); must be at least 80%`, period: "last 4 hours", unit: "pct", ours: ck.linked / ck.total, theirs: 0.8, ok: ck.linked / ck.total >= 0.8 });
   if (m?.total) out.push({ area, label: `Website orders matched to a tracked visit (${m.matched} of ${m.total}); must be at least 90%`, period: y, unit: "pct", ours: m.matched / m.total, theirs: 0.9, ok: m.matched / m.total >= 0.9 });
   return { checks: out, note: notes.join(". ") };
 }

@@ -251,7 +251,7 @@ export async function noVideoWhy(s: { id: string; recorded: boolean; startedAt: 
 export async function sessionDetail(id: string) {
   const [s] = await timedSql<Row>`SELECT s.*, (r."sessionId" IS NOT NULL) recorded, COALESCE(r.bytes, 0) "replayBytes", r."startedAt" "replayStart" FROM "WebSession" s LEFT JOIN "Replay" r ON r."sessionId" = s.id WHERE s.id = ${id}`;
   if (!s) return null;
-  const events = await prisma.event.findMany({ where: { sessionId: id, type: { notIn: ["scroll", "web_vitals", "engaged", "identify", "session_start"] } }, orderBy: [{ ts: "asc" }, { id: "asc" }], take: 3000, select: { ts: true, type: true, path: true, props: true } });
+  const events = await prisma.event.findMany({ where: { sessionId: id, type: { notIn: ["scroll", "web_vitals", "engaged", "session_start"] } }, orderBy: [{ ts: "asc" }, { id: "asc" }], take: 3000, select: { ts: true, type: true, path: true, props: true } });
   const [order, who] = await Promise.all([
     s.orderId ? prisma.order.findUnique({ where: { id: String(s.orderId) }, select: { id: true, name: true, netSales: true, totalSales: true, processedAt: true, customerOrderIndex: true, customerId: true, units: true, discountCodes: true, lines: { select: { title: true, quantity: true }, take: 12 } } }) : null,
     whoDetail(String(s.visitorId), id),

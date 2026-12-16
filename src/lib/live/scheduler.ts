@@ -27,6 +27,7 @@ import { refreshLift } from "../lift/platforms";
 import { reorderStats } from "../reorder";
 import { ltvCustomers } from "../ltv";
 import { checkSiteTag } from "../site-tag";
+import { syncShopifyCheckouts } from "../shopify-checkouts";
 
 const MIN = 60_000;
 const every = (name: string, fallbackMin: number) => (Number(process.env[`LIVE_${name}_MIN`]) || fallbackMin) * MIN;
@@ -157,6 +158,8 @@ const TASKS: Task[] = [
   { name: "impact", everyMs: every("IMPACT", 30), firstMs: 255_000, run: impact },
   { name: "identity-backfill", everyMs: 30 * MIN, firstMs: 195_000, run: () => backfillOrderLinks() },
   { name: "checkout-links", everyMs: 10 * MIN, firstMs: 210_000, run: async () => ({ ...(await linkCheckoutOrders()), visits: await linkOrderVisits() }) },
+  // Shopify's abandoned checkouts, tied to our visits (links and codes on a visit page).
+  { name: "shopify-checkouts", everyMs: every("SHOPIFY_CHECKOUTS", 10), firstMs: 240_000, run: () => syncShopifyCheckouts() },
   { name: "klaviyo-visits", everyMs: every("KLAVIYO_VISITS", 15), firstMs: 225_000, run: klaviyoVisits },
   { name: "search-index", everyMs: every("SEARCH", 5), firstMs: 20_000, run: () => searchIndexPass() },
   { name: "contacts", everyMs: every("CONTACTS", 5), firstMs: 40_000, run: () => syncContacts() },

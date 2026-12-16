@@ -16,6 +16,7 @@ import { getAnalysis } from "@/lib/site/analysis";
 import { FLAG_BY_KEY, sessionMarks } from "@/lib/site/flags";
 import { WhoCard } from "@/components/site/WhoCard";
 import { customerHref } from "@/lib/search";
+import { checkoutForVisit, shopifyAdminUrl } from "@/lib/shopify-checkouts";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -27,12 +28,58 @@ const CHECKOUT: Record<string, string> = {
   checkout_shipping_info_submitted: "Chose shipping", payment_info_submitted: "Entered payment",
 };
 
-function toItems(events: { ts: Date; type: string; path: string | null; props: unknown }[]): TimelineItem[] {
+type Ck = Awaited<ReturnType<typeof checkoutForVisit>>;
+const isCheckout = (type: string, p: P) => Boolean(CHECKOUT[type]) || type.startsWith("ck_") || (type === "js_error" && str(p.src) === "checkout_alert");
+
+// Shopify checkout field names, in words.
+const FIELDS: [RegExp, string][] = [
+  [/reduction|discount|gift.?card|coupon/i, "discount code"], [/email/i, "email"], [/phone/i, "phone"], [/first.?name/i, "first name"], [/last.?name/i, "last name"],
+  [/address1|street/i, "address"], [/address2|apartment/i, "apartment"], [/city/i, "city"], [/zone|province|state/i, "state"], [/zip|postal/i, "ZIP code"],
+  [/country/i, "country"], [/company/i, "company"], [/shipping.?(rate|method|line)|delivery/i, "shipping option"], [/marketing|newsletter|accepts/i, "email offers box"],
+  [/save.?(info|my)|remember/i, "save my info box"], [/billing/i, "billing address"], [/tip/i, "tip"],
+];
+function fieldName(p: P): string {
+  const k = `${str(p.id)} ${str(p.name)}`;
+  for (const [re, name] of FIELDS) if (re.test(k)) return name;
+  return k.trim() || "a field";
+}
+function checkoutItem(type: string, p: P, path: string | null): Omit<TimelineItem, "t"> | null {
+  switch (type) {
+    case "ck_page": return { kind: "checkout", label: "Checkout page loaded", sub: path ?? undefined };
+    case "ck_click": {
+      const what = str(p.value) || str(p.name) || str(p.id) || (str(p.href) ? "a link" : str(p.tag) || "something");
+      return { kind: "click", label: `Checkout: clicked ${what.slice(0, 60)}`, sub: str(p.href) ? `→ ${str(p.href)}` : undefined };
+    }
+    case "ck_field": {
+      if (str(p.act) !== "change") return null;
+      const f = fieldName(p);
+      if (p.hidden) return { kind: "checkout", label: "Checkout: filled in a card or password field", sub: "Value never recorded" };
+      if (f === "discount code") return { kind: "checkout", label: `Checkout: typed discount code ${str(p.value) || "(cleared)"}` };
+      return { kind: "checkout", label: `Checkout: ${str(p.value) ? `entered ${f}` : `cleared ${f}`}`, sub: str(p.value) || undefined };
+    }
+    case "ck_submit": return { kind: "checkout", label: "Checkout: sent a form", sub: Array.isArray(p.fields) ? (p.fields as P[]).map(fieldName).filter((x, i, a) => a.indexOf(x) === i).slice(0, 6).join(", ") : undefined };
+    case "ck_error": return { kind: "rage", label: `Checkout app error${str(p.ext) ? ` (${str(p.ext)})` : ""}`, sub: str(p.msg) || undefined };
+  }
+  return null;
+}
+
+function toItems(events: { ts: Date; type: string; path: string | null; props: unknown }[], ck: Ck = null): TimelineItem[] {
   const out: TimelineItem[] = [];
   const seenErr = new Set<string>();
+  // Checkout is Shopify's page: we only hear its steps. A store page right after them means they left checkout.
+  let ckFrom: number | null = null, ckNoted = false;
+  const firstCk = events.find((e) => isCheckout(e.type, (e.props ?? {}) as P));
   for (const e of events) {
     const p = (e.props ?? {}) as P, t = e.ts.getTime();
+    if (isCheckout(e.type, p)) ckFrom ??= t;
+    if (e.type === "checkout_completed") ckFrom = null;
+    if (e.type === "page_view" && ckFrom != null) {
+      out.push({ t: t - 1, kind: "checkout", label: "Left checkout, back on the store", sub: `${dur(t - ckFrom)} at checkout without buying` });
+      ckFrom = null;
+    }
     switch (e.type) {
+      case "ck_page": case "ck_click": case "ck_field": case "ck_submit": case "ck_error": { const it = checkoutItem(e.type, p, e.path); if (it) out.push({ t, ...it }); break; }
+      case "identify": if (str(p.form) === "login") out.push({ t, kind: "other", label: "Logged in to their account" }); break;
       case "page_view": out.push({ t, kind: "page", label: `Opened ${e.path ?? "a page"}`, sub: str(p.title) || undefined }); break;
       case "click": out.push({ t, kind: "click", label: `Clicked ${elementLabel(str(p.text), str(p.el))}`, sub: str(p.href) ? `→ ${str(p.href)}` : undefined }); break;
       case "rage_click": out.push({ t, kind: "rage", label: `Rage clicked ${elementLabel(str(p.text), str(p.el))}`, sub: p.resp === 0 ? "Clicked repeatedly and the page did not react" : "Clicked the same spot many times in a row" }); break;
@@ -51,10 +98,20 @@ function toItems(events: { ts: Date; type: string; path: string | null; props: u
         break;
       }
       case "page_hidden": if (typeof p.engagedMs === "number" && p.engagedMs > 1000) out.push({ t, kind: "other", label: `Left the page or switched tabs`, sub: `${dur(p.engagedMs)} on the page${typeof p.maxY === "number" && typeof p.dh === "number" && p.dh > 0 ? ` · scrolled ${Math.round(Math.min(1, (p.maxY as number) / (p.dh as number)) * 100)}% down` : ""}` }); break;
-      default: if (CHECKOUT[e.type]) out.push({ t, kind: "checkout", label: CHECKOUT[e.type] });
+      default: if (CHECKOUT[e.type]) {
+        const codes = Array.isArray(p.codes) ? (p.codes as string[]).join(", ") : "";
+        out.push({ t, kind: "checkout", label: CHECKOUT[e.type], sub: [typeof p.value === "number" ? `$${p.value.toFixed(2)}` : "", codes ? `discount ${codes}` : "", typeof p.off === "number" ? `$${p.off.toFixed(2)} off` : ""].filter(Boolean).join(" · ") || undefined });
+      }
     }
+    // What Shopify's own checkout record says, next to the first checkout step.
+    if (ck && !ckNoted && e === firstCk) { ckNoted = true; out.push(ckItem(t + 1, ck)); }
   }
-  return out;
+  if (ck && !ckNoted) out.push(ckItem(ck.createdAt.getTime(), ck));
+  return out.sort((a, b) => a.t - b.t);
+}
+function ckItem(t: number, ck: NonNullable<Ck>): TimelineItem {
+  return { t, kind: "checkout", label: ck.codes.length ? `Discount code at checkout: ${ck.codes.join(", ")}` : "No discount code at checkout",
+    sub: `Shopify's checkout${ck.total != null ? ` · $${ck.total.toFixed(2)}` : ""}${ck.completedAt ? " · bought later" : ""}` };
 }
 
 export default async function SessionPage({ params, searchParams }: { params: { id: string }; searchParams: SP }) {
@@ -62,7 +119,9 @@ export default async function SessionPage({ params, searchParams }: { params: { 
   const d = /^[A-Za-z0-9_-]{8,64}$/.test(params.id) ? await sessionDetail(params.id) : null;
   if (!d) notFound();
   const s = d.session, out = outcomeOf(s);
-  const items = toItems(d.events);
+  const ck = await checkoutForVisit(s.id, d.events);
+  const items = toItems(d.events, ck);
+  const shopifyCustomer = d.who.customer?.id ?? ck?.customerId ?? null;
   const [analysis, marks, owner, enabled] = await Promise.all([getAnalysis(s.id), sessionMarks([s.id]), ownerState(), aiEnabled()]);
   const reasons = (marks.get(s.id)?.flags ?? []).map((k) => ({ label: FLAG_BY_KEY[k].label, why: FLAG_BY_KEY[k].why }));
   const initial: BreakdownData | null = analysis ? { status: analysis.status, createdAt: new Date(analysis.createdAt).toISOString(), report: analysis.report, costUsd: analysis.costUsd, error: analysis.error, requestedBy: analysis.requestedBy, speed: analysis.speed } : null;
@@ -85,6 +144,14 @@ export default async function SessionPage({ params, searchParams }: { params: { 
           <BreakdownButton ready={initial?.status === "done"} />
         </span>
       </div>
+      <p className="muted -mt-1 flex flex-wrap items-center gap-x-3 text-xs">
+        {d.order || ck || shopifyCustomer ? <>
+          <span>Open in Shopify:</span>
+          {d.order && <a className="underline hover:text-[var(--text)]" href={shopifyAdminUrl("orders", d.order.id)} target="_blank" rel="noreferrer">Order {d.order.name} ↗</a>}
+          {ck && !d.order && <a className="underline hover:text-[var(--text)]" href={shopifyAdminUrl("checkouts", ck.id)} target="_blank" rel="noreferrer">Abandoned checkout{ck.total != null ? ` $${ck.total.toFixed(2)}` : ""} ↗</a>}
+          {shopifyCustomer && <a className="underline hover:text-[var(--text)]" href={shopifyAdminUrl("customers", shopifyCustomer)} target="_blank" rel="noreferrer">Customer ↗</a>}
+        </> : <span>Not in Shopify: no order, no checkout with contact details, and not a known customer.</span>}
+      </p>
       <VisitBreakdown sessionId={s.id} sessionStart={new Date(s.startedAt).getTime()} initial={initial} reasons={reasons} recorded={s.recorded} canRun={owner.isOwner} enabled={enabled} />
       {/* the AI breakdown on top (as before), then the video sized to fit what is left of the window */}
       {/* the video comes first, sized to fit the window with its timeline bar visible */}
