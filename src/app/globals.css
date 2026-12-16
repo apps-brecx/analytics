@@ -705,6 +705,8 @@ html.pn-open .ask-launch { display: none; }
 .ui-pop.lists-pop { z-index: 70; }
 .sess-row:hover { background: color-mix(in srgb, var(--accent) 5%, var(--surface-1)); }
 .sess-row > .rowlink:hover { background: transparent; }
+.hb-chart-note { margin-top: 6px; font-size: 12px; color: var(--text-secondary); }
+.hb-chart-empty { display: grid; place-items: center; padding: 0 24px; text-align: center; font-size: 13px; color: var(--text-secondary); }
 
 /* Orders page (components/orders/OrdersBoard) */
 .ord-table th:first-child, .ord-table td:first-child { width: 28px; padding-right: 0; }
