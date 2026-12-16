@@ -278,7 +278,9 @@ export function mapOrder(o: ShopifyOrder) {
       financialStatus: o.displayFinancialStatus, fulfillmentStatus: o.displayFulfillmentStatus,
       customerId: o.customer?.legacyResourceId ?? null, emailHash: hashEmail(o.email), email: o.email?.trim() || null,
       isFirstOrder: idx != null ? idx === 1 : o.customer ? Number(o.customer.numberOfOrders) <= 1 : true,
-      customerOrderIndex: idx ?? 1,
+      // Shopify fills in the journey summary a little after a new order; until then the customer's order count
+      // (which already includes this order) is its position, so a repeat buyer's new order isn't called their first.
+      customerOrderIndex: idx ?? (o.customer ? Math.max(1, Number(o.customer.numberOfOrders) || 1) : 1),
       grossSales, discounts: lineDiscounts, returns, netSales, shippingCharged, taxes,
       totalSales: r2(netSales + shippingCharged + taxes + other),
       units: lines.reduce((a, l) => a + l.quantity, 0),
