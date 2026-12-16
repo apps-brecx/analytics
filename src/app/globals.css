@@ -732,3 +732,11 @@ html.pn-open .ask-launch { display: none; }
 .replay-box .rr-progress { height: 22px !important; border-top-width: 9px !important; border-bottom-width: 9px !important; touch-action: none; }
 .replay-box .rr-progress__slider { inset: -9px 0 !important; }
 .replay-box .rr-progress__handler { top: 2px !important; }
+
+/* Orders page breakdown tables (rows reuse .lv-bar from Live now / Visitors) */
+.ord-bd-head { display: flex; gap: 10px; padding: 6px 14px 2px; font-size: 11px; color: var(--text-secondary); }
+.ord-bd-n, .ord-bd-p, .ord-bd-s { text-align: right; font-variant-numeric: tabular-nums; flex: none; }
+.ord-bd-n { width: 3.25rem; }
+.ord-bd-p { width: 2.75rem; }
+.ord-bd-s { width: 5.5rem; }
+.lv-bar.ord-bd.muted { color: var(--text-secondary); }
