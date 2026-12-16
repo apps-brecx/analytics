@@ -83,7 +83,7 @@ export const ORDER_FIELDS = `
   customer { legacyResourceId createdAt numberOfOrders }
   customAttributes { key value }
   cartToken
-  customerJourneySummary { customerOrderIndex daysToConversion momentsCount { count }
+  customerJourneySummary { ready customerOrderIndex daysToConversion momentsCount { count }
     firstVisit { landingPage referrerUrl occurredAt utmParameters { source medium campaign content term } }
     lastVisit { landingPage referrerUrl occurredAt utmParameters { source medium campaign content term } } }
   shippingAddress { countryCodeV2 provinceCode }
@@ -115,7 +115,7 @@ export type ShopifyOrder = {
   customer?: { legacyResourceId: string; createdAt: string; numberOfOrders: string } | null;
   customAttributes: { key: string; value: string | null }[];
   cartToken?: string | null;
-  customerJourneySummary?: { customerOrderIndex?: number | null; daysToConversion?: number | null; momentsCount?: { count?: number | null } | null; firstVisit?: Visit; lastVisit?: Visit } | null;
+  customerJourneySummary?: { ready?: boolean | null; customerOrderIndex?: number | null; daysToConversion?: number | null; momentsCount?: { count?: number | null } | null; firstVisit?: Visit; lastVisit?: Visit } | null;
   shippingAddress?: { countryCodeV2?: string | null; provinceCode?: string | null } | null;
   totalDiscountsSet: MoneySet; totalShippingPriceSet: MoneySet; totalTaxSet: MoneySet; totalPriceSet: MoneySet;
   totalReceivedSet?: MoneySet; totalRefundedSet?: MoneySet; currentTotalPriceSet?: MoneySet;
@@ -268,7 +268,12 @@ export function mapOrder(o: ShopifyOrder) {
   const channelName = o.attribution?.displayName || (o.sourceName === "web" ? "Online Store" : o.sourceName === "shopify_draft_order" ? "Draft Orders" : o.sourceName || "Unknown");
   const visitorId = o.customAttributes.find((a) => a.key === VISITOR_ATTR)?.value ?? null;
   const faire = faireFees(o.customAttributes);
-  const idx = o.customerJourneySummary?.customerOrderIndex ?? null;
+  // Shopify works out the visit record and which order this is for the customer a little after a new order.
+  // Until it is ready nothing is stored as if it were the answer: visits stay empty (NULL), which the live
+  // "order-journeys" task fills in minutes later, and the order's position comes from our own count (upsertOrder).
+  const j = o.customerJourneySummary;
+  const pending = journeyPending(o, visitorId);
+  const idx = pending ? null : j?.customerOrderIndex ?? null;
   return {
     order: {
       id: o.legacyResourceId, name: o.name,
@@ -289,9 +294,9 @@ export function mapOrder(o: ShopifyOrder) {
       ...orderPayments(o),
       gateway: ok[0]?.gateway ?? o.transactions[0]?.gateway ?? null,
       discountCodes: o.discountCodes, tags: o.tags,
-      landingSite: o.customerJourneySummary?.firstVisit?.landingPage ?? null,
-      referringSite: o.customerJourneySummary?.firstVisit?.referrerUrl ?? null,
-      visits: shopifyVisits(o.customerJourneySummary) ?? { first: null, last: null },
+      landingSite: pending ? null : j?.firstVisit?.landingPage ?? null,
+      referringSite: pending ? null : j?.firstVisit?.referrerUrl ?? null,
+      visits: pending ? Prisma.DbNull : ((shopifyVisits(j) ?? { first: null, last: null }) as Prisma.InputJsonValue),
       visitorId, checkoutToken: o.cartToken ?? null,
       country: o.shippingAddress?.countryCodeV2 ?? null, province: o.shippingAddress?.provinceCode ?? null,
     },
@@ -301,8 +306,17 @@ export function mapOrder(o: ShopifyOrder) {
       restocked: r.refundLineItems.nodes.some((n) => n.restockType && n.restockType !== "NO_RESTOCK"),
     })),
     customer: o.customer ? { id: o.customer.legacyResourceId, createdAt: new Date(o.customer.createdAt) } : null,
-    journey: o.customerJourneySummary ?? null,
+    journey: pending ? null : j ?? null,
+    /** Shopify told us which order this is for the customer (otherwise upsertOrder counts it). */
+    indexKnown: idx != null,
   };
+}
+
+const JOURNEY_WAIT_MS = 3 * 86_400_000;
+/** A website order whose visit record Shopify has not finished yet (and is still young enough to get one). */
+export function journeyPending(o: { processedAt: string; sourceName?: string | null; customerJourneySummary?: { ready?: boolean | null } | null }, visitorId: string | null): boolean {
+  const web = o.sourceName === "web" || !!visitorId;
+  return web && (!o.customerJourneySummary || o.customerJourneySummary.ready === false) && Date.now() - new Date(o.processedAt).getTime() < JOURNEY_WAIT_MS;
 }
 
 export type ShopifyVisit = { at: string; url: string | null; ref: string | null; utm: Record<string, string> | null };
@@ -325,27 +339,37 @@ export function shopifyVisits(j: ShopifyOrder["customerJourneySummary"]): Shopif
  * newest first, in pages of 25, until done or out of time. Orders Shopify has no visits for
  * (marketplaces, drafts) get an empty record so they are not asked for again.
  */
-export async function fillOrderVisits(opts: { days: number; budgetMs?: number; countsBudgetMs?: number; firstOnly?: boolean }) {
+export async function fillOrderVisits(opts: { days: number; budgetMs?: number; countsBudgetMs?: number; firstOnly?: boolean; onFilled?: (ids: string[]) => Promise<unknown> }) {
   const stop = Date.now() + (opts.budgetMs ?? 8 * 60_000);
   const since = new Date(Date.now() - opts.days * 86_400_000);
   let filled = 0;
+  const notReady: string[] = []; // Shopify is still working on these; asked again next time
   while (Date.now() < stop) {
     const todo = await prisma.order.findMany({
-      where: { processedAt: { gte: since }, visits: { equals: Prisma.AnyNull }, ...(opts.firstOnly ? { isFirstOrder: true } : {}), OR: [{ sourceName: "web" }, { landingSite: { not: null } }, { visitorId: { not: null } }] },
-      select: { id: true }, orderBy: { processedAt: "desc" }, take: 25,
+      where: { processedAt: { gte: since }, visits: { equals: Prisma.AnyNull }, ...(notReady.length ? { id: { notIn: notReady } } : {}), ...(opts.firstOnly ? { isFirstOrder: true } : {}), OR: [{ sourceName: "web" }, { landingSite: { not: null } }, { visitorId: { not: null } }] },
+      select: { id: true, processedAt: true, sourceName: true, visitorId: true, customerId: true }, orderBy: { processedAt: "desc" }, take: 25,
     });
     if (!todo.length) break;
     const d = await shopifyGql<{ nodes: ({ legacyResourceId: string; customerJourneySummary: ShopifyOrder["customerJourneySummary"] } | null)[] }>(
-      `query($ids:[ID!]!){ nodes(ids:$ids){ ... on Order { legacyResourceId customerJourneySummary { daysToConversion momentsCount { count }
+      `query($ids:[ID!]!){ nodes(ids:$ids){ ... on Order { legacyResourceId customerJourneySummary { ready customerOrderIndex daysToConversion momentsCount { count }
         firstVisit { landingPage referrerUrl occurredAt utmParameters { source medium campaign content term } }
         lastVisit { landingPage referrerUrl occurredAt utmParameters { source medium campaign content term } } } } } }`,
       { ids: todo.map((o) => `gid://shopify/Order/${o.id}`) });
     const got = new Map(d.nodes.filter(Boolean).map((n) => [n!.legacyResourceId, n!.customerJourneySummary]));
+    const done: string[] = [];
     for (const o of todo) {
-      const v = shopifyVisits(got.get(o.id) ?? null) ?? { first: null, last: null };
-      await prisma.order.update({ where: { id: o.id }, data: { visits: v } });
+      const j = got.get(o.id) ?? null;
+      if (journeyPending({ processedAt: o.processedAt.toISOString(), sourceName: o.sourceName, customerJourneySummary: j }, o.visitorId)) { notReady.push(o.id); continue; }
+      const v = shopifyVisits(j) ?? { first: null, last: null };
+      const data: Prisma.OrderUpdateInput = { visits: v };
+      if (j?.firstVisit?.landingPage) data.landingSite = j.firstVisit.landingPage;
+      if (j?.firstVisit?.referrerUrl) data.referringSite = j.firstVisit.referrerUrl;
+      if (j?.customerOrderIndex != null && o.customerId) { data.customerOrderIndex = j.customerOrderIndex; data.isFirstOrder = j.customerOrderIndex === 1; }
+      await prisma.order.update({ where: { id: o.id }, data });
+      done.push(o.id);
       filled++;
     }
+    if (done.length && opts.onFilled) await opts.onFilled(done);
   }
   // Visit records stored before the visit count was kept: add Shopify's count (one-time catch-up).
   const stopCounts = Math.min(stop, Date.now() + (opts.countsBudgetMs ?? 2 * 60_000));
@@ -422,6 +446,13 @@ async function completeAgreements(o: ShopifyOrder) {
 export async function upsertOrder(o: ShopifyOrder) {
   await completeAgreements(o);
   const m = mapOrder(o);
+  // Shopify has not said yet which order this is for the customer: count the customer's earlier orders
+  // ourselves (the same count Shopify gives once it is ready), never assume "first order".
+  if (!m.indexKnown && m.order.customerId && !m.order.test) {
+    const before = await prisma.order.count({ where: { customerId: m.order.customerId, test: false, id: { not: m.order.id }, processedAt: { lte: m.order.processedAt } } });
+    m.order.customerOrderIndex = before + 1;
+    m.order.isFirstOrder = before === 0;
+  }
   // The webhook, the 2-minute check and the scheduled job can reach the same order at once; the loser retries.
   for (let attempt = 0; ; attempt++) {
     try { await writeOrder(m); break; } catch (e) {

@@ -87,11 +87,14 @@ async function hourly(fromDay: string, toDay: string, channels: string[]): Promi
   const gte = startOfDayUtc(fromDay), lt = startOfDayUtc(toDay);
   const local = (col: Prisma.Sql) => Prisma.sql`((${col} AT TIME ZONE 'UTC') AT TIME ZONE ${STORE_TZ})`;
   const [o, v] = await Promise.all([
+    // Orders and sales the way Home and Shopify's sales report count them (Shopify's sales ledger, by the time each
+    // sale or refund happened), so "Orders today" here always equals Home's orders and total sales for today.
     prisma.$queryRaw<{ day: string; h: number; n: bigint; v: number }[]>`
-      SELECT to_char(${local(Prisma.sql`"processedAt"`)}, 'YYYY-MM-DD') AS day, extract(hour from ${local(Prisma.sql`"processedAt"`)})::int AS h,
-             count(*) AS n, coalesce(sum("totalSales"), 0)::float8 AS v
-      FROM "Order" WHERE "processedAt" >= ${gte} AND "processedAt" < ${lt} AND NOT test AND "cancelledAt" IS NULL AND "totalSales" > 0
-        AND "channelKey" IN (${channels.length ? Prisma.join(channels) : Prisma.sql`NULL`}) GROUP BY 1, 2`,
+      SELECT to_char(${local(Prisma.sql`e."happenedAt"`)}, 'YYYY-MM-DD') AS day, extract(hour from ${local(Prisma.sql`e."happenedAt"`)})::int AS h,
+             count(*) FILTER (WHERE e.counted) AS n, coalesce(sum(e.gross - e.discounts - e.returns + e.shipping + e.taxes + e.other), 0)::float8 AS v
+      FROM "SaleEntry" e JOIN "Order" o ON o.id = e."orderId"
+      WHERE e."happenedAt" >= ${gte} AND e."happenedAt" < ${lt} AND NOT o.test
+        AND o."channelKey" IN (${channels.length ? Prisma.join(channels) : Prisma.sql`NULL`}) GROUP BY 1, 2`,
     prisma.$queryRaw<{ day: string; h: number; n: bigint }[]>`
       SELECT to_char(${local(Prisma.sql`s."startedAt"`)}, 'YYYY-MM-DD') AS day, extract(hour from ${local(Prisma.sql`s."startedAt"`)})::int AS h, count(*) AS n
       FROM "WebSession" s WHERE s."startedAt" >= ${gte} AND s."startedAt" < ${lt} AND ${HUMAN} GROUP BY 1, 2`,

@@ -26,6 +26,7 @@ import { runAdSignals } from "../adsignals/run";
 import { refreshLift } from "../lift/platforms";
 import { reorderStats } from "../reorder";
 import { ltvCustomers } from "../ltv";
+import { checkSiteTag } from "../site-tag";
 
 const MIN = 60_000;
 const every = (name: string, fallbackMin: number) => (Number(process.env[`LIVE_${name}_MIN`]) || fallbackMin) * MIN;
@@ -161,6 +162,11 @@ const TASKS: Task[] = [
   { name: "contacts", everyMs: every("CONTACTS", 5), firstMs: 40_000, run: () => syncContacts() },
   { name: "first-visits", everyMs: every("FIRST_VISITS", 5), firstMs: 195_000, run: firstVisits },
   { name: "warm-reports", everyMs: 15 * MIN + 20_000, firstMs: 60_000, run: warmReports },
+  // Website orders saved before Shopify finished their visit record: fill in where the shopper came from and
+  // which order it is for the customer as soon as Shopify has it, then re-credit those orders.
+  { name: "order-journeys", everyMs: every("ORDER_JOURNEYS", 5), firstMs: 50_000, run: () => fillOrderVisits({ days: 3, budgetMs: 60_000, countsBudgetMs: 0, onFilled: (ids) => attributeOrders(ids) }) },
+  // Opens syruvia.com like a shopper and confirms our tracking line is on the live theme (alert on every page if not).
+  { name: "site-tag", everyMs: every("SITE_TAG", 10), firstMs: 35_000, run: checkSiteTag },
   // Checks the platforms and works out the audiences every hour; sends only the feeds switched on (Ad signals page).
   { name: "ad-signals", everyMs: every("AD_SIGNALS", 60), firstMs: 10 * MIN, run: () => runAdSignals() },
   // Reads back what Meta, Google and Klaviyo report about what we sent (What tracking added page). Read-only.

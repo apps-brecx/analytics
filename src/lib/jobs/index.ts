@@ -99,9 +99,12 @@ export const JOBS = {
     const out: Record<string, unknown> = {};
     // Impact commissions: actions are approved or reversed for weeks after the sale, so re-read 60 days.
     const impactOn = await impactCreds().then((c) => Boolean(c.sid && c.token));
+    // Once a day, re-pull 30 days: Meta still corrects a few impressions or cents on older days now and then,
+    // and the hourly data check compares the last 30 days.
+    const deepKey = "ads_deep_resync", deep = !a[0] && (await prisma.setting.findUnique({ where: { key: deepKey } }))?.value !== to;
     for (const [name, fn] of [["meta", syncMeta], ["google", syncGoogle], ["tiktok", syncTikTok], ...(impactOn ? [["impact", syncImpact] as const] : [])] as const) {
       try {
-        out[name] = await fn(name === "impact" && !a[0] ? addDayKey(to, -59) : from, to);
+        out[name] = await fn(name === "impact" && !a[0] ? addDayKey(to, -59) : deep ? addDayKey(to, -29) : from, to);
         // First successful sync after connecting: load 13 months of history once.
         // A version suffix reloads a platform's history once when what we store changes
         // (Google v2: purchases only, on the day of purchase).
@@ -116,6 +119,7 @@ export const JOBS = {
         }
       } catch (e) { out[name] = (e as Error).message; }
     }
+    if (deep) await prisma.setting.upsert({ where: { key: deepKey }, create: { key: deepKey, value: to }, update: { value: to } });
     return out;
   } },
   "ads-backfill": { every: "manual", run: async (a: string[]) => {

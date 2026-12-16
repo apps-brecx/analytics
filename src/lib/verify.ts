@@ -12,20 +12,32 @@ import { customerSummary } from "./customers";
 import { orderCogs, productCogs } from "./integrations/inventoryHub";
 import { klaviyoAccountName, klaviyoCampaignTotals } from "./integrations/klaviyo";
 import { metaAccountMonthly, metaAccountsStatus, metaAdTotals } from "./integrations/meta";
-import { ORDER_MAP_VERSION, shopifyGql } from "./integrations/shopify";
+import { ORDER_MAP_VERSION, fillOrderVisits, shopifyGql } from "./integrations/shopify";
+import { attributeOrders } from "./jobs/attribution";
 import { DIRECT, veeqoOrderLabels } from "./integrations/veeqo";
 import { storeAgg } from "./metrics";
 import { productTable } from "./products";
+import { dailyHome } from "./home-data";
+import { includedChannels, liveData } from "./site/live";
+import { attributionTable } from "./attribution-report";
+import { allChannels as channelPages } from "./marketing";
+import { orderPaths } from "./journeys";
+import { dueToReorder } from "./reorder";
+import { trackingDropped, trackingVolume, type SiteTagCheck } from "./site-tag";
+import { HUMAN } from "./site/common";
+import { creditMissingOrders, fixOrderPositions, ordersDifferingFromShopify, reCostOrders, reReadOrders, rePullMeta } from "./repair";
 import { addDayKey, STORE_TZ, todayKey } from "./tz";
 
-export type Check = { area: string; label: string; period: string; unit: "money" | "int"; ours: number; theirs: number; ok: boolean };
+/** unit "pct": a share in percent checked against a limit (theirs = the limit; ok says which side it must be on). */
+export type Check = { area: string; label: string; period: string; unit: "money" | "int" | "pct"; ours: number; theirs: number; ok: boolean };
 export type Connection = { name: string; ok: boolean; detail: string };
-export type CheckRun = { ranAt: string; note: string | null; checks: Check[]; errors: Record<string, string>; connections?: Connection[]; areas?: Record<string, string> };
+export type CheckRun = { ranAt: string; note: string | null; checks: Check[]; errors: Record<string, string>; connections?: Connection[]; areas?: Record<string, string>; /** What was corrected from the source before the checks ran again. */ repairs?: string[] };
 
 const r2 = (x: number) => Math.round(x * 100) / 100;
 /** Money matches within a cent per thousand dollars (rounding); counts must be equal. */
 export function matches(unit: Check["unit"], ours: number, theirs: number, slack = 0.00001): boolean {
   if (unit === "int") return Math.round(ours) === Math.round(theirs);
+  if (unit === "pct") return Math.abs(ours - theirs) < 0.05;
   return Math.abs(ours - theirs) <= Math.max(0.01, Math.abs(theirs) * slack) + 1e-9;
 }
 const check = (area: string, label: string, period: string, unit: Check["unit"], ours: number, theirs: number, slack?: number): Check =>
@@ -102,11 +114,28 @@ export async function checkShopifyChannels(): Promise<Check[]> {
       cur.orders += r.orders; cur.net += Number(r.net ?? 0); cur.ours.push(r.name);
       byShop.set(k, cur);
     }
-    for (const t of theirs) {
-      const k = String(t.sales_channel).trim(), o = byShop.get(k);
-      const label = o && (o.ours.length > 1 || o.ours[0] !== k) ? `${k} (ours: ${o.ours.join(" + ")})` : k;
-      out.push(check("Shopify: sales channels", `${label}: orders`, m, "int", o?.orders ?? 0, Number(t.orders ?? 0)));
-      out.push(check("Shopify: sales channels", `${label}: net sales`, m, "money", o?.net ?? 0, Number(t.net_sales ?? 0)));
+    // Shopify's report can split one of our channels (e.g. a draft order made in the Shopify phone app is "Draft Orders"
+    // on the order but "Shopify Mobile for Android" in the report). For a report channel none of ours paired with,
+    // look up its orders and fold it into the channel we file them under, so the pair is compared as one.
+    const theirsBy = new Map<string, { orders: number; net: number; names: string[] }>();
+    for (const t of theirs) theirsBy.set(String(t.sales_channel).trim(), { orders: Number(t.orders ?? 0), net: Number(t.net_sales ?? 0), names: [String(t.sales_channel).trim()] });
+    for (const [k, t] of [...theirsBy]) {
+      if (byShop.has(k)) continue;
+      const rows = await shopifyql(`FROM sales SHOW orders WHERE sales_channel = '${k.replace(/'/g, "\\'")}' GROUP BY order_id SINCE ${from} UNTIL ${end} LIMIT 50`).catch(() => []);
+      const oids = rows.map((r) => String(r.order_id)).filter((x) => /^\d+$/.test(x));
+      const mine = oids.length ? [...new Set((await prisma.order.findMany({ where: { id: { in: oids } }, select: { channelName: true } })).map((o) => o.channelName))] : [];
+      const host = mine.length === 1 ? [...byShop].find(([, v]) => v.ours.includes(mine[0]))?.[0] : undefined;
+      const h = host ? theirsBy.get(host) : undefined;
+      if (!host || !h) continue;
+      h.orders += t.orders; h.net += t.net; h.names.push(k);
+      theirsBy.delete(k);
+    }
+    for (const [k, t] of theirsBy) {
+      const o = byShop.get(k);
+      const shown = t.names.join(" + ");
+      const label = o && (o.ours.length > 1 || o.ours[0] !== shown) ? `${shown} (ours: ${o.ours.join(" + ")})` : shown;
+      out.push(check("Shopify: sales channels", `${label}: orders`, m, "int", o?.orders ?? 0, t.orders));
+      out.push(check("Shopify: sales channels", `${label}: net sales`, m, "money", o?.net ?? 0, t.net));
       byShop.delete(k);
     }
     for (const [k, o] of byShop) if (o.orders || Math.abs(o.net) >= 0.01) {
@@ -274,7 +303,17 @@ export async function checkMetaAds(): Promise<{ checks: Check[]; note: string }>
         const ms = Number(m?.spend ?? 0), mi = Number(m?.impressions ?? 0), ts = t?.spend ?? 0, ti = t?.impressions ?? 0;
         if (!matches("money", ms, ts) || Math.round(mi) !== Math.round(ti)) diffs.push(`${d} ours $${ms.toFixed(2)}/${mi} impr, Meta $${ts.toFixed(2)}/${ti}`);
       }
-      notes.push(`ad ${a.adId}: ${diffs.length ? diffs.slice(0, 5).join("; ") : "no single day differs (Meta's range total differs from its own days)"}`);
+      if (!diffs.length) {
+        // Every day matches Meta's own daily figures; only Meta's total for the whole range disagrees with the sum of
+        // its own days (Meta drops some late impressions from range totals). Our numbers are right: compare with Meta's days.
+        const ts = days.filter((d) => d.adId === a.adId), p = (a.name ?? a.adId).slice(0, 60);
+        const sum = (k: "spend" | "impressions") => ts.reduce((x, d) => x + (d[k] ?? 0), 0);
+        for (const c of out) {
+          if (c.label === `${p}: spend`) Object.assign(c, { theirs: r2(sum("spend")), ok: matches("money", c.ours, sum("spend")), label: `${p}: spend (vs Meta's daily figures)` });
+          if (c.label === `${p}: impressions`) Object.assign(c, { theirs: sum("impressions"), ok: matches("int", c.ours, sum("impressions")), label: `${p}: impressions (vs Meta's daily figures)` });
+        }
+      }
+      notes.push(`ad ${a.adId}: ${diffs.length ? diffs.slice(0, 5).join("; ") : "every day matches Meta's own daily figures; Meta's total for the whole range is lower than the sum of its own days, so the days are used"}`);
     }
   }
   return { checks: out, note: `${ads.length} ads picked at random that spent in the last 30 days.${notes.length ? ` Days that differ: ${notes.join(" | ")}` : ""}` };
@@ -370,6 +409,162 @@ export async function checkVeeqo(): Promise<Check[]> {
   return out;
 }
 
+// ---------- Our own pages: filters applied, pages agreeing with each other ----------
+
+const sumOf = <T,>(rows: T[], f: (r: T) => number) => rows.reduce((a, r) => a + (f(r) || 0), 0);
+const seriesSum = (d: { series: Record<string, number[]> }, k: string) => sumOf(d.series[k] ?? [], (x) => x);
+
+/**
+ * With no sales channel picked, every page must show no sales at all. A page that still shows sales is ignoring the
+ * "Sales channels" choice at the top (how Live now counted every channel until it was fixed).
+ */
+export async function checkFiltersApplied(): Promise<{ checks: Check[]; note: string }> {
+  const to = addDayKey(todayKey(), -1), range = { from: addDayKey(to, -6), to }, none: string[] = [];
+  const area = "Our pages: the Sales channels choice is applied", period = `${range.from} to ${to}`;
+  const opts = { range, channels: none, model: "house", window: 30 };
+  const [agg, home, prods, cust, live, credit, pages, paths, due] = await Promise.all([
+    storeAgg(range, none), dailyHome(range, none), productTable(range, none), customerSummary(range, none), liveData(none),
+    attributionTable({ ...opts, level: "channel" }), channelPages(opts), orderPaths(range, none), dueToReorder(none, { limit: 20 }),
+  ]);
+  const zero = (page: string, what: string, unit: Check["unit"], v: number) => check(area, `${page}: ${what} with no sales channel picked`, period, unit, v, 0);
+  const checks = [
+    zero("Home cards", "orders", "int", agg.orders), zero("Home cards", "total sales", "money", agg.totalSales),
+    zero("Home chart", "orders", "int", seriesSum(home, "orders")), zero("Home chart", "net sales", "money", seriesSum(home, "netSales")),
+    zero("Products", "units", "int", sumOf(prods, (r) => r.units)), zero("Products", "gross sales", "money", sumOf(prods, (r) => r.gross)),
+    zero("Customers", "customers", "int", Number(cust.customers ?? 0)),
+    zero("Live now", "orders today", "int", live.pace.orders.soFar), zero("Live now", "sales today", "money", live.pace.sales.soFar),
+    zero("Live now", "orders listed", "int", live.orders.length), zero("Live now", "usual day's orders", "int", Math.round(live.pace.orders.typicalDay)),
+    zero("Who gets credit", "orders credited", "int", Math.round(sumOf(credit, (r) => r.orders))), zero("Who gets credit", "revenue credited", "money", sumOf(credit, (r) => r.revenue)),
+    zero("Marketing channels", "revenue", "money", sumOf(pages, (r) => r.revenue)),
+    zero("Customer paths", "orders", "int", paths.paths.length + paths.unseen),
+    zero("Due to reorder", "customers", "int", due.length),
+  ];
+  return { checks, note: "Every page that shows sales, asked for the last 7 days with no sales channel picked: all must be zero." };
+}
+
+/**
+ * The same figure on two pages must be the same number. Uses the sales channels picked for everyone, yesterday and
+ * the last 7 days (today too for Live now, which only shows today).
+ */
+export async function checkPagesAgree(): Promise<{ checks: Check[]; note: string }> {
+  const ch = await includedChannels();
+  const area = "Our pages agree with each other";
+  const out: Check[] = [];
+  const y = addDayKey(todayKey(), -1);
+  for (const range of [{ from: y, to: y }, { from: addDayKey(y, -6), to: y }]) {
+    const period = range.from === range.to ? range.from : `${range.from} to ${range.to}`;
+    const [agg, home, cust, credit, orders] = await Promise.all([
+      storeAgg(range, ch), dailyHome(range, ch), customerSummary(range, ch),
+      attributionTable({ range, channels: ch, model: "house", window: 30, level: "channel" }),
+      prisma.$queryRaw<{ n: number; net: unknown }[]>`SELECT COUNT(*)::int n, COALESCE(SUM("netSales"), 0) net FROM "Order"
+        WHERE NOT test AND "cancelledAt" IS NULL AND "channelKey" IN (${Prisma.join(ch.length ? ch : ["-"])})
+          AND (("processedAt" AT TIME ZONE 'UTC') AT TIME ZONE ${STORE_TZ})::date BETWEEN ${range.from}::date AND ${range.to}::date`,
+    ]);
+    for (const [k, label, unit] of [["orders", "orders", "int"], ["netSales", "net sales", "money"], ["totalSales", "total sales", "money"], ["discounts", "discounts", "money"], ["returns", "returns", "money"]] as const) {
+      out.push(check(area, `Home chart vs Home cards: ${label}`, period, unit, seriesSum(home, k), Number(agg[k] ?? 0)));
+    }
+    out.push(check(area, "Customers page vs Home: customers", period, "int", Number(cust.customers ?? 0), agg.customers));
+    out.push(check(area, "Customers page vs Home: new customers", period, "int", Number(cust.newCustomers ?? 0), agg.newCustomers));
+    out.push(check(area, "Customers page vs Home: returning customers", period, "int", Number(cust.returning ?? 0), agg.returningCustomers));
+    // Every order (not cancelled) is credited once in total, to one or more channels, with its net sales.
+    out.push(check(area, "Who gets credit: orders credited vs orders placed", period, "int", sumOf(credit, (r) => r.orders), orders[0]?.n ?? 0));
+    out.push(check(area, "Who gets credit: revenue credited vs net sales of those orders", period, "money", sumOf(credit, (r) => r.revenue), Number(orders[0]?.net ?? 0), 0.0001));
+  }
+  // Live now's "Orders today" against Home's today (asked twice if an order lands between the two reads).
+  for (let i = 0; i < 2; i++) {
+    const t = todayKey();
+    const [live, agg] = await Promise.all([liveData(ch), storeAgg({ from: t, to: t }, ch)]);
+    const a = check(area, "Live now vs Home: orders today", t, "int", live.pace.orders.soFar, agg.orders);
+    const b = check(area, "Live now vs Home: total sales today", t, "money", live.pace.sales.soFar, agg.totalSales);
+    if ((a.ok && b.ok) || i === 1) { out.push(a, b); break; }
+    await new Promise((r) => setTimeout(r, 5_000));
+  }
+  return { checks: out, note: `The sales channels picked for everyone (${ch.length}). Home's chart and cards, the Customers page, Who gets credit and Live now must show the same figures.` };
+}
+
+// ---------- Order details Shopify fills in after the order ----------
+
+/**
+ * Which order this is for the customer ("first order", "3rd order") and where the shopper came from arrive from
+ * Shopify a little after the order. Checks nothing was stored as a stand-in: our stored position against the
+ * customer's order history, and recent website orders against Shopify's own journey record.
+ */
+export async function checkOrderDetails(): Promise<{ checks: Check[]; note: string }> {
+  const area = "Shopify: details that arrive after the order", notes: string[] = [];
+  const bad = await prisma.$queryRaw<{ name: string; stored: number; real: number }[]>`
+    SELECT o.name, o."customerOrderIndex" stored,
+           (SELECT COUNT(*)::int FROM "Order" p WHERE p."customerId" = o."customerId" AND NOT p.test AND p."processedAt" <= o."processedAt") real
+      FROM "Order" o WHERE o."customerId" IS NOT NULL AND NOT o.test AND o."channelKey" = 'online_store' AND o."processedAt" >= now() - interval '14 days' AND o."processedAt" < now() - interval '10 minutes'
+       AND o."customerOrderIndex" <> (SELECT COUNT(*) FROM "Order" p WHERE p."customerId" = o."customerId" AND NOT p.test AND p."processedAt" <= o."processedAt")
+     LIMIT 50`;
+  const checks: Check[] = [check(area, "Website orders whose \"Nth order for this customer\" disagrees with the customer's order history", "last 14 days", "int", bad.length, 0)];
+  if (bad.length) notes.push(`Wrong position: ${bad.slice(0, 5).map((b) => `${b.name} stored ${b.stored}, really ${b.real}`).join("; ")}`);
+  const waiting = await prisma.order.count({ where: { visits: { equals: Prisma.AnyNull }, sourceName: "web", test: false, processedAt: { gte: new Date(Date.now() - 3 * 86_400_000), lt: new Date(Date.now() - 6 * 3600_000) } } });
+  checks.push(check(area, "Website orders older than 6 hours still without Shopify's visit record", "last 3 days", "int", waiting, 0));
+
+  const sample = await prisma.$queryRaw<{ id: string; name: string; idx: number; landing: string | null; customerId: string | null }[]>`
+    SELECT id, name, "customerOrderIndex" idx, "landingSite" landing, "customerId" FROM "Order"
+     WHERE "channelKey" = 'online_store' AND NOT test AND "processedAt" >= now() - interval '3 days' AND "processedAt" < now() - interval '30 minutes'
+     ORDER BY random() LIMIT 20`;
+  if (sample.length) {
+    const d = await shopifyGql<{ nodes: ({ legacyResourceId: string; customerJourneySummary: { ready: boolean; customerOrderIndex: number | null; firstVisit: { landingPage: string | null } | null } | null } | null)[] }>(
+      `query($ids:[ID!]!){ nodes(ids:$ids){ ... on Order { legacyResourceId customerJourneySummary { ready customerOrderIndex firstVisit { landingPage } } } } }`,
+      { ids: sample.map((o) => `gid://shopify/Order/${o.id}`) });
+    const got = new Map(d.nodes.filter(Boolean).map((n) => [n!.legacyResourceId, n!.customerJourneySummary]));
+    let asked = 0;
+    for (const o of sample) {
+      const j = got.get(o.id);
+      if (!j?.ready) continue; // Shopify is still working on it; nothing to compare yet
+      asked++;
+      if (o.customerId && j.customerOrderIndex != null) checks.push(check(area, `${o.name}: which order this is for the customer`, "", "int", o.idx, j.customerOrderIndex));
+      const theirs = j.firstVisit?.landingPage ? 1 : 0, ours = o.landing ? 1 : 0;
+      checks.push({ area, label: `${o.name}: landing page known`, period: ours === theirs ? "" : `Shopify: ${theirs ? j.firstVisit!.landingPage!.slice(0, 80) : "none"}`, unit: "int", ours, theirs, ok: ours === theirs });
+    }
+    notes.push(`${asked} recent website orders compared with Shopify's journey record`);
+  }
+  return { checks, note: notes.join(". ") };
+}
+
+// ---------- Website tracking ----------
+
+/**
+ * Is the store's tracking working: our line on the live theme, event volume against a usual day, share of visits
+ * recorded, our visit count against Shopify's, and website orders matched to a visit.
+ */
+export async function checkTracking(): Promise<{ checks: Check[]; note: string }> {
+  const area = "Website tracking", out: Check[] = [], notes: string[] = [];
+  const tag = (await prisma.setting.findUnique({ where: { key: "site_tag_check" } }))?.value as SiteTagCheck | undefined;
+  if (tag && tag.ok !== null) out.push({ area, label: "Our tracking line is on the live theme (syruvia.com)", period: tag.ok ? "" : tag.detail, unit: "int", ours: tag.ok ? 1 : 0, theirs: 1, ok: tag.ok });
+  if (tag) notes.push(`Store page checked ${new Date(tag.at).toISOString().slice(11, 16)} UTC: ${tag.detail}`);
+
+  const v = await trackingVolume();
+  const dropped = trackingDropped(v);
+  out.push({ area, label: `Events in the last hour as a share of a usual day at this hour (${v.lastHour} vs ${v.usual}); must be at least 30%`, period: "last hour", unit: "pct", ours: v.usual ? v.lastHour / v.usual : 1, theirs: 0.3, ok: !dropped });
+
+  // Recording: visits with at least 3 seconds on the page, in the last 3 hours (until 10 minutes ago).
+  const [rec] = await prisma.$queryRaw<{ eng: number; rec: number }[]>`
+    SELECT COUNT(*)::int eng, COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM "Replay" r WHERE r."sessionId" = s.id))::int rec
+      FROM "WebSession" s WHERE s."startedAt" >= now() - interval '190 minutes' AND s."startedAt" < now() - interval '10 minutes' AND s."engagedMs" >= 3000 AND ${HUMAN}`;
+  const replay = (await prisma.setting.findUnique({ where: { key: "replay_config" } }))?.value as { enabled?: boolean } | undefined;
+  if (rec && rec.eng >= 30 && replay?.enabled !== false) {
+    out.push({ area, label: `Visits recorded, of visits that stayed 3+ seconds (${rec.rec} of ${rec.eng}); must be at least 80%`, period: "last 3 hours", unit: "pct", ours: rec.rec / rec.eng, theirs: 0.8, ok: rec.rec / rec.eng >= 0.8 });
+  }
+
+  // Yesterday: our visits against Shopify's sessions, and website orders matched to a visit.
+  const y = addDayKey(todayKey(), -1);
+  const [ours] = await prisma.$queryRaw<{ n: number }[]>`SELECT COUNT(*)::int n FROM "WebSession" s
+    WHERE ((s."startedAt" AT TIME ZONE 'UTC') AT TIME ZONE ${STORE_TZ})::date = ${y}::date AND ${HUMAN}`;
+  const theirs = Number((await shopifyql(`FROM sessions SHOW sessions SINCE ${y} UNTIL ${y}`))[0]?.sessions ?? 0);
+  if (theirs > 0) {
+    const r = (ours?.n ?? 0) / theirs;
+    out.push({ area, label: `Our visits vs Shopify's sessions (${ours?.n ?? 0} vs ${theirs}); must be within 70% to 130%`, period: y, unit: "pct", ours: r, theirs: 1, ok: r >= 0.7 && r <= 1.3 });
+  }
+  const [m] = await prisma.$queryRaw<{ total: number; matched: number }[]>`SELECT COUNT(*)::int total, COUNT(*) FILTER (WHERE "visitorId" IS NOT NULL)::int matched FROM "Order"
+    WHERE "channelKey" = 'online_store' AND NOT test AND (("processedAt" AT TIME ZONE 'UTC') AT TIME ZONE ${STORE_TZ})::date = ${y}::date`;
+  if (m?.total) out.push({ area, label: `Website orders matched to a tracked visit (${m.matched} of ${m.total}); must be at least 90%`, period: y, unit: "pct", ours: m.matched / m.total, theirs: 0.9, ok: m.matched / m.total >= 0.9 });
+  return { checks: out, note: notes.join(". ") };
+}
+
 // ---------- connections ----------
 
 export async function checkConnections(): Promise<Connection[]> {
@@ -413,35 +608,115 @@ export async function checkConnections(): Promise<Connection[]> {
 
 // ---------- run ----------
 
+type Step = [string, () => Promise<Check[] | null | { checks: Check[]; note: string }>];
+type StepResult = { name: string; checks: Check[]; note: string | null; error: string | null };
+
+async function runStep([name, fn]: Step): Promise<StepResult> {
+  try {
+    // A check that hits Shopify's rate limit (the order re-read shares the bucket) gets one more try a minute later.
+    const r = await fn().catch(async (e: Error) => {
+      if (!/too many retries|throttl/i.test(e.message)) throw e;
+      await new Promise((s) => setTimeout(s, 60_000));
+      return fn();
+    });
+    if (r === null) {
+      // Not due this hour: carry the last result over.
+      const prev = (await prisma.setting.findUnique({ where: { key: "data_checks_klaviyo" } }))?.value as Check[] | undefined;
+      return { name, checks: prev ?? [], note: null, error: null };
+    }
+    if (Array.isArray(r)) {
+      if (name === "Klaviyo") await prisma.setting.upsert({ where: { key: "data_checks_klaviyo" }, create: { key: "data_checks_klaviyo", value: r as object }, update: { value: r as object } });
+      return { name, checks: r, note: null, error: null };
+    }
+    return { name, checks: r.checks, note: r.note, error: null };
+  } catch (e) { return { name, checks: [], note: null, error: String((e as Error).message).slice(0, 300) }; }
+}
+
+const SHOPIFY_TOTALS = /^(Shopify: Summary cards by month|Shopify: sales channels|Products page|Customers page)/;
+const monthStart = (p: string) => (/^\d{4}-\d{2}/.test(p) ? `${p.slice(0, 7)}-01` : null);
+
+/**
+ * Correct what a failed check points at, from the source: orders whose figures differ from Shopify's report are read
+ * again (or removed, if Shopify no longer has them), positions recounted, uncredited orders credited, Meta days
+ * pulled again, costs worked out again. Returns what was done, in plain words.
+ */
+export async function repairFrom(failed: Check[]): Promise<string[]> {
+  const done: string[] = [], y = addDayKey(todayKey(), -1);
+  const at = (area: RegExp | string) => failed.filter((c) => (typeof area === "string" ? c.area.startsWith(area) : area.test(c.area)));
+  const tryIt = async (what: string, f: () => Promise<string | null>) => {
+    try { const r = await f(); if (r) done.push(r); } catch (e) { done.push(`${what}: could not finish (${(e as Error).message.slice(0, 120)})`); }
+  };
+  // Sales totals: find the orders that differ, month by month (newest first, at most 3 months an hour).
+  const months = [...new Set(at(SHOPIFY_TOTALS).map((c) => monthStart(c.period)).filter((m): m is string => !!m))].sort().reverse().slice(0, 3);
+  for (const m of months) {
+    await tryIt(`Orders of ${m.slice(0, 7)}`, async () => {
+      const end = monthEnd(m.slice(0, 7)) < y ? monthEnd(m.slice(0, 7)) : y;
+      const ids = await ordersDifferingFromShopify(m, end);
+      if (!ids.length) return null;
+      const r = await reReadOrders(ids);
+      return `${m.slice(0, 7)}: ${ids.length} order${ids.length === 1 ? "" : "s"} differed from Shopify's report; read again ${r.reread}${r.removed ? `, removed ${r.removed} Shopify no longer has` : ""}`;
+    });
+  }
+  // Single orders named by the order checks.
+  const names = [...new Set([...at("Shopify: "), ...at("Shopify: details")].map((c) => c.label.split(":")[0]).filter((x) => x.startsWith("#") || /^[A-Z0-9]{6,}$/.test(x)))];
+  if (names.length) await tryIt("Orders", async () => {
+    const ids = (await prisma.order.findMany({ where: { name: { in: names } }, select: { id: true } })).map((o) => o.id);
+    const r = await reReadOrders(ids);
+    return `${names.slice(0, 5).join(", ")}${names.length > 5 ? ` and ${names.length - 5} more` : ""}: read again from Shopify (${r.reread})${r.removed ? `, removed ${r.removed} Shopify no longer has` : ""}`;
+  });
+  if (at("Shopify: details").some((c) => c.label.startsWith("Website orders whose"))) await tryIt("Order positions", async () => {
+    const n = await fixOrderPositions();
+    return n ? `"Nth order for this customer" recounted on ${n} website order${n === 1 ? "" : "s"}` : null;
+  });
+  if (at("Shopify: details").some((c) => c.label.startsWith("Website orders older than"))) await tryIt("Visit records", async () => {
+    const n = await fillOrderVisits({ days: 3, budgetMs: 2 * 60_000, countsBudgetMs: 0, onFilled: (ids) => attributeOrders(ids) });
+    return n ? `Shopify's visit record filled in on ${n} website order${n === 1 ? "" : "s"}` : null;
+  });
+  if (at("Our pages agree").some((c) => c.label.startsWith("Who gets credit"))) await tryIt("Credit", async () => {
+    const n = await creditMissingOrders();
+    return n ? `${n} order${n === 1 ? "" : "s"} that had no channel credit were credited` : null;
+  });
+  // Meta: pull the differing months (account checks) or the last 30 days (ad checks) again.
+  const metaMonths = [...new Set(at("Meta account").map((c) => monthStart(c.period)).filter((m): m is string => !!m))];
+  for (const m of metaMonths.slice(0, 2)) await tryIt("Meta", async () => {
+    const end = monthEnd(m.slice(0, 7)) < y ? monthEnd(m.slice(0, 7)) : y;
+    await rePullMeta(m, end);
+    return `Meta ${m.slice(0, 7)}: pulled again from Meta`;
+  });
+  if (at("Meta: ").length) await tryIt("Meta ads", async () => { await rePullMeta(addDayKey(y, -29), y); return "Meta ads, last 30 days: pulled again from Meta"; });
+  if (at("Inventory Hub").length) await tryIt("Costs", async () => { await reCostOrders(addDayKey(y, -7)); return "Order costs of the last 8 days worked out again from Inventory Hub's costs"; });
+  return done;
+}
+
 export async function runChecks(): Promise<CheckRun> {
-  const checks: Check[] = [], errors: Record<string, string> = {}, areas: Record<string, string> = {};
-  const steps: [string, () => Promise<Check[] | null | { checks: Check[]; note: string }>][] = [
+  const steps: Step[] = [
     ["Shopify months", checkShopifyMonths], ["Shopify channels", checkShopifyChannels], ["Shopify orders", () => checkOrderSample(25)],
     ["Products", checkProducts], ["Customers", checkCustomers], ["Meta accounts", checkMeta], ["Meta ads", checkMetaAds],
     ["Klaviyo", checkKlaviyo], ["Inventory Hub", checkHubCosts], ["Veeqo", checkVeeqo],
+    ["Sales channels filter", checkFiltersApplied], ["Pages agree", checkPagesAgree], ["Order details", checkOrderDetails], ["Website tracking", checkTracking],
   ];
-  for (const [name, fn] of steps) {
-    try {
-      // A check that hits Shopify's rate limit (the order re-read shares the bucket) gets one more try a minute later.
-      const r = await fn().catch(async (e: Error) => {
-        if (!/too many retries|throttl/i.test(e.message)) throw e;
-        await new Promise((s) => setTimeout(s, 60_000));
-        return fn();
-      });
-      if (r === null) {
-        // Not due this hour: carry the last result over.
-        const prev = (await prisma.setting.findUnique({ where: { key: "data_checks_klaviyo" } }))?.value as Check[] | undefined;
-        if (prev) checks.push(...prev);
-      } else if (Array.isArray(r)) {
-        checks.push(...r);
-        if (name === "Klaviyo") await prisma.setting.upsert({ where: { key: "data_checks_klaviyo" }, create: { key: "data_checks_klaviyo", value: r as object }, update: { value: r as object } });
-      } else { checks.push(...r.checks); if (r.checks[0]) areas[r.checks[0].area] = r.note; }
-    } catch (e) { errors[name] = String((e as Error).message).slice(0, 300); }
+  const results = new Map<string, StepResult>();
+  for (const st of steps) results.set(st[0], await runStep(st));
+  // Anything that doesn't match gets corrected from its source, then that check runs again.
+  const failed = [...results.values()].flatMap((r) => r.checks.filter((c) => !c.ok));
+  const repairs = failed.length ? await repairFrom(failed) : [];
+  if (repairs.length) {
+    const again = new Set([...results.values()].filter((r) => r.name !== "Klaviyo" && r.checks.some((c) => !c.ok)).map((r) => r.name));
+    for (const st of steps) if (again.has(st[0])) results.set(st[0], await runStep(st));
+    const log = ((await prisma.setting.findUnique({ where: { key: "data_repairs" } }))?.value ?? []) as { at: string; done: string[] }[];
+    const value = [{ at: new Date().toISOString(), done: repairs }, ...log].slice(0, 200);
+    await prisma.setting.upsert({ where: { key: "data_repairs" }, create: { key: "data_repairs", value }, update: { value } });
+  }
+  const checks: Check[] = [], errors: Record<string, string> = {}, areas: Record<string, string> = {};
+  for (const r of results.values()) {
+    checks.push(...r.checks);
+    if (r.error) errors[r.name] = r.error;
+    if (r.note != null && r.checks[0]) areas[r.checks[0].area] = r.note;
   }
   const connections = await checkConnections().catch(() => []);
   const mv = await prisma.setting.findUnique({ where: { key: "orders_map_version" } });
   const note = mv?.value !== ORDER_MAP_VERSION ? "Orders are being re-read from Shopify; sales, product and customer figures settle when that finishes (the order sample only uses orders already re-read)." : null;
-  const run: CheckRun = { ranAt: new Date().toISOString(), note, checks, errors, connections, areas };
+  const run: CheckRun = { ranAt: new Date().toISOString(), note, checks, errors, connections, areas, repairs };
   await prisma.setting.upsert({ where: { key: "data_checks" }, create: { key: "data_checks", value: run as object }, update: { value: run as object } });
   return run;
 }
