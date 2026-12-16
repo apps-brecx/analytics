@@ -76,19 +76,20 @@ export default async function SessionPage({ params, searchParams }: { params: { 
         <CountryTag c={s.country} />
         <span className="muted inline-flex items-center gap-1 text-sm"><DeviceIcon device={s.device} />{s.browser}{s.os ? ` · ${s.os}` : ""}</span>
         <span className="muted text-sm">{clock(new Date(s.startedAt))} · {dur(s.engagedMs)} active · {s.pageviews} pages</span>
-        <span className="ml-auto flex flex-wrap items-center gap-1.5">
+        <span className="visit-actions ml-auto flex flex-wrap items-center gap-1.5">
           <Chip><ChannelLink channel={s.channel} className="hover:underline" />{s.campaign ? ` · ${s.campaign}` : ""}</Chip>
           {s.rageClicks > 0 && <Chip color="var(--st-critical)">{s.rageClicks} rage</Chip>}
           {s.deadClicks > 0 && <Chip color="var(--st-warn)">{s.deadClicks} dead</Chip>}
           <Chip color={OUTCOME[out].color}>{OUTCOME[out].label}{d.order ? ` · order ${d.order.name}` : ""}</Chip>
-          <BreakdownButton ready={initial?.status === "done"} />
           <AddToList kind="session" id={s.id} small />
+          <BreakdownButton ready={initial?.status === "done"} />
         </span>
       </div>
+      <VisitBreakdown sessionId={s.id} sessionStart={new Date(s.startedAt).getTime()} initial={initial} reasons={reasons} recorded={s.recorded} canRun={owner.isOwner} enabled={enabled} />
+      {/* the AI breakdown on top (as before), then the video sized to fit what is left of the window */}
       {/* the video comes first, sized to fit the window with its timeline bar visible */}
       <ReplayPlayer sessionId={s.id} items={items} sessionStart={new Date(s.startedAt).getTime()} why={why} />
       <p className="muted text-xs">Only card numbers and passwords are hidden. Checkout is Shopify&apos;s own page and can&apos;t be recorded, so a visit that goes to checkout pauses there and shows the checkout steps in the list only.</p>
-      <VisitBreakdown sessionId={s.id} sessionStart={new Date(s.startedAt).getTime()} initial={initial} reasons={reasons} recorded={s.recorded} canRun={owner.isOwner} enabled={enabled} />
       <WhoCard who={d.who} order={d.order} visitorId={s.visitorId} visitorHref={`/site/visitors/${s.visitorId}${qs(f, {})}`} />
     </Shell>
   );

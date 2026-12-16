@@ -772,3 +772,7 @@ html.pn-open .ask-launch { display: none; }
 .ord-bd-p { width: 2.75rem; }
 .ord-bd-s { width: 5.5rem; }
 .lv-bar.ord-bd.muted { color: var(--text-secondary); }
+
+/* Visit page header: chips and buttons on the right all the same height */
+.visit-actions > .chip, .visit-actions > .btn { height: 28px; min-height: 28px; box-sizing: border-box; padding: 0 10px; font-size: 12.5px; line-height: 1; border-radius: var(--radius); }
+.visit-actions > .btn svg { width: 13px; height: 13px; }
