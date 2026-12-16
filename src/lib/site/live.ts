@@ -66,7 +66,9 @@ export function pageName(path: string, titles: Map<string, string>): string {
   if (blog) return `${nice(blog[1])} (blog)`;
   return p;
 }
-const nice = (h: string) => { const s = decodeURIComponent(h).replace(/[-_]+/g, " ").trim(); return s.charAt(0).toUpperCase() + s.slice(1); };
+/** decodeURIComponent that never throws: a shopper's link with a stray "%" would otherwise break the whole page. */
+const decode = (x: string) => { try { return decodeURIComponent(x); } catch { return x; } };
+const nice = (h: string) => { const s = decode(h).replace(/[-_]+/g, " ").trim(); return s.charAt(0).toUpperCase() + s.slice(1); };
 
 const shortName = (first: string | null, last: string | null) => {
   const f = (first ?? "").trim(), l = (last ?? "").trim();
@@ -216,7 +218,7 @@ export async function liveData(channels: string[], now = new Date()): Promise<Li
     return {
       id: s.id, visitorId: s.visitorId, name: named ?? visitorName(s.visitorId), known: Boolean(s.customerId), customerId: s.customerId, orders: s.ordersCount ?? 0,
       status: statusOf(s), page, pageTitle: pageName(page, titles), landing: s.landingPage ?? "/",
-      channel: s.channel, campaign: s.campaign ? decodeURIComponent(s.campaign.replace(/\+/g, " ")) : null, source: s.source,
+      channel: s.channel, campaign: s.campaign ? decode(s.campaign.replace(/\+/g, " ")) : null, source: s.source,
       device: s.device === "tablet" ? "mobile" : s.device ?? "desktop", browser: s.browser, country: s.country,
       startedAt: s.startedAt.getTime(), lastAt: s.endedAt.getTime(), pages: s.pageviews, engagedMs: s.engagedMs,
       returning: s.firstSeen.getTime() < s.startedAt.getTime() - 30 * 60_000 || (s.ordersCount ?? 0) > 0, recorded: s.recorded,
