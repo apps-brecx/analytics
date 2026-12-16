@@ -9,7 +9,7 @@ import { ReplayPlayer, type TimelineItem } from "@/components/site/ReplayPlayer"
 import { getFilters, qs } from "@/lib/filters";
 import { OUTCOME, clock, dur, elementLabel, outcomeOf, visitorName } from "@/lib/site/common";
 import { noVideoWhy, sessionDetail } from "@/lib/site/queries";
-import { VisitBreakdown, type BreakdownData } from "@/components/site/VisitBreakdown";
+import { BreakdownButton, VisitBreakdown, type BreakdownData } from "@/components/site/VisitBreakdown";
 import { aiEnabled } from "@/lib/ai";
 import { ownerState } from "@/lib/connect/owner";
 import { getAnalysis } from "@/lib/site/analysis";
@@ -81,14 +81,15 @@ export default async function SessionPage({ params, searchParams }: { params: { 
           {s.rageClicks > 0 && <Chip color="var(--st-critical)">{s.rageClicks} rage</Chip>}
           {s.deadClicks > 0 && <Chip color="var(--st-warn)">{s.deadClicks} dead</Chip>}
           <Chip color={OUTCOME[out].color}>{OUTCOME[out].label}{d.order ? ` · order ${d.order.name}` : ""}</Chip>
+          <BreakdownButton ready={initial?.status === "done"} />
           <AddToList kind="session" id={s.id} small />
         </span>
       </div>
       {/* the video comes first, sized to fit the window with its timeline bar visible */}
       <ReplayPlayer sessionId={s.id} items={items} sessionStart={new Date(s.startedAt).getTime()} why={why} />
       <p className="muted text-xs">Only card numbers and passwords are hidden. Checkout is Shopify&apos;s own page and can&apos;t be recorded, so a visit that goes to checkout pauses there and shows the checkout steps in the list only.</p>
-      <WhoCard who={d.who} order={d.order} visitorId={s.visitorId} visitorHref={`/site/visitors/${s.visitorId}${qs(f, {})}`} />
       <VisitBreakdown sessionId={s.id} sessionStart={new Date(s.startedAt).getTime()} initial={initial} reasons={reasons} recorded={s.recorded} canRun={owner.isOwner} enabled={enabled} />
+      <WhoCard who={d.who} order={d.order} visitorId={s.visitorId} visitorHref={`/site/visitors/${s.visitorId}${qs(f, {})}`} />
     </Shell>
   );
 }

@@ -50,6 +50,17 @@ export function VisitBreakdown({ sessionId, sessionStart, initial, reasons, reco
     return () => { clearInterval(tick); if (timer.current) clearInterval(timer.current); };
   }, [busy, sessionId]);
 
+  // The "Analyze" button in the page header (next to the video) starts a run here.
+  const runRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    const on = () => {
+      document.getElementById("visit-breakdown")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      if (canRun && enabled && !busy && data?.status !== "done") runRef.current();
+    };
+    window.addEventListener("breakdown:run", on);
+    return () => window.removeEventListener("breakdown:run", on);
+  }, [canRun, enabled, busy, data?.status]);
+
   async function run() {
     setErr(null); setBusy(true);
     try {
@@ -61,6 +72,7 @@ export function VisitBreakdown({ sessionId, sessionStart, initial, reasons, reco
     } catch { setErr("Could not reach the dashboard. Try again."); setBusy(false); }
   }
 
+  runRef.current = run;
   const rep = data?.status === "done" ? data.report : null;
   const header = (
     <div className="flex flex-wrap items-center gap-2 border-b border-[var(--border)] px-4 py-2.5">
@@ -73,7 +85,7 @@ export function VisitBreakdown({ sessionId, sessionStart, initial, reasons, reco
 
   if (busy) {
     return (
-      <section className="card" aria-live="polite">
+      <section id="visit-breakdown" className="card scroll-mt-4" aria-live="polite">
         {header}
         <div className="flex items-center gap-3 px-4 py-5 text-sm">
           <span className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-[var(--border)] border-t-[var(--accent)]" />
@@ -86,7 +98,7 @@ export function VisitBreakdown({ sessionId, sessionStart, initial, reasons, reco
 
   if (!rep) {
     return (
-      <section className="card">
+      <section id="visit-breakdown" className="card scroll-mt-4">
         {header}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3.5">
           <div className="min-w-0 flex-1 text-sm">
@@ -111,7 +123,7 @@ export function VisitBreakdown({ sessionId, sessionStart, initial, reasons, reco
 
   const can = recorded;
   return (
-    <section className="card">
+    <section id="visit-breakdown" className="card scroll-mt-4">
       {header}
       <div className="max-w-[75ch] px-4 pb-4 pt-3 text-sm leading-relaxed">
         <div className="space-y-2 text-[14.5px] leading-relaxed">{rep.story.split(/\n\s*\n/).map((para, i) => <p key={i}>{para}</p>)}</div>
@@ -136,5 +148,14 @@ export function VisitBreakdown({ sessionId, sessionStart, initial, reasons, reco
         )}
       </div>
     </section>
+  );
+}
+
+/** The Analyze button in the visit page's header, so it is always in view next to the video. */
+export function BreakdownButton({ ready }: { ready: boolean }) {
+  return (
+    <button type="button" className={`btn ${ready ? "" : "btn-primary"} !py-1 text-sm`} onClick={() => window.dispatchEvent(new Event("breakdown:run"))}>
+      <NavIcon name="analyze" />{ready ? "See the breakdown" : "Analyze this visit"}
+    </button>
   );
 }
