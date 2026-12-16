@@ -50,13 +50,13 @@ export const MODEL_HELP: Record<Model, string> = {
   first_click: "All credit goes to the first click that brought the customer in. Shows what starts journeys.",
   last_click: "All credit goes to the last click before the order, even a direct visit. Shows what closes sales.",
   last_non_direct: "All credit goes to the last click that was not a direct visit, so typing in the site address does not take credit from the ad or email before it.",
-  linear: "Credit is split equally across every click before the order.",
-  linear_paid: "Credit is split equally across the paid ad clicks only (Meta, Google, TikTok...). Orders with no ad click are split across their other clicks.",
+  linear: "Credit is split equally across every click before the order. A direct visit (typed address, bookmark) only counts when nothing else was clicked.",
+  linear_paid: "Credit is split equally across the paid ad clicks only (Meta, Google, TikTok...). Orders with no ad click are split across their other clicks; a direct visit only counts when nothing else was clicked.",
   triple: "Each channel the customer clicked gets the whole order, credited to its last ad. Counts like the ad platforms do, so one order can count for several channels and the total is more than real sales.",
-  time_decay: "Every click gets credit, and more the closer it was to the order: a click 7 days earlier counts half as much.",
-  position: "40% to the first click, 40% to the last, and the other 20% shared by the clicks in between.",
-  markov: "Credit by how much sales would drop if the channel were taken out of real customer journeys, including journeys that did not end in an order.",
-  house: "Our own model. It starts from Data-driven, corrects it with what customers answer in the post-purchase survey, and keeps every order counted exactly once.",
+  time_decay: "Every click gets credit, and more the closer it was to the order: a click 7 days earlier counts half as much. A direct visit (typed address, bookmark) only counts when nothing else was clicked.",
+  position: "40% to the first click, 40% to the last, and the other 20% shared by the clicks in between. A direct visit (typed address, bookmark) only counts when nothing else was clicked.",
+  markov: "Credit by how much sales would drop if the channel were taken out of real customer journeys, including journeys that did not end in an order. A direct visit (typed address, bookmark) only counts when nothing else was clicked.",
+  house: "Our own model. It starts from Data-driven, corrects it with what customers answer in the post-purchase survey, and keeps every order counted exactly once. A direct visit (typed address, bookmark) only counts when nothing else was clicked.",
 };
 
 const DAY = 86_400_000;
@@ -237,9 +237,22 @@ export function houseFactors(opts: {
   return out;
 }
 
-/** Credits for one order under any model. */
-export function creditsFor(model: Model, touches: Touch[], orderTs: number, windowDays: number, weights?: { markov?: Record<string, number>; house?: Record<string, number> }): Credit[] {
-  const t = eligibleTouches(touches, orderTs, windowDays);
+/**
+ * Models that share an order across several clicks. In these, a direct visit (typing the address,
+ * a bookmark) only gets credit when the whole journey was direct: coming back on your own after an
+ * ad or email does not take part of the sale from it. Same rule as Google Analytics.
+ * First click, Last click and Last non-direct keep their literal meaning.
+ */
+export const SKIP_DIRECT_MODELS: readonly Model[] = ["linear", "linear_paid", "time_decay", "position", "markov", "house"];
+
+/**
+ * Credits for one order under any model. `noTouch` is the channel an order gets when no click
+ * was seen at all: "direct" for the website, "shop_app" for orders placed in the Shop app.
+ */
+export function creditsFor(model: Model, touches: Touch[], orderTs: number, windowDays: number, weights?: { markov?: Record<string, number>; house?: Record<string, number> }, noTouch = "direct"): Credit[] {
+  let t = eligibleTouches(touches, orderTs, windowDays);
+  if (!t.length) return [{ channel: noTouch, weight: 1 }];
+  if (SKIP_DIRECT_MODELS.includes(model) && t.some((x) => x.channel !== "direct")) t = t.filter((x) => x.channel !== "direct");
   if (model === "markov") return weightedCredits(t, weights?.markov ?? {}, "linear", orderTs);
   if (model === "house") return weightedCredits(t, weights?.house ?? weights?.markov ?? {}, "position", orderTs);
   return ruleCredits(model, t, orderTs);
