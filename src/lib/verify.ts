@@ -29,6 +29,7 @@ import { creatives } from "./creative";
 import { ltvCustomers } from "./ltv";
 import { trackingDropped, trackingVolume, type SiteTagCheck } from "./site-tag";
 import { HUMAN } from "./site/common";
+import { MARKETPLACES } from "./product-insights";
 import { creditMissingOrders, fixOrderPositions, ordersDifferingFromShopify, reCostOrders, reReadOrders, rePullMeta } from "./repair";
 import { addDayKey, STORE_TZ, todayKey } from "./tz";
 
@@ -514,10 +515,10 @@ export async function checkOrderDetails(): Promise<{ checks: Check[]; note: stri
   const bad = await prisma.$queryRaw<{ name: string; stored: number; real: number }[]>`
     SELECT o.name, o."customerOrderIndex" stored,
            (SELECT COUNT(*)::int FROM "Order" p WHERE p."customerId" = o."customerId" AND NOT p.test AND p."processedAt" <= o."processedAt") real
-      FROM "Order" o WHERE o."customerId" IS NOT NULL AND NOT o.test AND o."channelKey" = 'online_store' AND o."processedAt" >= now() - interval '14 days' AND o."processedAt" < now() - interval '10 minutes'
+      FROM "Order" o WHERE o."customerId" IS NOT NULL AND NOT o.test AND o."channelKey" <> ALL(${MARKETPLACES}::text[]) AND o."processedAt" >= now() - interval '14 days' AND o."processedAt" < now() - interval '10 minutes'
        AND o."customerOrderIndex" <> (SELECT COUNT(*) FROM "Order" p WHERE p."customerId" = o."customerId" AND NOT p.test AND p."processedAt" <= o."processedAt")
      LIMIT 50`;
-  const checks: Check[] = [check(area, "Website orders whose \"Nth order for this customer\" disagrees with the customer's order history", "last 14 days", "int", bad.length, 0)];
+  const checks: Check[] = [check(area, "Website orders whose \"Nth order for this customer\" disagrees with the customer's order history (also Shop app, draft and other non-marketplace orders)", "last 14 days", "int", bad.length, 0)];
   if (bad.length) notes.push(`Wrong position: ${bad.slice(0, 5).map((b) => `${b.name} stored ${b.stored}, really ${b.real}`).join("; ")}`);
   const waiting = await prisma.order.count({ where: { visits: { equals: Prisma.AnyNull }, sourceName: "web", test: false, processedAt: { gte: new Date(Date.now() - 3 * 86_400_000), lt: new Date(Date.now() - 6 * 3600_000) } } });
   checks.push(check(area, "Website orders older than 6 hours still without Shopify's visit record", "last 3 days", "int", waiting, 0));
@@ -744,7 +745,7 @@ export async function repairFrom(failed: Check[]): Promise<string[]> {
   });
   if (at("Shopify: details").some((c) => c.label.startsWith("Website orders whose"))) await tryIt("Order positions", async () => {
     const n = await fixOrderPositions();
-    return n ? `"Nth order for this customer" recounted on ${n} website order${n === 1 ? "" : "s"}` : null;
+    return n ? `"Nth order for this customer" recounted on ${n} order${n === 1 ? "" : "s"}` : null;
   });
   if (at("Shopify: details").some((c) => c.label.startsWith("Website orders older than"))) await tryIt("Visit records", async () => {
     const n = await fillOrderVisits({ days: 3, budgetMs: 2 * 60_000, countsBudgetMs: 0, onFilled: (ids) => attributeOrders(ids) });

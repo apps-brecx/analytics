@@ -63,16 +63,53 @@ export function orderPromos(o: OrderRow): string[] {
   return [...s];
 }
 
-export type ValueBand = "any" | "lt25" | "25to50" | "50to100" | "100plus";
+export type ValueBand = "any" | "lt25" | "25to50" | "50to75" | "75to100" | "100to150" | "150plus";
+/** Order total bands (what the customer was charged, like the Total column). */
 export const VALUE_BANDS: { value: ValueBand; label: string }[] = [
   { value: "any", label: "Any amount" },
   { value: "lt25", label: "Under $25" },
   { value: "25to50", label: "$25 to $50" },
-  { value: "50to100", label: "$50 to $100" },
-  { value: "100plus", label: "$100 and up" },
+  { value: "50to75", label: "$50 to $75" },
+  { value: "75to100", label: "$75 to $100" },
+  { value: "100to150", label: "$100 to $150" },
+  { value: "150plus", label: "$150 and up" },
 ];
-const inBand = (v: number, b: ValueBand) =>
-  b === "any" || (b === "lt25" ? v < 25 : b === "25to50" ? v >= 25 && v < 50 : b === "50to100" ? v >= 50 && v < 100 : v >= 100);
+const VALUE_EDGES: [Exclude<ValueBand, "any">, number][] = [["lt25", 25], ["25to50", 50], ["50to75", 75], ["75to100", 100], ["100to150", 150], ["150plus", Infinity]];
+export const valueBand = (total: number): Exclude<ValueBand, "any"> => VALUE_EDGES.find(([, top]) => total < top)![0];
+
+/** Items per order (units on the order). */
+export const ITEM_BANDS: { value: string; label: string; min: number; max: number }[] = [
+  { value: "1", label: "1 item", min: 1, max: 1 },
+  { value: "2", label: "2 items", min: 2, max: 2 },
+  { value: "3", label: "3 items", min: 3, max: 3 },
+  { value: "4-5", label: "4 to 5 items", min: 4, max: 5 },
+  { value: "6-8", label: "6 to 8 items", min: 6, max: 8 },
+  { value: "9+", label: "9 or more items", min: 9, max: Infinity },
+];
+export const itemBand = (units: number) => (ITEM_BANDS.find((b) => units <= b.max) ?? ITEM_BANDS[0]).value;
+
+/** Which order this is for the customer. */
+export const NTH_BANDS: { value: string; label: string; max: number }[] = [
+  { value: "1", label: "1st order (new)", max: 1 },
+  { value: "2", label: "2nd order", max: 2 },
+  { value: "3", label: "3rd order", max: 3 },
+  { value: "4-5", label: "4th to 5th order", max: 5 },
+  { value: "6-9", label: "6th to 9th order", max: 9 },
+  { value: "10+", label: "10th order or later", max: Infinity },
+];
+export const nthBand = (nth: number) => (NTH_BANDS.find((b) => Math.max(1, nth) <= b.max) ?? NTH_BANDS[0]).value;
+
+/** Time of day in store time, in 3-hour blocks. */
+export const STORE_TZ = "America/New_York";
+export const TIME_BANDS: { value: string; label: string }[] = [
+  { value: "0", label: "12am to 3am" }, { value: "3", label: "3am to 6am" }, { value: "6", label: "6am to 9am" }, { value: "9", label: "9am to noon" },
+  { value: "12", label: "Noon to 3pm" }, { value: "15", label: "3pm to 6pm" }, { value: "18", label: "6pm to 9pm" }, { value: "21", label: "9pm to midnight" },
+];
+const hourFmt = new Intl.DateTimeFormat("en-US", { timeZone: STORE_TZ, hour: "numeric", hourCycle: "h23" });
+export const storeHour = (iso: string) => Number(hourFmt.format(new Date(iso))) % 24;
+export const timeBand = (iso: string) => String(Math.floor(storeHour(iso) / 3) * 3);
+
+const inBand = (v: number, b: ValueBand) => b === "any" || valueBand(v) === b;
 
 export type OrderFilter = {
   q: string;
@@ -81,9 +118,17 @@ export type OrderFilter = {
   who: "all" | "new" | "returning";
   sources: string[];
   value: ValueBand;
+  /** ITEM_BANDS value or "any". */
+  items: string;
+  /** NTH_BANDS value or "any". */
+  nth: string;
+  /** TIME_BANDS value or "any". */
+  time: string;
 };
-export const NO_FILTER: OrderFilter = { q: "", products: [], promos: [], who: "all", sources: [], value: "any" };
-export const isFiltered = (f: OrderFilter) => Boolean(f.q.trim() || f.products.length || f.promos.length || f.who !== "all" || f.sources.length || f.value !== "any");
+export const NO_FILTER: OrderFilter = { q: "", products: [], promos: [], who: "all", sources: [], value: "any", items: "any", nth: "any", time: "any" };
+export const isFiltered = (f: OrderFilter) => Boolean(
+  f.q.trim() || f.products.length || f.promos.length || f.who !== "all" || f.sources.length || f.value !== "any" || f.items !== "any" || f.nth !== "any" || f.time !== "any",
+);
 
 /** A line is "in focus" when it is one of the picked products and carries one of the picked promotions (either may be empty). */
 export function inFocus(l: OrderLine, f: Pick<OrderFilter, "products" | "promos">): boolean {
@@ -105,6 +150,9 @@ export function filterOrders(rows: OrderRow[], f: OrderFilter): OrderRow[] {
     if (f.who === "returning" && o.isNew) return false;
     if (f.sources.length && !f.sources.includes(o.source ?? "none")) return false;
     if (!inBand(o.total, f.value)) return false;
+    if (f.items !== "any" && itemBand(o.units) !== f.items) return false;
+    if (f.nth !== "any" && nthBand(o.nth) !== f.nth) return false;
+    if (f.time !== "any" && timeBand(o.at) !== f.time) return false;
     if (f.products.length || f.promos.length) {
       const lineHit = o.lines.some((l) => inFocus(l, f));
       // A whole-order discount (free shipping) matches its orders when no product is picked.
@@ -197,4 +245,55 @@ export function promoOptions(rows: OrderRow[], codes: Set<string>): { name: stri
   }
   const rank = { sale: 0, automatic: 1, shipping: 2, code: 3 } as const;
   return [...by.values()].sort((a, b) => rank[a.kind] - rank[b.kind] || b.orders - a.orders || a.name.localeCompare(b.name));
+}
+
+export type BreakdownDim = "source" | "items" | "nth" | "value" | "time" | "product";
+export type BreakdownRow = { key: string; label: string; productId?: string | null; orders: number; sales: number; units: number };
+export type Breakdown = { base: number; rows: BreakdownRow[] };
+
+/** The filter with one breakdown's own choice taken off, so its table still shows every row (the picked one highlighted). */
+function without(f: OrderFilter, dim: BreakdownDim): OrderFilter {
+  switch (dim) {
+    case "source": return { ...f, sources: [] };
+    case "items": return { ...f, items: "any" };
+    case "nth": return { ...f, nth: "any", who: "all" };
+    case "value": return { ...f, value: "any" };
+    case "time": return { ...f, time: "any" };
+    case "product": return { ...f, products: [] };
+  }
+}
+
+/**
+ * One breakdown table for the orders that match every other filter. `base` is that order count; each row's orders add up
+ * to it (products excepted: an order with two products counts under both). Sales = the order Total column (what customers
+ * were charged, less refunds in these dates); for products, what was paid for that product's lines.
+ */
+export function breakdown(rows: OrderRow[], f: OrderFilter, dim: BreakdownDim): Breakdown {
+  const base = filterOrders(rows, without(f, dim));
+  const fixed = dim === "items" ? ITEM_BANDS : dim === "nth" ? NTH_BANDS : dim === "time" ? TIME_BANDS : dim === "value" ? VALUE_BANDS.filter((b) => b.value !== "any") : null;
+  const by = new Map<string, BreakdownRow>();
+  if (fixed) for (const b of fixed) by.set(b.value, { key: b.value, label: b.label, orders: 0, sales: 0, units: 0 });
+  const add = (key: string, label: string, sales: number, units: number, productId?: string | null) => {
+    const e = by.get(key) ?? { key, label, orders: 0, sales: 0, units: 0, ...(productId !== undefined ? { productId } : {}) };
+    e.orders++; e.sales += sales; e.units += units;
+    by.set(key, e);
+  };
+  for (const o of base) {
+    if (dim === "product") {
+      const per = new Map<string, { title: string; productId: string | null; paid: number; qty: number }>();
+      for (const l of o.lines) {
+        const k = productKey(l);
+        const e = per.get(k) ?? { title: l.title, productId: l.productId, paid: 0, qty: 0 };
+        e.paid += l.paid; e.qty += l.qty;
+        per.set(k, e);
+      }
+      for (const [k, e] of per) add(k, e.title, e.paid, e.qty, e.productId);
+      continue;
+    }
+    const key = dim === "source" ? o.source ?? "none" : dim === "items" ? itemBand(o.units) : dim === "nth" ? nthBand(o.nth) : dim === "time" ? timeBand(o.at) : valueBand(o.total);
+    add(key, dim === "source" ? o.sourceLabel ?? "Not known" : key, o.total, o.units);
+  }
+  let out = [...by.values()].map((r) => ({ ...r, sales: cents(r.sales) }));
+  if (!fixed) out = out.sort((a, b) => b.orders - a.orders || b.sales - a.sales || a.label.localeCompare(b.label));
+  return { base: base.length, rows: out };
 }

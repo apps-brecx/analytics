@@ -9,6 +9,7 @@ import { syncMeta } from "./integrations/meta";
 import { attributeOrders } from "./jobs/attribution";
 import { costBook, finishOrder, removeOrder } from "./live/order";
 import { STORE_TZ } from "./tz";
+import { MARKETPLACES } from "./product-insights";
 
 const r2 = (x: number) => Math.round(x * 100) / 100;
 
@@ -50,12 +51,12 @@ export async function ordersDifferingFromShopify(from: string, to: string): Prom
   return [...off];
 }
 
-/** Website orders whose "Nth order for this customer" differs from the customer's order history: set it right. */
+/** Website, Shop app and other non-marketplace orders whose "Nth order for this customer" differs from the customer's order history: set it right. */
 export async function fixOrderPositions(days = 30): Promise<number> {
   return prisma.$executeRaw`
     UPDATE "Order" o SET "customerOrderIndex" = x.real, "isFirstOrder" = (x.real = 1)
       FROM (SELECT o2.id, (SELECT COUNT(*) FROM "Order" p WHERE p."customerId" = o2."customerId" AND NOT p.test AND p."processedAt" <= o2."processedAt")::int AS real
-              FROM "Order" o2 WHERE o2."customerId" IS NOT NULL AND NOT o2.test AND o2."channelKey" = 'online_store'
+              FROM "Order" o2 WHERE o2."customerId" IS NOT NULL AND NOT o2.test AND o2."channelKey" <> ALL(${MARKETPLACES}::text[])
                AND o2."processedAt" >= now() - make_interval(days => ${days}) AND o2."processedAt" < now() - interval '10 minutes') x
      WHERE o.id = x.id AND o."customerOrderIndex" <> x.real`;
 }

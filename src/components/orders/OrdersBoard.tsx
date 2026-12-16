@@ -8,9 +8,10 @@ import { Select } from "@/components/ui/Select";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { PageSearch } from "@/components/search/PageSearch";
 import { SelectAll, SelectBox } from "@/components/lists/SelectBox";
+import { channelHref } from "@/lib/marketing-links";
 import {
-  NO_FILTER, SALE, VALUE_BANDS, boughtWith, filterOrders, inFocus, isFiltered, isOnSale, linePromos, orderPromos,
-  productOptions, promoOptions, totals, type OrderFilter, type OrderLine, type OrderRow, type ValueBand,
+  ITEM_BANDS, NO_FILTER, NTH_BANDS, SALE, STORE_TZ, TIME_BANDS, VALUE_BANDS, boughtWith, breakdown, filterOrders, inFocus, isFiltered, isOnSale, linePromos, orderPromos,
+  productOptions, promoOptions, totals, type Breakdown, type BreakdownDim, type OrderFilter, type OrderLine, type OrderRow, type ValueBand,
 } from "@/lib/order-list";
 
 const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
@@ -18,7 +19,7 @@ const $ = (v: number) => usd.format(v);
 const int = (v: number) => v.toLocaleString("en-US");
 const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : "–");
 const ord = (n: number) => { const s = ["th", "st", "nd", "rd"], v = n % 100; return `${n}${s[(v - 20) % 10] || s[v] || s[0]}`; };
-const TZ = "America/New_York";
+const TZ = STORE_TZ;
 
 type Sort = "new" | "old" | "total" | "items";
 const SORTS: { value: Sort; label: string }[] = [
@@ -82,6 +83,18 @@ export function OrdersBoard({ rows, codes, keep = "", multiDay = false, initial 
     return names.join(" with ");
   }, [f.products, f.promos, products]);
 
+  const bd = useMemo(() => {
+    const dims: BreakdownDim[] = ["source", "items", "nth", "value", "time", "product"];
+    return Object.fromEntries(dims.map((d) => [d, breakdown(rows, f, d)])) as Record<BreakdownDim, Breakdown>;
+  }, [rows, f]);
+  const one = (v: string[]) => (v.length === 1 ? v[0] : null);
+  const anyOf = (v: string) => (v === "any" ? null : v);
+  const pills: [string, Partial<OrderFilter>][] = [
+    ...(f.items !== "any" ? [[ITEM_BANDS.find((b) => b.value === f.items)?.label ?? f.items, { items: "any" }] as [string, Partial<OrderFilter>]] : []),
+    ...(f.nth !== "any" ? [[NTH_BANDS.find((b) => b.value === f.nth)?.label ?? f.nth, { nth: "any" }] as [string, Partial<OrderFilter>]] : []),
+    ...(f.time !== "any" ? [[`Placed ${TIME_BANDS.find((b) => b.value === f.time)?.label.toLowerCase() ?? f.time}`, { time: "any" }] as [string, Partial<OrderFilter>]] : []),
+  ];
+
   const toggleRow = (id: string) => setOpen((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const time = (iso: string) => new Date(iso).toLocaleString("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit", ...(multiDay ? { month: "short", day: "numeric" } : {}) });
 
@@ -107,8 +120,27 @@ export function OrdersBoard({ rows, codes, keep = "", multiDay = false, initial 
         <PickMany label="Source" noun={["source", "sources"]} value={f.sources} onChange={(sources) => set({ sources })}
           options={sources.map((s) => ({ value: s.value, label: s.label, hint: `${int(s.n)} orders` }))} />
         <Select ariaLabel="Order total" prefix="Total" options={VALUE_BANDS} value={f.value} onChange={(v) => set({ value: v as ValueBand })} />
+        {pills.map(([label, off]) => <button key={label} type="button" className="lv-filter" onClick={() => set(off)} title="Remove this filter">{label} <span aria-hidden>×</span></button>)}
         {filtered && <button type="button" className="ui-link text-sm" onClick={() => { setF(NO_FILTER); setShow("all"); }}>Clear filters</button>}
       </div>
+
+      {rows.length > 0 && (
+        <div className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-3">
+          <BreakdownCard title="Order source" bd={bd.source} active={one(f.sources)} onPick={(k) => set({ sources: one(f.sources) === k ? [] : [k] })}
+            href={(k) => channelHref(k, keep)} info="Where each order came from: the marketing channel with the biggest share of credit under the attribution model picked at the top. Share = % of these orders." />
+          <BreakdownCard title="Items per order" bd={bd.items} active={anyOf(f.items)} onPick={(k) => set({ items: f.items === k ? "any" : k })}
+            info="How many units were on each order (a 6-pack counts as 1). Share = % of these orders." />
+          <BreakdownCard title="Customer's order number" bd={bd.nth} active={anyOf(f.nth)} onPick={(k) => set({ nth: f.nth === k ? "any" : k, who: "all" })}
+            info="Which order this was for the customer with the store, counting every sales channel: 1st = a new customer, 2nd = their first reorder, and so on. Guest checkouts count as 1st. Share = % of these orders." />
+          <BreakdownCard title="Order value" bd={bd.value} active={anyOf(f.value)} onPick={(k) => set({ value: (f.value === k ? "any" : k) as ValueBand })}
+            info="Orders by their total: what the customer was charged for products after discounts, plus shipping and tax, less refunds in these dates (the Total column). Share = % of these orders." />
+          <BreakdownCard title="Time of day" bd={bd.time} active={anyOf(f.time)} onPick={(k) => set({ time: f.time === k ? "any" : k })}
+            info="When orders were placed, in store time (New York). Share = % of these orders." />
+          <BreakdownCard title="Top products" bd={{ ...bd.product, rows: bd.product.rows.map((r) => ({ ...r, label: short(r.label), full: r.label })) }} active={one(f.products)} onPick={(k) => set({ products: one(f.products) === k ? [] : [k] })} limit={6} product
+            href={(k) => { const id = bd.product.rows.find((r) => r.key === k)?.productId; return id ? `/products/${id}${keep}` : null; }}
+            info="Products in these orders, by how many orders had them. Share = % of these orders that had the product (an order with two products counts under both, so shares add up to more than 100%). Sales = what customers paid for that product, after discounts, before shipping and tax." />
+        </div>
+      )}
 
       {bw && (
         <section className="card flush">
@@ -257,6 +289,46 @@ function Kpi({ label, v, of, info, wide = false }: { label: string; v: string; o
       <div className="mt-0.5 text-xl font-semibold tabular-nums tracking-[-0.01em]">{v}</div>
       {of && <div className="muted text-xs">{of}</div>}
     </div>
+  );
+}
+
+/** One breakdown table: each row is a button that shows only those orders (click again to undo), with a bar for its share. */
+function BreakdownCard({ title, info, bd, active, onPick, href, limit = 8, product = false }: {
+  title: string; info: string; bd: { base: number; rows: (Breakdown["rows"][number] & { full?: string })[] }; active: string | null; onPick: (k: string) => void;
+  href?: (k: string) => string | null; limit?: number; product?: boolean;
+}) {
+  const [all, setAll] = useState(false);
+  const max = Math.max(1, ...bd.rows.map((r) => r.orders));
+  const list = all ? bd.rows : bd.rows.slice(0, limit);
+  const picked = active ? bd.rows.find((r) => r.key === active) : null;
+  const link = picked && href ? href(picked.key) : null;
+  return (
+    <section className="card flush min-w-0">
+      <div className="panel-head"><h2 className="section">{title}<InfoTip text={info} label={title} /></h2></div>
+      <div className="ord-bd-head"><span className="flex-1">{product ? "Product" : ""}</span><span className="ord-bd-n">Orders</span><span className="ord-bd-p">Share</span><span className="ord-bd-s">Sales</span></div>
+      <ul className="pb-1">
+        {list.map((r) => (
+          <li key={r.key}>
+            <button type="button" className={`lv-bar ord-bd${active === r.key ? " on" : ""}${r.orders === 0 ? " muted" : ""}`} aria-pressed={active === r.key} onClick={() => onPick(r.key)}
+              title={`${r.full ?? r.label}: ${int(r.orders)} ${r.orders === 1 ? "order" : "orders"}${product ? `, ${int(r.units)} units` : ""}. Click to ${active === r.key ? "show all orders again" : "show only these orders"}.`}>
+              <span className="lv-fill" style={{ width: `${(r.orders / max) * 100}%` }} />
+              <span className="relative min-w-0 flex-1 truncate">{r.label}</span>
+              <span className="ord-bd-n relative font-medium">{int(r.orders)}</span>
+              <span className="ord-bd-p relative">{pct(r.orders, bd.base)}</span>
+              <span className="ord-bd-s relative muted">{$(r.sales)}</span>
+            </button>
+          </li>
+        ))}
+        {!bd.rows.length && <li className="muted px-3.5 py-3 text-sm">No orders match.</li>}
+      </ul>
+      {(bd.rows.length > limit || link) && (
+        <div className="muted flex items-center gap-3 border-t border-[var(--grid)] px-3.5 py-1.5 text-xs">
+          {bd.rows.length > limit && <button type="button" className="ui-link" onClick={() => setAll(!all)}>{all ? `Show the top ${limit}` : `Show all ${bd.rows.length}`}</button>}
+          <span className="flex-1" />
+          {link && picked && <Link className="lv-link truncate" href={link}>Open {picked.label} page →</Link>}
+        </div>
+      )}
+    </section>
   );
 }
 
