@@ -705,6 +705,8 @@ html.pn-open .ask-launch { display: none; }
 .ui-pop.lists-pop { z-index: 70; }
 .sess-row:hover { background: color-mix(in srgb, var(--accent) 5%, var(--surface-1)); }
 .sess-row > .rowlink:hover { background: transparent; }
+.hb-chart-note { margin-top: 6px; font-size: 12px; color: var(--text-secondary); }
+.hb-chart-empty { display: grid; place-items: center; padding: 0 24px; text-align: center; font-size: 13px; color: var(--text-secondary); }
 
 /* Orders page (components/orders/OrdersBoard) */
 .ord-table th:first-child, .ord-table td:first-child { width: 28px; padding-right: 0; }
@@ -803,3 +805,11 @@ html.pn-open .ask-launch { display: none; }
 .bx-card .bx-body { flex: 1 1 auto; padding: 10px 14px 12px; display: flex; flex-direction: column; justify-content: flex-end; min-height: 0; }
 .bx-card .bx-body.top { justify-content: flex-start; }
 .bx-card .bx-foot { border-top: 1px solid var(--grid); padding: 6px 14px; font-size: 12px; color: var(--text-secondary); display: flex; align-items: center; gap: 12px; min-height: 31px; }
+
+/* Visit page header: chips and buttons on the right all the same height */
+.visit-actions > .chip, .visit-actions > .btn { height: 28px; min-height: 28px; box-sizing: border-box; padding: 0 10px; font-size: 12.5px; line-height: 1; border-radius: var(--radius); }
+.visit-actions > .btn svg { width: 13px; height: 13px; }
+
+/* Recording player: back 10 s / forward 15 s buttons beside play */
+.replay-box .rr-controller__btns button.sa-skip { width: auto; min-width: 44px; padding: 0 8px; border-radius: 999px; font-size: 13px; font-weight: 600; color: var(--text-primary); }
+.replay-box .rr-controller__btns button.sa-skip:hover { background: var(--surface-2); }
