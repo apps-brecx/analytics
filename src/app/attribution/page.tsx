@@ -47,7 +47,7 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
   return (
     <Shell path="/attribution" sp={searchParams}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="page">Who gets credit</h1>
+        <h1 className="page">Attribution</h1>
         <span className="muted text-sm">{modelTitle(f.model)} · {f.window}-day click window · {f.range.from} to {f.range.to}</span>
       </div>
 

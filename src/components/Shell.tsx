@@ -23,7 +23,7 @@ export type NavSection = { href: string; label: string; icon: string; subs?: [hr
 export const NAV_MAIN: NavSection[] = [
   { href: "/", label: "Home", icon: "summary", subs: [["/", "Overview"], ["/live", "Live now"], ["/insights", "Alerts"]] },
   { href: "/orders", label: "Orders", icon: "orders", phoneMore: true },
-  { href: "/marketing", label: "Marketing", icon: "channels", subs: [["/marketing", "Channels"], ["/creative", "Ads"], ["/email", "Email & SMS"], ["/journeys", "Customer paths"], ["/attribution", "Who gets credit"]] },
+  { href: "/marketing", label: "Marketing", icon: "channels", subs: [["/marketing", "Channels"], ["/creative", "Ads"], ["/email", "Email & SMS"], ["/journeys", "Customer paths"], ["/attribution", "Attribution"]] },
   { href: "/products", label: "Products", icon: "products" },
   { href: "/customers", label: "Customers", icon: "customers", subs: [["/customers", "Overview"], ["/customers/ltv", "Lifetime value"], ["/customers/reorder", "Due to reorder"], ["/customers/after", "After they buy"]] },
   { href: "/site", label: "Website", icon: "site", subs: [["/site", "Overview"], ["/site/sessions", "Recordings"], ["/site/visitors", "Visitors"], ["/site/heatmaps", "Heat maps"], ["/site/friction", "Problems"], ["/funnel", "Funnel details"]] },

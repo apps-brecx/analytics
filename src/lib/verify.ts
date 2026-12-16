@@ -439,11 +439,11 @@ export async function checkFiltersApplied(): Promise<{ checks: Check[]; note: st
     zero("Customers", "customers", "int", Number(cust.customers ?? 0)),
     zero("Live now", "orders today", "int", live.pace.orders.soFar), zero("Live now", "sales today", "money", live.pace.sales.soFar),
     zero("Live now", "orders listed", "int", live.orders.length), zero("Live now", "usual day's orders", "int", Math.round(live.pace.orders.typicalDay)),
-    zero("Who gets credit", "orders credited", "int", Math.round(sumOf(credit, (r) => r.orders))), zero("Who gets credit", "revenue credited", "money", sumOf(credit, (r) => r.revenue)),
+    zero("Attribution", "orders credited", "int", Math.round(sumOf(credit, (r) => r.orders))), zero("Attribution", "revenue credited", "money", sumOf(credit, (r) => r.revenue)),
     zero("Marketing channels", "revenue", "money", sumOf(pages, (r) => r.revenue)),
     zero("Customer paths", "orders", "int", paths.paths.length + paths.unseen),
     zero("Due to reorder", "customers", "int", due.length),
-    zero("Who gets credit (campaigns)", "orders credited", "int", Math.round(sumOf(campaigns, (r) => r.orders))), zero("Who gets credit (ads)", "revenue credited", "money", sumOf(ads, (r) => r.revenue)),
+    zero("Attribution (campaigns)", "orders credited", "int", Math.round(sumOf(campaigns, (r) => r.orders))), zero("Attribution (ads)", "revenue credited", "money", sumOf(ads, (r) => r.revenue)),
     zero("Creative", "orders credited", "int", Math.round(sumOf(creative, (r) => r.orders))),
     zero("Lifetime value", "customers", "int", ltv.length),
   ];
@@ -475,8 +475,8 @@ export async function checkPagesAgree(): Promise<{ checks: Check[]; note: string
     out.push(check(area, "Customers page vs Home: new customers", period, "int", Number(cust.newCustomers ?? 0), agg.newCustomers));
     out.push(check(area, "Customers page vs Home: returning customers", period, "int", Number(cust.returning ?? 0), agg.returningCustomers));
     // Every order (not cancelled) is credited once in total, to one or more channels, with its net sales.
-    out.push(check(area, "Who gets credit: orders credited vs orders placed", period, "int", sumOf(credit, (r) => r.orders), orders[0]?.n ?? 0));
-    out.push(check(area, "Who gets credit: revenue credited vs net sales of those orders", period, "money", sumOf(credit, (r) => r.revenue), Number(orders[0]?.net ?? 0), 0.0001));
+    out.push(check(area, "Attribution: orders credited vs orders placed", period, "int", sumOf(credit, (r) => r.orders), orders[0]?.n ?? 0));
+    out.push(check(area, "Attribution: revenue credited vs net sales of those orders", period, "money", sumOf(credit, (r) => r.revenue), Number(orders[0]?.net ?? 0), 0.0001));
   }
   // The Products list against each top product's own page (its sales and units in the channels picked).
   {
@@ -499,7 +499,7 @@ export async function checkPagesAgree(): Promise<{ checks: Check[]; note: string
     if ((a.ok && b.ok) || i === 1) { out.push(a, b); break; }
     await new Promise((r) => setTimeout(r, 5_000));
   }
-  return { checks: out, note: `The sales channels picked for everyone (${ch.length}). Home's chart and cards, the Customers page, Who gets credit and Live now must show the same figures.` };
+  return { checks: out, note: `The sales channels picked for everyone (${ch.length}). Home's chart and cards, the Customers page, Attribution and Live now must show the same figures.` };
 }
 
 // ---------- Order details Shopify fills in after the order ----------
@@ -755,7 +755,7 @@ export async function repairFrom(failed: Check[]): Promise<string[]> {
     const n = r.fromEvents + r.fromVisitor;
     return n ? `${n} visit${n === 1 ? "" : "s"} that placed a website order marked as bought` : null;
   });
-  if (at("Our pages agree").some((c) => c.label.startsWith("Who gets credit"))) await tryIt("Credit", async () => {
+  if (at("Our pages agree").some((c) => (c.label.startsWith("Attribution") || c.label.startsWith("Who gets credit")))) await tryIt("Credit", async () => {
     const n = await creditMissingOrders();
     return n ? `${n} order${n === 1 ? "" : "s"} that had no channel credit were credited` : null;
   });
