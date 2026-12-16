@@ -68,6 +68,12 @@ export function pageName(path: string, titles: Map<string, string>): string {
 }
 /** decodeURIComponent that never throws: a shopper's link with a stray "%" would otherwise break the whole page. */
 const decode = (x: string) => { try { return decodeURIComponent(x); } catch { return x; } };
+/** Map rows, leaving out (and logging) any row that fails, so one odd visit or order can't take the page down. */
+function eachSafe<T, R>(rows: T[], what: string, f: (r: T) => R): R[] {
+  const out: R[] = [];
+  for (const r of rows) { try { out.push(f(r)); } catch (e) { console.error(`[live] skipped a ${what}:`, (e as Error).message); } }
+  return out;
+}
 const nice = (h: string) => { const s = decode(h).replace(/[-_]+/g, " ").trim(); return s.charAt(0).toUpperCase() + s.slice(1); };
 
 const shortName = (first: string | null, last: string | null) => {
@@ -194,11 +200,11 @@ export async function liveData(channels: string[], now = new Date()): Promise<Li
   const titles = new Map(prods.map((p) => [p.handle ?? "", p.title]));
 
   const stepsOf = new Map<string, LiveStep[]>();
-  for (const e of events) {
+  eachSafe(events, "step", (e) => {
     const list = stepsOf.get(e.sessionId) ?? [];
     list.push({ t: e.ts.getTime(), type: e.type, path: e.path, label: e.type === "page_view" ? `Opened ${pageName(e.path ?? "/", titles)}` : STEP_LABEL[e.type] ?? e.type });
     stepsOf.set(e.sessionId, list);
-  }
+  });
   const cartOf = new Map(checkouts.map((c) => [c.sessionId, c]));
 
   // Orders: link website orders back to the visit that placed them.
@@ -211,7 +217,7 @@ export async function liveData(channels: string[], now = new Date()): Promise<Li
   const lastVisit = new Map<string, { id: string; channel: string; orderId: string | null }>();
   for (const s of orderSessions) { const have = lastVisit.get(s.visitorId); if (!have || (s.orderId && !have.orderId)) lastVisit.set(s.visitorId, s); }
 
-  const visitors: LiveVisitor[] = sessions.map((s) => {
+  const visitors: LiveVisitor[] = eachSafe(sessions, "visit", (s) => {
     const page = s.exitPath ?? s.landingPage ?? "/";
     const cart = cartOf.get(s.id);
     const named = shortName(s.firstName, s.lastName);
@@ -227,7 +233,7 @@ export async function liveData(channels: string[], now = new Date()): Promise<Li
     };
   });
 
-  const liveOrders: LiveOrder[] = orders.map((o) => {
+  const liveOrders: LiveOrder[] = eachSafe(orders, "order", (o) => {
     const v = visitOf.get(o.id) ?? (o.visitorId ? lastVisit.get(o.visitorId) : undefined);
     return {
       id: o.id, name: o.name, at: o.processedAt.getTime(), total: Number(o.totalSales), units: o.units, salesChannel: o.channelName,

@@ -260,7 +260,7 @@ async function Timeline({ sp, orderId, visitorId, back }: { sp: SP; orderId: str
             <p className="muted mb-3 text-xs">Our tracking did not see this shopper; Shopify kept their first and last visit.</p>
             <ol className="space-y-3">{shopVisits.map(([k, v]) => { const x = src.get(`shop:${k}`); const vv = shopVisit(v!); const ch = classifyLanding({ url: vv.url ?? "https://syruvia.com/", referrer: vv.ref }).channel; return (
               <li key={k} className="text-sm"><span className="font-medium">{k}: {when(vv.at)}</span> · <ChannelLink channel={ch} keep={keep} /><SourceBits x={x} />
-                <div className="muted truncate text-xs">Landed on {new URL(vv.url ?? "https://syruvia.com/").pathname}{vv.ref ? ` from ${vv.ref}` : ""}</div></li>
+                <div className="muted truncate text-xs">Landed on {(() => { try { return new URL(vv.url ?? "/", "https://syruvia.com").pathname; } catch { return String(vv.url ?? "/").split("?")[0].slice(0, 120); } })()}{vv.ref ? ` from ${vv.ref}` : ""}</div></li>
             ); })}</ol>
           </>
         )}
