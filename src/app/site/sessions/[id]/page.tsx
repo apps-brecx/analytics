@@ -7,7 +7,7 @@ import { Chip, DeviceIcon, SiteTabs, CountryTag } from "@/components/site/Bits";
 import { ReplayPlayer, type TimelineItem } from "@/components/site/ReplayPlayer";
 import { getFilters, qs } from "@/lib/filters";
 import { OUTCOME, clock, dur, elementLabel, outcomeOf, visitorName } from "@/lib/site/common";
-import { sessionDetail } from "@/lib/site/queries";
+import { noVideoWhy, sessionDetail } from "@/lib/site/queries";
 import { VisitBreakdown, type BreakdownData } from "@/components/site/VisitBreakdown";
 import { aiEnabled } from "@/lib/ai";
 import { ownerState } from "@/lib/connect/owner";
@@ -65,6 +65,7 @@ export default async function SessionPage({ params, searchParams }: { params: { 
   const [analysis, marks, owner, enabled] = await Promise.all([getAnalysis(s.id), sessionMarks([s.id]), ownerState(), aiEnabled()]);
   const reasons = (marks.get(s.id)?.flags ?? []).map((k) => ({ label: FLAG_BY_KEY[k].label, why: FLAG_BY_KEY[k].why }));
   const initial: BreakdownData | null = analysis ? { status: analysis.status, createdAt: new Date(analysis.createdAt).toISOString(), report: analysis.report, costUsd: analysis.costUsd, error: analysis.error, requestedBy: analysis.requestedBy, speed: analysis.speed } : null;
+  const why = await noVideoWhy(s);
   return (
     <Shell path="/site/sessions" sp={searchParams}>
       <SiteTabs f={f} active="/site/sessions" device="all" showDevice={false} />
@@ -84,7 +85,7 @@ export default async function SessionPage({ params, searchParams }: { params: { 
       </div>
       <WhoCard who={d.who} order={d.order} visitorId={s.visitorId} visitorHref={`/site/visitors/${s.visitorId}${qs(f, {})}`} />
       <VisitBreakdown sessionId={s.id} sessionStart={new Date(s.startedAt).getTime()} initial={initial} reasons={reasons} recorded={s.recorded} canRun={owner.isOwner} enabled={enabled} />
-      <ReplayPlayer sessionId={s.id} items={items} sessionStart={new Date(s.startedAt).getTime()} />
+      <ReplayPlayer sessionId={s.id} items={items} sessionStart={new Date(s.startedAt).getTime()} why={why} />
       <p className="muted text-xs">Only card numbers and passwords are hidden. Checkout is Shopify&apos;s own page and can&apos;t be recorded, so a visit that goes to checkout pauses there and shows the checkout steps in the list only.</p>
     </Shell>
   );

@@ -224,6 +224,30 @@ export async function sessionStrips(ids: string[]) {
   return out;
 }
 
+/** Why a visit has no video, in plain words, from what the visit's pages reported (web_vitals carries
+ *  rec, skip and, since 2026-12-16, rs = how far the recorder got). Null when it was recorded. */
+export async function noVideoWhy(s: { id: string; recorded: boolean; startedAt: Date | string }): Promise<string | null> {
+  if (s.recorded) return null;
+  const t = new Date(s.startedAt).getTime();
+  // 2026-12-16 the new theme went live without our tracking line until it was added back
+  const gap = t >= Date.parse("2026-12-16T15:55:00Z") && t < Date.parse("2026-12-16T17:21:00Z") ? " This one falls in the hour the new theme ran without our tracking line (Dec 16, 11:00 AM to 12:20 PM ET)." : "";
+  if (s.id.startsWith("ck")) return `Shopify's checkout told us about this order, but this shopper's time on the store wasn't tracked, so there is nothing to play.${gap || " Usually the shopper's browser blocked our script, or they came straight to checkout from a link."}`;
+  const v = await prisma.event.findMany({ where: { sessionId: s.id, type: "web_vitals" }, select: { props: true }, take: 200 });
+  const ps = v.map((e) => (e.props ?? {}) as Record<string, unknown>);
+  if (!ps.length) return `None of this visit's pages reported back to us, so the recorder never ran. Usually the visit ended before our script finished loading, or the shopper's browser blocked it.${gap}`;
+  if (ps.every((p) => p.rec == null)) return "This visit's pages were viewed before recording was switched on (Dec 14), so there is no video. Later activity, such as a purchase, can still be added to an older visit.";
+  const rs = ps.map((p) => String(p.rs ?? (p.skip === "slow" ? "slow" : Number(p.rec) === 1 ? "run" : "wait")));
+  const pt = ps.map((p) => Number(p.pt) || 0).filter((x) => x > 0);
+  const longest = pt.length ? ` (the longest page was open ${Math.round(Math.max(...pt) / 1000)} s)` : "";
+  if (rs.includes("slow")) return "An older phone with 2 GB of memory or less. Recording is skipped on those so the site stays fast for them.";
+  if (rs.includes("run")) return "The recorder ran, but the page copy didn't reach us before the shopper left. This can happen when someone leaves a page within a second or two of the recorder starting.";
+  if (rs.includes("blocked")) return "The shopper's browser or a blocker stopped the recorder from loading.";
+  if (rs.includes("off")) return "Our server answered with the empty recorder (it does that for bots, or when recording is switched off).";
+  if (rs.includes("net")) return `The shopper left while the recorder was still downloading${longest}.`;
+  if (rs.every((x) => x === "hidden")) return "The page stayed in a background tab, so nothing was recorded.";
+  return `The shopper left before the recorder started${longest}. It starts about 1 to 3 seconds after a page is usable.`;
+}
+
 export async function sessionDetail(id: string) {
   const [s] = await timedSql<Row>`SELECT s.*, (r."sessionId" IS NOT NULL) recorded, COALESCE(r.bytes, 0) "replayBytes", r."startedAt" "replayStart" FROM "WebSession" s LEFT JOIN "Replay" r ON r."sessionId" = s.id WHERE s.id = ${id}`;
   if (!s) return null;

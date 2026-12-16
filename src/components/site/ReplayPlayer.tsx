@@ -11,7 +11,7 @@ type PlayerLike = { goto: (ms: number, play?: boolean) => void; addEventListener
 const clockOf = (ms: number) => { const s = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 
 /** Plays a recorded visit next to a step-by-step list of what the visitor did. Click a step to jump there. */
-export function ReplayPlayer({ sessionId, items, sessionStart }: { sessionId: string; items: TimelineItem[]; sessionStart: number }) {
+export function ReplayPlayer({ sessionId, items, sessionStart, why }: { sessionId: string; items: TimelineItem[]; sessionStart: number; why?: string | null }) {
   const box = useRef<HTMLDivElement>(null);
   const player = useRef<PlayerLike | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "none" | "locked" | "error">("loading");
@@ -68,7 +68,7 @@ export function ReplayPlayer({ sessionId, items, sessionStart }: { sessionId: st
       <div>
         <div ref={box} className={status === "ready" || status === "loading" ? "" : "hidden"} />
         {status === "loading" && <div className="card muted p-10 text-center text-sm">Loading the recording…</div>}
-        {status === "none" && <div className="card p-8 text-center text-sm"><div className="font-medium">No recording for this visit</div><div className="muted mt-1">Video starts about 2 seconds after a page loads (sooner if the visitor scrolls or taps), while recording is on. Visitors who left within those first seconds, visits that only touched checkout, older phones with little memory, and visitors who declined tracking have the step list on the right but no video.</div></div>}
+        {status === "none" && <div className="card p-8 text-center text-sm"><div className="font-medium">No recording for this visit</div><div className="mt-1">{why ?? "Video starts about 1 to 3 seconds after a page is usable."}</div><div className="muted mt-2 text-xs">Visits that left within the first seconds, visits that only touched checkout, older phones with little memory, and visitors who declined tracking have the step list on the right but no video.</div></div>}
         {status === "locked" && <div className="card p-8 text-center text-sm"><div className="font-medium">Sign in to watch recordings</div><div className="muted mt-1"><a className="underline" href="/signin">Sign in</a> once on this device.</div></div>}
         {status === "error" && <div className="card p-8 text-center text-sm text-[var(--bad-text)]">The recording could not be loaded. Reload the page to try again.</div>}
       </div>

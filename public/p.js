@@ -121,7 +121,9 @@
   }
   setInterval(function () { flush(false); }, 4000);
 
-  window.__sa = { track: track, flush: flush, vid: vid, sid: function () { return sess.id; }, origin: ORIGIN, page: sess.pi, recUrl: PLAIN ? REC_BASE + "/re" : ORIGIN + "/api/rec" };
+  window.__sa = { track: track, flush: flush, vid: vid, sid: function () { return sess.id; }, origin: ORIGIN, page: sess.pi, recUrl: PLAIN ? REC_BASE + "/re" : ORIGIN + "/api/rec",
+    // used by the recorder when the first upload address fails (blocked or down)
+    recUrl2: PLAIN ? (SAME_SITE ? ORIGIN + "/sv/re" : (ORIGIN === SUB ? RENDER : SUB) + "/sv/re") : null };
 
   // ---- consent (Shopify Customer Privacy API): skip if analytics is declined
   function allowed() {
@@ -342,41 +344,57 @@
 
   // ---- session recording: loaded separately so the page is never slowed down. The server
   // decides whether recording is on. Checkout is Shopify's own page and can't be recorded.
+  // window.__sa.recStage says how far the recorder got on this page; it goes out with web_vitals
+  // (rs), so missing recordings can be counted by cause: hidden (tab never shown), wait (left before
+  // the start moment), net (script still downloading), blocked (no address could load it), off (the
+  // server sent the empty recorder), run (recording), slow (low-memory phone, skipped on purpose).
   if (!/^\/(challenge|checkouts?|orders|tools|\d+\/(checkouts|orders))(\/|$)/i.test(path) && window.MutationObserver && window.fetch) {
     var recStarted = false;
+    window.__sa.recStage = "wait";
+    // First choice our server's own address; if a blocker or a network fault stops it, the store's
+    // own address (through our Cloudflare route), then the Render address.
+    var REC_URLS = PLAIN ? (SAME_SITE ? [SUB + "/sv/r.js", ORIGIN + "/sv/r.js", RENDER + "/sv/r.js"] : [BASE + "/r.js", (ORIGIN === SUB ? RENDER : SUB) + "/sv/r.js"]) : [ORIGIN + "/rec.js"];
     var startRec = function () {
       if (recStarted) return; recStarted = true;
-      var sc = document.createElement("script");
-      sc.src = PLAIN ? REC_BASE + "/r.js" : ORIGIN + "/rec.js"; sc.async = true;
-      (document.head || document.documentElement).appendChild(sc);
+      window.__sa.recStage = "net"; window.__sa.recAt = Math.round(performance.now());
+      var i = 0;
+      var add = function () {
+        var sc = document.createElement("script");
+        sc.src = REC_URLS[i++]; sc.async = true;
+        sc.onload = function () { if (!window.__sa.recording) window.__sa.recStage = "off"; };
+        sc.onerror = function () { if (i < REC_URLS.length) add(); else window.__sa.recStage = "blocked"; };
+        (document.head || document.documentElement).appendChild(sc);
+      };
+      add();
     };
-    // Every visitor is recorded (the 1-in-10 comparison group ended 2026-12-16), except phones with
-    // 2 GB of memory or less, where copying the page would make taps lag.
+    // Every visitor is recorded, except phones with 2 GB of memory or less, where copying the page
+    // would make taps lag.
     var slow = navigator.deviceMemory && navigator.deviceMemory <= 2;
-    // Start only at a quiet moment: once the visitor has stopped scrolling or tapping for 1.5 s and
-    // the browser is idle, so copying the page never lands on top of a tap.
-    var quiet = 0;
+    // When it starts: 1 s after the page is usable (loaded, or 1.5 s after its content arrived when
+    // slow images or apps hold up the load), at a moment with no tap or key press in the last 1 s,
+    // and when the browser is idle (at most 1 s more). Copying the page takes one short task, which
+    // would only be felt on a tap; scrolling runs separately in the browser, so it doesn't wait for
+    // scrolling to stop (waiting for that left visitors who kept scrolling unrecorded). Visitors
+    // who leave within about 2-3 s have no video. Bots get an empty recorder from the server.
+    var quiet = 0, usable = false, usableAt = 0;
     var ready = function () {
       if (recStarted) return;
-      if (slow) { recStarted = true; window.__sa.recSkip = "slow"; return; }
-      if (window.requestIdleCallback) requestIdleCallback(startRec, { timeout: 3000 }); else setTimeout(startRec, 400);
+      if (document.hidden) { window.__sa.recStage = "hidden"; return; }
+      if (slow) { recStarted = true; window.__sa.recStage = "slow"; window.__sa.recSkip = "slow"; return; }
+      if (window.requestIdleCallback) requestIdleCallback(startRec, { timeout: 1000 }); else setTimeout(startRec, 200);
     };
-    var settle = function () { clearTimeout(quiet); quiet = setTimeout(ready, 1500); };
-    // Every visitor is recorded, not only those who scroll or tap (many read a page without either).
-    // It starts 2 s after the page has loaded while the tab is in front, or sooner after the first
-    // scroll, tap or key press; later pages of the visit start right after load. Visitors who leave
-    // within about 2 s have no video. Bots get an empty recorder from the server.
-    var INT = "_sa_int", acts = ["scroll", "pointerdown", "touchstart", "keydown"];
-    var armed = false;
-    var seen = function () { if (recStarted) return; if (!armed) { armed = true; sstore(INT, "1"); } settle(); };
-    acts.forEach(function (a) { window.addEventListener(a, seen, { capture: true, passive: true }); });
-    var whenShown = function () {
-      if (!document.hidden) return settle();
-      var vis = function () { if (!document.hidden) { document.removeEventListener("visibilitychange", vis); settle(); } };
-      document.addEventListener("visibilitychange", vis);
-    };
-    var onLoad = function () { if (sstore(INT)) settle(); else setTimeout(function () { if (!armed) whenShown(); }, 500); };
-    if (document.readyState === "complete") onLoad(); else window.addEventListener("load", onLoad);
+    // After 4 s of waiting (someone tapping again and again), it starts 300 ms after a tap instead.
+    var settle = function () { if (recStarted || !usable) return; clearTimeout(quiet); quiet = setTimeout(ready, Date.now() - usableAt > 4000 ? 300 : 1000); };
+    var tapped = function () { if (!recStarted) settle(); };
+    ["pointerdown", "keydown"].forEach(function (a) { window.addEventListener(a, tapped, { capture: true, passive: true }); });
+    document.addEventListener("visibilitychange", function () { if (!document.hidden && !recStarted) { window.__sa.recStage = "wait"; settle(); } });
+    var go = function () { if (usable) return; usable = true; usableAt = Date.now(); settle(); };
+    if (document.readyState === "complete") go();
+    else {
+      window.addEventListener("load", go);
+      var dcl = function () { setTimeout(go, 1500); };
+      if (document.readyState === "interactive") dcl(); else document.addEventListener("DOMContentLoaded", dcl);
+    }
   }
 
   try {
@@ -391,6 +409,9 @@
       if (nav) { vitals.ttfb = Math.round(nav.responseStart); vitals.load = Math.round(nav.loadEventEnd); }
       vitals.rec = window.__sa && window.__sa.recording ? 1 : 0; // to compare speed with and without recording
       if (window.__sa && window.__sa.recSkip) vitals.skip = window.__sa.recSkip; // "slow": low-memory phone, not recorded
+      if (window.__sa && window.__sa.recStage) vitals.rs = window.__sa.recording ? "run" : window.__sa.recStage; // how far the recorder got
+      if (window.__sa && window.__sa.recAt != null) vitals.rt = window.__sa.recAt; // ms after the page started loading that the recorder was asked for
+      vitals.pt = Math.round(performance.now()); // ms since this page started loading
       track("web_vitals", vitals); flush(true);
     });
   } catch (e) {}
