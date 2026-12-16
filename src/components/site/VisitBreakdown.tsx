@@ -155,7 +155,7 @@ export function VisitBreakdown({ sessionId, sessionStart, initial, reasons, reco
 export function BreakdownButton({ ready }: { ready: boolean }) {
   return (
     <button type="button" className={`btn ${ready ? "" : "btn-primary"} !py-1 text-sm`} onClick={() => window.dispatchEvent(new Event("breakdown:run"))}>
-      <NavIcon name="analyze" />{ready ? "See the breakdown" : "Analyze this visit"}
+      <NavIcon name="analyze" />{ready ? "See the breakdown" : "Analyze"}
     </button>
   );
 }
