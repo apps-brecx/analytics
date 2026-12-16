@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { parseUa } from "@/lib/collector";
+import { clientIp, isInternalIp, markSession, sessionIsInternal } from "@/lib/internal-traffic";
 import { CHUNK_MAX, parseChunkMeta, pruneSometimes, replayConfig, saveChunk } from "@/lib/site/replay";
 
 export const dynamic = "force-dynamic";
@@ -15,6 +16,13 @@ export async function POST(req: Request) {
   const meta = parseChunkMeta(new URL(req.url).searchParams);
   if (!meta) return new NextResponse(null, { status: 400, headers });
   if (parseUa(req.headers.get("user-agent") ?? "").isBot || !(await replayConfig()).enabled) return new NextResponse(null, { status: 204, headers });
+  // The team's own visits are not recorded: a team address marks the visit, and a visit already
+  // marked (team browser, theme editor...) keeps nothing, even from a recorder cached earlier.
+  if (await isInternalIp(clientIp(req.headers))) {
+    await markSession(meta.s, "ip").catch(() => {});
+    return new NextResponse(null, { status: 204, headers });
+  }
+  if (await sessionIsInternal(meta.s).catch(() => false)) return new NextResponse(null, { status: 204, headers });
   const len = Number(req.headers.get("content-length") ?? 0);
   if (len > CHUNK_MAX) return new NextResponse(null, { status: 413, headers });
   try {

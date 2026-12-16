@@ -3,6 +3,7 @@ import { SelectAll } from "@/components/lists/SelectBox";
 import { Shell } from "@/components/Shell";
 import { Empty, Pager, SiteTabs } from "@/components/site/Bits";
 import { RecordingSettings } from "@/components/site/RecordingSettings";
+import { TeamTraffic } from "@/components/site/TeamTraffic";
 import { SessionRow } from "@/components/site/SessionRow";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { StripLegend } from "@/components/site/SessionStrip";
@@ -68,6 +69,7 @@ export default async function Sessions({ searchParams }: { searchParams: SP }) {
       ) : <Empty title="No visits match">Try a wider date range or clear the filters.</Empty>}
       <Pager base="/site/sessions" f={f} keep={keep} page={p} total={total} per={PER} />
       <RecordingSettings />
+      <TeamTraffic />
     </Shell>
   );
 }

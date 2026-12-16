@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { ingest, validBatch } from "@/lib/collector";
+import { clientIp } from "@/lib/internal-traffic";
 
 export const dynamic = "force-dynamic";
 
@@ -37,6 +38,8 @@ export async function POST(req: Request) {
       // (Cloudflare's own header would name the worker's location).
       country: req.headers.get("x-sa-country") ?? req.headers.get("cf-ipcountry") ?? req.headers.get("x-vercel-ip-country") ?? null,
       region: req.headers.get("x-vercel-ip-country-region") ?? null,
+      // Real only when the page sent straight to our server (through the store's route it is the route's).
+      ip: clientIp(req.headers),
     });
     const res = NextResponse.json(r, { headers });
     // Server-set first-party cookie, renewed on every visit (browsers cap any cookie at 400 days).

@@ -492,6 +492,7 @@ model Visitor {
   firstSeen  DateTime
   lastSeen   DateTime
   firstChannel String?
+  internal   String?   // set when this browser is the team's own (see lib/internal-traffic.ts)
   sessions   WebSession[]
 
   @@index([personId])
@@ -533,6 +534,7 @@ model WebSession {
   userAgent    String?   // browser user agent, for Meta Conversions API purchases (lib/adsignals)
   marketing    Boolean?  // Shopify's marketing consent for this browser at the time (null = not reported)
   klaviyoAt    DateTime? // when this visit was sent to the shopper's Klaviyo profile
+  internal     String?   // the team's own visit and why (ip, browser, team, editor, preview, admin); isBot is set too
 
   @@index([startedAt])
   @@index([visitorId, startedAt])

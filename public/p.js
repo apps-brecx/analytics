@@ -166,6 +166,30 @@
     if (cid && sess.cid !== String(cid)) { sess.cid = String(cid); saveSess(); track("identify", { customerId: String(cid), form: "login" }); }
   } catch (e) {}
   track("page_view", { title: document.title.slice(0, 200) });
+
+  // ---- the team's own visits: not recorded, and left out of the numbers (server: lib/internal-traffic.ts).
+  // A team browser has the _sa_staff cookie: "1" set by our dashboard (every browser signed in to it)
+  // or by opening syruvia.com/?sa_internal=1 (phones); "0" means count it like a shopper. Local storage
+  // keeps a copy, because Safari drops cookies written by script after 7 days.
+  var STAFF = "_sa_staff", sw = qs.get("sa_internal");
+  if (sw === "1" || sw === "0") setCookie(STAFF, sw);
+  var staffC = getCookie(STAFF), staffS = store(STAFF);
+  if (staffC === "1" || staffC === "0") store(STAFF, staffC);
+  else if (staffS === "1") setCookie(STAFF, "1");
+  var inWhy = (staffC || staffS) === "1" ? "browser" : null;
+  try { if (!inWhy && window.Shopify && (Shopify.designMode || (Shopify.theme && Shopify.theme.role && Shopify.theme.role !== "main"))) inWhy = "editor"; } catch (e) {}
+  if (!inWhy && /[?&](oseid|preview_theme_id|vfs_theme_preview|_fd=0|dripline_preview)/.test(location.search)) inWhy = "preview";
+  if (!inWhy && /^https:\/\/admin\.shopify\.com\//.test(document.referrer)) inWhy = "admin";
+  // the visit was marked earlier (this tab), e.g. our server saw a team address
+  if (!inWhy && (sess.inWhy || sstore("_sa_in"))) inWhy = sess.inWhy || sstore("_sa_in");
+  window.__sa.internal = function (why) {
+    if (window.__sa.isInternal) return;
+    window.__sa.isInternal = why; window.__sa.recStage = "team";
+    sess.inWhy = why; saveSess(); sstore("_sa_in", why);
+    track("internal", { why: why }); flush(false);
+  };
+  if (inWhy) window.__sa.internal(inWhy);
+
   var meta = (window.ShopifyAnalytics && ShopifyAnalytics.meta) || {};
   var path = location.pathname;
   if (meta.product || /\/products\//.test(path)) {
@@ -355,8 +379,9 @@
   // window.__sa.recStage says how far the recorder got on this page; it goes out with web_vitals
   // (rs), so missing recordings can be counted by cause: hidden (tab never shown), wait (left before
   // the start moment), net (script still downloading), blocked (no address could load it), off (the
-  // server sent the empty recorder), run (recording), slow (low-memory phone, skipped on purpose).
-  if (!/^\/(challenge|checkouts?|orders|tools|\d+\/(checkouts|orders))(\/|$)/i.test(path) && window.MutationObserver && window.fetch) {
+  // server sent the empty recorder), run (recording), slow (low-memory phone, skipped on purpose),
+  // team (the team's own visit, not recorded).
+  if (!/^\/(challenge|checkouts?|orders|tools|\d+\/(checkouts|orders))(\/|$)/i.test(path) && window.MutationObserver && window.fetch && !window.__sa.isInternal) {
     var recStarted = false;
     window.__sa.recStage = "wait";
     // First choice our server's own address; if a blocker or a network fault stops it, the store's
@@ -378,7 +403,7 @@
       var add = function () {
         var sc = document.createElement("script");
         sc.src = REC_URLS[i++]; sc.async = true;
-        sc.onload = function () { if (!window.__sa.recording) window.__sa.recStage = "off"; };
+        sc.onload = function () { if (!window.__sa.recording && !window.__sa.isInternal) window.__sa.recStage = "off"; };
         sc.onerror = function () { if (i < REC_URLS.length) add(); else window.__sa.recStage = "blocked"; };
         (document.head || document.documentElement).appendChild(sc);
       };

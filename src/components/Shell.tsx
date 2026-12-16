@@ -9,6 +9,7 @@ import { SB_COOKIE, readSideMenu } from "./shell/sideMenuState";
 import { SyncStatus } from "./shell/SyncStatus";
 import { UserMenu } from "./shell/UserMenu";
 import { RememberDates } from "./shell/RememberDates";
+import { TeamBrowser } from "./shell/TeamBrowser";
 import { BackTrail } from "./back/BackTrail";
 import { currentUser, signinRequired } from "@/lib/users";
 import { viewerId } from "@/lib/viewer";
@@ -92,6 +93,7 @@ export async function Shell({ path, sp, children }: { path: string; sp: SP; chil
             lead={<div className="hdr-search"><GlobalSearch pages={NAV} compact /></div>} trail={<><span className="hidden sm:inline-flex">{synced}</span><UserMenu me={me} /></>} userId={me?.id ?? null} />
         </div>
         <RememberDates userId={me?.id ?? null} />
+        <TeamBrowser signedIn={!!me} />
         <BackTrail labels={PAGE_LABELS} />
         {AUTO_REFRESH.has(path) && <AutoRefresh seconds={60} />}
         <main className="space-y-4 px-4 py-4 sm:px-6"><PhoneSubs main={main} setup={setup} on={on} />{children}</main>
