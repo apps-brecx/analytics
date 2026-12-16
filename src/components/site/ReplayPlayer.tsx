@@ -41,7 +41,7 @@ export function ReplayPlayer({ sessionId, items, sessionStart, why }: { sessionI
         const width = Math.max(320, box.current.clientWidth);
         // Video plus its timeline bar fit the window, so the bar can be reached without scrolling.
         const top = box.current.getBoundingClientRect().top + window.scrollY;
-        const room = window.innerHeight - Math.min(top, 220) - CONTROLS - 24;
+        const room = window.innerHeight - Math.min(top, 460) - CONTROLS - 24;
         const height = Math.max(260, Math.min(Math.round(width * 0.62), room));
         const p = new Player({ target: box.current, props: { events: events as never, width, height, autoPlay: true, skipInactive: true, speedOption: [1, 2, 4, 8], mouseTail: false, inactiveColor: "#d9d9d9" } }) as unknown as PlayerLike;
         player.current = p;
