@@ -23,7 +23,7 @@ export default async function Health({ searchParams }: { searchParams: SP }) {
   ]);
   const run = (checksRow?.value ?? null) as CheckRun | null;
   const areas = [...new Set((run?.checks ?? []).map((c) => c.area))];
-  const show = (c: Check, v: number) => (c.unit === "money" ? v.toLocaleString("en-US", { style: "currency", currency: "USD" }) : Math.round(v).toLocaleString("en-US"));
+  const show = (c: Check, v: number) => (c.unit === "money" ? v.toLocaleString("en-US", { style: "currency", currency: "USD" }) : c.unit === "pct" ? `${Math.round(v * 100)}%` : Math.round(v).toLocaleString("en-US"));
   const cov = coverage[0]?.total ? coverage[0].matched / coverage[0].total : null;
   const shop = (sessCompare?.value ?? []) as { day: string; sessions: number }[];
   const ours = await prisma.$queryRaw<{ day: string; n: number }[]>`SELECT to_char(("startedAt" AT TIME ZONE 'UTC') AT TIME ZONE 'America/New_York', 'YYYY-MM-DD') AS day, COUNT(*)::int n FROM "WebSession" s WHERE "startedAt" >= ${since7} AND ${HUMAN} GROUP BY 1 ORDER BY 1`;
@@ -41,7 +41,7 @@ export default async function Health({ searchParams }: { searchParams: SP }) {
 
       <section className="card overflow-x-auto p-4">
         <h2 className="section mb-1">Checked against the source</h2>
-        <p className="muted mb-2 text-xs">Every hour the dashboard&apos;s numbers are compared with figures asked for separately from each source: the Home sales cards by month and sales by channel against Shopify&apos;s sales report, 25 random orders field by field against Shopify, the Products and Customers pages against Shopify, Meta by account and month and 20 random ads, Klaviyo campaigns (once a day), Inventory Hub&apos;s cost for every order of the last 7 days and every SKU, and 15 random orders&apos; label cost against Veeqo. Money must match to the cent (Meta and Klaviyo purchase claims within 2%, because they keep adding late conversions).{run ? ` Last checked ${ago(new Date(run.ranAt))}.` : ""}</p>
+        <p className="muted mb-2 text-xs">Every hour the dashboard&apos;s numbers are compared with figures asked for separately from each source: the Home sales cards by month and sales by channel against Shopify&apos;s sales report, 25 random orders field by field against Shopify, the Products and Customers pages against Shopify, Meta by account and month and 20 random ads, Klaviyo campaigns (once a day), Inventory Hub&apos;s cost for every order of the last 7 days and every SKU, and 15 random orders&apos; label cost against Veeqo. It also checks our own pages: with no sales channel picked every page must show no sales; the same figure on two pages (Home chart and cards, Customers, Who gets credit, Live now) must be the same number; recent website orders&apos; &quot;Nth order&quot; and landing page against Shopify; and whether tracking is working (our line on the live theme, events against a usual hour, share of visits recorded, visits against Shopify&apos;s sessions, website orders matched to a visit). Anything wrong also shows as a warning at the top of every page. Money must match to the cent (Meta and Klaviyo purchase claims within 2%, because they keep adding late conversions).{run ? ` Last checked ${ago(new Date(run.ranAt))}.` : ""}</p>
         {run?.connections && (
           <table className="data mb-3">
             <thead><tr><th>Connection</th><th>Works</th><th>Detail</th></tr></thead>

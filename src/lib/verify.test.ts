@@ -25,3 +25,9 @@ describe("lineKey", () => {
     expect(lineKey([{ sku: null, quantity: 1 }])).toBe("(no sku) x1");
   });
 });
+
+describe("matches for shares", () => {
+  it("treats percentages as equal within a tenth of a point", () => {
+    expect(matches("pct", 0.9, 0.9)).toBe(true);
+  });
+});

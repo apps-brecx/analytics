@@ -14,6 +14,7 @@ import { GlobalSearch } from "./search/GlobalSearch";
 import { SelectionBar } from "./lists/SelectionBar";
 import { freshness } from "@/lib/live/freshness";
 import { ORDER_MAP_VERSION } from "@/lib/integrations/shopify";
+import { dataAlerts } from "@/lib/alerts";
 
 /** One menu section: a main page, its icon, and the pages listed under it while you are in that section. */
 export type NavSection = { href: string; label: string; icon: string; subs?: [href: string, label: string][]; /** On phones, listed under More instead of the bottom bar. */ phoneMore?: boolean };
@@ -52,11 +53,12 @@ export async function Shell({ path, sp, children }: { path: string; sp: SP; chil
   const [me, required] = await Promise.all([currentUser(), signinRequired()]);
   if (required && !me) redirect(`/signin?next=${encodeURIComponent(path)}`);
   const f = await getFilters(sp);
-  const [sets, demo, last, reread] = await Promise.all([
+  const [sets, demo, last, reread, alerts] = await Promise.all([
     prisma.channelSet.findMany({ orderBy: { name: "asc" } }),
     prisma.setting.findUnique({ where: { key: "demo_data" } }),
     freshness(),
     rereadState(),
+    dataAlerts(),
   ]);
   const newest = last.reduce<Date | null>((m, x) => (x.at && (!m || x.at > m) ? x.at : m), null);
   const synced = <SyncStatus items={last.map((x) => ({ key: x.key, label: x.label, state: x.state, age: x.at ? ago(x.at) : "nothing yet", note: x.note }))} newest={newest ? ago(newest) : "–"} />;
@@ -67,6 +69,13 @@ export async function Shell({ path, sp, children }: { path: string; sp: SP; chil
       <SideMenu main={NAV_MAIN} setup={NAV_SETUP} on={on} initial={menu} />
       <div className="min-w-0 flex-1">
         {demo?.value === true && <div className="border-b border-[color-mix(in_srgb,var(--st-warn)_45%,var(--border))] bg-[color-mix(in_srgb,var(--st-warn)_10%,var(--surface-1))] px-6 py-1.5 text-xs">Sample data: these numbers are made up so the pages can be checked. They are replaced when the real Shopify sync runs.</div>}
+        {alerts.map((a, i) => (
+          <a key={i} href={a.href} role="alert" className={`block border-b px-6 py-2 text-sm ${a.level === "bad"
+            ? "border-[color-mix(in_srgb,var(--st-critical)_55%,var(--border))] bg-[color-mix(in_srgb,var(--st-critical)_14%,var(--surface-1))] font-medium"
+            : "border-[color-mix(in_srgb,var(--st-warn)_45%,var(--border))] bg-[color-mix(in_srgb,var(--st-warn)_10%,var(--surface-1))] text-xs"}`}>
+            {a.level === "bad" ? "⚠ " : ""}{a.text} <span className="underline">Details</span>
+          </a>
+        ))}
         {reread && <div className="border-b border-[color-mix(in_srgb,var(--st-warn)_45%,var(--border))] bg-[color-mix(in_srgb,var(--st-warn)_10%,var(--surface-1))] px-6 py-1.5 text-xs" role="status">
           <b>Sales figures are still updating.</b> Every order is being read again from Shopify with corrected math, newest first ({reread.pct}% done).{" "}
           {reread.since ? <>Orders placed since <b>{reread.since}</b> are done. Sales, returns and profit for earlier dates (Summary, Products, Customers, Attribution, order pages) may still show the old figures.</> : <>Until it finishes, sales, returns and profit may still show the old figures.</>}
