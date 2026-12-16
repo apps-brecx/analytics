@@ -94,7 +94,7 @@
     } catch (e) { done = true; sa.recording = false; sa.recStage = "error"; }
   }
   // copy the page when the browser has nothing else to do (p.js already waited for a quiet moment)
-  if (window.requestIdleCallback) requestIdleCallback(begin, { timeout: 1000 }); else setTimeout(begin, 0);
+  if (window.requestIdleCallback) requestIdleCallback(begin, { timeout: 300 }); else setTimeout(begin, 0);
 
   var timer = setInterval(function () {
     if (done) { clearInterval(timer); return; }

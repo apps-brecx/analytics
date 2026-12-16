@@ -362,8 +362,17 @@
     // First choice our server's own address; if a blocker or a network fault stops it, the store's
     // own address (through our Cloudflare route), then the Render address.
     var REC_URLS = PLAIN ? (SAME_SITE ? [SUB + "/sv/r.js", ORIGIN + "/sv/r.js", RENDER + "/sv/r.js"] : [BASE + "/r.js", (ORIGIN === SUB ? RENDER : SUB) + "/sv/r.js"]) : [ORIGIN + "/rec.js"];
+    // Later pages of a visit that is already being recorded start as soon as the page's content is in.
+    var again = false; try { again = sessionStorage.getItem("_sa_rs") === "1"; } catch (x) {}
+    // Fetch the recorder early (low priority) so starting it doesn't wait on the network.
+    try {
+      var pl = document.createElement("link"); pl.rel = "preload"; pl.as = "script"; pl.href = REC_URLS[0];
+      if ("fetchPriority" in pl) pl.fetchPriority = "low";
+      (document.head || document.documentElement).appendChild(pl);
+    } catch (x) {}
     var startRec = function () {
       if (recStarted) return; recStarted = true;
+      try { sessionStorage.setItem("_sa_rs", "1"); } catch (x) {}
       window.__sa.recStage = "net"; window.__sa.recAt = Math.round(performance.now());
       var i = 0;
       var add = function () {
@@ -378,21 +387,21 @@
     // Every visitor is recorded, except phones with 2 GB of memory or less, where copying the page
     // would make taps lag.
     var slow = navigator.deviceMemory && navigator.deviceMemory <= 2;
-    // When it starts: 1 s after the page is usable (loaded, or 1.5 s after its content arrived when
-    // slow images or apps hold up the load), at a moment with no tap or key press in the last 1 s,
-    // and when the browser is idle (at most 1 s more). Copying the page takes one short task, which
-    // would only be felt on a tap; scrolling runs separately in the browser, so it doesn't wait for
-    // scrolling to stop (waiting for that left visitors who kept scrolling unrecorded). Visitors
-    // who leave within about 2-3 s have no video. Bots get an empty recorder from the server.
+    // When it starts: as soon as the page has painted its main content (the first "largest paint", or
+    // 0.8 s after the content arrived, or the load, whichever comes first; on later pages of a recorded
+    // visit, as soon as the content arrived), at a moment with no tap or key press in the last 0.25 s,
+    // and when the browser is idle (at most 0.3 s more). Copying the page takes one short task, which
+    // would only be felt on a tap, so a tap pushes it back a moment. Scrolling runs separately in the
+    // browser, so it doesn't wait for that. Bots get an empty recorder from the server.
     var quiet = 0, usable = false, usableAt = 0;
     var ready = function () {
       if (recStarted) return;
       if (document.hidden) { window.__sa.recStage = "hidden"; return; }
       if (slow) { recStarted = true; window.__sa.recStage = "slow"; window.__sa.recSkip = "slow"; return; }
-      if (window.requestIdleCallback) requestIdleCallback(startRec, { timeout: 1000 }); else setTimeout(startRec, 200);
+      if (window.requestIdleCallback) requestIdleCallback(startRec, { timeout: 300 }); else setTimeout(startRec, 50);
     };
     // After 4 s of waiting (someone tapping again and again), it starts 300 ms after a tap instead.
-    var settle = function () { if (recStarted || !usable) return; clearTimeout(quiet); quiet = setTimeout(ready, Date.now() - usableAt > 4000 ? 300 : 1000); };
+    var settle = function () { if (recStarted || !usable) return; clearTimeout(quiet); quiet = setTimeout(ready, 250); };
     var tapped = function () { if (!recStarted) settle(); };
     ["pointerdown", "keydown"].forEach(function (a) { window.addEventListener(a, tapped, { capture: true, passive: true }); });
     document.addEventListener("visibilitychange", function () { if (!document.hidden && !recStarted) { window.__sa.recStage = "wait"; settle(); } });
@@ -400,8 +409,9 @@
     if (document.readyState === "complete") go();
     else {
       window.addEventListener("load", go);
-      var dcl = function () { setTimeout(go, 1500); };
+      var dcl = function () { setTimeout(go, again ? 0 : 800); };
       if (document.readyState === "interactive") dcl(); else document.addEventListener("DOMContentLoaded", dcl);
+      try { new PerformanceObserver(function (l, o) { if (l.getEntries().length) { o.disconnect(); setTimeout(go, 100); } }).observe({ type: "largest-contentful-paint", buffered: true }); } catch (x) {}
     }
   }
 

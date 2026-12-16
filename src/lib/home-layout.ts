@@ -60,6 +60,14 @@ export const CHART_MORE: { group: string; keys: string[] }[] = [
   { group: "Rates", keys: ["sessionCvr", "atcRate", "checkoutRate", "grossMargin"] },
   { group: "Per ad dollar", keys: ["mer", "poas", "ncroas"] },
 ];
+/**
+ * Lines only known per day: ad platforms and Klaviyo report whole days, and these figures include them. A one-day
+ * chart is drawn by hour, so it leaves them out (the Lines picker says so).
+ */
+export const DAY_ONLY = [
+  "adSpend", "contribution", "mer", "netProfit", "poas", "ncroas", "ncac", "emailRevenue", "smsRevenue",
+  "metaSpend", "googleSpend", "tiktokSpend", "metaPlatRevenue", "googlePlatRevenue", "tiktokPlatRevenue",
+];
 export const DAILY_METRICS = [...CHART_MAIN, ...CHART_MORE.flatMap((g) => g.keys)];
 export const isDaily = (k: string) => (DAILY_METRICS as readonly string[]).includes(k);
 

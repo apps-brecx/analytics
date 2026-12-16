@@ -99,6 +99,14 @@ export const monthLabel = (month: string) => `${MONTHS_LONG[Number(month.slice(5
 export function fmtDay(day: string, withYear = true): string {
   return `${MONTHS[Number(day.slice(5, 7)) - 1]} ${Number(day.slice(8))}${withYear ? `, ${day.slice(0, 4)}` : ""}`;
 }
+/** A chart point's name: "2026-12-16" -> "Dec 16" (long: "Dec 16, 2026"); hour key "15" -> "3pm" (long: "3pm to 4pm"). */
+export function pointLabel(key: string, by: "day" | "hour" = "day", long = false): string {
+  if (by === "hour") {
+    const h = Number(key), name = (x: number) => `${x % 12 === 0 ? 12 : x % 12}${x % 24 < 12 ? "am" : "pm"}`;
+    return long ? `${name(h)} to ${name(h + 1)}` : name(h);
+  }
+  return /^\d{4}-\d{2}-\d{2}$/.test(key) ? fmtDay(key, long) : key;
+}
 /** "Monday, December 14, 2026", for screen readers. */
 export function fmtDayLong(day: string): string {
   return `${WEEKDAYS_LONG[weekday(day)]}, ${MONTHS_LONG[Number(day.slice(5, 7)) - 1]} ${Number(day.slice(8))}, ${day.slice(0, 4)}`;
