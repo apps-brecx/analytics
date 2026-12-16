@@ -31,8 +31,8 @@ const Point = z.object({
   at: z.number().nullable().describe("Seconds from the start of the visit where this can be seen in the recording, or null"),
 });
 export const VisitReport = z.object({
-  story: z.string().describe("Two short paragraphs separated by a blank line. First: who this shopper was and what they came to do. Second: what happened, in order, and why they most likely did or didn't buy."),
-  points: z.array(Point).describe("3 or 4 key points, most important first."),
+  story: z.string().describe("Two short paragraphs separated by a blank line. First: who this shopper was, what they came to do, and the most likely reason they did or didn't buy, said up front. Second: how the visit went, in order, with the facts behind that reason."),
+  points: z.array(Point).describe("3 or 4 key points. The first is the reason they left (or the biggest thing in their way) and the evidence for it; then the rest, most important first."),
   fix: z.string().nullable().describe("What the store should do about it, in one or two plain sentences, most valuable first. null if nothing went wrong on the store's side."),
 });
 export type VisitReportT = z.infer<typeof VisitReport>;
@@ -79,7 +79,52 @@ const ago = (ms: number) => { const d = Math.round(ms / 86_400_000); return d ==
 const stepName = (step: number) => [...FUNNEL].reverse().find((f) => step >= f.step)?.label ?? "Visited";
 
 type Ev = { ts: Date; type: string; path: string | null; props: unknown };
-function pixelLine(e: Ev, start: number): string | null {
+/** Discount codes the store's own 3-pack builder adds by itself (not something the shopper tried). */
+const AUTO_CODE = /^CU5T3PACK/i;
+const checkoutMoney = (p: Record<string, unknown>) => {
+  const parts = [typeof p.items === "number" ? `${p.items} items` : "", typeof p.subtotal === "number" ? `subtotal ${money(p.subtotal)}` : "", typeof p.shipping === "number" ? (p.shipping === 0 ? "shipping free" : `shipping ${money(p.shipping)}`) : "", typeof p.value === "number" ? `total ${money(p.value)} before tax` : ""].filter(Boolean);
+  return parts.length ? ` (${parts.join(", ")})` : "";
+};
+const CO_STEPS: [string, string][] = [["checkout_contact_info_submitted", "entered their email or phone"], ["checkout_address_info_submitted", "entered their address"], ["checkout_shipping_info_submitted", "chose shipping"], ["payment_info_submitted", "entered payment"], ["checkout_completed", "paid"]];
+const isCheckout = (t: string) => t.startsWith("checkout_") || t === "payment_info_submitted";
+
+/** A plain account of the checkout part of the visit, which the video can't show. */
+export function checkoutStory(events: Ev[], start: number, shop: { codes: string[]; total: number | null } | null): string | null {
+  const co = events.filter((e) => isCheckout(e.type));
+  if (!co.length) return null;
+  const at = (e: Ev | Date) => mmss((e instanceof Date ? e : e.ts).getTime() - start);
+  const first = co.find((e) => e.type === "checkout_started") ?? co[0];
+  const last = co[co.length - 1];
+  const done = new Set(co.map((e) => e.type));
+  const loads = co.filter((e) => e.type === "checkout_started").length;
+  const lines = [`Opened checkout at ${at(first)}${checkoutMoney((first.props ?? {}) as Record<string, unknown>)}.`];
+  const did = CO_STEPS.filter(([k]) => done.has(k)).map(([, l]) => l);
+  const not = CO_STEPS.filter(([k]) => !done.has(k)).map(([, l]) => l);
+  lines.push(did.length ? `In checkout they ${did.join(", ")}.` : "They never finished the first checkout step: no email, phone or address was entered.");
+  if (did.length && !done.has("checkout_completed") && not.length) lines.push(`They did not get to: ${not.join(", ")}.`);
+  if (loads > 1) lines.push(`The checkout page loaded ${loads} times (it reloads after signing in, going back, or changing the cart or a code).`);
+  const signIn = events.find((e) => e.type === "identify" && s_((e.props as Record<string, unknown>)?.form) === "login" && e.ts.getTime() >= first.ts.getTime() - 5000 && e.ts.getTime() <= last.ts.getTime() + 20_000);
+  if (signIn) lines.push(signIn.ts > last.ts
+    ? `They became signed in to their customer account at ${at(signIn)}, right as they left checkout, so they most likely signed in from the checkout page and ended up back on the store.`
+    : `They signed in to their customer account at ${at(signIn)}, while they were in checkout.`);
+  if (shop?.codes.length) lines.push(`Discount codes on the checkout, from Shopify: ${shop.codes.map((c) => (AUTO_CODE.test(c) ? `${c} (added automatically by the 3-pack builder)` : c)).join(", ")}.`);
+  else if (shop) lines.push("Shopify shows no discount code on the checkout.");
+  if (shop?.total != null) lines.push(`Shopify's checkout total: ${money(shop.total)}.`);
+  if (!done.has("checkout_completed")) {
+    const back = events.find((e) => e.type === "page_view" && e.ts > last.ts && !(e.path ?? "").startsWith("/checkouts"));
+    const firstCo = first.ts.getTime();
+    if (back) {
+      const after = events.filter((e) => e.ts >= back.ts);
+      const pages = after.filter((e) => e.type === "page_view").length;
+      const returned = after.some((e) => e.type === "checkout_started");
+      lines.push(`Their last checkout activity was at ${at(last)}. At ${at(back)} (${Math.round((back.ts.getTime() - last.ts.getTime()) / 1000)} seconds later) they were back on the store, on ${back.path ? safePath(back.path) : "a page"}. They had spent about ${dur(last.ts.getTime() - firstCo)} in checkout before that.`);
+      lines.push(`After leaving checkout they opened ${pages} page${pages === 1 ? "" : "s"} and ${returned ? "went back to checkout later" : "never went back to checkout"}.`);
+    } else lines.push(`Their last checkout activity was at ${at(last)}, about ${dur(last.ts.getTime() - firstCo)} after they opened it. Nothing after that: they closed checkout or left the site from there.`);
+  }
+  lines.push("Checkout pages are never on video, so beyond these facts we don't know what they saw there (taxes, delivery dates, payment options).");
+  return lines.join("\n");
+}
+export function pixelLine(e: Ev, start: number): string | null {
   const p = (e.props ?? {}) as Record<string, unknown>;
   const at = mmss(e.ts.getTime() - start);
   const el = () => elementLabel(maskText(s_(p.text)), s_(p.el));
@@ -93,8 +138,11 @@ function pixelLine(e: Ev, start: number): string | null {
     case "remove_from_cart": return `${at} Removed an item from the cart`;
     case "cart_viewed": return `${at} Looked at the cart`;
     case "search_submitted": return `${at} Searched “${maskText(s_(p.q))}”${typeof p.results === "number" ? `, ${p.results} results` : ""}`;
-    case "discount_tried": return `${at} Tried discount code ${s_(p.code)}${p.ok === false ? " (rejected)" : ""}`;
-    case "checkout_started": return `${at} Started checkout${typeof p.value === "number" ? ` (${money(p.value)})` : ""}`;
+    case "discount_tried": return AUTO_CODE.test(s_(p.code))
+      ? `${at} The 3-pack builder applied its own pack discount code automatically (${s_(p.code)}); the shopper did not type it`
+      : `${at} Discount code ${s_(p.code)} was applied to the cart (typed in, from a link, or by an app)${p.ok === false ? " and was rejected" : ""}`;
+    case "checkout_started": return `${at} Opened checkout${checkoutMoney(p)}`;
+    case "identify": return s_(p.form) === "login" ? `${at} Signed in to their customer account` : s_(p.form) ? `${at} Typed their email into a ${s_(p.form)} form` : null;
     case "checkout_contact_info_submitted": return `${at} Checkout: entered contact details`;
     case "checkout_address_info_submitted": return `${at} Checkout: entered address`;
     case "checkout_shipping_info_submitted": return `${at} Checkout: chose shipping`;
@@ -131,6 +179,14 @@ async function readRecording(sessionId: string, start: number): Promise<{ text: 
   return { text: digest.text(22_000), pages: digest.pageCount };
 }
 
+/** Shopify's own record of this visit's checkout (codes, total), once the abandoned-checkout sync has it. */
+async function shopifyCheckout(sessionId: string): Promise<{ codes: string[]; total: number | null } | null> {
+  try {
+    const rows = await prisma.$queryRaw<{ codes: string[] | null; total: unknown }[]>`SELECT "discountCodes" AS codes, total FROM "ShopifyCheckout" WHERE "sessionId" = ${sessionId} ORDER BY "updatedAt" DESC LIMIT 1`;
+    return rows[0] ? { codes: rows[0].codes ?? [], total: rows[0].total == null ? null : n(rows[0].total) } : null;
+  } catch { return null; } // table not there yet
+}
+
 async function safe<T>(p: Promise<T>): Promise<T | null> {
   try { return await p; } catch (e) { console.error("visit analysis lookup", e); return null; }
 }
@@ -141,7 +197,7 @@ export async function visitDossier(sessionId: string) {
   if (!d) return null;
   const s = d.session as typeof d.session & { referrer: string | null; region: string | null; source: string | null; medium: string | null };
   const start = new Date(s.startedAt).getTime();
-  const events = await prisma.event.findMany({ where: { sessionId, type: { notIn: ["scroll", "engaged", "identify", "session_start"] } }, orderBy: [{ ts: "asc" }, { id: "asc" }], take: 1500, select: { ts: true, type: true, path: true, props: true } });
+  const events = await prisma.event.findMany({ where: { sessionId, type: { notIn: ["scroll", "engaged", "session_start"] } }, orderBy: [{ ts: "asc" }, { id: "asc" }], take: 1500, select: { ts: true, type: true, path: true, props: true } });
 
   const visitor = await prisma.visitor.findUnique({ where: { id: s.visitorId }, select: { personId: true, firstSeen: true, firstChannel: true, person: { select: { emailHash: true, customerId: true } } } });
   const visitorIds = visitor?.personId ? (await prisma.visitor.findMany({ where: { personId: visitor.personId }, select: { id: true }, take: 25 })).map((v) => v.id) : [s.visitorId];
@@ -183,7 +239,13 @@ export async function visitDossier(sessionId: string) {
   // ---------------------------------------------------------------- step list
   const seenErr = new Set<string>();
   const steps: string[] = [];
+  const coTokens = new Set<string>();
   for (const e of events) {
+    if (e.type === "checkout_started") {
+      const tok = s_((e.props as Record<string, unknown>)?.token);
+      if (tok && coTokens.has(tok)) { steps.push(`${mmss(e.ts.getTime() - start)} The checkout page loaded again (same checkout)`); continue; }
+      if (tok) coTokens.add(tok);
+    }
     if (e.type === "js_error") { const k = `${e.path}|${s_((e.props as Record<string, unknown>)?.msg)}`; if (seenErr.has(k)) continue; seenErr.add(k); }
     const line = pixelLine(e, start);
     if (line) steps.push(line);
@@ -217,9 +279,12 @@ export async function visitDossier(sessionId: string) {
 
   // ---------------------------------------------------------------- how this compares
   const compare = await safe(benchmarks(s, events));
+  const shopCo = events.some((e) => isCheckout(e.type)) ? await shopifyCheckout(sessionId) : null;
+  const checkout = checkoutStory(events, start, shopCo);
 
   const sections: [string, string][] = [
     ["THE VISIT", visit],
+    ...(checkout ? [["WHAT HAPPENED AT CHECKOUT", checkout] as [string, string]] : []),
     ["STEP LIST FROM THE TRACKING PIXEL (m:ss from the start of the visit)", stepText || "No steps logged."],
     ["WHAT THE SCREEN RECORDING SHOWS (m:ss from the start of the visit)", recording?.text || (s.recorded ? "The recording could not be read." : "No recording.")],
     ["THIS SHOPPER'S OTHER VISITS", `${firstSeen}\n${otherText}`.trim()],
@@ -276,6 +341,7 @@ const SYSTEM = `You review single visits to Syruvia's online store (syruvia.com,
 
 What you get:
 - THE VISIT: device, source, length and result.
+- WHAT HAPPENED AT CHECKOUT (only when they opened checkout): the order total and shipping when they walked in, which checkout steps they finished, signing in, reloads, when they came back to the store and what they did after. Checkout is never on video, so this is the best evidence for why someone left there.
 - STEP LIST: what the tracking pixel logged, with times as m:ss from the start of the visit. Rage click = the same spot clicked many times fast. Dead click = clicked something that looks clickable and nothing happened. Page errors come from the theme's code; many fire on every page and do no harm on their own.
 - WHAT THE SCREEN RECORDING SHOWS: a written account of the video (what was on each page, what they clicked or tapped, popups and messages that appeared, cart changes, scrolling, pauses). Same m:ss clock.
 - OTHER VISITS and ORDER HISTORY for the same shopper.
@@ -286,8 +352,11 @@ Limits of the data, keep them in mind:
 - Typed text is hidden (except search). "No movement" can mean reading, deciding or being away.
 - Most visits that don't buy are just people looking. Don't invent a website problem when the data shows normal browsing; say plainly that nothing went wrong; reasons can be about the shopper (price shopping, just browsing, distracted).
 - Use only what is in the data. When a reason is a guess, say so once and say what would confirm it.
+- Discount codes that the 3-pack builder adds by itself are not codes the shopper tried.
 
-How to write: imagine a store manager explaining this visit to the owner out loud. Use full, natural sentences with all the small connecting words left in, and the everyday words a regular person would use ("pressed the button", "nothing was added", "in the last two weeks", "left without buying"). Tell it as a story in order, then pull out the key points, then say what to do. When you use a number, say what it means ("212 other visitors had the same problem in the last two weeks"). Aim for about 200 to 250 words in total: long enough to be clear, short enough to read in a minute.
+Your main job is to explain why they didn't buy (or, if they bought, what nearly stopped them). Work it out from the evidence like a good shop assistant would: what were they doing right before they stopped? Did anything change just before (a price, shipping, a message, a popup, signing in, the checkout reloading)? How long did they hesitate, and where? What did they do afterwards (go back to a product, edit the cart, read ingredients, compare sizes or prices)? Name the single most likely reason in plain words, then say which facts point to it. If it is a guess, say so once and say what would confirm it. Only say they were distracted or just browsing when the facts really point that way, never as a fallback.
+
+How to write: imagine a store manager explaining this visit to the owner out loud. Use full, natural sentences with all the small connecting words left in, and the everyday words a regular person would use ("pressed the button", "nothing was added", "in the last two weeks", "left without buying"). Start with why they left, tell the story in order, then pull out the key points, then say what to do. When you use a number, say what it means ("212 other visitors had the same problem in the last two weeks"). Aim for about 200 to 250 words in total: long enough to be clear, short enough to read in a minute.
 
 Never write in clipped notes or shorthand. Don't drop words like "the", "they" or "was". No technical terms (no "rage click", "dead click", "session", "conversion rate", "CTA", "element", "fortnight"); describe what the person did instead. No code or page addresses.
 
