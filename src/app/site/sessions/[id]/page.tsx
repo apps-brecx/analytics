@@ -47,6 +47,8 @@ function checkoutItem(type: string, p: P, path: string | null): Omit<TimelineIte
   switch (type) {
     case "ck_page": return { kind: "checkout", label: "Checkout page loaded", sub: path ?? undefined };
     case "ck_click": {
+      // A tap into a field is already shown as that field being filled in.
+      if (/^(input|textarea|select|label|option)$/i.test(str(p.tag))) return null;
       const what = str(p.value) || str(p.name) || str(p.id) || (str(p.href) ? "a link" : str(p.tag) || "something");
       return { kind: "click", label: `Checkout: clicked ${what.slice(0, 60)}`, sub: str(p.href) ? `→ ${str(p.href)}` : undefined };
     }
