@@ -177,6 +177,7 @@ function sessionWhere(f: SessionFilter) {
     case "cart": parts.push(Prisma.sql`s."maxStep" >= 4 AND s."maxStep" < 6`); break;
     case "checkout": parts.push(Prisma.sql`s."maxStep" >= 6 AND s."maxStep" < 10`); break;
     case "purchased": parts.push(Prisma.sql`s."maxStep" >= 10`); break;
+    case "nobuy": parts.push(Prisma.sql`s."maxStep" < 10 AND s."orderId" IS NULL`); break;
     case "bounced": parts.push(Prisma.sql`s.pageviews <= 1 AND s."engagedMs" < 10000`); break;
     case "long": parts.push(Prisma.sql`s."engagedMs" >= 120000`); break;
     case "suggested": parts.push(SUGGESTED_SQL); break;

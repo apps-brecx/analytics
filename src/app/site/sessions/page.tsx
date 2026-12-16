@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? null;
 const PER = 40;
-const SHOW: [string | null, string][] = [[null, "All visits"], ["suggested", "Worth analyzing"], ["analyzed", "Analyzed"], ["recorded", "With recording"], ["rage", "Rage clicks"], ["dead", "Dead clicks"], ["cart", "Left with a cart"], ["checkout", "Left at checkout"], ["purchased", "Purchased"], ["bounced", "Bounced"], ["long", "2+ minutes"]];
+const SHOW: [string | null, string][] = [[null, "All visits"], ["suggested", "Worth analyzing"], ["analyzed", "Analyzed"], ["recorded", "With recording"], ["rage", "Rage clicks"], ["dead", "Dead clicks"], ["cart", "Left with a cart"], ["checkout", "Left at checkout"], ["purchased", "Purchased"], ["nobuy", "Didn't buy"], ["bounced", "Bounced"], ["long", "2+ minutes"]];
 const SORT: [string | null, string][] = [[null, "Newest"], ["frustrated", "Most frustrated"], ["longest", "Longest"]];
 
 export default async function Sessions({ searchParams }: { searchParams: SP }) {

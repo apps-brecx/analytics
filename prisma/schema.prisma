@@ -821,3 +821,15 @@ model ShopifyCheckout {
   @@index([customerId])
   @@index([createdAt])
 }
+
+/// A note someone wrote on a recorded visit, optionally at a moment of the video.
+model SessionNote {
+  id        String   @id @default(cuid())
+  sessionId String
+  text      String
+  at        DateTime? // the moment in the visit the note is about
+  author    String?   // name of the signed-in person who wrote it
+  createdAt DateTime @default(now())
+
+  @@index([sessionId])
+}
