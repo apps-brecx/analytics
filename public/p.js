@@ -362,13 +362,21 @@
       if (window.requestIdleCallback) requestIdleCallback(startRec, { timeout: 3000 }); else setTimeout(startRec, 400);
     };
     var settle = function () { clearTimeout(quiet); quiet = setTimeout(ready, 1500); };
-    // Only record people who actually do something: the first scroll, tap or key press arms it,
-    // so bots and visitors who leave straight away cost nothing. Later pages of the visit arm on load.
+    // Every visitor is recorded, not only those who scroll or tap (many read a page without either).
+    // It starts 2 s after the page has loaded while the tab is in front, or sooner after the first
+    // scroll, tap or key press; later pages of the visit start right after load. Visitors who leave
+    // within about 2 s have no video. Bots get an empty recorder from the server.
     var INT = "_sa_int", acts = ["scroll", "pointerdown", "touchstart", "keydown"];
     var armed = false;
     var seen = function () { if (recStarted) return; if (!armed) { armed = true; sstore(INT, "1"); } settle(); };
     acts.forEach(function (a) { window.addEventListener(a, seen, { capture: true, passive: true }); });
-    if (sstore(INT)) { if (document.readyState === "complete") settle(); else window.addEventListener("load", settle); }
+    var whenShown = function () {
+      if (!document.hidden) return settle();
+      var vis = function () { if (!document.hidden) { document.removeEventListener("visibilitychange", vis); settle(); } };
+      document.addEventListener("visibilitychange", vis);
+    };
+    var onLoad = function () { if (sstore(INT)) settle(); else setTimeout(function () { if (!armed) whenShown(); }, 500); };
+    if (document.readyState === "complete") onLoad(); else window.addEventListener("load", onLoad);
   }
 
   try {
