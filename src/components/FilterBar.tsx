@@ -8,6 +8,8 @@ import { Chevron, Popover } from "./ui/Popover";
 import { Select } from "./ui/Select";
 import { MODEL_HELP, type Model } from "@/lib/attribution";
 
+import { datesFromAddress, rememberDatesInBrowser } from "@/lib/remembered-dates";
+
 const DATE_KEYS = ["range", "from", "to", "compare", "cfrom", "cto"];
 
 type Ch = { key: string; name: string; included: boolean; orderCount: number };
@@ -59,10 +61,8 @@ export function FilterBar(props: { preset: Preset; range: Range; compare: "previ
       // Spell out both the range and the comparison so the remembered dates never mix with the address.
       if (!p.has("range")) { p.set("range", props.preset); if (props.preset === "custom") { p.set("from", props.range.from); p.set("to", props.range.to); } }
       if (!p.has("compare")) p.set("compare", "previous_period");
-      const d = Object.fromEntries(DATE_KEYS.filter((k) => p.has(k)).map((k) => [k, p.get(k)!]));
-      // Remembered per person and per browser (cookie), and per person on the server for new browsers.
-      document.cookie = `sa_d_${props.userId ?? "_"}=${encodeURIComponent(new URLSearchParams(d).toString())}; path=/; max-age=34560000; samesite=lax`;
-      if (props.userId) fetch("/api/me/dates", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(d), keepalive: true }).catch(() => {});
+      // Kept for this person on this browser before the page changes (RememberDates in the Shell also catches every other way dates change).
+      rememberDatesInBrowser(props.userId ?? null, datesFromAddress(p));
     }
     start(() => router.push(`${path}?${p.toString()}`));
   };

@@ -8,6 +8,7 @@ import { PhoneNav, PhoneSubs } from "./shell/PhoneNav";
 import { SB_COOKIE, readSideMenu } from "./shell/sideMenuState";
 import { SyncStatus } from "./shell/SyncStatus";
 import { UserMenu } from "./shell/UserMenu";
+import { RememberDates } from "./shell/RememberDates";
 import { currentUser, signinRequired } from "@/lib/users";
 import { redirect } from "next/navigation";
 import { GlobalSearch } from "./search/GlobalSearch";
@@ -76,6 +77,7 @@ export async function Shell({ path, sp, children }: { path: string; sp: SP; chil
             channels={f.allChannels} sets={sets} showAttribution={ATTR_PAGES.has(path)}
             lead={<div className="hdr-search"><GlobalSearch pages={NAV} compact /></div>} trail={<><span className="hidden sm:inline-flex">{synced}</span><UserMenu me={me} /></>} userId={me?.id ?? null} />
         </div>
+        <RememberDates userId={me?.id ?? null} />
         {AUTO_REFRESH.has(path) && <AutoRefresh seconds={60} />}
         <main className="space-y-4 px-4 py-4 sm:px-6"><PhoneSubs main={NAV_MAIN} setup={NAV_SETUP} on={on} />{children}</main>
         <PhoneNav main={NAV_MAIN} setup={NAV_SETUP} on={on} />

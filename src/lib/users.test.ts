@@ -39,3 +39,12 @@ describe("inputs", () => {
     expect(cleanEmail("not an email")).toBe("");
   });
 });
+
+describe("dates from the address", () => {
+  it("reads what the page shows, with the default comparison spelled out", async () => {
+    const { datesFromAddress } = await import("./remembered-dates");
+    expect(datesFromAddress(new URLSearchParams("range=today"))).toBe("range=today&compare=previous_period");
+    expect(datesFromAddress(new URLSearchParams("range=custom&from=2026-12-15&to=2026-12-15&find=x"))).toBe("range=custom&from=2026-12-15&to=2026-12-15&compare=previous_period");
+    expect(datesFromAddress(new URLSearchParams("sku=abc"))).toBe("");
+  });
+});
