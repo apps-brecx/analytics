@@ -716,3 +716,8 @@ html.pn-open .ask-launch { display: none; }
 .ui-trigger.ord-on { border-color: var(--accent); }
 .ord-pick { width: 26rem; }
 .ord-lines td:last-child { width: 40%; }
+
+/* recording player: a taller timeline bar that is easy to grab and drag */
+.replay-box .rr-progress { height: 22px !important; border-top-width: 9px !important; border-bottom-width: 9px !important; touch-action: none; }
+.replay-box .rr-progress__slider { inset: -9px 0 !important; }
+.replay-box .rr-progress__handler { top: 2px !important; }

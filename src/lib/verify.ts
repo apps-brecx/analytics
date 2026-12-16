@@ -14,15 +14,19 @@ import { klaviyoAccountName, klaviyoCampaignTotals } from "./integrations/klaviy
 import { metaAccountMonthly, metaAccountsStatus, metaAdTotals } from "./integrations/meta";
 import { ORDER_MAP_VERSION, fillOrderVisits, shopifyGql } from "./integrations/shopify";
 import { attributeOrders } from "./jobs/attribution";
+import { linkOrderVisits } from "./live/order";
 import { DIRECT, veeqoOrderLabels } from "./integrations/veeqo";
 import { storeAgg } from "./metrics";
 import { productTable } from "./products";
+import { productEconomics } from "./product-insights";
 import { dailyHome } from "./home-data";
 import { includedChannels, liveData } from "./site/live";
 import { attributionTable } from "./attribution-report";
 import { allChannels as channelPages } from "./marketing";
 import { orderPaths } from "./journeys";
 import { dueToReorder } from "./reorder";
+import { creatives } from "./creative";
+import { ltvCustomers } from "./ltv";
 import { trackingDropped, trackingVolume, type SiteTagCheck } from "./site-tag";
 import { HUMAN } from "./site/common";
 import { creditMissingOrders, fixOrderPositions, ordersDifferingFromShopify, reCostOrders, reReadOrders, rePullMeta } from "./repair";
@@ -422,9 +426,10 @@ export async function checkFiltersApplied(): Promise<{ checks: Check[]; note: st
   const to = addDayKey(todayKey(), -1), range = { from: addDayKey(to, -6), to }, none: string[] = [];
   const area = "Our pages: the Sales channels choice is applied", period = `${range.from} to ${to}`;
   const opts = { range, channels: none, model: "house", window: 30 };
-  const [agg, home, prods, cust, live, credit, pages, paths, due] = await Promise.all([
+  const [agg, home, prods, cust, live, credit, pages, paths, due, campaigns, ads, creative, ltv] = await Promise.all([
     storeAgg(range, none), dailyHome(range, none), productTable(range, none), customerSummary(range, none), liveData(none),
     attributionTable({ ...opts, level: "channel" }), channelPages(opts), orderPaths(range, none), dueToReorder(none, { limit: 20 }),
+    attributionTable({ ...opts, level: "campaign" }), attributionTable({ ...opts, level: "ad" }), creatives(opts), ltvCustomers(none),
   ]);
   const zero = (page: string, what: string, unit: Check["unit"], v: number) => check(area, `${page}: ${what} with no sales channel picked`, period, unit, v, 0);
   const checks = [
@@ -438,6 +443,9 @@ export async function checkFiltersApplied(): Promise<{ checks: Check[]; note: st
     zero("Marketing channels", "revenue", "money", sumOf(pages, (r) => r.revenue)),
     zero("Customer paths", "orders", "int", paths.paths.length + paths.unseen),
     zero("Due to reorder", "customers", "int", due.length),
+    zero("Who gets credit (campaigns)", "orders credited", "int", Math.round(sumOf(campaigns, (r) => r.orders))), zero("Who gets credit (ads)", "revenue credited", "money", sumOf(ads, (r) => r.revenue)),
+    zero("Creative", "orders credited", "int", Math.round(sumOf(creative, (r) => r.orders))),
+    zero("Lifetime value", "customers", "int", ltv.length),
   ];
   return { checks, note: "Every page that shows sales, asked for the last 7 days with no sales channel picked: all must be zero." };
 }
@@ -469,6 +477,18 @@ export async function checkPagesAgree(): Promise<{ checks: Check[]; note: string
     // Every order (not cancelled) is credited once in total, to one or more channels, with its net sales.
     out.push(check(area, "Who gets credit: orders credited vs orders placed", period, "int", sumOf(credit, (r) => r.orders), orders[0]?.n ?? 0));
     out.push(check(area, "Who gets credit: revenue credited vs net sales of those orders", period, "money", sumOf(credit, (r) => r.revenue), Number(orders[0]?.net ?? 0), 0.0001));
+  }
+  // The Products list against each top product's own page (its sales and units in the channels picked).
+  {
+    const range = { from: addDayKey(y, -6), to: y }, period = `${range.from} to ${range.to}`;
+    const rows = await productTable(range, ch);
+    const known = new Set((await prisma.product.findMany({ where: { id: { in: rows.slice(0, 40).map((r) => r.key) } }, select: { id: true } })).map((p) => p.id));
+    const top = rows.filter((r) => known.has(r.key)).slice(0, 5);
+    for (const r of top) {
+      const e = (await productEconomics({ productId: r.key }, range, "house", 30)).rows.filter((x) => ch.includes(x.channelKey));
+      out.push(check(area, `Products list vs product page (${r.title.slice(0, 40)}): net sales`, period, "money", sumOf(e, (x) => x.gross - x.discounts - x.returns), r.revenue));
+      out.push(check(area, `Products list vs product page (${r.title.slice(0, 40)}): units`, period, "int", sumOf(e, (x) => x.sold - x.returned), r.units));
+    }
   }
   // Live now's "Orders today" against Home's today (asked twice if an order lands between the two reads).
   for (let i = 0; i < 2; i++) {
@@ -561,8 +581,66 @@ export async function checkTracking(): Promise<{ checks: Check[]; note: string }
   }
   const [m] = await prisma.$queryRaw<{ total: number; matched: number }[]>`SELECT COUNT(*)::int total, COUNT(*) FILTER (WHERE "visitorId" IS NOT NULL)::int matched FROM "Order"
     WHERE "channelKey" = 'online_store' AND NOT test AND (("processedAt" AT TIME ZONE 'UTC') AT TIME ZONE ${STORE_TZ})::date = ${y}::date`;
+  // Every website order our tracking tied to a visitor must show as a visit that bought (Website overview, funnel, Visitors).
+  const [b] = await prisma.$queryRaw<{ total: number; marked: number }[]>`SELECT COUNT(*)::int total,
+      COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM "WebSession" w WHERE w."orderId" = o.id AND w."maxStep" >= 10))::int marked
+    FROM "Order" o WHERE o."channelKey" = 'online_store' AND NOT o.test AND o."totalSales" > 0 AND o."visitorId" IS NOT NULL
+     AND o."processedAt" >= now() - interval '7 days' AND o."processedAt" < now() - interval '15 minutes'`;
+  if (b?.total) out.push({ area, label: `Website orders with a tracked visitor that show as a visit that bought (${b.marked} of ${b.total}); must be at least 97%`, period: "last 7 days", unit: "pct", ours: b.marked / b.total, theirs: 0.97, ok: b.marked / b.total >= 0.97 });
   if (m?.total) out.push({ area, label: `Website orders matched to a tracked visit (${m.matched} of ${m.total}); must be at least 90%`, period: y, unit: "pct", ours: m.matched / m.total, theirs: 0.9, ok: m.matched / m.total >= 0.9 });
   return { checks: out, note: notes.join(". ") };
+}
+
+// ---------- background updates ----------
+
+/** The scheduled jobs (render.yaml) and how many minutes may pass between two runs before one counts as missed. */
+export const CRON_JOBS: Record<string, number> = {
+  "shopify-orders": 45, "shopify-products": 150, "costs-hub": 150, veeqo: 150, "fbm-invoices": 150, ads: 150, "costs-apply": 150, attribution: 150,
+  klaviyo: 7 * 60, "shopify-sessions": 30 * 60, insights: 30 * 60,
+};
+
+type LiveTasks = { at: string; tasks: Record<string, { everyMin: number; lastStart: string; lastOk: string | null; lastError: string | null; failsInRow: number; stuck?: string }> };
+
+/**
+ * Background updates that stop or keep failing are invisible on the pages (the numbers just stop moving), so every
+ * hour: the live sync inside the web service is running, none of its tasks failed 3 times in a row, got stuck or went
+ * without a good run for 3 of its turns, and every scheduled job ran on time and finished. A platform that is not
+ * connected doesn't count.
+ */
+export async function checkBackground(now = Date.now()): Promise<{ checks: Check[]; note: string }> {
+  const area = "Background updates", out: Check[] = [], notes: string[] = [];
+  const mins = (iso: string | null | undefined) => (iso ? Math.round((now - Date.parse(iso)) / 60_000) : Infinity);
+  const lt = (await prisma.setting.findUnique({ where: { key: "live_tasks" } }))?.value as LiveTasks | undefined;
+  if (lt) {
+    out.push(check(area, `Live updates inside the web service last reported ${mins(lt.at)} min ago; must be within 30`, "", "int", mins(lt.at) <= 30 ? 0 : 1, 0));
+    for (const [name, t] of Object.entries(lt.tasks ?? {})) {
+      if (t.lastError && /not connected/i.test(t.lastError)) continue;
+      const late = mins(t.lastOk) > Math.max(30, 3 * t.everyMin) && mins(t.lastStart) < Infinity;
+      const bad = t.failsInRow >= 3 || !!t.stuck || late;
+      if (bad) notes.push(`${name}: ${t.stuck ? "got stuck" : t.failsInRow >= 3 ? `failed ${t.failsInRow} times in a row` : `no good run for ${mins(t.lastOk)} min`}${t.lastError ? ` (${t.lastError.slice(0, 120)})` : ""}`);
+      out.push(check(area, `Live task "${name}" (every ${t.everyMin} min) is running and succeeding`, "", "int", bad ? 1 : 0, 0));
+    }
+  }
+  const rows = await prisma.syncStatus.findMany({ where: { source: { in: Object.keys(CRON_JOBS) } } });
+  for (const r of rows) {
+    if (!r.ok && /not connected/i.test(r.message ?? "")) continue;
+    const late = mins(r.ranAt?.toISOString()) > CRON_JOBS[r.source];
+    if (!r.ok || late) notes.push(`${r.source}: ${!r.ok ? `last run failed (${(r.message ?? "").slice(0, 120)})` : `last ran ${mins(r.ranAt?.toISOString())} min ago`}`);
+    out.push(check(area, `Scheduled job "${r.source}" ran on time and finished`, "", "int", !r.ok || late ? 1 : 0, 0));
+  }
+  // Platform reads that report their own result (a failure there is caught so the other platforms still run).
+  const plats = await prisma.syncStatus.findMany({ where: { source: { in: ["meta", "google", "tiktok", "inventory-hub", "impact"] }, ranAt: { gte: new Date(now - 86_400_000) } } });
+  for (const r of plats) {
+    if (!r.ok && /not connected/i.test(r.message ?? "")) continue;
+    if (!r.ok) notes.push(`${r.source}: last read failed (${(r.message ?? "").slice(0, 120)})`);
+    out.push(check(area, `Reading ${r.source} succeeded`, "", "int", r.ok ? 0 : 1, 0));
+  }
+  // Orders the sync could not save are set aside and read again every run; one still failing after 3 tries is named here.
+  const aside = ((await prisma.setting.findUnique({ where: { key: "orders_set_aside" } }))?.value ?? {}) as Record<string, { error: string; tries: number }>;
+  const stuck = Object.entries(aside).filter(([, x]) => x.tries >= 3);
+  if (stuck.length) notes.push(`orders that can't be saved: ${stuck.slice(0, 5).map(([id, x]) => `${id} (${x.error.slice(0, 80)})`).join(", ")}`);
+  out.push(check(area, "Orders from Shopify that could not be saved after 3 tries", "", "int", stuck.length, 0));
+  return { checks: out, note: notes.length ? notes.join("; ") : "Every live task and scheduled job is running." };
 }
 
 // ---------- connections ----------
@@ -672,6 +750,11 @@ export async function repairFrom(failed: Check[]): Promise<string[]> {
     const n = await fillOrderVisits({ days: 3, budgetMs: 2 * 60_000, countsBudgetMs: 0, onFilled: (ids) => attributeOrders(ids) });
     return n ? `Shopify's visit record filled in on ${n} website order${n === 1 ? "" : "s"}` : null;
   });
+  if (at("Website tracking").some((c) => c.label.includes("visit that bought"))) await tryIt("Visits that bought", async () => {
+    const r = await linkOrderVisits(30);
+    const n = r.fromEvents + r.fromVisitor;
+    return n ? `${n} visit${n === 1 ? "" : "s"} that placed a website order marked as bought` : null;
+  });
   if (at("Our pages agree").some((c) => c.label.startsWith("Who gets credit"))) await tryIt("Credit", async () => {
     const n = await creditMissingOrders();
     return n ? `${n} order${n === 1 ? "" : "s"} that had no channel credit were credited` : null;
@@ -684,6 +767,12 @@ export async function repairFrom(failed: Check[]): Promise<string[]> {
     return `Meta ${m.slice(0, 7)}: pulled again from Meta`;
   });
   if (at("Meta: ").length) await tryIt("Meta ads", async () => { await rePullMeta(addDayKey(y, -29), y); return "Meta ads, last 30 days: pulled again from Meta"; });
+  if (at("Background updates").some((c) => c.label === "Reading meta succeeded") && !at("Meta").length) await tryIt("Meta", async () => { await rePullMeta(addDayKey(y, -6), y); return "Meta, last 7 days: read again after a failed read"; });
+  if (at("Background updates").some((c) => c.label.startsWith("Orders from Shopify that could not be saved"))) await tryIt("Set-aside orders", async () => {
+    const aside = ((await prisma.setting.findUnique({ where: { key: "orders_set_aside" } }))?.value ?? {}) as Record<string, unknown>;
+    const r = await reReadOrders(Object.keys(aside));
+    return `${Object.keys(aside).length} order(s) the sync had set aside: read again from Shopify (${r.reread})`;
+  });
   if (at("Inventory Hub").length) await tryIt("Costs", async () => { await reCostOrders(addDayKey(y, -7)); return "Order costs of the last 8 days worked out again from Inventory Hub's costs"; });
   return done;
 }
@@ -694,6 +783,7 @@ export async function runChecks(): Promise<CheckRun> {
     ["Products", checkProducts], ["Customers", checkCustomers], ["Meta accounts", checkMeta], ["Meta ads", checkMetaAds],
     ["Klaviyo", checkKlaviyo], ["Inventory Hub", checkHubCosts], ["Veeqo", checkVeeqo],
     ["Sales channels filter", checkFiltersApplied], ["Pages agree", checkPagesAgree], ["Order details", checkOrderDetails], ["Website tracking", checkTracking],
+    ["Background updates", () => checkBackground()],
   ];
   const results = new Map<string, StepResult>();
   for (const st of steps) results.set(st[0], await runStep(st));
