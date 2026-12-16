@@ -9,7 +9,7 @@ import { InfoTip } from "@/components/ui/InfoTip";
 import { PageSearch } from "@/components/search/PageSearch";
 import { SelectAll, SelectBox } from "@/components/lists/SelectBox";
 import {
-  NO_FILTER, SALE, VALUE_BANDS, boughtWith, filterOrders, inFocus, isFiltered, isOnSale, linePromos, orderPromos, productKey,
+  NO_FILTER, SALE, VALUE_BANDS, boughtWith, filterOrders, inFocus, isFiltered, isOnSale, linePromos, orderPromos,
   productOptions, promoOptions, totals, type OrderFilter, type OrderLine, type OrderRow, type ValueBand,
 } from "@/lib/order-list";
 

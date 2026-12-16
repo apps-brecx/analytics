@@ -165,7 +165,7 @@ export function boughtWith(rows: OrderRow[], f: Pick<OrderFilter, "products" | "
     }
   }
   out.focusSales = cents(out.focusSales); out.otherSales = cents(out.otherSales);
-  out.others = [...by.values()].map(({ seen: _s, ...e }) => ({ ...e, sales: cents(e.sales) })).sort((a, b) => b.sales - a.sales || b.units - a.units);
+  out.others = [...by.values()].map((e) => ({ key: e.key, productId: e.productId, title: e.title, orders: e.orders, units: e.units, sales: cents(e.sales) })).sort((a, b) => b.sales - a.sales || b.units - a.units);
   return out;
 }
 
@@ -180,7 +180,7 @@ export function productOptions(rows: OrderRow[]): { key: string; productId: stri
     if (!e.seen.has(o.id)) { e.seen.add(o.id); e.orders++; }
     by.set(k, e);
   }
-  return [...by.values()].map(({ seen: _s, ...e }) => e).sort((a, b) => b.units - a.units || a.title.localeCompare(b.title));
+  return [...by.values()].map((e) => ({ key: e.key, productId: e.productId, title: e.title, units: e.units, orders: e.orders, onSale: e.onSale })).sort((a, b) => b.units - a.units || a.title.localeCompare(b.title));
 }
 
 /** Each promotion used in these orders, for the promotion picker: automatic discounts and the sale price first, then codes. */
