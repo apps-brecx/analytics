@@ -26,7 +26,7 @@ import { runAdSignals } from "../adsignals/run";
 import { refreshLift } from "../lift/platforms";
 import { reorderStats } from "../reorder";
 import { ltvCustomers } from "../ltv";
-import { checkSiteTag } from "../alerts";
+import { checkSiteTag } from "../site-tag";
 
 const MIN = 60_000;
 const every = (name: string, fallbackMin: number) => (Number(process.env[`LIVE_${name}_MIN`]) || fallbackMin) * MIN;

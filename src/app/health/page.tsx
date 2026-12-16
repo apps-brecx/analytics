@@ -41,7 +41,7 @@ export default async function Health({ searchParams }: { searchParams: SP }) {
 
       <section className="card overflow-x-auto p-4">
         <h2 className="section mb-1">Checked against the source</h2>
-        <p className="muted mb-2 text-xs">Every hour the dashboard&apos;s numbers are compared with figures asked for separately from each source: the Home sales cards by month and sales by channel against Shopify&apos;s sales report, 25 random orders field by field against Shopify, the Products and Customers pages against Shopify, Meta by account and month and 20 random ads, Klaviyo campaigns (once a day), Inventory Hub&apos;s cost for every order of the last 7 days and every SKU, and 15 random orders&apos; label cost against Veeqo. It also checks our own pages: with no sales channel picked every page must show no sales; the same figure on two pages (Home chart and cards, Customers, Who gets credit, Live now) must be the same number; recent website orders&apos; &quot;Nth order&quot; and landing page against Shopify; and whether tracking is working (our line on the live theme, events against a usual hour, share of visits recorded, visits against Shopify&apos;s sessions, website orders matched to a visit). Anything wrong also shows as a warning at the top of every page. Money must match to the cent (Meta and Klaviyo purchase claims within 2%, because they keep adding late conversions).{run ? ` Last checked ${ago(new Date(run.ranAt))}.` : ""}</p>
+        <p className="muted mb-2 text-xs">Every hour the dashboard&apos;s numbers are compared with figures asked for separately from each source: the Home sales cards by month and sales by channel against Shopify&apos;s sales report, 25 random orders field by field against Shopify, the Products and Customers pages against Shopify, Meta by account and month and 20 random ads, Klaviyo campaigns (once a day), Inventory Hub&apos;s cost for every order of the last 7 days and every SKU, and 15 random orders&apos; label cost against Veeqo. It also checks our own pages: with no sales channel picked every page must show no sales; the same figure on two pages (Home chart and cards, Customers, Who gets credit, Live now) must be the same number; recent website orders&apos; &quot;Nth order&quot; and landing page against Shopify; and whether tracking is working (our line on the live theme, events against a usual hour, share of visits recorded, visits against Shopify&apos;s sessions, website orders matched to a visit). When a figure doesn&apos;t match, the records behind it are read again from the source (orders from Shopify, ads from Meta, costs from Inventory Hub) and the check runs again. Money must match to the cent (Meta and Klaviyo purchase claims within 2%, because they keep adding late conversions).{run ? ` Last checked ${ago(new Date(run.ranAt))}.` : ""}</p>
         {run?.connections && (
           <table className="data mb-3">
             <thead><tr><th>Connection</th><th>Works</th><th>Detail</th></tr></thead>
@@ -50,6 +50,10 @@ export default async function Health({ searchParams }: { searchParams: SP }) {
         )}
         {!run && <p className="muted text-sm">No check has run yet.</p>}
         {run?.note && <p className="mb-2 text-sm text-[var(--bad-text)]">{run.note}</p>}
+        {run?.repairs && run.repairs.length > 0 && (
+          <div className="mb-3 text-sm"><p className="font-medium">Corrected from the source in this run, then checked again:</p>
+            <ul className="ml-5 list-disc">{run.repairs.map((r, i) => <li key={i}>{r}</li>)}</ul></div>
+        )}
         {run && Object.entries(run.errors).map(([k, v]) => <p key={k} className="mb-2 text-sm text-[var(--bad-text)]">Could not check {k}: {v}</p>)}
         {run && areas.length > 0 && (
           <table className="data">
