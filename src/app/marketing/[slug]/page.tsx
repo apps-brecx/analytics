@@ -1,9 +1,10 @@
 import Link from "next/link";
+import { BackLink } from "@/components/back/BackLink";
 import { notFound } from "next/navigation";
 import { Shell } from "@/components/Shell";
 import { Panel } from "@/components/Panel";
 import { TrendChart } from "@/components/TrendChart";
-import { Crumbs, Tag } from "@/components/search/Bits";
+import { Tag } from "@/components/search/Bits";
 import { Tile } from "@/components/site/Bits";
 import { NameSource } from "@/components/marketing/NameSource";
 import { MODEL_LABELS, byModel } from "@/lib/attribution";
@@ -72,7 +73,7 @@ export default async function ChannelPageView({ params, searchParams }: { params
 
   return (
     <Shell path="/marketing" sp={searchParams}>
-      <Crumbs items={[["Marketing", `/marketing${keep}`], [page.label, null]]} />
+      <BackLink parent={["Marketing", `/marketing${keep}`]} here={page.label} />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <h1 className="page">{page.label}</h1>
         {conn && <Tag tone={conn === "connected" ? "good" : conn === "problem" ? "bad" : undefined}>{conn === "connected" ? "Connected" : conn === "problem" ? "Connection problem" : "Not connected"}</Tag>}

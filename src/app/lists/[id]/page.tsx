@@ -1,7 +1,8 @@
 import Link from "next/link";
+import { BackLink } from "@/components/back/BackLink";
 import { notFound } from "next/navigation";
 import { Shell } from "@/components/Shell";
-import { Crumbs, Locked } from "@/components/search/Bits";
+import { Locked } from "@/components/search/Bits";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { SubmitButton } from "@/components/SubmitButton";
 import { ListMenu } from "@/components/lists/ListMenu";
@@ -53,7 +54,7 @@ export default async function ListPage({ params, searchParams }: { params: { id:
 
   return (
     <Shell path="/lists" sp={searchParams}>
-      <Crumbs items={[["Lists", `/lists${keep}`], [k.label, null]]} />
+      <BackLink parent={["Lists", `/lists${keep}`]} here={`List: ${list.name}`} />
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
           <h1 className="page">{list.name}</h1>

@@ -1,9 +1,10 @@
 import Link from "next/link";
+import { BackLink } from "@/components/back/BackLink";
 import { AddToList } from "@/components/lists/AddToList";
 import { ChannelLink } from "@/components/marketing/ChannelLink";
 import { notFound } from "next/navigation";
 import { Shell } from "@/components/Shell";
-import { Crumbs, Facts, Ledger, Locked, ShareBar, Tag } from "@/components/search/Bits";
+import { Facts, Ledger, Locked, ShareBar, Tag } from "@/components/search/Bits";
 import { Tile } from "@/components/site/Bits";
 import { SessionRow } from "@/components/site/SessionRow";
 import { StripLegend } from "@/components/site/SessionStrip";
@@ -50,7 +51,7 @@ export default async function OrderPage({ params, searchParams }: { params: { id
 
   return (
     <Shell path="/search" sp={searchParams}>
-      <Crumbs items={[["Search", "/search"], ["Orders", null], [o.name, null]]} />
+      <BackLink parent={["Search", "/search"]} here={`Order ${o.name}`} />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <h1 className="page">Order {o.name}</h1>
         <Tag>{o.channelName}</Tag>
