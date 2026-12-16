@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BackLink } from "@/components/back/BackLink";
 import { AddToList } from "@/components/lists/AddToList";
 import { ChannelLink } from "@/components/marketing/ChannelLink";
 import { notFound } from "next/navigation";
@@ -70,7 +71,7 @@ export default async function SessionPage({ params, searchParams }: { params: { 
     <Shell path="/site/sessions" sp={searchParams}>
       <SiteTabs f={f} active="/site/sessions" device="all" showDevice={false} />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <Link href={`/site/sessions${qs(f, {})}`} className="muted text-sm hover:underline">← All recordings</Link>
+        <BackLink parent={["All recordings", `/site/sessions${qs(f, {})}`]} here={`Recording: ${d.who.customer ? d.who.customer.name || d.who.customer.email || visitorName(s.visitorId) : visitorName(s.visitorId)}`} />
         <h1 className="page">{d.who.customer ? <Link href={customerHref(d.who.customer.id)} className="hover:underline">{d.who.customer.name || d.who.customer.email || visitorName(s.visitorId)}</Link> : <Link href={`/site/visitors/${s.visitorId}${qs(f, {})}`} className="hover:underline">{visitorName(s.visitorId)}</Link>}</h1>
         <CountryTag c={s.country} />
         <span className="muted inline-flex items-center gap-1 text-sm"><DeviceIcon device={s.device} />{s.browser}{s.os ? ` · ${s.os}` : ""}</span>

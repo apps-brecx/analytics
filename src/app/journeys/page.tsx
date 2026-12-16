@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BackLink } from "@/components/back/BackLink";
 import { SelectAll, SelectBox } from "@/components/lists/SelectBox";
 import { ChannelLink } from "@/components/marketing/ChannelLink";
 import { Shell } from "@/components/Shell";
@@ -8,7 +9,6 @@ import { getFilters, qs } from "@/lib/filters";
 import { customerSummary, firstUrls, orderPaths, orderPeople, pathKey, summarizePaths, timeline, collapse, visitSources, type VisitSource } from "@/lib/journeys";
 import type { ShopifyVisit, ShopifyVisits } from "@/lib/integrations/shopify";
 import type { Visit } from "@/lib/marketing-links";
-import { Crumbs } from "@/components/search/Bits";
 import { Tile } from "@/components/site/Bits";
 import { Panel } from "@/components/Panel";
 import { ownerState } from "@/lib/connect/owner";
@@ -224,7 +224,7 @@ async function Timeline({ sp, orderId, visitorId, back }: { sp: SP; orderId: str
 
   return (
     <Shell path="/journeys" sp={sp}>
-      <Crumbs items={[["Journeys", back], [o ? `Order ${o.name}` : "Visitor", null]]} />
+      <BackLink parent={["Customer paths", back]} here={o ? `Journey to order ${o.name}` : "Visitor journey"} />
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h1 className="page">{o ? <>Journey to order <Link className="rec-link" href={orderHref(o.id)}>{o.name}</Link></> : "Visitor journey"}</h1>
         {o && <span className="muted text-sm">{when(o.processedAt)} · {o.channelName}</span>}

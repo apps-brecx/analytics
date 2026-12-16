@@ -9,6 +9,7 @@ import { SB_COOKIE, readSideMenu } from "./shell/sideMenuState";
 import { SyncStatus } from "./shell/SyncStatus";
 import { UserMenu } from "./shell/UserMenu";
 import { RememberDates } from "./shell/RememberDates";
+import { BackTrail } from "./back/BackTrail";
 import { currentUser, signinRequired } from "@/lib/users";
 import { redirect } from "next/navigation";
 import { GlobalSearch } from "./search/GlobalSearch";
@@ -37,6 +38,11 @@ export const NAV_SETUP: NavSection[] = [
 const ALL_SECTIONS = [...NAV_MAIN, ...NAV_SETUP];
 /** Every page in the menu, flat, for the search box: "Marketing: Ads" and so on. */
 export const NAV: [string, string][] = ALL_SECTIONS.flatMap((s) => s.subs ? s.subs.map(([h, l]) => [h, l === "Overview" || l === "Checks" ? s.label : `${s.label}: ${l}`] as [string, string]) : [[s.href, s.label] as [string, string]]);
+/** What a back button calls each menu page: "Live now", "Recordings", and the section's name for its first page ("Marketing"). */
+const PAGE_LABELS: Record<string, string> = Object.fromEntries([
+  ...ALL_SECTIONS.flatMap((s) => (s.subs ?? [[s.href, s.label]]).map(([h, l]) => [h, h === s.href ? s.label : l])),
+  ["/search", "Search"],
+]);
 const ATTR_PAGES = new Set(["/", "/attribution", "/marketing", "/journeys", "/creative", "/email", "/customers"]);
 // Pages that re-read their numbers every minute while open (Live has its own faster refresh; pages with forms are left alone).
 const AUTO_REFRESH = new Set(["/", "/attribution", "/marketing", "/journeys", "/funnel", "/products", "/customers", "/creative", "/email", "/health"]);
@@ -78,6 +84,7 @@ export async function Shell({ path, sp, children }: { path: string; sp: SP; chil
             lead={<div className="hdr-search"><GlobalSearch pages={NAV} compact /></div>} trail={<><span className="hidden sm:inline-flex">{synced}</span><UserMenu me={me} /></>} userId={me?.id ?? null} />
         </div>
         <RememberDates userId={me?.id ?? null} />
+        <BackTrail labels={PAGE_LABELS} />
         {AUTO_REFRESH.has(path) && <AutoRefresh seconds={60} />}
         <main className="space-y-4 px-4 py-4 sm:px-6"><PhoneSubs main={NAV_MAIN} setup={NAV_SETUP} on={on} />{children}</main>
         <PhoneNav main={NAV_MAIN} setup={NAV_SETUP} on={on} />

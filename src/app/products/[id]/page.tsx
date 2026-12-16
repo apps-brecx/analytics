@@ -1,5 +1,6 @@
 import { safeDecode } from "@/lib/clean";
 import { notFound } from "next/navigation";
+import { BackLink } from "@/components/back/BackLink";
 import { Shell } from "@/components/Shell";
 import { AddToList } from "@/components/lists/AddToList";
 import { ProductRecord, PRODUCT_TABS, type ProductTab, type ProductView } from "@/components/products/ProductRecord";
@@ -60,7 +61,7 @@ export default async function ProductPage({ params, searchParams }: { params: { 
 
   return (
     <Shell path="/products" sp={searchParams}>
-      <ProductRecord d={view} tab={tab} tabHref={tabHref} productsHref={`/products${qs(f, {})}`} isOwner={isOwner} actions={p && <AddToList kind="product" id={p.id} small />} />
+      <ProductRecord d={view} tab={tab} tabHref={tabHref} productsHref={`/products${qs(f, {})}`} isOwner={isOwner} actions={p && <AddToList kind="product" id={p.id} small />} back={<BackLink parent={["Products", `/products${qs(f, {})}`]} here={view.title} />} />
     </Shell>
   );
 }

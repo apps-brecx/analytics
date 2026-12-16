@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { BackLink } from "@/components/back/BackLink";
 import { AddToList } from "@/components/lists/AddToList";
 import { notFound } from "next/navigation";
 import { Shell } from "@/components/Shell";
@@ -26,7 +26,7 @@ export default async function VisitorPage({ params, searchParams }: { params: { 
     <Shell path="/site/visitors" sp={searchParams}>
       <SiteTabs f={f} active="/site/visitors" device="all" showDevice={false} />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <Link href={`/site/visitors${qs(f, {})}`} className="muted text-sm hover:underline">← All visitors</Link>
+        <BackLink parent={["All visitors", `/site/visitors${qs(f, {})}`]} here={`Visitor: ${who.customer?.name || who.customer?.email || visitorName(v.id)}`} />
         <h1 className="page">{who.customer?.name || who.customer?.email || visitorName(v.id)}</h1>
         {last && <><CountryTag c={last.country} /><span className="muted inline-flex items-center gap-1 text-sm"><DeviceIcon device={last.device} />{last.browser}{last.os ? ` · ${last.os}` : ""}</span></>}
         <span className="ml-auto"><AddToList kind="visitor" id={v.id} small /></span>
