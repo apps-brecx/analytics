@@ -18,8 +18,7 @@ import * as React from "react";
 import { cookies } from "next/headers";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { prisma } from "./db";
-import { isDayKey } from "./days";
-import { PRESETS } from "./tz";
+import { cleanDates } from "./remembered-dates";
 import { personalLayoutKey } from "./home-layout";
 
 // React's per-request memo (exists in Next's server build; plain pass-through elsewhere, e.g. tests).
@@ -108,25 +107,10 @@ export function safeNext(v: unknown): string {
 // ------------------------------------------------------------- remembered dates
 
 /** Cookie name for one person's dates on this browser ("_" when nobody is signed in). */
+export { cleanDates };
+
 export function datesCookie(userId: string | null) {
   return `sa_d_${userId ?? "_"}`;
-}
-
-/** Keeps only valid date settings, as a query string ("range=7d&compare=previous_year"). */
-export function cleanDates(input: Record<string, unknown>): string {
-  const p = new URLSearchParams();
-  const range = String(input.range ?? "");
-  if (!(PRESETS as readonly string[]).includes(range)) return "";
-  p.set("range", range);
-  if (range === "custom") {
-    if (!isDayKey(String(input.from)) || !isDayKey(String(input.to))) return "";
-    p.set("from", String(input.from)); p.set("to", String(input.to));
-  }
-  const c = String(input.compare ?? "previous_period");
-  if (c === "custom") {
-    if (isDayKey(String(input.cfrom)) && isDayKey(String(input.cto))) { p.set("compare", c); p.set("cfrom", String(input.cfrom)); p.set("cto", String(input.cto)); }
-  } else if (c === "previous_year" || c === "none" || c === "previous_period") p.set("compare", c);
-  return p.toString();
 }
 
 /** The dates to use when the address has none: this browser's for this person, else the person's last dates anywhere. */
