@@ -13,7 +13,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: SP })
   const { isOwner } = await ownerState();
   const [{ rows, codes, capped }, a] = await Promise.all([ordersForPage(f.range, f.channels, f.model, f.window, isOwner), storeAgg(f.range, f.channels)]);
   // Home's figures for the same dates and channels, so the two pages show the same headline numbers.
-  const store = { orders: a.orders, total: a.totalSales, aov: a.paidOrders ? a.netSales / a.paidOrders : 0, unitsPerOrder: a.orders ? a.units / a.orders : 0, newCustomers: a.newCustomers };
+  const store = { orders: a.orders, total: a.totalSales, aov: a.paidOrders ? a.netSales / a.paidOrders : 0, unitsPerOrder: a.orders ? a.units / a.orders : 0, newCustomers: a.newCustomers, units: a.units };
   return (
     <Shell path="/orders" sp={searchParams}>
       <h1 className="page">Orders</h1>
