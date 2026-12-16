@@ -52,7 +52,7 @@ export default async function OrderPage({ params, searchParams }: { params: { id
 
   return (
     <Shell path="/search" sp={searchParams}>
-      <BackLink parent={["Search", "/search"]} here={`Order ${o.name}`} />
+      <BackLink parent={["Orders", "/orders"]} here={`Order ${o.name}`} />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <h1 className="page">Order {o.name}</h1>
         <Tag>{o.channelName}</Tag>

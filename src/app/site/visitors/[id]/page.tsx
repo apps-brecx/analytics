@@ -2,7 +2,7 @@ import { BackLink } from "@/components/back/BackLink";
 import { AddToList } from "@/components/lists/AddToList";
 import { notFound } from "next/navigation";
 import { Shell } from "@/components/Shell";
-import { DeviceIcon, SiteTabs, Tile, CountryTag } from "@/components/site/Bits";
+import { DeviceIcon, Tile, CountryTag } from "@/components/site/Bits";
 import { SessionRow } from "@/components/site/SessionRow";
 import { StripLegend } from "@/components/site/SessionStrip";
 import { channelLabel } from "@/lib/channels";
@@ -24,9 +24,8 @@ export default async function VisitorPage({ params, searchParams }: { params: { 
   const spent = orders.reduce((a, o) => a + Number(o.netSales ?? 0), 0);
   return (
     <Shell path="/site/visitors" sp={searchParams}>
-      <SiteTabs f={f} active="/site/visitors" device="all" showDevice={false} />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <BackLink parent={["All visitors", `/site/visitors${qs(f, {})}`]} here={`Visitor: ${who.customer?.name || who.customer?.email || visitorName(v.id)}`} />
+        <BackLink here={`Visitor: ${who.customer?.name || who.customer?.email || visitorName(v.id)}`} />
         <h1 className="page">{who.customer?.name || who.customer?.email || visitorName(v.id)}</h1>
         {last && <><CountryTag c={last.country} /><span className="muted inline-flex items-center gap-1 text-sm"><DeviceIcon device={last.device} />{last.browser}{last.os ? ` · ${last.os}` : ""}</span></>}
         <span className="ml-auto"><AddToList kind="visitor" id={v.id} small /></span>
