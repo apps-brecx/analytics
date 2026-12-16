@@ -34,11 +34,25 @@ export const datesCookieName = (userId: string | null) => `sa_d_${userId ?? "_"}
 /** Browser only: keep these dates for this person on this browser (cookie) and on the server (for their other browsers). */
 export function rememberDatesInBrowser(userId: string | null, dates: string) {
   if (!dates || typeof document === "undefined") return;
+  setTabDates(dates);
   const name = datesCookieName(userId);
   const cur = document.cookie.split("; ").find((c) => c.startsWith(`${name}=`))?.slice(name.length + 1);
   if (cur !== undefined && safeDecode(cur) === dates) return; // already kept
   document.cookie = `${name}=${encodeURIComponent(dates)}; path=/; max-age=34560000; samesite=lax`;
   if (userId) fetch("/api/me/dates", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(Object.fromEntries(new URLSearchParams(dates))), keepalive: true }).catch(() => {});
+}
+
+/**
+ * The dates this browser tab last showed from its address. Kept in sessionStorage (one per tab, survives the
+ * tab's own reloads and the page re-reads every minute), so a tab only saves dates when ITS dates change and
+ * never puts its older dates back over dates picked since in another tab.
+ */
+const TAB_KEY = "sa_tab_dates";
+export function tabDates(): string | null {
+  try { return sessionStorage.getItem(TAB_KEY); } catch { return null; }
+}
+export function setTabDates(dates: string) {
+  try { sessionStorage.setItem(TAB_KEY, dates); } catch { /* storage off: fine */ }
 }
 
 function safeDecode(v: string) {
