@@ -4,7 +4,7 @@ import type { CostBook } from "../costs";
 
 type LiveState = {
   started: boolean;
-  running: Set<string>;
+  running: Map<string, number>; // task name -> when its current run started
   pending: Map<string, { timer: NodeJS.Timeout; topic: string }>;
   chain: Promise<void>;
   recent: Map<string, number>; // order id -> when the webhook path last processed it
@@ -15,6 +15,6 @@ type LiveState = {
 
 const g = globalThis as unknown as { __saLive?: LiveState };
 export const live: LiveState = (g.__saLive ??= {
-  started: false, running: new Set(), pending: new Map(), chain: Promise.resolve(), recent: new Map(), seen: new Map(),
+  started: false, running: new Map(), pending: new Map(), chain: Promise.resolve(), recent: new Map(), seen: new Map(),
   book: null, hmacSecret: null,
 });

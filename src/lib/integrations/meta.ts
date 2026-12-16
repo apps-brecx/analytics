@@ -112,8 +112,11 @@ export async function syncMeta(from: string, to: string, opts: { light?: boolean
   const { token, accounts } = await metaCreds();
   if (!token || !accounts.length) throw new Error("Meta is not connected: press Connect Meta on the Connections page and tick the ad accounts");
   let total = 0;
+  // Each ad account on its own: one account Meta refuses (disabled, permission taken away) must not stop the
+  // others' spend from updating. Any failure is still reported, after the rest are done.
+  const failed: string[] = [];
   try {
-    for (const acct of accounts) {
+    for (const acct of accounts) try {
       const fields = "campaign_id,campaign_name,adset_id,adset_name,ad_id,ad_name,spend,impressions,reach,inline_link_clicks,actions,action_values,video_thruplay_watched_actions,video_p50_watched_actions,video_p100_watched_actions,video_play_actions";
       const q = new URLSearchParams({ access_token: token, level: "ad", time_increment: "1", fields, limit: "500",
         time_range: JSON.stringify({ since: from, until: to }), action_attribution_windows: JSON.stringify(["7d_click", "1d_view"]), use_unified_attribution_setting: "true" });
@@ -149,7 +152,8 @@ export async function syncMeta(from: string, to: string, opts: { light?: boolean
       }
       if (!opts.light) await refreshMetaStatus(acct, token).catch((e) => console.error("[meta status]", (e as Error).message));
       total += stats.length;
-    }
+    } catch (e) { failed.push(`act_${acct}: ${(e as Error).message}`); }
+    if (failed.length) throw new Error(failed.join("; "));
     await markSync("meta", true, total);
   } catch (e) { await markSync("meta", false, total, String(e)); throw e; }
   return total;

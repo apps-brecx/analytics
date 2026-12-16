@@ -53,8 +53,10 @@ export async function syncGoogle(from: string, to: string) {
   const token = await googleAccessToken(c);
   let total = 0;
   let purchaseNote: string | undefined;
+  // Each account on its own: one the platform refuses must not stop the others from updating.
+  const failed: string[] = [];
   try {
-    for (const cid of ids) {
+    for (const cid of ids) try {
       // ad_group level covers Search/Shopping; Performance Max has no ad groups, so campaigns are added separately.
       const ag = await search(c, cid, token, `SELECT segments.date, campaign.id, campaign.name, campaign.status, campaign.advertising_channel_type, ad_group.id, ad_group.name, ad_group.status,
         metrics.cost_micros, metrics.impressions, metrics.clicks, metrics.conversions, metrics.conversions_value, metrics.view_through_conversions
@@ -107,7 +109,8 @@ export async function syncGoogle(from: string, to: string) {
         if (r.adGroup && !seen.has(`ag${r.adGroup.id}`)) { seen.add(`ag${r.adGroup.id}`); await upsertEntity({ platform: "google", level: "adset", externalId: String(r.adGroup.id), accountId: cid, campaignId: c, name: String(r.adGroup.name), status: r.adGroup.status ? String(r.adGroup.status) : null }); }
       }
       total += rows.length;
-    }
+    } catch (e) { failed.push(`${cid}: ${(e as Error).message}`); }
+    if (failed.length) throw new Error(failed.join("; "));
     await markSync("google", true, total, purchaseNote);
   } catch (e) { await markSync("google", false, total, String(e)); throw e; }
   return total;
