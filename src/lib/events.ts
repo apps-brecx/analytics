@@ -19,6 +19,8 @@ export const EVENT_TYPES = new Set([
   ...FUNNEL.map((f) => f.key), "page_view", "collection_viewed", "search_submitted", "remove_from_cart", "discount_tried",
   "checkout_address_info_submitted", "scroll", "rage_click", "dead_click", "js_error", "web_vitals", "identify", "click", "form_abandon", "page_hidden",
   "campaign_click", // a new ad/email click in the middle of a visit (the visit carries on)
+  // Every move inside Shopify's checkout (checkout pixel): page loads, clicks, fields, form sends, app errors.
+  "ck_page", "ck_click", "ck_field", "ck_submit", "ck_error",
 ]);
 
 export type IncomingEvent = {
