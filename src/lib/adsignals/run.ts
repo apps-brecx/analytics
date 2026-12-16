@@ -57,10 +57,19 @@ async function ordersToSend(platform: "google" | "meta"): Promise<OrderRow[]> {
       g."clickId" AS gclid, f."clickId" AS fbclid, f."startedAt" AS "fbAt",
       (to_jsonb(l) ->> 'userAgent') AS ua, (to_jsonb(l) ->> 'ip') AS ip, o."landingSite" AS landing
     FROM "Order" o
-    LEFT JOIN LATERAL (SELECT s."clickId" FROM "WebSession" s WHERE s."visitorId" = o."visitorId" AND s."clickIdType" = 'gclid'
-      AND s."startedAt" <= o."processedAt" AND s."startedAt" > o."processedAt" - interval '90 days' ORDER BY s."startedAt" DESC LIMIT 1) g ON true
-    LEFT JOIN LATERAL (SELECT s."clickId", s."startedAt" FROM "WebSession" s WHERE s."visitorId" = o."visitorId" AND s."clickIdType" = 'fbclid'
-      AND s."startedAt" <= o."processedAt" AND s."startedAt" > o."processedAt" - interval '7 days' ORDER BY s."startedAt" DESC LIMIT 1) f ON true
+    LEFT JOIN LATERAL (SELECT x."clickId" FROM (
+        SELECT s."clickId", s."startedAt" FROM "WebSession" s WHERE s."visitorId" = o."visitorId" AND s."clickIdType" = 'gclid'
+          AND s."startedAt" <= o."processedAt" AND s."startedAt" > o."processedAt" - interval '90 days'
+        -- an ad click in the middle of a visit (the visit carries on, the click is a campaign_click event)
+        UNION ALL SELECT e.props ->> 'clickId', e.ts FROM "Event" e WHERE e.type = 'campaign_click' AND e."visitorId" = o."visitorId" AND e.props ->> 'clickIdType' = 'gclid'
+          AND e.ts <= o."processedAt" AND e.ts > o."processedAt" - interval '90 days'
+      ) x ORDER BY x."startedAt" DESC LIMIT 1) g ON true
+    LEFT JOIN LATERAL (SELECT x."clickId", x."startedAt" FROM (
+        SELECT s."clickId", s."startedAt" FROM "WebSession" s WHERE s."visitorId" = o."visitorId" AND s."clickIdType" = 'fbclid'
+          AND s."startedAt" <= o."processedAt" AND s."startedAt" > o."processedAt" - interval '7 days'
+        UNION ALL SELECT e.props ->> 'clickId', e.ts FROM "Event" e WHERE e.type = 'campaign_click' AND e."visitorId" = o."visitorId" AND e.props ->> 'clickIdType' = 'fbclid'
+          AND e.ts <= o."processedAt" AND e.ts > o."processedAt" - interval '7 days'
+      ) x ORDER BY x."startedAt" DESC LIMIT 1) f ON true
     LEFT JOIN LATERAL (SELECT s.* FROM "WebSession" s WHERE s."visitorId" = o."visitorId" AND s."startedAt" <= o."processedAt" ORDER BY s."startedAt" DESC LIMIT 1) l ON true
     WHERE o."channelKey" = 'online_store' AND NOT o.test AND o."cancelledAt" IS NULL AND coalesce(o.country, 'US') = 'US'
       AND o."processedAt" BETWEEN now() - interval '7 days' AND now() - interval '3 hours'

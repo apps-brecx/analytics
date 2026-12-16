@@ -18,6 +18,7 @@ STEP_OF.checkout_address_info_submitted = 7;
 export const EVENT_TYPES = new Set([
   ...FUNNEL.map((f) => f.key), "page_view", "collection_viewed", "search_submitted", "remove_from_cart", "discount_tried",
   "checkout_address_info_submitted", "scroll", "rage_click", "dead_click", "js_error", "web_vitals", "identify", "click", "form_abandon", "page_hidden",
+  "campaign_click", // a new ad/email click in the middle of a visit (the visit carries on)
 ]);
 
 export type IncomingEvent = {
