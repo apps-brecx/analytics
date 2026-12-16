@@ -16,7 +16,7 @@ import { veeqoHistory, veeqoRecent, veeqoSince } from "../integrations/veeqo";
 import { attributeOrders } from "../jobs/attribution";
 import { addDayKey, todayKey } from "../tz";
 import { liveCosts } from "./costs";
-import { backfillOrderLinks, finishOrder, linkCheckoutOrders } from "./order";
+import { backfillOrderLinks, finishOrder, linkCheckoutOrders, linkOrderVisits } from "./order";
 import { klaviyoVisits } from "../integrations/klaviyo-visits";
 import { live } from "./state";
 import { ensureWebhooks } from "./webhooks";
@@ -156,7 +156,7 @@ const TASKS: Task[] = [
   { name: "veeqo", everyMs: every("VEEQO", 5), firstMs: 165_000, run: veeqo },
   { name: "impact", everyMs: every("IMPACT", 30), firstMs: 255_000, run: impact },
   { name: "identity-backfill", everyMs: 30 * MIN, firstMs: 195_000, run: () => backfillOrderLinks() },
-  { name: "checkout-links", everyMs: 10 * MIN, firstMs: 210_000, run: () => linkCheckoutOrders() },
+  { name: "checkout-links", everyMs: 10 * MIN, firstMs: 210_000, run: async () => ({ ...(await linkCheckoutOrders()), visits: await linkOrderVisits() }) },
   { name: "klaviyo-visits", everyMs: every("KLAVIYO_VISITS", 15), firstMs: 225_000, run: klaviyoVisits },
   { name: "search-index", everyMs: every("SEARCH", 5), firstMs: 20_000, run: () => searchIndexPass() },
   { name: "contacts", everyMs: every("CONTACTS", 5), firstMs: 40_000, run: () => syncContacts() },
