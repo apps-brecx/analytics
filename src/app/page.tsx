@@ -81,7 +81,7 @@ export default async function Summary({ searchParams }: { searchParams: SP }) {
   );
 
   const attributionPanel = (
-    <Panel title={`Attributed revenue by channel (${MODEL_LABELS[f.model]}, ${f.window}-day window)`} right={<Link className="link font-medium" href={`/attribution${qs(f)}`}>See who gets credit</Link>}>
+    <Panel title={`Attributed revenue by channel (${MODEL_LABELS[f.model]}, ${f.window}-day window)`} right={<Link className="link font-medium" href={`/attribution${qs(f)}`}>See attribution</Link>}>
       <table className="data min-w-[760px]">
         <thead>
           <tr><th>Channel</th><th className="num">Spend</th><th className="num">Orders</th><th className="num">Revenue</th><th>Share of revenue</th><th className="num">ROAS</th><th className="num">Platform-reported</th><th className="num">Over-reported</th></tr>

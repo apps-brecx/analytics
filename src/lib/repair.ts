@@ -60,7 +60,7 @@ export async function fixOrderPositions(days = 30): Promise<number> {
      WHERE o.id = x.id AND o."customerOrderIndex" <> x.real`;
 }
 
-/** Orders of the last few days that no channel has been credited with yet (Who gets credit): credit them. */
+/** Orders of the last few days that no channel has been credited with yet (Attribution): credit them. */
 export async function creditMissingOrders(days = 8): Promise<number> {
   const rows = await prisma.$queryRaw<{ id: string }[]>`
     SELECT o.id FROM "Order" o WHERE NOT o.test AND o."cancelledAt" IS NULL AND o."processedAt" >= now() - make_interval(days => ${days})
