@@ -3,6 +3,7 @@
 import { gunzipSync, gzipSync } from "node:zlib";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../db";
+import { cleanText } from "../clean";
 
 export type ReplayConfig = { enabled: boolean; retentionDays: number; maxGb: number };
 export const REPLAY_DEFAULTS: ReplayConfig = { enabled: true, retentionDays: 14, maxGb: 6 };
@@ -37,7 +38,7 @@ export function parseChunkMeta(q: URLSearchParams): ChunkMeta | null {
   if (!ID.test(s) || !ID.test(v) || !Number.isInteger(page) || page < 1 || page > 500 || !Number.isInteger(seq) || seq < 0 || seq > 2000) return null;
   const dim = (k: string) => { const n = Number(q.get(k)); return Number.isFinite(n) && n > 0 && n < 20000 ? Math.round(n) : null; };
   const path = q.get("path");
-  return { s, v, page, seq, gz: q.get("gz") === "1", ts: Number.isFinite(ts) ? ts : 0, vw: dim("w"), vh: dim("h"), path: path && path.startsWith("/") ? path.slice(0, 300) : null };
+  return { s, v, page, seq, gz: q.get("gz") === "1", ts: Number.isFinite(ts) ? ts : 0, vw: dim("w"), vh: dim("h"), path: path && path.startsWith("/") ? cleanText(path.slice(0, 300)) : null };
 }
 
 /** Store one chunk. Returns false when it was refused (bad data, or the session is over its cap). */

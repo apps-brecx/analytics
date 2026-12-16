@@ -550,6 +550,9 @@ export async function syncOrders(opts: { since?: string; max?: number; onOrder?:
   const q = `query($n:Int!,$after:String,$q:String,$rev:Boolean){ orders(first:$n, after:$after, query:$q, sortKey:UPDATED_AT, reverse:$rev){ pageInfo{hasNextPage endCursor} nodes{ updatedAt ${ORDER_FIELDS} } } }`;
   const filter = remap ? (since ? `updated_at:<='${since}'` : null) : `updated_at:>='${since}'`;
   type Page = { orders: { pageInfo: { hasNextPage: boolean; endCursor: string }; nodes: (ShopifyOrder & { updatedAt: string })[] } };
+  // Orders set aside by earlier runs get another try first.
+  const failed = new Map<string, string>();
+  const retried = await retrySetAside();
   try {
     for (;;) {
       let d: Page;
@@ -559,7 +562,16 @@ export async function syncOrders(opts: { since?: string; max?: number; onOrder?:
         throw e;
       }
       for (const o of d.orders.nodes) {
-        const m = await upsertOrder(o);
+        // One order that can't be saved must not stop every order after it (the place would never move on):
+        // it is set aside and read again on the next runs, and the run carries on.
+        let m: Awaited<ReturnType<typeof upsertOrder>>;
+        try { m = await upsertOrder(o); } catch (e) {
+          failed.set(o.legacyResourceId, String((e as Error).message).slice(0, 200));
+          if (failed.size > MAX_SET_ASIDE) throw e; // many at once is not one bad order: stop and keep the place
+          console.error(`[orders] set aside ${o.name ?? o.legacyResourceId}: ${(e as Error).message.slice(0, 200)}`);
+          if (o.updatedAt > last) last = o.updatedAt; if (o.updatedAt < oldest) oldest = o.updatedAt;
+          continue;
+        }
         if (m.journey && opts.onJourney) await opts.onJourney(m.order.id, m.journey);
         if (opts.onOrder) await opts.onOrder(m.order.id, o.updatedAt);
         n++; if (o.updatedAt > last) last = o.updatedAt; if (o.updatedAt < oldest) oldest = o.updatedAt;
@@ -570,16 +582,40 @@ export async function syncOrders(opts: { since?: string; max?: number; onOrder?:
       if (remap) { const value = { v: ORDER_MAP_VERSION, cursor: oldest }; await prisma.setting.upsert({ where: { key: "orders_remap" }, create: { key: "orders_remap", value }, update: { value } }); }
       else if (n % 1000 === 0) await prisma.syncStatus.upsert({ where: { source: "shopify-orders" }, create: { source: "shopify-orders", ranAt: new Date(), ok: true, cursor: last, rows: n, message: "loading history" }, update: { ranAt: new Date(), cursor: last, rows: n, message: "loading history" } });
     }
+    await saveSetAside(failed, retried);
     if (n) await refreshChannelCounts();
     if (remap) await prisma.setting.upsert({ where: { key: "orders_map_version" }, create: { key: "orders_map_version", value: ORDER_MAP_VERSION }, update: { value: ORDER_MAP_VERSION } });
     // A re-read leaves the everyday place (newest update seen) where it was.
     const cursor = remap ? (status?.cursor ?? last) : last;
-    await prisma.syncStatus.upsert({ where: { source: "shopify-orders" }, create: { source: "shopify-orders", ranAt: new Date(), ok: true, cursor, rows: n }, update: { ranAt: new Date(), ok: true, cursor, rows: n, message: null } });
+    const aside = failed.size ? `${failed.size} order(s) set aside to read again: ${[...failed.values()][0]}` : null;
+    await prisma.syncStatus.upsert({ where: { source: "shopify-orders" }, create: { source: "shopify-orders", ranAt: new Date(), ok: true, cursor, rows: n, message: aside }, update: { ranAt: new Date(), ok: true, cursor, rows: n, message: aside } });
   } catch (e) {
+    await saveSetAside(failed, retried).catch(() => {});
     await prisma.syncStatus.upsert({ where: { source: "shopify-orders" }, create: { source: "shopify-orders", ranAt: new Date(), ok: false, message: String(e) }, update: { ranAt: new Date(), ok: false, message: String(e) } });
     throw e;
   }
   return n;
+}
+
+/** More orders than this failing in one run means something bigger is wrong (database, Shopify): stop without moving on. */
+const MAX_SET_ASIDE = 20;
+const SET_ASIDE = "orders_set_aside";
+export type SetAside = Record<string, { error: string; at: string; tries: number }>;
+
+/** Orders a sync could not save, read again one by one. Returns those still failing, with their tries so far. */
+async function retrySetAside(): Promise<SetAside> {
+  const prev = ((await prisma.setting.findUnique({ where: { key: SET_ASIDE } }))?.value ?? {}) as SetAside;
+  const still: SetAside = {};
+  for (const [id, x] of Object.entries(prev)) {
+    try { await syncOrderById(id); } catch (e) { still[id] = { error: String((e as Error).message).slice(0, 200), at: new Date().toISOString(), tries: x.tries + 1 }; }
+  }
+  return still;
+}
+
+async function saveSetAside(now: Map<string, string>, still: SetAside) {
+  const value: SetAside = { ...still };
+  for (const [id, error] of now) value[id] = { error, at: new Date().toISOString(), tries: (value[id]?.tries ?? 0) + 1 };
+  await prisma.setting.upsert({ where: { key: SET_ASIDE }, create: { key: SET_ASIDE, value }, update: { value } });
 }
 
 export async function refreshChannelCounts() {
