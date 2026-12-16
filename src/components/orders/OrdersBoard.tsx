@@ -2,7 +2,7 @@
 // The Orders page: every order in the picked dates and sales channels, with its items, a few plain filters,
 // and (when a product or promotion is picked) what else was in those orders.
 import Link from "next/link";
-import { Fragment, useMemo, useRef, useState } from "react";
+import React, { Fragment, useMemo, useRef, useState } from "react";
 import { Chevron, Popover } from "@/components/ui/Popover";
 import { Select } from "@/components/ui/Select";
 import { InfoTip } from "@/components/ui/InfoTip";
@@ -11,6 +11,8 @@ import { SelectAll, SelectBox } from "@/components/lists/SelectBox";
 import { channelHref } from "@/lib/marketing-links";
 import { BarList, Columns, ShareBar, type BarItem } from "@/components/charts/Bars";
 import { ChartCard } from "@/components/charts/ChartCard";
+import { Change } from "@/components/Card";
+import type { CardDef } from "@/lib/metrics";
 import {
   ITEM_BANDS, NO_FILTER, NTH_BANDS, SALE, STORE_TZ, TIME_BANDS, VALUE_BANDS, boughtWith, breakdown, hourLabel, unitsSold, filterOrders, inFocus, isFiltered, isOnSale, linePromos, orderPromos,
   productOptions, promoOptions, totals, type Breakdown, type BreakdownDim, type OrderFilter, type OrderLine, type OrderRow, type ValueBand,
@@ -33,8 +35,10 @@ const SORTS: { value: Sort; label: string }[] = [
 
 export type StoreFigures = { orders: number; total: number; aov: number; unitsPerOrder: number; newCustomers: number; units: number };
 
-export function OrdersBoard({ rows, codes, keep = "", multiDay = false, initial = NO_FILTER, store }: {
+export function OrdersBoard({ rows, codes, keep = "", multiDay = false, initial = NO_FILTER, store, prev }: {
   rows: OrderRow[];
+  /** Home's figures for the comparison dates picked at the top (none when comparison is off). */
+  prev?: (StoreFigures & { label: string }) | null;
   /** Home's own figures for the same dates and channels (Shopify's sales ledger). Shown when no filter is on, so the two pages always agree. */
   store?: StoreFigures;
   /** Promotion names that are discount codes (the rest are automatic discounts). */
@@ -109,18 +113,21 @@ export function OrdersBoard({ rows, codes, keep = "", multiDay = false, initial 
     ...(f.time !== "any" ? [[`Placed ${TIME_BANDS.find((b) => b.value === f.time)?.label.toLowerCase() ?? f.time}`, { time: "any" }] as [string, Partial<OrderFilter>]] : []),
   ];
 
+  // Change vs the comparison dates, on the unfiltered headline (the comparison has no per-order filters).
+  const vs = (now: number, before: number | undefined) => (prev && !filtered && before != null ? <><Change def={UP} value={now} prev={before} /> <span className="muted">vs {prev.label}</span></> : undefined);
+
   const toggleRow = (id: string) => setOpen((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const time = (iso: string) => new Date(iso).toLocaleString("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit", ...(multiDay ? { month: "short", day: "numeric" } : {}) });
 
   return (
     <div className="space-y-4">
       <section className="kpis grid-cols-2 md:grid-cols-5">
-        <Kpi label="Orders" v={int(sum.orders)} of={filtered ? `of ${int(all.orders)} · ${pct(sum.orders, all.orders)}` : undefined} info="Orders placed in these dates in the sales channels picked at the top, the way Shopify counts them. With filters on, the orders that match." />
-        <Kpi label="Total sales" v={$(sum.total)} of={filtered ? `of ${$(all.total)} · ${pct(sum.total, all.total)}` : earlier ? `after ${$(-earlier)} refunded on earlier orders` : undefined} info="Everything customers were charged: products after discounts, plus shipping and taxes, less refunds made in these dates. The same figure as Home and Shopify's Total sales. With filters on, the orders that match (each with its own refunds in these dates)." />
-        <Kpi label="Average order" v={$(sum.aov)} of={filtered ? `all orders ${$(all.aov)}` : undefined} info="Net sales (products after discounts, before shipping and tax) ÷ orders worth more than $0." />
-        <Kpi label="Products sold" v={int(soldNow)} of={filtered ? `of ${int(soldAll)} · ${(sum.orders ? soldNow / sum.orders : 0).toFixed(1)} per order` : `${(sum.orders ? soldAll / sum.orders : 0).toFixed(1)} per order${unitsEarlier ? ` · incl. ${int(unitsEarlier)} ${unitsEarlier > 0 ? "added to" : "returned from"} earlier orders` : ""}`}
+        <Kpi label="Orders" v={int(sum.orders)} vs={vs(sum.orders, prev?.orders)} of={filtered ? `of ${int(all.orders)} · ${pct(sum.orders, all.orders)}` : undefined} info="Orders placed in these dates in the sales channels picked at the top, the way Shopify counts them. With filters on, the orders that match." />
+        <Kpi label="Total sales" v={$(sum.total)} vs={vs(sum.total, prev?.total)} of={filtered ? `of ${$(all.total)} · ${pct(sum.total, all.total)}` : earlier ? `after ${$(-earlier)} refunded on earlier orders` : undefined} info="Everything customers were charged: products after discounts, plus shipping and taxes, less refunds made in these dates. The same figure as Home and Shopify's Total sales. With filters on, the orders that match (each with its own refunds in these dates)." />
+        <Kpi label="Average order" v={$(sum.aov)} vs={vs(sum.aov, prev?.aov)} of={filtered ? `all orders ${$(all.aov)}` : undefined} info="Net sales (products after discounts, before shipping and tax) ÷ orders worth more than $0." />
+        <Kpi label="Products sold" v={int(soldNow)} vs={vs(soldNow, prev?.units)} of={filtered ? `of ${int(soldAll)} · ${(sum.orders ? soldNow / sum.orders : 0).toFixed(1)} per order` : `${(sum.orders ? soldAll / sum.orders : 0).toFixed(1)} per order${unitsEarlier ? ` · incl. ${int(unitsEarlier)} ${unitsEarlier > 0 ? "added to" : "returned from"} earlier orders` : ""}`}
           info="Units of every product sold in these dates, the way Shopify counts them (net items sold): order edits add units, returns made in these dates take them off. The same figure as Units sold on Home. See them by product under Products, below." />
-        <Kpi wide label="New customers" v={int(sum.newCustomers)} of={`${pct(sum.newCustomers, sum.orders)} of these orders`} info="Orders that were the customer's first order with the store, on any sales channel." />
+        <Kpi wide label="New customers" v={int(sum.newCustomers)} vs={vs(sum.newCustomers, prev?.newCustomers)} of={`${pct(sum.newCustomers, sum.orders)} of these orders`} info="Orders that were the customer's first order with the store, on any sales channel." />
       </section>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -321,11 +328,14 @@ function OrderItems({ o, f, keep }: { o: OrderRow; f: OrderFilter; keep: string 
   );
 }
 
-function Kpi({ label, v, of, info, wide = false }: { label: string; v: string; of?: string; info: string; wide?: boolean }) {
+const UP = { fmt: "int", good: "up" } as CardDef;
+
+function Kpi({ label, v, vs, of, info, wide = false }: { label: string; v: string; vs?: React.ReactNode; of?: string; info: string; wide?: boolean }) {
   return (
     <div className={`card has-corner px-3.5 py-2.5 ${wide ? "col-span-2 md:col-span-1" : ""}`}>
       <div className="muted label-row text-xs"><span className="lbl">{label}</span><InfoTip corner text={info} label={label} /></div>
       <div className="mt-0.5 text-xl font-semibold tabular-nums tracking-[-0.01em]">{v}</div>
+      {vs && <div className="truncate text-xs">{vs}</div>}
       {of && <div className="muted text-xs">{of}</div>}
     </div>
   );
