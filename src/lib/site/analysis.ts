@@ -282,7 +282,7 @@ What you get:
 - HOW THIS COMPARES: store-wide numbers for the last 14 days, so you can tell an odd visit from a normal one and say how many others hit the same problem.
 
 Limits of the data, keep them in mind:
-- The video starts about 2 seconds after the first page loads (sooner if the visitor scrolls or taps), so the first seconds of a visit can be missing. Checkout is never recorded; for checkout only the steps are known.
+- The video starts about 1 to 3 seconds after each page is usable, so the first seconds of a page can be missing. Checkout is never recorded; for checkout only the steps are known.
 - Typed text is hidden (except search). "No movement" can mean reading, deciding or being away.
 - Most visits that don't buy are just people looking. Don't invent a website problem when the data shows normal browsing; say plainly that nothing went wrong; reasons can be about the shopper (price shopping, just browsing, distracted).
 - Use only what is in the data. When a reason is a guess, say so once and say what would confirm it.

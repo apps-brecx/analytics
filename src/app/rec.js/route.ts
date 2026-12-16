@@ -20,11 +20,12 @@ async function load() {
 /** The session recorder. Empty when recording is switched off, so the storefront needs no change to stop it. */
 export async function GET(req: Request) {
   const headers = { "content-type": "application/javascript; charset=utf-8", "cache-control": "public, max-age=600" };
+  const off = { "content-type": "application/javascript; charset=utf-8", "cache-control": "no-store" };
   try {
-    if (parseUa(req.headers.get("user-agent") ?? "").isBot || !(await replayConfig()).enabled) return new Response("/* recording off */", { headers });
+    if (parseUa(req.headers.get("user-agent") ?? "").isBot || !(await replayConfig()).enabled) return new Response("/* recording off */", { headers: off });
     return new Response(await load(), { headers });
   } catch (e) {
     console.error("rec.js", e);
-    return new Response("/* recorder unavailable */", { headers });
+    return new Response("/* recorder unavailable */", { headers: off });
   }
 }

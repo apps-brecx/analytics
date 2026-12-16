@@ -1,3 +1,4 @@
+import { safeDecode } from "@/lib/clean";
 import { notFound } from "next/navigation";
 import { BackLink } from "@/components/back/BackLink";
 import { Shell } from "@/components/Shell";
@@ -14,7 +15,7 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) 
 
 export default async function ProductPage({ params, searchParams }: { params: { id: string }; searchParams: SP }) {
   const f = await getFilters(searchParams);
-  const id = decodeURIComponent(params.id);
+  const id = safeDecode(params.id);
   const sku = one(searchParams.sku).slice(0, 120), title = one(searchParams.title).slice(0, 300);
   const tab: ProductTab = PRODUCT_TABS.some(([k]) => k === one(searchParams.tab)) ? (one(searchParams.tab) as ProductTab) : "overview";
   const key: ProductKey | null = id === "sku" ? (sku ? { sku } : null) : id === "item" ? (title ? { title } : null) : /^[A-Za-z0-9_-]{1,40}$/.test(id) ? { productId: id } : null;

@@ -1,3 +1,4 @@
+import { safeDecode } from "@/lib/clean";
 import Link from "next/link";
 import { BackLink } from "@/components/back/BackLink";
 import { AddToList } from "@/components/lists/AddToList";
@@ -27,7 +28,7 @@ export default async function CustomerPage({ params, searchParams }: { params: {
   const f = await getFilters(searchParams);
   const { isOwner } = await ownerState();
   if (!isOwner) return <Shell path="/customers" sp={searchParams}><Locked what="Customers" /></Shell>;
-  const id = decodeURIComponent(params.id);
+  const id = safeDecode(params.id);
   const d = /^[A-Za-z0-9_-]{1,40}$/.test(id) ? await customerDetail(id, f.model, f.window) : null;
   if (!d) notFound();
   const { customer: c, totals: t, orders } = d;

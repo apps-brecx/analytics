@@ -73,6 +73,39 @@ export async function linkCheckoutOrders(days = 14) {
   return { linked: linked.length };
 }
 
+/**
+ * Marks the visit that placed each website order as "bought", so Website overview, the funnel and the Visitors
+ * page count every website order our tracking saw. Two cases the live write missed:
+ * 1. our checkout pixel reported the purchase inside a visit, but the visit wasn't marked (before 2026-12-16 a
+ *    second batch of the same visit could wipe it);
+ * 2. the order carries our visitor id (cart attribute) but the checkout pixel's purchase never arrived
+ *    (express / Shop Pay checkouts): the visitor's latest visit before the order, within 3 days, placed it.
+ * Each order marks at most one visit, and a visit already holding another order is left alone.
+ */
+export async function linkOrderVisits(days = 14) {
+  const since = new Date(Date.now() - days * 86_400_000);
+  const fromEvents = await prisma.$executeRaw`
+    UPDATE "WebSession" s SET "orderId" = x.oid, revenue = COALESCE(s.revenue, x.total), "maxStep" = GREATEST(s."maxStep", 10)
+      FROM (SELECT DISTINCT ON (o.id) e."sessionId", o.id oid, o."totalSales" total
+              FROM "Event" e JOIN "Order" o ON o.id = regexp_replace(e.props->>'orderId', '\D', '', 'g')
+             WHERE e.type = 'checkout_completed' AND e.ts >= ${since} AND NOT o.test
+               AND NOT EXISTS (SELECT 1 FROM "WebSession" w WHERE w."orderId" = o.id)
+             ORDER BY o.id, e.ts) x
+     WHERE s.id = x."sessionId" AND s."orderId" IS NULL`;
+  const fromVisitor = await prisma.$executeRaw`
+    UPDATE "WebSession" s SET "orderId" = x.oid, revenue = COALESCE(s.revenue, x.total), "maxStep" = GREATEST(s."maxStep", 10)
+      FROM (SELECT DISTINCT ON (v.sid) v.sid, v.oid, v.total FROM (
+              SELECT o.id oid, o."totalSales" total, o."processedAt",
+                     (SELECT w.id FROM "WebSession" w WHERE w."visitorId" = o."visitorId" AND w."startedAt" <= o."processedAt"
+                         AND w."startedAt" >= o."processedAt" - interval '3 days' AND w."orderId" IS NULL ORDER BY w."startedAt" DESC LIMIT 1) sid
+                FROM "Order" o
+               WHERE o."channelKey" = 'online_store' AND NOT o.test AND o."totalSales" > 0 AND o."visitorId" IS NOT NULL AND o."processedAt" >= ${since}
+                 AND NOT EXISTS (SELECT 1 FROM "WebSession" w WHERE w."orderId" = o.id)) v
+             WHERE v.sid IS NOT NULL ORDER BY v.sid, v."processedAt") x
+     WHERE s.id = x.sid AND s."orderId" IS NULL`;
+  return { fromEvents, fromVisitor };
+}
+
 /** Read the order from Shopify and run it through everything. */
 export async function processOrder(id: string) {
   const m = await syncOrderById(id);

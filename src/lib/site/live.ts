@@ -1,6 +1,7 @@
 // Everything the Live now page shows, in one snapshot the browser re-reads every few seconds.
 // Kept light: every query is bounded by an indexed time column, and the "typical day" figures
 // (which read weeks of history) are cached for 10 minutes.
+import { safeDecode } from "../clean";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../db";
 import { cached } from "../timed";
@@ -67,7 +68,7 @@ export function pageName(path: string, titles: Map<string, string>): string {
   return p;
 }
 /** decodeURIComponent that never throws: a shopper's link with a stray "%" would otherwise break the whole page. */
-const decode = (x: string) => { try { return decodeURIComponent(x); } catch { return x; } };
+const decode = safeDecode;
 /** Map rows, leaving out (and logging) any row that fails, so one odd visit or order can't take the page down. */
 function eachSafe<T, R>(rows: T[], what: string, f: (r: T) => R): R[] {
   const out: R[] = [];

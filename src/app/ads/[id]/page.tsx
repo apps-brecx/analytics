@@ -1,3 +1,4 @@
+import { safeDecode } from "@/lib/clean";
 import Link from "next/link";
 import { BackLink } from "@/components/back/BackLink";
 import { AddToList } from "@/components/lists/AddToList";
@@ -25,7 +26,7 @@ const statusWord = (s: string | null) => (s ? s.charAt(0).toUpperCase() + s.slic
 
 export default async function AdPage({ params, searchParams }: { params: { id: string }; searchParams: SP }) {
   const f = await getFilters(searchParams);
-  const id = decodeURIComponent(params.id);
+  const id = safeDecode(params.id);
   const [d, { isOwner }] = await Promise.all([/^[a-z]+:(campaign|adset|ad):[A-Za-z0-9_.-]{1,80}$/.test(id) ? adDetail(id, f.range, f.channels, f.model, f.window) : null, ownerState()]);
   if (!d) notFound();
   const { ent: e, totals: t } = d;
