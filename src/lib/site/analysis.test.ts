@@ -101,3 +101,31 @@ describe("checkout account", () => {
     expect(pixelLine(ev(1, "discount_tried", "/", { code: "SAVE10", ok: false }), t0)).toContain("SAVE10 was applied to the cart (typed in, from a link, or by an app) and was rejected");
   });
 });
+
+describe("checkout moves (new checkout pixel)", () => {
+  const t0 = Date.parse("2026-12-16T19:00:00Z");
+  const ev = (s: number, type: string, props: Record<string, unknown> | null = null, path = "/checkouts/cn/x/en-us") => ({ ts: new Date(t0 + s * 1000), type, path, props });
+  const events = [
+    ev(10, "checkout_started", { items: 3, value: 22.53, shipping: 0, subtotal: 22.53, codes: ["CU5T3PACK15ASRVYA"], off: 4 }),
+    ev(11, "ck_page"),
+    ev(20, "ck_field", { name: "email", act: "change", value: "pat@example.com" }),
+    ev(30, "ck_field", { name: "reductions", act: "change", value: "SAVE20" }),
+    ev(31, "ck_page"),
+    ev(32, "checkout_contact_info_submitted", { codes: ["CU5T3PACK15ASRVYA"] }),
+    ev(40, "ck_field", { name: "number", act: "change", hidden: true }),
+    ev(50, "page_view", null, "/products/choose-bundle-3-pack"),
+  ];
+  it("tells typed codes, rejection and reloads without personal details", () => {
+    const text = checkoutStory(events, t0, null)!;
+    expect(text).toContain("loaded 2 times");
+    expect(text).toContain("typed the discount code “SAVE20”");
+    expect(text).toContain("most likely rejected");
+    expect(text).toContain("discounts CU5T3PACK15ASRVYA ($4.00 off)");
+    expect(text).not.toContain("pat@example.com");
+  });
+  it("step lines hide personal values", () => {
+    expect(pixelLine(events[2], t0)).toBe("0:20 Checkout: filled in their email");
+    expect(pixelLine(events[3], t0)).toContain("typed discount code “SAVE20”");
+    expect(pixelLine(events[6], t0)).toContain("value never recorded");
+  });
+});
