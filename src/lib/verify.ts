@@ -14,6 +14,7 @@ import { klaviyoAccountName, klaviyoCampaignTotals } from "./integrations/klaviy
 import { metaAccountMonthly, metaAccountsStatus, metaAdTotals } from "./integrations/meta";
 import { ORDER_MAP_VERSION, fillOrderVisits, shopifyGql } from "./integrations/shopify";
 import { attributeOrders } from "./jobs/attribution";
+import { linkOrderVisits } from "./live/order";
 import { DIRECT, veeqoOrderLabels } from "./integrations/veeqo";
 import { storeAgg } from "./metrics";
 import { productTable } from "./products";
@@ -580,6 +581,12 @@ export async function checkTracking(): Promise<{ checks: Check[]; note: string }
   }
   const [m] = await prisma.$queryRaw<{ total: number; matched: number }[]>`SELECT COUNT(*)::int total, COUNT(*) FILTER (WHERE "visitorId" IS NOT NULL)::int matched FROM "Order"
     WHERE "channelKey" = 'online_store' AND NOT test AND (("processedAt" AT TIME ZONE 'UTC') AT TIME ZONE ${STORE_TZ})::date = ${y}::date`;
+  // Every website order our tracking tied to a visitor must show as a visit that bought (Website overview, funnel, Visitors).
+  const [b] = await prisma.$queryRaw<{ total: number; marked: number }[]>`SELECT COUNT(*)::int total,
+      COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM "WebSession" w WHERE w."orderId" = o.id AND w."maxStep" >= 10))::int marked
+    FROM "Order" o WHERE o."channelKey" = 'online_store' AND NOT o.test AND o."totalSales" > 0 AND o."visitorId" IS NOT NULL
+     AND o."processedAt" >= now() - interval '7 days' AND o."processedAt" < now() - interval '15 minutes'`;
+  if (b?.total) out.push({ area, label: `Website orders with a tracked visitor that show as a visit that bought (${b.marked} of ${b.total}); must be at least 97%`, period: "last 7 days", unit: "pct", ours: b.marked / b.total, theirs: 0.97, ok: b.marked / b.total >= 0.97 });
   if (m?.total) out.push({ area, label: `Website orders matched to a tracked visit (${m.matched} of ${m.total}); must be at least 90%`, period: y, unit: "pct", ours: m.matched / m.total, theirs: 0.9, ok: m.matched / m.total >= 0.9 });
   return { checks: out, note: notes.join(". ") };
 }
@@ -742,6 +749,11 @@ export async function repairFrom(failed: Check[]): Promise<string[]> {
   if (at("Shopify: details").some((c) => c.label.startsWith("Website orders older than"))) await tryIt("Visit records", async () => {
     const n = await fillOrderVisits({ days: 3, budgetMs: 2 * 60_000, countsBudgetMs: 0, onFilled: (ids) => attributeOrders(ids) });
     return n ? `Shopify's visit record filled in on ${n} website order${n === 1 ? "" : "s"}` : null;
+  });
+  if (at("Website tracking").some((c) => c.label.includes("visit that bought"))) await tryIt("Visits that bought", async () => {
+    const r = await linkOrderVisits(30);
+    const n = r.fromEvents + r.fromVisitor;
+    return n ? `${n} visit${n === 1 ? "" : "s"} that placed a website order marked as bought` : null;
   });
   if (at("Our pages agree").some((c) => c.label.startsWith("Who gets credit"))) await tryIt("Credit", async () => {
     const n = await creditMissingOrders();
