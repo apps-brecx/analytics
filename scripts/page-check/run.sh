@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# The whole page check on a local test database (DATABASE_URL): demo data, awkward data, build, start, open every page.
+set -euo pipefail
+case "${DATABASE_URL:-}" in *render.com*|*onrender*|*amazonaws*|"") echo "Set DATABASE_URL to a local test database."; exit 1;; esac
+npx tsx scripts/seed-demo.ts
+npx tsx scripts/page-check/hostile.ts
+npm run build
+PORT=${PORT:-3999} LIVE_SYNC=off npx next start -p "${PORT:-3999}" > page-check-server.log 2>&1 &
+SERVER=$!
+trap 'kill $SERVER 2>/dev/null || true' EXIT
+for i in $(seq 1 60); do curl -sf "http://localhost:${PORT:-3999}/api/health" >/dev/null 2>&1 && break || sleep 1; done
+npx tsx scripts/page-check/hostile.ts  # again, so Live now (last 30 minutes) has fresh awkward visits
+BASE="http://localhost:${PORT:-3999}" npx tsx scripts/page-check/crawl.ts

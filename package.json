@@ -10,7 +10,8 @@
     "job": "tsx scripts/run.ts",
     "migrate": "prisma migrate deploy",
     "seed:demo": "tsx scripts/seed-demo.ts",
-    "test": "vitest run"
+    "test": "vitest run",
+    "check:pages": "bash scripts/page-check/run.sh"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.18.0",
