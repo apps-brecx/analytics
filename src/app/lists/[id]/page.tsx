@@ -6,6 +6,8 @@ import { Locked } from "@/components/search/Bits";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { SubmitButton } from "@/components/SubmitButton";
 import { ListMenu } from "@/components/lists/ListMenu";
+import { AnalyzeTogether, GROUP_MAX } from "@/components/site/AnalyzeTogether";
+import { lastGroupForList } from "@/lib/site/group-analysis";
 import { deleteList, removeFromList, renameList, setListShared } from "@/app/actions/lists";
 import { ownerState } from "@/lib/connect/owner";
 import { getFilters, qs } from "@/lib/filters";
@@ -47,7 +49,7 @@ export default async function ListPage({ params, searchParams }: { params: { id:
   if (!list) notFound();
   const ids = list.items.map((i) => i.refId);
   const added = new Map(list.items.map((i) => [i.refId, i.addedAt]));
-  const [table, cmp] = await Promise.all([listTable(list.kind, ids), listCompare(list.kind, ids, f.range)]);
+  const [table, cmp, lastGroup] = await Promise.all([listTable(list.kind, ids), listCompare(list.kind, ids, f.range), list.kind === "session" ? lastGroupForList(list.id).catch(() => null) : Promise.resolve(null)]);
   const k = KIND[list.kind];
   const gone = ids.length - table.rows.length;
   const keep = qs(f, {});
@@ -68,6 +70,8 @@ export default async function ListPage({ params, searchParams }: { params: { id:
               <SubmitButton className="btn">{list.shared ? "Stop sharing" : "Share with the team"}</SubmitButton>
             </form>
           )}
+          {list.kind === "session" && lastGroup && <Link className="muted text-xs hover:underline" href={`/site/analyses/${lastGroup.id}`}>Last breakdown ({dayFmt.format(lastGroup.createdAt)})</Link>}
+          {list.kind === "session" && ids.length >= 2 && <AnalyzeTogether ids={ids.slice(0, GROUP_MAX)} listId={list.id} />}
           <a className="btn" href={`/api/lists/${list.id}/csv`} download>Download</a>
           {list.mine && <ListMenu id={list.id} name={list.name} many={k.many} rename={renameList} remove={deleteList} />}
         </div>

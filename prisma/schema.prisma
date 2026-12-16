@@ -821,3 +821,24 @@ model ShopifyCheckout {
   @@index([customerId])
   @@index([createdAt])
 }
+
+// One breakdown across several recorded visits at once (picked on Recordings or a saved list), made by Claude
+// when someone presses "Analyze together". The visits keep their own breakdowns in SessionAnalysis.
+model VisitGroupAnalysis {
+  id           String   @id @default(cuid())
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  status       String   // running | done | failed
+  sessionIds   String[]
+  listId       String?
+  requestedBy  String?
+  model        String?
+  report       Json?
+  inputTokens  Int?
+  outputTokens Int?
+  costUsd      Decimal? @db.Decimal(8, 4)
+  error        String?
+
+  @@index([createdAt])
+  @@index([listId])
+}
