@@ -11,6 +11,8 @@ import { UserMenu } from "./shell/UserMenu";
 import { RememberDates } from "./shell/RememberDates";
 import { BackTrail } from "./back/BackTrail";
 import { currentUser, signinRequired } from "@/lib/users";
+import { viewerId } from "@/lib/viewer";
+import { myMenu, sideMenuKey, visible } from "@/lib/side-menu";
 import { redirect } from "next/navigation";
 import { GlobalSearch } from "./search/GlobalSearch";
 import { SelectionBar } from "./lists/SelectionBar";
@@ -60,19 +62,24 @@ export async function Shell({ path, sp, children }: { path: string; sp: SP; chil
   const [me, required] = await Promise.all([currentUser(), signinRequired()]);
   if (required && !me) redirect(`/signin?next=${encodeURIComponent(path)}`);
   const f = await getFilters(sp);
-  const [sets, demo, last, reread] = await Promise.all([
+  const viewer = await viewerId();
+  const [sets, demo, last, reread, savedMenu] = await Promise.all([
     prisma.channelSet.findMany({ orderBy: { name: "asc" } }),
     prisma.setting.findUnique({ where: { key: "demo_data" } }),
     freshness(),
     rereadState(),
+    viewer ? prisma.setting.findUnique({ where: { key: sideMenuKey(viewer) } }) : Promise.resolve(null),
   ]);
+  // This person's own menu (order, hidden pages, names), else the standard one. Search and back buttons keep the standard names.
+  const mine = myMenu(NAV_MAIN, NAV_SETUP, savedMenu?.value);
+  const [main, setup] = [visible(mine.main), visible(mine.setup)];
   const newest = last.reduce<Date | null>((m, x) => (x.at && (!m || x.at > m) ? x.at : m), null);
   const synced = <SyncStatus items={last.map((x) => ({ key: x.key, label: x.label, state: x.state, age: x.at ? ago(x.at) : "nothing yet", note: x.note }))} newest={newest ? ago(newest) : "–"} />;
   const on = activeHref(path);
   const menu = readSideMenu(cookies().get(SB_COOKIE)?.value);
   return (
     <div className="flex min-h-screen">
-      <SideMenu main={NAV_MAIN} setup={NAV_SETUP} on={on} initial={menu} />
+      <SideMenu main={main} setup={setup} on={on} initial={menu} mine={mine} />
       <div className="min-w-0 flex-1">
         {demo?.value === true && <div className="border-b border-[color-mix(in_srgb,var(--st-warn)_45%,var(--border))] bg-[color-mix(in_srgb,var(--st-warn)_10%,var(--surface-1))] px-6 py-1.5 text-xs">Sample data: these numbers are made up so the pages can be checked. They are replaced when the real Shopify sync runs.</div>}
         {reread && <div className="border-b border-[color-mix(in_srgb,var(--st-warn)_45%,var(--border))] bg-[color-mix(in_srgb,var(--st-warn)_10%,var(--surface-1))] px-6 py-1.5 text-xs" role="status">
@@ -87,8 +94,8 @@ export async function Shell({ path, sp, children }: { path: string; sp: SP; chil
         <RememberDates userId={me?.id ?? null} />
         <BackTrail labels={PAGE_LABELS} />
         {AUTO_REFRESH.has(path) && <AutoRefresh seconds={60} />}
-        <main className="space-y-4 px-4 py-4 sm:px-6"><PhoneSubs main={NAV_MAIN} setup={NAV_SETUP} on={on} />{children}</main>
-        <PhoneNav main={NAV_MAIN} setup={NAV_SETUP} on={on} />
+        <main className="space-y-4 px-4 py-4 sm:px-6"><PhoneSubs main={main} setup={setup} on={on} />{children}</main>
+        <PhoneNav main={main} setup={setup} on={on} />
         <SelectionBar />
       </div>
     </div>
