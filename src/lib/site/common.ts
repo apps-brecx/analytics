@@ -27,14 +27,7 @@ export const PAGE_TYPE = Prisma.sql`CASE
 export const n = (v: unknown) => (v == null ? 0 : Number(v));
 export const rate = (a: number, b: number) => (b ? a / b : 0);
 
-/** A short, stable, human-friendly name for an anonymous visitor id. */
-const ADJ = ["Amber", "Brisk", "Calm", "Clever", "Cosy", "Dapper", "Eager", "Gentle", "Golden", "Happy", "Jolly", "Keen", "Lively", "Lucky", "Mellow", "Merry", "Nimble", "Plucky", "Quiet", "Rosy", "Sunny", "Swift", "Tidy", "Witty"];
-const NOUN = ["Badger", "Bison", "Crane", "Dolphin", "Falcon", "Finch", "Fox", "Gecko", "Heron", "Ibis", "Koala", "Lark", "Lynx", "Magpie", "Marten", "Otter", "Owl", "Panda", "Puffin", "Robin", "Seal", "Swan", "Tern", "Wren"];
-export function visitorName(id: string): string {
-  let h = 0;
-  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
-  return `${ADJ[h % ADJ.length]} ${NOUN[(h >>> 8) % NOUN.length]} ${id.slice(-3).toUpperCase()}`;
-}
+export { visitorName } from "./names";
 export function flag(country: string | null | undefined): string {
   if (!country || !/^[A-Z]{2}$/.test(country) || country === "XX" || country === "T1") return "🌐";
   return String.fromCodePoint(...[...country].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65));

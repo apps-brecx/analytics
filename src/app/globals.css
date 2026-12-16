@@ -674,6 +674,17 @@ html.pn-open .ask-launch { display: none; }
 .lv-trail { display: flex; flex-direction: column; font-size: 12.5px; border-left: 2px solid var(--border); margin-left: 4px; }
 .lv-trail > li { display: flex; gap: 8px; padding: 3px 0 3px 10px; }
 
+/* Visitors page list (components/site/VisitorsBoard.tsx), same look as Live now's people list */
+.vb-row { display: grid; grid-template-columns: 22px minmax(150px, 1.3fr) minmax(140px, 1.3fr) minmax(110px, .9fr) minmax(140px, 1fr) 128px; gap: 12px; align-items: center; width: 100%; padding: 8px 14px; text-align: left; border-bottom: 1px solid var(--grid); }
+@media (max-width: 900px) {
+  .vb-row.lv-head { display: none; }
+  .vb-row { grid-template-columns: 22px minmax(0, 1fr) auto; gap: 4px 10px; }
+  .vb-row > :nth-child(3) { grid-column: 2 / -1; order: 4; }
+  .vb-row > :nth-child(4) { grid-column: 2 / 3; order: 5; }
+  .vb-row > :nth-child(5) { order: 3; justify-self: end; }
+  .vb-row > :nth-child(6) { order: 6; }
+}
+
 /* Search box at the top of a list page (Customers, Products) */
 .psrch { position: relative; display: flex; align-items: center; width: 100%; max-width: 360px; }
 .psrch-ico { position: absolute; left: 9px; color: var(--text-secondary); pointer-events: none; }
