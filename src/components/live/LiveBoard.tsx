@@ -341,7 +341,7 @@ function hourLabel(hr: number) {
 function OrdersPanel({ data, onVisit, now }: { data: LiveData; onVisit: (sessionId: string) => void; now: number }) {
   const [webOnly, setWebOnly] = useState(false);
   const list = data.orders.filter((o) => !webOnly || o.web).slice(0, 8);
-  const other = data.orders.filter((o) => !o.web).length;
+  const total = Math.round(data.pace.orders.soFar);
   return (
     <section id="lv-orders" className="card flush min-w-0">
       <div className="panel-head">
@@ -372,7 +372,7 @@ function OrdersPanel({ data, onVisit, now }: { data: LiveData; onVisit: (session
         {!list.length && <li className="muted px-4 py-6 text-center text-sm">No orders yet today.</li>}
       </ul>
       <div className="flex justify-between border-t border-[var(--grid)] px-3.5 py-2 text-xs">
-        <span className="muted">{data.orders.length >= 40 ? "40+ " : `${data.orders.length} `}today{other && !webOnly ? ` · ${other} from other sales channels` : ""}</span>
+        <span className="muted">{total} today · {data.channelCount} sales channel{data.channelCount === 1 ? "" : "s"} picked at the top</span>
         <Link className="lv-link" href="/?range=today">Today&apos;s summary →</Link>
       </div>
     </section>
