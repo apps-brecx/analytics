@@ -13,8 +13,10 @@ import { SERIES_COLORS } from "./HomeChart";
  * lines come first; the rest sit under "More lines" so the list stays short. A ticked box takes its line's colour,
  * and the "i" after each name explains the line (wording from lib/glossary.ts).
  */
-export function ChartLines({ selected, byKey, onChange, onReset, canReset }: {
+export function ChartLines({ selected, byKey, onChange, onReset, canReset, dayOnly }: {
   selected: string[]; byKey: Map<string, CardDef>; onChange: (keys: string[]) => void; onReset: () => void; canReset: boolean;
+  /** On a one-day (by hour) chart: lines that only exist per day. They can still be ticked; the row says they show from 2 days. */
+  dayOnly?: string[];
 }) {
   const btn = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -44,7 +46,10 @@ export function ChartLines({ selected, byKey, onChange, onReset, canReset }: {
           <span className="cl-box" style={on ? { background: SERIES_COLORS[i % SERIES_COLORS.length], borderColor: SERIES_COLORS[i % SERIES_COLORS.length] } : undefined} aria-hidden>
             {on && <svg width="10" height="10" viewBox="0 0 14 14"><path d="M2.5 7.5l3 3 6-7" fill="none" stroke="white" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>}
           </span>
-          <span className="ui-option-label">{d.label}</span>
+          <span className="min-w-0">
+            <span className="ui-option-label">{d.label}</span>
+            {dayOnly?.includes(k) && <span className="ui-option-hint">By day only: shows when 2+ days are picked</span>}
+          </span>
         </button>
         {isTerm(k) ? <InfoTip term={k} /> : <InfoTip text={d.formula} label={d.label} />}
       </div>

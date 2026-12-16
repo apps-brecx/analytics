@@ -65,10 +65,12 @@ export async function storeAgg(r: Range, channels: string[]): Promise<StoreAgg> 
   return o;
 }
 
-export async function dailyStore(r: Range, channels: string[]) {
+/** Store figures per day, or with `by` "hour" per hour of the day in store time (day keys "00" to "23"; meant for a one-day range). */
+export async function dailyStore(r: Range, channels: string[], by: "day" | "hour" = "day") {
   const b = utcBounds(r);
   const ch = channels.length ? Prisma.sql`AND o."channelKey" IN (${Prisma.join(channels)})` : Prisma.sql`AND false`;
-  const day = (col: Prisma.Sql) => Prisma.sql`to_char((${col} AT TIME ZONE 'UTC') AT TIME ZONE ${STORE_TZ}, 'YYYY-MM-DD')`;
+  const pattern = by === "hour" ? "HH24" : "YYYY-MM-DD";
+  const day = (col: Prisma.Sql) => Prisma.sql`to_char((${col} AT TIME ZONE 'UTC') AT TIME ZONE ${STORE_TZ}, ${pattern})`;
   const [sales, costs] = await Promise.all([
     prisma.$queryRaw<{ day: string; orders: number; net: unknown; total: unknown; shipch: unknown; gross: unknown; disc: unknown; ret: unknown; units: number; newrev: unknown; retrev: unknown }[]>`
       SELECT ${day(Prisma.sql`e."happenedAt"`)} AS day, COUNT(*) FILTER (WHERE e.counted)::int orders,
@@ -89,7 +91,7 @@ export async function dailyStore(r: Range, channels: string[]) {
        GROUP BY 1`,
   ]);
   const s = new Map(sales.map((x) => [x.day, x])), c = new Map(costs.map((x) => [x.day, x]));
-  return eachDay(r.from, r.to).map((d) => {
+  return (by === "hour" ? HOURS : eachDay(r.from, r.to)).map((d) => {
     const x = s.get(d), y = c.get(d);
     return {
       day: d, orders: x?.orders ?? 0, netSales: n(x?.net), totalSales: n(x?.total), shippingCharged: n(x?.shipch),
@@ -98,6 +100,9 @@ export async function dailyStore(r: Range, channels: string[]) {
     };
   });
 }
+
+/** Hour keys of a day, as dailyStore(…, "hour") returns them. */
+export const HOURS = Array.from({ length: 24 }, (_, h) => String(h).padStart(2, "0"));
 
 // ------------------------------------------------------------------ ads
 
