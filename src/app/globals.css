@@ -764,3 +764,11 @@ html.pn-open .ask-launch { display: none; }
 .me-reset { margin-left: auto; color: var(--sb-muted); }
 .me-reset:hover { color: var(--sb-active-text); text-decoration: underline; }
 .me-foot button:disabled { opacity: .6; }
+
+/* Orders page breakdown tables (rows reuse .lv-bar from Live now / Visitors) */
+.ord-bd-head { display: flex; gap: 10px; padding: 6px 14px 2px; font-size: 11px; color: var(--text-secondary); }
+.ord-bd-n, .ord-bd-p, .ord-bd-s { text-align: right; font-variant-numeric: tabular-nums; flex: none; }
+.ord-bd-n { width: 3.25rem; }
+.ord-bd-p { width: 2.75rem; }
+.ord-bd-s { width: 5.5rem; }
+.lv-bar.ord-bd.muted { color: var(--text-secondary); }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ALL_MODELS, OVERLAPPING_MODELS, creditsFor, houseFactors, markovWeights, type Touch } from "./attribution";
+import { ALL_MODELS, OVERLAPPING_MODELS, SKIP_DIRECT_MODELS, creditsFor, houseFactors, markovWeights, type Touch } from "./attribution";
 
 const D = 86_400_000;
 const now = Date.UTC(2026, 11, 9);
@@ -21,7 +21,8 @@ describe("rule models", () => {
     const cs = creditsFor("linear_paid", touches, now, 30);
     expect(cs.map((c) => [c.channel, c.weight]).sort()).toEqual([["google_paid", 0.5], ["meta_paid", 0.5]]);
     const organic: Touch[] = [{ ts: now - 3 * D, channel: "email" }, { ts: now - D, channel: "direct" }];
-    expect(creditsFor("linear_paid", organic, now, 30).map((c) => [c.channel, c.weight]).sort()).toEqual([["direct", 0.5], ["email", 0.5]]);
+    // A direct return after the email takes nothing from it.
+    expect(creditsFor("linear_paid", organic, now, 30).map((c) => [c.channel, c.weight]).sort()).toEqual([["email", 1]]);
   });
   it("triple gives each clicked channel the whole order on its last touch, leaving out direct", () => {
     const t: Touch[] = [
@@ -49,7 +50,21 @@ describe("rule models", () => {
     const cs = creditsFor("position", touches, now, 30);
     expect(cs.find((c) => c.channel === "meta_paid")!.weight).toBeCloseTo(0.4);
     expect(cs.find((c) => c.channel === "google_paid")!.weight).toBeCloseTo(0.4);
-    expect(cs.find((c) => c.channel === "email")!.weight).toBeCloseTo(0.1);
+    expect(cs.find((c) => c.channel === "email")!.weight).toBeCloseTo(0.2);
+    expect(cs.find((c) => c.channel === "direct")).toBeUndefined();
+  });
+  it("direct gets credit in shared models only when the whole journey was direct", () => {
+    const onlyDirect: Touch[] = [{ ts: now - 3 * D, channel: "direct" }, { ts: now - D, channel: "direct" }];
+    for (const m of SKIP_DIRECT_MODELS) {
+      expect(creditsFor(m, touches, now, 30).some((c) => c.channel === "direct")).toBe(false);
+      expect(creditsFor(m, onlyDirect, now, 30).map((c) => c.channel)).toEqual(["direct"]);
+    }
+    // Literal models keep the direct visit.
+    expect(creditsFor("last_click", touches, now, 30)[0].channel).toBe("google_paid");
+    expect(creditsFor("last_click", [...touches, { ts: now - 1000, channel: "direct" }], now, 30)[0].channel).toBe("direct");
+  });
+  it("an order with no click at all goes to the channel given (Shop app orders)", () => {
+    expect(creditsFor("house", [], now, 30, undefined, "shop_app")).toEqual([{ channel: "shop_app", weight: 1 }]);
   });
   it("no touches goes to direct", () => {
     expect(creditsFor("linear", [], now, 30)).toEqual([{ channel: "direct", weight: 1 }]);

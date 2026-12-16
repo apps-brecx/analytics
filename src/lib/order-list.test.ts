@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NO_FILTER, SALE, boughtWith, filterOrders, inFocus, productKey, promoOptions, totals, type OrderLine, type OrderRow } from "./order-list";
+import { NO_FILTER, SALE, boughtWith, breakdown, timeBand, filterOrders, inFocus, productKey, promoOptions, totals, type OrderLine, type OrderRow } from "./order-list";
 
 const line = (title: string, qty: number, price: number, paid: number, promos: string[] = [], compareAt: number | null = null): OrderLine =>
   ({ key: `${title}-${qty}-${paid}`, productId: title.length.toString(), title, variant: null, qty, price, paid, compareAt, promos });
@@ -46,4 +46,35 @@ describe("orders page sums", () => {
     const p = promoOptions([...rows, order("5", [line("X", 1, 10, 7, ["SAVE30"])])], new Set(["SAVE30"]));
     expect(p.map((x) => x.name)).toEqual([SALE, "$7.99 Unlocked", "Custom Pack Free Shipping", "SAVE30"]);
   });
+
+  it("breakdowns add up to the matching orders and keep every row when their own row is picked", () => {
+    const src = breakdown(rows, NO_FILTER, "source");
+    expect(src.base).toBe(3);
+    expect(src.rows.map((r) => [r.key, r.orders, r.sales])).toEqual([["email", 2, 35.94], ["meta_paid", 1, 4.99]]);
+    // Picking Meta still lists Email in the source table, but the other tables follow the pick.
+    const f = { ...NO_FILTER, sources: ["meta_paid"] };
+    expect(breakdown(rows, f, "source").rows.length).toBe(2);
+    const nth = breakdown(rows, f, "nth");
+    expect(nth.base).toBe(1);
+    expect(nth.rows.find((r) => r.key === "3")?.orders).toBe(1);
+    const items = breakdown(rows, NO_FILTER, "items");
+    expect(items.rows.reduce((a, r) => a + r.orders, 0)).toBe(3);
+    expect(items.rows.find((r) => r.key === "3")?.orders).toBe(2);
+    expect(filterOrders(rows, { ...NO_FILTER, items: "3" }).map((o) => o.id)).toEqual(["1", "3"]);
+    const val = breakdown(rows, NO_FILTER, "value");
+    expect(val.rows.find((r) => r.key === "lt25")?.orders).toBe(3);
+  });
+
+  it("product breakdown counts an order once per product and its own line sales", () => {
+    const p = breakdown(rows, NO_FILTER, "product");
+    expect(p.rows.map((r) => [r.key, r.orders, r.units, r.sales])).toEqual([
+      ["cookie butter coffee syrup", 2, 3, 23.97], ["holiday gingerbread syrup", 2, 3, 14.97], ["syrup pump", 1, 1, 1.99],
+    ]);
+  });
+
+  it("time of day uses store time", () => {
+    expect(timeBand("2026-12-16T17:00:00Z")).toBe("12"); // noon ET
+    expect(timeBand("2026-12-17T04:30:00Z")).toBe("21"); // 11:30pm ET
+  });
 });
+
