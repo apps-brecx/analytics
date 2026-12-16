@@ -2,10 +2,10 @@
 import { useEffect, useRef, useState } from "react";
 import "rrweb-player/dist/style.css";
 
-export type TimelineItem = { t: number; kind: "page" | "click" | "cart" | "checkout" | "buy" | "rage" | "dead" | "error" | "search" | "other"; label: string; sub?: string };
+export type TimelineItem = { t: number; kind: "page" | "click" | "cart" | "checkout" | "buy" | "rage" | "dead" | "error" | "search" | "note" | "other"; label: string; sub?: string };
 const DOT: Record<TimelineItem["kind"], string> = {
   page: "var(--series-1)", click: "var(--text-secondary)", cart: "var(--series-4)", checkout: "var(--series-3)", buy: "var(--st-good)",
-  rage: "var(--st-critical)", dead: "var(--st-warn)", error: "var(--series-5)", search: "var(--series-7)", other: "var(--border)",
+  rage: "var(--st-critical)", dead: "var(--st-warn)", error: "var(--series-5)", search: "var(--series-7)", note: "var(--accent)", other: "var(--border)",
 };
 type PlayerLike = { goto: (ms: number, play?: boolean) => void; addEventListener: (ev: string, fn: (p: unknown) => void) => void; $destroy?: () => void; getReplayer?: () => { pause: () => void }; getMetaData?: () => { totalTime: number } };
 const CONTROLS = 80; // rrweb-player's control bar under the video
@@ -46,7 +46,31 @@ export function ReplayPlayer({ sessionId, items, sessionStart, why }: { sessionI
         const p = new Player({ target: box.current, props: { events: events as never, width, height, autoPlay: true, skipInactive: true, speedOption: [1, 2, 4, 8], mouseTail: false, inactiveColor: "#d9d9d9" } }) as unknown as PlayerLike;
         player.current = p;
         setBoxH(height + CONTROLS);
-        p.addEventListener("ui-update-current-time", (e) => setNow(Number((e as { payload: number }).payload) || 0));
+        const first = events[0].timestamp;
+        p.addEventListener("ui-update-current-time", (e) => {
+          const at = Number((e as { payload: number }).payload) || 0;
+          setNow(at);
+          // The moment on screen, for "add a note at this moment".
+          (window as unknown as { __saReplayAt?: number }).__saReplayAt = first + at;
+        });
+        // Back 10 seconds and forward 15 seconds, on either side of the play button.
+        const skip = (ms: number) => {
+          const total = p.getMetaData?.().totalTime ?? 0;
+          const cur = (p.getReplayer?.() as unknown as { getCurrentTime?: () => number })?.getCurrentTime?.() ?? 0;
+          p.goto(Math.max(0, Math.min(total, cur + ms)));
+        };
+        const btns = box.current.querySelector<HTMLElement>(".rr-controller__btns");
+        if (btns && btns.firstElementChild) {
+          const mk = (label: string, title: string, ms: number) => {
+            const b = document.createElement("button");
+            b.type = "button"; b.className = "sa-skip"; b.textContent = label; b.title = title; b.setAttribute("aria-label", title);
+            b.addEventListener("click", () => skip(ms));
+            return b;
+          };
+          const play = btns.firstElementChild;
+          btns.insertBefore(mk("−10s", "Back 10 seconds", -10_000), play);
+          play.after(mk("+15s", "Forward 15 seconds", 15_000));
+        }
         let playing = true;
         p.addEventListener("ui-update-player-state", (e) => { playing = (e as { payload: string }).payload === "playing"; });
         // Drag along the timeline bar to move through the video (the player itself only jumps on a click).
