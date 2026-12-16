@@ -33,9 +33,15 @@
   function url(gz, n, ts) {
     return EP + "?s=" + sa.sid() + "&v=" + sa.vid + "&p=" + page + "&n=" + n + "&gz=" + gz + "&w=" + innerWidth + "&h=" + innerHeight + "&t=" + ts + "&path=" + encodeURIComponent(location.pathname.slice(0, 300));
   }
-  function post(u, body, size) {
-    sent += size;
-    try { fetch(u, { method: "POST", body: body, mode: "no-cors", credentials: "omit", keepalive: size < BEACON_MAX }).catch(function () {}); } catch (e) {}
+  function post(u, body, size, again) {
+    if (!again) sent += size;
+    try {
+      fetch(u, { method: "POST", body: body, mode: "no-cors", credentials: "omit", keepalive: size < BEACON_MAX }).catch(function () {
+        // first address blocked or down: switch to the second one for the rest of the page
+        if (again || !sa.recUrl2 || u.indexOf(EP) !== 0 || EP === sa.recUrl2) return;
+        var rest = u.slice(EP.length); EP = sa.recUrl2; post(EP + rest, body, size, true);
+      });
+    } catch (e) {}
   }
   function send(closing) {
     if (!buf.length) return;
@@ -85,10 +91,10 @@
         recordAfter: "DOMContentLoaded",
         sampling: { mousemove: touch ? false : 120, scroll: 150, media: 800, input: "last" },
       });
-    } catch (e) { done = true; }
+    } catch (e) { done = true; sa.recording = false; sa.recStage = "error"; }
   }
-  // copy the page when the browser has nothing else to do
-  if (window.requestIdleCallback) requestIdleCallback(begin, { timeout: 3000 }); else setTimeout(begin, 0);
+  // copy the page when the browser has nothing else to do (p.js already waited for a quiet moment)
+  if (window.requestIdleCallback) requestIdleCallback(begin, { timeout: 1000 }); else setTimeout(begin, 0);
 
   var timer = setInterval(function () {
     if (done) { clearInterval(timer); return; }
