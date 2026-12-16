@@ -800,3 +800,24 @@ model SessionAnalysis {
 
   @@index([createdAt])
 }
+
+/// Shopify's abandoned checkouts (contact details given, not bought, or bought later). sessionId = our visit
+/// (cart attribute _sa_sid, else the visit whose checkout events carry the same checkout token).
+model ShopifyCheckout {
+  id            String    @id // Shopify numeric id
+  token         String?
+  sessionId     String?
+  visitorId     String?
+  customerId    String?
+  createdAt     DateTime
+  updatedAt     DateTime
+  completedAt   DateTime?
+  discountCodes String[]  @default([])
+  total         Decimal?  @db.Decimal(12, 2)
+  items         Int?
+
+  @@index([sessionId])
+  @@index([token])
+  @@index([customerId])
+  @@index([createdAt])
+}
