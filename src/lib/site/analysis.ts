@@ -83,10 +83,24 @@ type Ev = { ts: Date; type: string; path: string | null; props: unknown };
 const AUTO_CODE = /^CU5T3PACK/i;
 const checkoutMoney = (p: Record<string, unknown>) => {
   const parts = [typeof p.items === "number" ? `${p.items} items` : "", typeof p.subtotal === "number" ? `subtotal ${money(p.subtotal)}` : "", typeof p.shipping === "number" ? (p.shipping === 0 ? "shipping free" : `shipping ${money(p.shipping)}`) : "", typeof p.value === "number" ? `total ${money(p.value)} before tax` : ""].filter(Boolean);
+  const codes = ckCodes(p);
+  if (codes.length) parts.push(`discounts ${codes.join(", ")}${typeof p.off === "number" && p.off > 0 ? ` (${money(p.off)} off)` : ""}`);
   return parts.length ? ` (${parts.join(", ")})` : "";
 };
 const CO_STEPS: [string, string][] = [["checkout_contact_info_submitted", "entered their email or phone"], ["checkout_address_info_submitted", "entered their address"], ["checkout_shipping_info_submitted", "chose shipping"], ["payment_info_submitted", "entered payment"], ["checkout_completed", "paid"]];
-const isCheckout = (t: string) => t.startsWith("checkout_") || t === "payment_info_submitted";
+const isCheckout = (t: string) => t.startsWith("checkout_") || t.startsWith("ck_") || t === "payment_info_submitted";
+
+// Checkout field names in words (same words as the visit page). Personal details (email, name, address,
+// phone) are never sent to Claude, only which field was filled; card and password fields arrive hidden.
+const CK_FIELDS: [RegExp, string][] = [
+  [/reduction|discount|gift.?card|coupon/i, "discount code"], [/email/i, "email"], [/phone/i, "phone"], [/first.?name/i, "first name"], [/last.?name/i, "last name"],
+  [/address1|street/i, "address"], [/address2|apartment/i, "apartment"], [/city/i, "city"], [/zone|province|state/i, "state"], [/zip|postal/i, "ZIP code"],
+  [/country/i, "country"], [/company/i, "company"], [/shipping.?(rate|method|line)|delivery/i, "shipping option"], [/marketing|newsletter|accepts/i, "email offers box"],
+  [/save.?(info|my)|remember/i, "save my info box"], [/billing/i, "billing address"], [/tip/i, "tip"],
+];
+const SHOW_VALUE = new Set(["discount code", "country", "state", "shipping option", "email offers box", "save my info box", "tip"]);
+const ckField = (p: Record<string, unknown>) => { const k = `${s_(p.id)} ${s_(p.name)}`; for (const [re, name] of CK_FIELDS) if (re.test(k)) return name; return "a field"; };
+const ckCodes = (p: Record<string, unknown>) => (Array.isArray(p.codes) ? (p.codes as unknown[]).map(String).filter(Boolean) : []);
 
 /** A plain account of the checkout part of the visit, which the video can't show. */
 export function checkoutStory(events: Ev[], start: number, shop: { codes: string[]; total: number | null } | null): string | null {
@@ -96,7 +110,8 @@ export function checkoutStory(events: Ev[], start: number, shop: { codes: string
   const first = co.find((e) => e.type === "checkout_started") ?? co[0];
   const last = co[co.length - 1];
   const done = new Set(co.map((e) => e.type));
-  const loads = co.filter((e) => e.type === "checkout_started").length;
+  const pageLoads = co.filter((e) => e.type === "ck_page").length;
+  const loads = pageLoads || co.filter((e) => e.type === "checkout_started").length;
   const lines = [`Opened checkout at ${at(first)}${checkoutMoney((first.props ?? {}) as Record<string, unknown>)}.`];
   const did = CO_STEPS.filter(([k]) => done.has(k)).map(([, l]) => l);
   const not = CO_STEPS.filter(([k]) => !done.has(k)).map(([, l]) => l);
@@ -107,6 +122,15 @@ export function checkoutStory(events: Ev[], start: number, shop: { codes: string
   if (signIn) lines.push(signIn.ts > last.ts
     ? `They became signed in to their customer account at ${at(signIn)}, right as they left checkout, so they most likely signed in from the checkout page and ended up back on the store.`
     : `They signed in to their customer account at ${at(signIn)}, while they were in checkout.`);
+  const typed = co.filter((e) => e.type === "ck_field" && s_((e.props as Record<string, unknown>)?.act) === "change" && ckField((e.props ?? {}) as Record<string, unknown>) === "discount code" && s_((e.props as Record<string, unknown>)?.value));
+  for (const t of typed) {
+    const code = s_((t.props as Record<string, unknown>).value).trim();
+    const later = co.filter((e) => e.ts > t.ts && ckCodes((e.props ?? {}) as Record<string, unknown>).length);
+    const stuck = later.some((e) => ckCodes((e.props ?? {}) as Record<string, unknown>).some((c) => c.toLowerCase() === code.toLowerCase()));
+    lines.push(`At ${at(t)} they typed the discount code “${maskText(code).slice(0, 40)}” at checkout${stuck ? " and it was applied." : later.length ? ", but it never showed up among the checkout's discounts afterwards, so it was most likely rejected." : "; we can't tell whether it was accepted."}`);
+  }
+  const errs = co.filter((e) => e.type === "ck_error");
+  if (errs.length) lines.push(`An app inside checkout broke ${errs.length} time${errs.length === 1 ? "" : "s"} (first at ${at(errs[0])}).`);
   if (shop?.codes.length) lines.push(`Discount codes on the checkout, from Shopify: ${shop.codes.map((c) => (AUTO_CODE.test(c) ? `${c} (added automatically by the 3-pack builder)` : c)).join(", ")}.`);
   else if (shop) lines.push("Shopify shows no discount code on the checkout.");
   if (shop?.total != null) lines.push(`Shopify's checkout total: ${money(shop.total)}.`);
@@ -142,6 +166,24 @@ export function pixelLine(e: Ev, start: number): string | null {
       ? `${at} The 3-pack builder applied its own pack discount code automatically (${s_(p.code)}); the shopper did not type it`
       : `${at} Discount code ${s_(p.code)} was applied to the cart (typed in, from a link, or by an app)${p.ok === false ? " and was rejected" : ""}`;
     case "checkout_started": return `${at} Opened checkout${checkoutMoney(p)}`;
+    case "ck_page": return `${at} Checkout page loaded`;
+    case "ck_click": {
+      const what = maskText(s_(p.value) || s_(p.name) || s_(p.id) || (s_(p.href) ? "a link" : s_(p.tag) || "something")).slice(0, 60);
+      return `${at} Checkout: clicked ${what}${s_(p.href) ? ` → ${safePath(s_(p.href))}` : ""}`;
+    }
+    case "ck_field": {
+      const f = ckField(p);
+      if (s_(p.act) === "focus") return `${at} Checkout: tapped into the ${f} field`;
+      if (p.hidden) return `${at} Checkout: filled in a card or password field (value never recorded)`;
+      const v = maskText(s_(p.value)).slice(0, 60);
+      if (!v) return `${at} Checkout: cleared the ${f} field`;
+      return SHOW_VALUE.has(f) ? `${at} Checkout: ${f === "discount code" ? `typed discount code “${v}”` : `set ${f} to “${v}”`}` : `${at} Checkout: filled in their ${f}`;
+    }
+    case "ck_submit": {
+      const fields = Array.isArray(p.fields) ? [...new Set((p.fields as Record<string, unknown>[]).map(ckField))].slice(0, 6) : [];
+      return `${at} Checkout: sent a form${fields.length ? ` (${fields.join(", ")})` : ""}`;
+    }
+    case "ck_error": return `${at} Checkout: an app inside checkout broke${s_(p.ext) ? ` (${maskText(s_(p.ext)).slice(0, 60)})` : ""}${s_(p.msg) ? `: ${maskText(s_(p.msg)).slice(0, 140)}` : ""}`;
     case "identify": return s_(p.form) === "login" ? `${at} Signed in to their customer account` : s_(p.form) ? `${at} Typed their email into a ${s_(p.form)} form` : null;
     case "checkout_contact_info_submitted": return `${at} Checkout: entered contact details`;
     case "checkout_address_info_submitted": return `${at} Checkout: entered address`;
@@ -341,7 +383,7 @@ const SYSTEM = `You review single visits to Syruvia's online store (syruvia.com,
 
 What you get:
 - THE VISIT: device, source, length and result.
-- WHAT HAPPENED AT CHECKOUT (only when they opened checkout): the order total and shipping when they walked in, which checkout steps they finished, signing in, reloads, when they came back to the store and what they did after. Checkout is never on video, so this is the best evidence for why someone left there.
+- WHAT HAPPENED AT CHECKOUT (only when they opened checkout): the order total and shipping when they walked in, which checkout steps they finished, what they clicked and which fields they filled (personal details are left out), discount codes typed and whether they were applied, errors, signing in, reloads, when they came back to the store and what they did after. Checkout is never on video, so this is the best evidence for why someone left there.
 - STEP LIST: what the tracking pixel logged, with times as m:ss from the start of the visit. Rage click = the same spot clicked many times fast. Dead click = clicked something that looks clickable and nothing happened. Page errors come from the theme's code; many fire on every page and do no harm on their own.
 - WHAT THE SCREEN RECORDING SHOWS: a written account of the video (what was on each page, what they clicked or tapped, popups and messages that appeared, cart changes, scrolling, pauses). Same m:ss clock.
 - OTHER VISITS and ORDER HISTORY for the same shopper.
