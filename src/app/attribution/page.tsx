@@ -1,8 +1,9 @@
 import Link from "next/link";
+import { ServerColumns } from "@/components/charts/ServerColumns";
 import { ChannelLink } from "@/components/marketing/ChannelLink";
 import { Shell } from "@/components/Shell";
 import { Stat } from "@/components/Stat";
-import { BarChart } from "@/components/BarChart";
+import { vs } from "@/components/Card";
 import { getFilters, qs } from "@/lib/filters";
 import { attributionTable, channelPlatform, claimCell, connectionStates, modelComparison, pendingModels, platformClaims, surveyComparison, timeToConvert, LEVELS, type ClaimCell, type Level, type AttrRow, type PlatformClaim } from "@/lib/attribution-report";
 import { ALL_MODELS, MODEL_HELP, MODEL_LABELS, OVERLAPPING_MODELS, modelTitle } from "@/lib/attribution";
@@ -23,8 +24,9 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
   const channel = one(searchParams.channel);
   const platform = channel ? channelPlatform(channel) : null;
   const level: Level = platform && LEVELS.includes(one(searchParams.level) as Level) ? (one(searchParams.level) as Level) : "channel";
-  const [rows, grid, ttc, survey, claims] = await Promise.all([
+  const [rows, prevRows, grid, ttc, survey, claims] = await Promise.all([
     attributionTable({ range: f.range, channels: f.channels, model: f.model, window: f.window, level, channel }),
+    f.compareRange ? attributionTable({ range: f.compareRange, channels: f.channels, model: f.model, window: f.window, level, channel }) : Promise.resolve(null),
     level === "channel" ? modelComparison(f.range, f.channels, f.window) : Promise.resolve(null),
     level === "channel" ? timeToConvert(f.range, f.channels) : Promise.resolve([]),
     level === "channel" ? surveyComparison(f.range, f.channels, f.window) : Promise.resolve(null),
@@ -41,7 +43,9 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
   const svGet = (c: string) => { if (!sv.has(c)) sv.set(c, { said: 0, answers: [], last: 0, house: 0 }); return sv.get(c)!; };
   for (const a of survey?.answers ?? []) { const r = svGet(surveyChannel(a.answer) ?? "other"); r.said += a.n; r.answers.push(a.answer); }
   for (const c of survey?.credits ?? []) { const r = svGet(c.channel); if (c.model === "house") r.house += c.w; else r.last += c.w; }
-  const tot = rows.reduce((s, r) => ({ spend: s.spend + r.spend, revenue: s.revenue + r.revenue, orders: s.orders + r.orders, newOrders: s.newOrders + r.newOrders, profit: s.profit + r.profit, platValue: s.platValue + r.platValue }), { spend: 0, revenue: 0, orders: 0, newOrders: 0, profit: 0, platValue: 0 });
+  const total = (list: typeof rows) => list.reduce((s, r) => ({ spend: s.spend + r.spend, revenue: s.revenue + r.revenue, orders: s.orders + r.orders, newOrders: s.newOrders + r.newOrders, profit: s.profit + r.profit, platValue: s.platValue + r.platValue }), { spend: 0, revenue: 0, orders: 0, newOrders: 0, profit: 0, platValue: 0 });
+  const tot = total(rows);
+  const was = prevRows ? total(prevRows) : null; // the same totals for the comparison dates
   const link = (over: Record<string, string | null>) => `/attribution${qs(f, { channel, level: level === "channel" ? null : level, ...over })}`;
 
   return (
@@ -60,11 +64,11 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
       </nav>
 
       <section className="kpis grid-cols-2 md:grid-cols-5">
-        <Stat label="Spend" v={fmt(tot.spend, "money")} info="attrSpend" />
-        <Stat label="Revenue credited" v={fmt(tot.revenue, "money")} info="attrRevenue" />
-        <Stat label="Blended ROAS" v={tot.spend ? fmt(tot.revenue / tot.spend, "ratio") : "–"} info="blendedRoas" />
-        <Stat label="Orders credited" v={fmt(tot.orders, "int")} info="creditedOrders" />
-        <Stat label="Platforms claim" v={tot.platValue ? fmt(tot.platValue, "money") : "–"} hint={tot.platValue && tot.revenue ? `${fmt(tot.platValue / tot.revenue, "ratio")} what we credit` : undefined} info="platformsClaim" />
+        <Stat label="Spend" v={fmt(tot.spend, "money")} info="attrSpend" vs={vs(tot.spend, was?.spend, "money", { good: "neutral" })} />
+        <Stat label="Revenue credited" v={fmt(tot.revenue, "money")} info="attrRevenue" vs={vs(tot.revenue, was?.revenue, "money")} />
+        <Stat label="Blended ROAS" v={tot.spend ? fmt(tot.revenue / tot.spend, "ratio") : "–"} info="blendedRoas" vs={tot.spend && was?.spend ? vs(tot.revenue / tot.spend, was.revenue / was.spend, "ratio") : undefined} />
+        <Stat label="Orders credited" v={fmt(tot.orders, "int")} info="creditedOrders" vs={vs(tot.orders, was?.orders, "int")} />
+        <Stat label="Platforms claim" v={tot.platValue ? fmt(tot.platValue, "money") : "–"} hint={tot.platValue && tot.revenue ? `${fmt(tot.platValue / tot.revenue, "ratio")} what we credit` : undefined} info="platformsClaim" vs={tot.platValue ? vs(tot.platValue, was?.platValue, "money", { good: "neutral" }) : undefined} />
       </section>
 
       <section className="card overflow-x-auto p-4">
@@ -82,7 +86,7 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
       {gridRows.length > 0 && (
         <section className="card overflow-x-auto p-4">
           <h2 className="section mb-2">Same sales, every model<InfoTip term="modelColumns" /></h2>
-          <table className="data">
+          <table className="data wide">
             <thead>
               <tr>
                 <th>Channel</th>
@@ -151,7 +155,7 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
       {ttc.length > 0 && (
         <section className="card p-4">
           <h2 className="section mb-2">Time from first visit to purchase<InfoTip term="timeToConvert" /></h2>
-          <BarChart data={ttc.map((t) => ({ bucket: t.bucket.slice(2), orders: Number(t.orders) }))} x="bucket" y="orders" label="Orders" />
+          <ServerColumns ariaLabel="Time from first visit to purchase" height={180} format="int" items={ttc.map((t) => ({ key: t.bucket, label: t.bucket.slice(2), value: Number(t.orders), tip: [`${fmt(Number(t.orders), "int")} orders · ${fmt(Number(t.orders) / Math.max(1, ttc.reduce((a, x) => a + Number(x.orders), 0)), "pct")}`] }))} />
           <p className="muted mt-1 text-xs">Only orders our pixel saw. Long gaps mean a longer click window gives a fairer picture.</p>
         </section>
       )}
@@ -194,7 +198,7 @@ function Claim({ cell }: { cell: ClaimCell }) {
 function AttrTable({ rows, level, drill, keep }: { rows: AttrRow[]; level: Level; drill: (r: AttrRow) => string | null; keep: string }) {
   if (!rows.length) return <p className="muted text-sm">Nothing yet for these dates. Attribution runs nightly once orders, pixel and ad data exist.</p>;
   return (
-    <table className="data">
+    <table className="data wide">
       <thead>
         <tr>
           <th>{level === "channel" ? "Channel" : "Name"}</th>

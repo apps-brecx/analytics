@@ -13,7 +13,7 @@ export async function SyncPanel() {
   const origin = process.env.PIXEL_PUBLIC_ORIGIN || "https://t.syruvia.com";
   return (
     <>
-      <div className="grid items-start gap-4 xl:grid-cols-2">
+      <div className="grid gap-4 xl:grid-cols-2">
         <section className="card overflow-x-auto p-4">
           <h2 className="section mb-2">Scheduled syncs</h2>
           <table className="data">

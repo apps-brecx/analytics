@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Shell } from "@/components/Shell";
 import { Stat } from "@/components/Stat";
+import { vs } from "@/components/Card";
 import { Panel } from "@/components/Panel";
 import { CustomerTabs, Seg } from "@/components/customers/Tabs";
 import { getFilters, qs } from "@/lib/filters";
@@ -52,7 +53,7 @@ const DID: [keyof AfterRow, string][] = [["products", "Looked at products"], ["c
 
 export default async function AfterTheyBuyPage({ searchParams }: { searchParams: SP }) {
   const f = await getFilters(searchParams);
-  const s = await afterBuy(f.range);
+  const [s, p] = await Promise.all([afterBuy(f.range), f.compareRange ? afterBuy(f.compareRange) : null]);
   const showKey = SHOW.some(([k]) => k === one(searchParams.show)) ? one(searchParams.show)! : "all";
   const [, , test] = SHOW.find(([k]) => k === showKey)!;
   const rows = s.rows.filter(test);
@@ -68,11 +69,11 @@ export default async function AfterTheyBuyPage({ searchParams }: { searchParams:
       <CustomerTabs f={f} active="/customers/after" />
 
       <section className="kpis grid-cols-2 md:grid-cols-5">
-        <Stat label="Website buyers" v={fmt(s.buyers, "int")} hint="orders our tracking tied to a browser" />
-        <Stat label="Came back to the store" v={fmt(s.cameBack, "int")} hint={`${share(s.cameBack, s.buyers)} of buyers, incl. staying on`} infoText="Any store page seen more than 30 seconds after the order, in the same visit (they stayed on) or a later one. Shopify's checkout and thank-you pages don't count." />
-        <Stat label="Usually came back after" v={s.medianHours == null ? "–" : after(s.medianHours * 3_600_000)} hint="middle buyer who came back" />
-        <Stat label="Bought again on the website" v={fmt(s.boughtAgain, "int")} hint={`${share(s.boughtAgain, s.buyers)} of buyers, so far`} />
-        <Stat label="Visits after buying" v={fmt(s.visits, "int")} hint={`${fmt(s.recordedVisits, "int")} with video`} />
+        <Stat label="Website buyers" v={fmt(s.buyers, "int")} hint="orders our tracking tied to a browser" vs={vs(s.buyers, p?.buyers, "int")} />
+        <Stat label="Came back to the store" v={fmt(s.cameBack, "int")} vs={vs(s.cameBack, p?.cameBack, "int")} hint={`${share(s.cameBack, s.buyers)} of buyers, incl. staying on`} infoText="Any store page seen more than 30 seconds after the order, in the same visit (they stayed on) or a later one. Shopify's checkout and thank-you pages don't count." />
+        <Stat label="Usually came back after" v={s.medianHours == null ? "–" : after(s.medianHours * 3_600_000)} hint="middle buyer who came back" vs={vs(s.medianHours, p?.medianHours, (h) => after(h * 3_600_000), { good: "neutral" })} />
+        <Stat label="Bought again on the website" v={fmt(s.boughtAgain, "int")} vs={vs(s.boughtAgain, p?.boughtAgain, "int")} hint={`${share(s.boughtAgain, s.buyers)} of buyers, so far`} />
+        <Stat label="Visits after buying" v={fmt(s.visits, "int")} vs={vs(s.visits, p?.visits, "int")} hint={`${fmt(s.recordedVisits, "int")} with video`} />
       </section>
 
       <div className="grid gap-4 lg:grid-cols-3">

@@ -9,6 +9,7 @@ import { AddToList } from "@/components/lists/AddToList";
 import { SelectAll, SelectBox } from "@/components/lists/SelectBox";
 import { Select } from "@/components/ui/Select";
 import { InfoTip } from "@/components/ui/InfoTip";
+import { VsLine, vs } from "@/components/Card";
 import { channelLabel } from "@/lib/channels";
 import { channelHref } from "@/lib/marketing-links";
 import type { TermKey } from "@/lib/glossary";
@@ -21,6 +22,8 @@ export type BoardProps = {
   vf: VisitorFilters; page: number; per: number;
   /** Address parameters that are not this page's own filters (dates, model…), kept on every link. */
   base: Record<string, string>;
+  /** The tiles' counts for the comparison dates, same filters (null when there is no comparison). */
+  prev?: Pick<Board, "people" | "product" | "cart" | "checkout" | "bought"> | null;
 };
 
 const STEP: Record<Exclude<Step, "all" | "left" | "rage">, { label: string; color: string; term: TermKey; min: number }> = {
@@ -62,7 +65,7 @@ function Chip({ color, children }: { color: string; children: React.ReactNode })
   return <span className="lv-chip" style={{ color, borderColor: `color-mix(in srgb, ${color} 35%, transparent)`, background: `color-mix(in srgb, ${color} 8%, transparent)` }}>{children}</span>;
 }
 
-export function VisitorsBoard({ board: b, people, total, pageNames, vf, page, per, base }: BoardProps) {
+export function VisitorsBoard({ board: b, people, total, pageNames, vf, page, per, base, prev }: BoardProps) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [sel, setSel] = useState<string | null>(null);
@@ -110,6 +113,7 @@ export function VisitorsBoard({ board: b, people, total, pageNames, vf, page, pe
           <button className="lv-hit" onClick={() => go({ st: null })} aria-label="Show everyone" />
           <div className="muted label-row text-xs"><span className="lbl">People</span></div>
           <div className="lv-big">{num(b.people)}</div>
+          <VsLine c={vs(b.people, prev?.people, num)} />
           <div className="muted text-xs">{num(b.visits)} visits · {pct(b.fresh, b.people)} first time here</div>
           <InfoTip corner term="visitorsPeople" />
         </div>
@@ -118,6 +122,7 @@ export function VisitorsBoard({ board: b, people, total, pageNames, vf, page, pe
             <button className="lv-hit" onClick={() => toggle("st", s)} aria-label={`Show only people who: ${STEP[s].label}`} />
             <div className="muted label-row text-xs"><Dot color={STEP[s].color} /><span className="lbl">{STEP[s].label}</span></div>
             <div className="lv-big">{num(b[s])}</div>
+            <VsLine c={vs(b[s], prev?.[s], num)} />
             <div className="muted text-xs">{pct(b[s], b.people)} of people{s === "bought" && b.known ? ` · we know ${pct(b.known, b.people)} by email` : ""}</div>
             <InfoTip corner term={STEP[s].term} />
           </div>
@@ -127,7 +132,7 @@ export function VisitorsBoard({ board: b, people, total, pageNames, vf, page, pe
       <Attention b={b} vf={vf} toggle={toggle} />
 
       {/* Breakdowns: each row filters the page */}
-      <div className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
         <Breakdown title="Where they came from" term="visitorsSources" rows={b.sources.map((r) => ({ key: r.key, label: channelLabel(r.key), n: r.n, href: channelHref(r.key, "") ?? undefined }))} active={vf.src} onPick={(k) => toggle("src", k)} />
         <Breakdown title="Where they landed" term="visitorsLandings" rows={b.landings.map((r) => ({ key: r.key, label: pageTitle(r.key), sub: r.key, n: r.n }))} active={vf.pg} onPick={(k) => toggle("pg", k)} />
         <section className="card flush min-w-0">
@@ -140,9 +145,9 @@ export function VisitorsBoard({ board: b, people, total, pageNames, vf, page, pe
           </div>}
           <Bars rows={b.countries.slice(0, 6).map((r) => ({ key: r.key, label: `${flag(r.key === "??" ? null : r.key)} ${countryName(r.key)}`, n: r.n }))} active={vf.cc} onPick={(k) => toggle("cc", k)} />
         </section>
-        <section className="card flush min-w-0">
+        <section className="card flush flex min-w-0 flex-col">
           <div className="panel-head"><h2 className="section">When they visit</h2><InfoTip term="visitorsHours" /></div>
-          <div className="panel-body">
+          <div className="panel-body mt-auto">
             <div className="flex h-36 items-end gap-[3px]">
               {b.byHour.map((v, h) => <div key={h} className="flex-1 rounded-t" style={{ height: `${Math.max(2, (v / maxHour) * 100)}%`, background: "var(--series-1)" }} title={`${h % 12 === 0 ? 12 : h % 12} ${h < 12 ? "am" : "pm"} · ${num(v)} visits`} />)}
             </div>
@@ -242,10 +247,10 @@ function Bars({ rows, active, onPick }: { rows: BarRow[]; active: string | null;
 function Breakdown({ title, term, rows, active, onPick }: { title: string; term: TermKey; rows: BarRow[]; active: string | null; onPick: (k: string) => void }) {
   const link = rows.find((r) => r.key === active) ?? rows[0];
   return (
-    <section className="card flush min-w-0">
+    <section className="card flush flex min-w-0 flex-col">
       <div className="panel-head"><h2 className="section">{title}</h2><InfoTip term={term} /></div>
       <Bars rows={rows.slice(0, 8)} active={active} onPick={onPick} />
-      {rows.length > 0 && <div className="muted border-t border-[var(--grid)] px-3.5 py-1.5 text-xs">Click a row to show only those people{link?.href ? <> · <Link className="lv-link" href={link.href}>open {link.label} page →</Link></> : null}</div>}
+      {rows.length > 0 && <div className="muted mt-auto border-t border-[var(--grid)] px-3.5 py-1.5 text-xs">Click a row to show only those people{link?.href ? <> · <Link className="lv-link" href={link.href}>open {link.label} page →</Link></> : null}</div>}
     </section>
   );
 }

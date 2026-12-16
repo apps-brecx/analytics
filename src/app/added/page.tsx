@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { VsLine, vs, type Vs } from "@/components/Card";
 import { Shell, ago } from "@/components/Shell";
 import { Panel } from "@/components/Panel";
 import { ChannelLink } from "@/components/marketing/ChannelLink";
@@ -22,11 +23,12 @@ const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : "�
 const dash = <span className="muted">–</span>;
 const short = (n: number) => (n >= 10_000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, "")}k` : int(n));
 
-function Kpi({ label, value, note }: { label: string; value: string; note?: React.ReactNode }) {
+function Kpi({ label, value, note, vs }: { label: string; value: string; note?: React.ReactNode; vs?: Vs }) {
   return (
     <div className="kpi bg-[var(--surface-1)] px-4 py-3">
       <div className="muted text-xs">{label}</div>
       <div className="mt-0.5 text-lg font-semibold tabular-nums">{value}</div>
+      <VsLine c={vs} />
       {note && <div className="muted mt-0.5 text-xs">{note}</div>}
     </div>
   );
@@ -46,11 +48,12 @@ function shopText(o: OrderLift) {
 export default async function TrackingAdded({ searchParams }: { searchParams: SP }) {
   const f = await getFilters(searchParams);
   const keep = qs(f, {});
-  const [ol, id, lift, start, accounts] = await Promise.all([
-    orderLift(f.range), identityLift(f.range), getLift(), trackingStart(),
+  const [ol, id, pol, pid, lift, start, accounts] = await Promise.all([
+    orderLift(f.range), identityLift(f.range), f.compareRange ? orderLift(f.compareRange) : null, f.compareRange ? identityLift(f.compareRange) : null, getLift(), trackingStart(),
     prisma.adAccount.findMany({ select: { id: true, name: true } }),
   ]);
   const s = summarize(ol.rows);
+  const ps = pol ? summarize(pol.rows) : null; // the same counts for the comparison dates
   const listed = ol.rows.filter((o) => o.extraSourced.length || o.foundSource || o.browsers > 1 || o.partner || o.extraVisits).slice(0, 100);
   const accName = new Map(accounts.map((a) => [a.id, a.name]));
   const startDay = start ? dayKey(start) : null;
@@ -71,12 +74,12 @@ export default async function TrackingAdded({ searchParams }: { searchParams: SP
       {beforeStart && <div className="banner text-xs">Our tracking started recording on <b>{startDay}</b>. Nothing before that date can show here.</div>}
 
       <div className="kpis grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
-        <Kpi label="Orders we know more about" value={int(s.any.orders)} note={<>{pct(s.any.orders, ol.tracked)} of the {int(ol.tracked)} orders we tracked · {money(s.any.sales)}</>} />
-        <Kpi label="Marketing visits Shopify left out" value={int(s.extraSourced.visits)} note={`ads, emails, partners · on ${int(s.extraSourced.orders)} orders`} />
-        <Kpi label="No source in Shopify, we found one" value={int(s.foundSource.orders)} note={money(s.foundSource.sales)} />
-        <Kpi label="Shoppers joined across browsers" value={int(id.joined.people)} note={`${int(id.joined.browsers)} browsers or devices`} />
+        <Kpi label="Orders we know more about" value={int(s.any.orders)} vs={vs(s.any.orders, ps?.any.orders, "int")} note={<>{pct(s.any.orders, ol.tracked)} of the {int(ol.tracked)} orders we tracked · {money(s.any.sales)}</>} />
+        <Kpi label="Marketing visits Shopify left out" value={int(s.extraSourced.visits)} vs={vs(s.extraSourced.visits, ps?.extraSourced.visits, "int")} note={`ads, emails, partners · on ${int(s.extraSourced.orders)} orders`} />
+        <Kpi label="No source in Shopify, we found one" value={int(s.foundSource.orders)} vs={vs(s.foundSource.orders, ps?.foundSource.orders, "int")} note={money(s.foundSource.sales)} />
+        <Kpi label="Shoppers joined across browsers" value={int(id.joined.people)} vs={vs(id.joined.people, pid?.joined.people, "int")} note={`${int(id.joined.browsers)} browsers or devices`} />
         <Kpi label="Meta matched from our buyer list" value={mainBuyers ? `${short(mainBuyers.low!)} to ${short(mainBuyers.high!)}` : "–"} note={mainBuyers ? `of ${int(mainBuyers.sent)} we sent (Meta's estimate)` : "not read yet"} />
-        <Kpi label="Visits added to Klaviyo profiles" value={int(id.klaviyo.visits)} note={`${int(id.klaviyo.visitors)} browsers of known shoppers`} />
+        <Kpi label="Visits added to Klaviyo profiles" value={int(id.klaviyo.visits)} vs={vs(id.klaviyo.visits, pid?.klaviyo.visits, "int")} note={`${int(id.klaviyo.visitors)} browsers of known shoppers`} />
       </div>
 
       <Panel title="Orders: what we saw that Shopify's record does not have" right={<span>{f.range.from} to {f.range.to}</span>}>

@@ -1,5 +1,6 @@
 import { Shell, ago } from "@/components/Shell";
-import { BarChart } from "@/components/BarChart";
+import { BarList } from "@/components/charts/Bars";
+import { ServerColumns } from "@/components/charts/ServerColumns";
 import { prisma } from "@/lib/db";
 import { fmt } from "@/lib/format";
 import { HUMAN } from "@/lib/site/common";
@@ -75,10 +76,10 @@ export default async function Health({ searchParams }: { searchParams: SP }) {
 
       <section className="card p-4">
         <h2 className="section mb-2">Pixel events per hour (last 48 hours, Eastern)</h2>
-        {hourly.length ? <BarChart data={hourly} x="hour" y="n" label="Events" /> : <p className="muted text-sm">No events yet. Install steps are on Connections.</p>}
+        {hourly.length ? <ServerColumns ariaLabel="Pixel events per hour" height={180} labels="max" ticks={6} format="int" items={hourly.map((h) => ({ key: h.hour, label: h.hour, tick: h.hour.slice(6), value: h.n }))} /> : <p className="muted text-sm">No events yet. Install steps are on Connections.</p>}
       </section>
 
-      <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         <section className="card overflow-x-auto p-4">
           <h2 className="section mb-2">Our sessions vs Shopify&apos;s</h2>
           <table className="data">
@@ -91,11 +92,11 @@ export default async function Health({ searchParams }: { searchParams: SP }) {
         </section>
         <section className="card overflow-x-auto p-4">
           <h2 className="section mb-2">Event types (7 days)</h2>
-          <table className="data"><tbody>{types.map((t) => <tr key={t.type}><td>{t.type}</td><td className="num">{t.n.toLocaleString()}</td></tr>)}</tbody></table>
+          <BarList ariaLabel="Event types in the last 7 days" head="Event" cols={["Events"]} widths={["4.5rem"]} items={types.map((t) => ({ key: t.type, label: t.type, value: t.n, cells: [t.n.toLocaleString()] }))} />
         </section>
         <section className="card overflow-x-auto p-4">
           <h2 className="section mb-2">Devices and browsers (7 days)</h2>
-          <table className="data"><tbody>{devices.map((d) => <tr key={d.device + d.browser}><td>{d.device}</td><td>{d.browser}</td><td className="num">{d.n.toLocaleString()}</td></tr>)}</tbody></table>
+          <BarList ariaLabel="Devices and browsers in the last 7 days" head="Device · browser" cols={["Visits"]} widths={["4.5rem"]} items={devices.map((d) => ({ key: d.device + d.browser, label: `${d.device} · ${d.browser}`, value: d.n, cells: [d.n.toLocaleString()] }))} />
         </section>
       </div>
 

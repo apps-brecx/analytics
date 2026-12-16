@@ -47,7 +47,7 @@ export default async function ReorderPage({ searchParams }: { searchParams: SP }
       </section>
 
       <Panel title="How long each product lasts" right={<span>Products bought by at least 20 customers</span>}>
-        <table className="data">
+        <table className="data wide">
           <thead><tr>
             <th>Product</th><th className="num">Customers</th><th className="num">Reorders seen</th>
             <th className="num">Days to reorder<InfoTip term="daysToReorder" /></th>
@@ -79,7 +79,7 @@ export default async function ReorderPage({ searchParams }: { searchParams: SP }
       {due ? (
         <Panel title={`Customers due to reorder (${fmt(due.length, "int")}${due.length >= 500 ? ", first 500" : ""})`}
           right={<Seg label="Due within" options={[["7", "Next 7 days"], ["14", "Next 14 days"], ["30", "Next 30 days"]]} on={String(ahead)} href={(v) => `/customers/reorder${qs(f, { ...keep, ahead: v === "14" ? null : v })}`} />}>
-          <table className="data">
+          <table className="data wide">
             <thead><tr><th className="sel-cell"><SelectAll kind="customer" ids={due.map((d) => d.customerId)} label="Tick every customer shown" /></th><th>Customer</th><th>Product</th><th>Last bought</th><th className="num">Qty</th><th className="num">Usual days</th><th>Due</th><th>Ordered since</th><th className="num">Other products due</th></tr></thead>
             <tbody>
               {due.map((d) => {

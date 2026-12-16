@@ -24,8 +24,9 @@ export default async function ProductPage({ params, searchParams }: { params: { 
   if (!d) notFound();
 
   // Each tab reads only what it shows; the headline numbers need the sales side and the 6-month repeat rate.
-  const [econ, customers, mix, trend, top] = await Promise.all([
+  const [econ, prevEcon, customers, mix, trend, top] = await Promise.all([
     productEconomics(key, f.range, f.model, f.window),
+    f.compareRange ? productEconomics(key, f.compareRange, f.model, f.window) : null,
     productCustomers(key, f.channels, d.title),
     tab === "overview" || tab === "customers" ? productMix(key, f.range, f.channels) : null,
     tab === "profit" ? productTrend(key, f.channels) : [],
@@ -44,7 +45,7 @@ export default async function ProductPage({ params, searchParams }: { params: { 
     costNow: Object.fromEntries(d.costNow),
     costs: d.costs.map((c) => ({ sku: c.sku, from: c.from.toISOString(), cost: c.cost, source: c.source })),
     range: f.range, selected: f.channels,
-    econ, customers,
+    econ, prevEcon, customers,
     mix: mix ?? { units: 0, newUnits: 0, discUnits: 0, discAmount: 0, grossAmount: 0, codes: [] },
     trend, top: isOwner ? top : null,
     series: d.series,
