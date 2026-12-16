@@ -71,15 +71,19 @@
     });
   }
 
-  // session id: new after 30 min idle, or when a new campaign/click id arrives
+  // session id: new only after 30 min without activity. A new ad or email click in the middle of
+  // a visit (or coming back from checkout with a tracking link) stays in the same visit, so the
+  // recording carries on as one; the click is still counted, as a campaign_click event.
   var qs = new URLSearchParams(location.search);
   var campaignSig = CLICK_KEYS.map(function (k) { return qs.get(k) || ""; }).join("|");
   var hasCampaign = campaignSig.replace(/\|/g, "") !== "";
   var sess = null;
   try { sess = JSON.parse(store(SKEY) || "null"); } catch (e) {}
   var now = Date.now();
-  var isNewSession = !sess || now - sess.last > IDLE || (hasCampaign && sess.sig !== campaignSig);
+  var isNewSession = !sess || now - sess.last > IDLE;
+  var newClick = !isNewSession && hasCampaign && sess.sig !== campaignSig;
   if (isNewSession) sess = { id: uuid(), sig: hasCampaign ? campaignSig : "", last: now, cartTagged: false };
+  if (newClick) sess.sig = campaignSig;
   sess.last = now;
   sess.pi = (sess.pi || 0) + 1; // page-view number within the session (ties recordings to pages)
   function saveSess() { store(SKEY, JSON.stringify(sess)); }
@@ -144,14 +148,18 @@
   }
 
   // ---- tie this visitor to the cart, so the order carries our id
+  // After an order Shopify starts a new cart (new "cart" cookie): tag that one too, so a second
+  // order in the same visit is tied to it as well.
+  if (sess.cartTagged && sess.cartTok && getCookie("cart") && getCookie("cart") !== sess.cartTok) { sess.cartTagged = false; saveSess(); }
   function tagCart() {
     if (sess.cartTagged) return;
     fetch("/cart/update.js", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ attributes: { _sa_vid: vid, _sa_sid: sess.id } }) })
-      .then(function () { sess.cartTagged = true; saveSess(); }).catch(function () {});
+      .then(function () { sess.cartTagged = true; sess.cartTok = getCookie("cart"); saveSess(); }).catch(function () {});
   }
 
   // ---- page and commerce events
   if (isNewSession) track("session_start");
+  else if (newClick) track("campaign_click");
   // signed-in shopper: their Shopify customer id ties this browser to them (once per visit)
   try {
     var cid = (window.__st && __st.cid) || (window.ShopifyAnalytics && ShopifyAnalytics.meta && ShopifyAnalytics.meta.page && ShopifyAnalytics.meta.page.customerId);

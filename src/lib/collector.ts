@@ -4,6 +4,7 @@ import { classifyLanding, platformOf } from "./channels";
 import { EVENT_TYPES, STEP_OF, type IncomingBatch } from "./events";
 import { linkVisitor, sha256, type Key } from "./identity";
 import { trackingConfig } from "./tracking-config";
+import { moneyOrNull } from "./clean";
 
 const BOT = /(bot|crawl|spider|slurp|headless|lighthouse|pingdom|uptime|preview|facebookexternalhit|bingpreview|python|curl|wget|httpclient|phantom|selenium|puppeteer|playwright)/i;
 const ID = /^[A-Za-z0-9_-]{8,64}$/;
@@ -120,6 +121,26 @@ export async function ingest(b: IncomingBatch, meta: { ua: string; country?: str
     }
   }
 
+  // A new ad or email click in the middle of a visit keeps the visit going (one recording) but is
+  // still a touchpoint of its own, once per click id.
+  if (!ua.isBot) for (const e of events) {
+    if (e.t !== "campaign_click" || !e.url) continue;
+    const c = classifyLanding({ url: e.url, referrer: e.ref ?? null });
+    const q = (() => { try { return new URL(e.url).searchParams; } catch { return new URLSearchParams(); } })();
+    const campaignId = clip(c.campaignId || c.campaign, 200);
+    // kept on the event, so purchase uploads can still find a gclid/fbclid that arrived mid-visit
+    if (c.clickId && c.clickIdType) e.p = { ...(e.p ?? {}), clickIdType: c.clickIdType, clickId: c.clickId.slice(0, 300) };
+    const seen = c.clickId
+      ? await prisma.webSession.findFirst({ where: { visitorId: b.v, clickId: c.clickId.slice(0, 300) }, select: { id: true } })
+        ?? await prisma.event.findFirst({ where: { visitorId: b.v, type: "campaign_click", url: clip(e.url, 1000), ts: { lt: e.ts } }, select: { id: true } })
+      : await prisma.touchpoint.findFirst({ where: { sessionId: b.s, channel: c.channel, campaignId }, select: { id: true } });
+    if (seen) continue;
+    await prisma.touchpoint.create({ data: {
+      personKey: b.v, visitorId: b.v, sessionId: b.s, ts: e.ts, channel: c.channel, platform: platformOf(c.channel),
+      campaignId, adsetId: clip(q.get("adset_id"), 64), adId: clip(q.get("ad_id") || (c.channel === "meta_paid" ? q.get("utm_id") : null), 64),
+    } });
+  }
+
   // Several batches of one visit often land at the same moment (the checkout pixel sends the
   // purchase, the email and the page view separately). Each batch writes only what it saw, as
   // increments or "raise to", so a batch without the purchase can't wipe out the one with it.
@@ -132,7 +153,7 @@ export async function ingest(b: IncomingBatch, meta: { ua: string; country?: str
     if (e.t === "dead_click") dead++;
     if (e.t === "js_error") errors++;
     if (e.t === "page_hidden" && typeof e.p?.engagedMs === "number") engagedMs += Math.min(1_800_000, Math.max(0, e.p.engagedMs));
-    if (e.t === "checkout_completed" && e.p?.orderId) { orderId = String(e.p.orderId).replace(/\D/g, "").slice(0, 30) || null; revenue = Number(e.p.value) || null; }
+    if (e.t === "checkout_completed" && e.p?.orderId) { orderId = String(e.p.orderId).replace(/\D/g, "").slice(0, 30) || null; revenue = moneyOrNull(e.p.value) || null; }
   }
   if (!ua.isBot) await rememberBrowsers(batchKeys(b)).then(() => linkVisitor(b.v, batchKeys(b))).catch((err) => console.error("[identity]", (err as Error).message));
   await prisma.event.createMany({ data: events.map((e) => ({ ts: e.ts, visitorId: b.v, sessionId: b.s, type: e.t, path: pathOf(e.url), url: clip(e.url, 1000), props: (e.p ?? undefined) as object | undefined })) });

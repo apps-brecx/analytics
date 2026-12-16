@@ -1,10 +1,12 @@
+import { safeDecode } from "@/lib/clean";
 import Link from "next/link";
+import { BackLink } from "@/components/back/BackLink";
 import { AddToList } from "@/components/lists/AddToList";
 import { SelectAll, SelectBox } from "@/components/lists/SelectBox";
 import { channelHref } from "@/lib/marketing-links";
 import { notFound } from "next/navigation";
 import { Shell } from "@/components/Shell";
-import { Crumbs, Facts, Locked, Tag } from "@/components/search/Bits";
+import { Facts, Locked, Tag } from "@/components/search/Bits";
 import { Tile } from "@/components/site/Bits";
 import { Journey, JOURNEY_SHOW, keepItem, type JourneyShow } from "@/components/customers/Journey";
 import { Seg } from "@/components/customers/Tabs";
@@ -26,7 +28,7 @@ export default async function CustomerPage({ params, searchParams }: { params: {
   const f = await getFilters(searchParams);
   const { isOwner } = await ownerState();
   if (!isOwner) return <Shell path="/customers" sp={searchParams}><Locked what="Customers" /></Shell>;
-  const id = decodeURIComponent(params.id);
+  const id = safeDecode(params.id);
   const d = /^[A-Za-z0-9_-]{1,40}$/.test(id) ? await customerDetail(id, f.model, f.window) : null;
   if (!d) notFound();
   const { customer: c, totals: t, orders } = d;
@@ -48,7 +50,7 @@ export default async function CustomerPage({ params, searchParams }: { params: {
 
   return (
     <Shell path="/customers" sp={searchParams}>
-      <Crumbs items={[["Customers & LTV", `/customers${qs(f, {})}`], [`Customer ${c.id}`, null]]} />
+      <BackLink parent={["Customers", `/customers${qs(f, {})}`]} here={[c.firstName, c.lastName].filter(Boolean).join(" ") || c.email || `Customer ${c.id}`} />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <h1 className="page">{[c.firstName, c.lastName].filter(Boolean).join(" ") || c.email || <>Customer <span className="rec-id !text-[18px]">{c.id}</span></>}</h1>
         <Tag>{t.orders > 1 ? "Repeat customer" : t.orders === 1 ? "One order" : "No orders"}</Tag>

@@ -1,0 +1,33 @@
+# Runs on every pull request and every change to main: type check, unit tests, then the page check, which builds the
+# dashboard on a test database with demo data plus the awkward data real shoppers and platforms send, opens every page
+# and API many ways, and fails if any of them breaks. Nothing here touches the live database or the store.
+name: Checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_PASSWORD: pg, POSTGRES_DB: sa }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:pg@localhost:5432/sa
+      CONNECTIONS_SECRET: ${{ github.run_id }}-page-check-only-not-a-real-secret-0000000000000000
+      LIVE_SYNC: "off"
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx prisma migrate deploy
+      - run: npx tsc --noEmit -p .
+      - run: npm test
+      - name: Page check
+        run: npm run check:pages

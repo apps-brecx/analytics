@@ -251,7 +251,7 @@ export async function noVideoWhy(s: { id: string; recorded: boolean; startedAt: 
 export async function sessionDetail(id: string) {
   const [s] = await timedSql<Row>`SELECT s.*, (r."sessionId" IS NOT NULL) recorded, COALESCE(r.bytes, 0) "replayBytes", r."startedAt" "replayStart" FROM "WebSession" s LEFT JOIN "Replay" r ON r."sessionId" = s.id WHERE s.id = ${id}`;
   if (!s) return null;
-  const events = await prisma.event.findMany({ where: { sessionId: id, type: { notIn: ["scroll", "web_vitals", "engaged", "identify", "session_start"] } }, orderBy: [{ ts: "asc" }, { id: "asc" }], take: 3000, select: { ts: true, type: true, path: true, props: true } });
+  const events = await prisma.event.findMany({ where: { sessionId: id, type: { notIn: ["scroll", "web_vitals", "engaged", "session_start"] } }, orderBy: [{ ts: "asc" }, { id: "asc" }], take: 3000, select: { ts: true, type: true, path: true, props: true } });
   const [order, who] = await Promise.all([
     s.orderId ? prisma.order.findUnique({ where: { id: String(s.orderId) }, select: { id: true, name: true, netSales: true, totalSales: true, processedAt: true, customerOrderIndex: true, customerId: true, units: true, discountCodes: true, lines: { select: { title: true, quantity: true }, take: 12 } } }) : null,
     whoDetail(String(s.visitorId), id),
@@ -285,56 +285,7 @@ export async function whoDetail(visitorId: string, sessionId?: string) {
 export type WhoDetail = Awaited<ReturnType<typeof whoDetail>>;
 
 // ---------------------------------------------------------------- visitors
-export async function visitorList(range: Range, device: Device, show: string | null, limit = 50, offset = 0) {
-  const b = utcBounds(range);
-  const having = show === "customers" ? Prisma.sql`HAVING COUNT(s."orderId") > 0 OR MAX(s."maxStep") >= 10`
-    : show === "returning" ? Prisma.sql`HAVING MIN(v."firstSeen") < ${b.gte} OR COUNT(*) > 1`
-    : show === "frustrated" ? Prisma.sql`HAVING SUM(s."rageClicks") > 0`
-    : show === "carts" ? Prisma.sql`HAVING MAX(s."maxStep") >= 4 AND MAX(s."maxStep") < 10` : Prisma.empty;
-  const base = Prisma.sql`
-    FROM "WebSession" s JOIN "Visitor" v ON v.id = s."visitorId" LEFT JOIN "Replay" r ON r."sessionId" = s.id
-    WHERE ${inRange(range)} AND ${HUMAN} ${deviceSql(device)} GROUP BY s."visitorId" ${having}`;
-  const [rows, [c]] = await Promise.all([
-    timedSql<Row>`
-      SELECT s."visitorId" id, MIN(v."firstSeen") "firstSeen", MAX(s."endedAt") "lastSeen", MAX(v."firstChannel") "firstChannel", bool_or(EXISTS (SELECT 1 FROM "Person" p WHERE p.id = v."personId" AND p."emailHash" IS NOT NULL)) known,
-             COUNT(*)::int sessions, SUM(s.pageviews)::int pageviews, SUM(s."engagedMs")::float engaged, MAX(s."maxStep")::int step,
-             SUM(s."rageClicks")::int rage, SUM(s."deadClicks")::int dead, COUNT(s."orderId")::int orders, COALESCE(SUM(s.revenue), 0)::float revenue,
-             (array_agg(s.country ORDER BY s."startedAt" DESC))[1] country, (array_agg(s.device ORDER BY s."startedAt" DESC))[1] device,
-             (array_agg(s.browser ORDER BY s."startedAt" DESC))[1] browser, (array_agg(s.os ORDER BY s."startedAt" DESC))[1] os,
-             (array_agg(s.channel ORDER BY s."startedAt" DESC))[1] channel, COUNT(r."sessionId")::int recorded,
-             array_agg(s."maxStep" ORDER BY s."startedAt") steps
-      ${base} ORDER BY MAX(s."endedAt") DESC LIMIT ${limit} OFFSET ${offset}`,
-    timedSql<Row>`SELECT COUNT(*)::int n FROM (SELECT 1 ${base}) q`,
-  ]);
-  return {
-    total: n(c.n),
-    visitors: rows.map((r) => ({
-      id: String(r.id), firstSeen: r.firstSeen as Date, lastSeen: r.lastSeen as Date, firstChannel: (r.firstChannel as string) ?? null, known: Boolean(r.known),
-      sessions: n(r.sessions), pageviews: n(r.pageviews), engagedMs: n(r.engaged), step: n(r.step), rage: n(r.rage), dead: n(r.dead), orders: n(r.orders), revenue: n(r.revenue),
-      country: r.country as string | null, device: r.device as string | null, browser: r.browser as string | null, os: r.os as string | null, channel: String(r.channel ?? ""), recorded: n(r.recorded),
-      steps: (r.steps as number[]) ?? [], isNew: (r.firstSeen as Date) >= b.gte,
-    })),
-  };
-}
-
-async function visitorMixNow(range: Range, device: Device) {
-  const b = utcBounds(range);
-  const where = Prisma.sql`${inRange(range)} AND ${HUMAN} ${deviceSql(device)}`;
-  const [[t], countries, devices, hours] = await Promise.all([
-    timedSql<Row>`
-      SELECT COUNT(DISTINCT s."visitorId")::int visitors, COUNT(DISTINCT s."visitorId") FILTER (WHERE v."firstSeen" >= ${b.gte})::int fresh,
-             COUNT(DISTINCT s."visitorId") FILTER (WHERE s."maxStep" >= 10)::int buyers, COUNT(DISTINCT s."visitorId") FILTER (WHERE s."maxStep" >= 4)::int carters,
-             COUNT(DISTINCT s."visitorId") FILTER (WHERE EXISTS (SELECT 1 FROM "Person" p WHERE p.id = v."personId" AND p."emailHash" IS NOT NULL))::int known, COUNT(*)::int sessions
-        FROM "WebSession" s JOIN "Visitor" v ON v.id = s."visitorId" WHERE ${where}`,
-    timedSql<Row>`SELECT COALESCE(s.country, '??') k, COUNT(DISTINCT s."visitorId")::int n FROM "WebSession" s WHERE ${where} GROUP BY 1 ORDER BY 2 DESC LIMIT 8`,
-    timedSql<Row>`SELECT COALESCE(s.device, 'unknown') || ' · ' || COALESCE(s.browser, 'Other') k, COUNT(DISTINCT s."visitorId")::int n FROM "WebSession" s WHERE ${where} GROUP BY 1 ORDER BY 2 DESC LIMIT 8`,
-    timedSql<Row>`SELECT EXTRACT(HOUR FROM (s."startedAt" AT TIME ZONE 'UTC') AT TIME ZONE ${process.env.STORE_TZ || "America/New_York"})::int h, COUNT(*)::int n FROM "WebSession" s WHERE ${where} GROUP BY 1 ORDER BY 1`,
-  ]);
-  const kv = (rows: Row[]) => rows.map((r) => ({ k: String(r.k), n: n(r.n) }));
-  const byHour = Array.from({ length: 24 }, (_, h) => ({ h, n: n(hours.find((r) => n(r.h) === h)?.n) }));
-  return { visitors: n(t.visitors), fresh: n(t.fresh), buyers: n(t.buyers), carters: n(t.carters), known: n(t.known), sessions: n(t.sessions), countries: kv(countries), devices: kv(devices), byHour };
-}
-
+// The Visitors list and its breakdowns are in visitors.ts.
 export async function visitorDetail(id: string) {
   const v = await prisma.visitor.findUnique({ where: { id } });
   if (!v) return null;
@@ -482,7 +433,6 @@ export const exitPages = warm("exitPages", exitPagesNow);
 export const pageFlow = warm("pageFlow", pageFlowNow);
 export const pageHealth = warm("pageHealth", pageHealthNow);
 export const checkoutSteps = warm("checkoutSteps", checkoutStepsNow);
-export const visitorMix = warm("visitorMix", visitorMixNow);
 export const heatPages = warm("heatPages", heatPagesNow);
 export const heatData = warm("heatData", heatDataNow);
 export const frictionGroups = warm("frictionGroups", frictionGroupsNow);

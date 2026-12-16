@@ -4,6 +4,7 @@
 // and does every filter and count in the browser, so clicking around costs the database nothing.
 import Link from "next/link";
 import { AddToList } from "@/components/lists/AddToList";
+import { useEntryState } from "@/components/back/useEntryState";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { channelLabel } from "@/lib/channels";
 import { channelHref } from "@/lib/marketing-links";
@@ -104,10 +105,10 @@ export function LiveBoard({ initial, fetcher }: { initial: LiveData; fetcher?: (
   const [paused, setPaused] = useState(false);
   const { data, fail, gotAt } = useLive(initial, paused, fetcher);
   const now = useNow(initial.at);
-  const [f, setF] = useState<Filters>(NO_FILTERS);
-  const [sel, setSel] = useState<string | null>(null);
-  const [tab, setTab] = useState<"people" | "feed">("people");
-  const [sort, setSort] = useState<"recent" | "furthest" | "longest">("recent");
+  const [f, setF] = useEntryState<Filters>("live.filters", NO_FILTERS); // kept when you come back with a back button
+  const [sel, setSel] = useEntryState<string | null>("live.person", null);
+  const [tab, setTab] = useEntryState<"people" | "feed">("live.tab", "people");
+  const [sort, setSort] = useEntryState<"recent" | "furthest" | "longest">("live.sort", "recent");
   const set = (p: Partial<Filters>) => setF((x) => ({ ...x, ...p }));
 
   const shown = useMemo(() => applyFilters(data.visitors, f, data.at), [data, f]);

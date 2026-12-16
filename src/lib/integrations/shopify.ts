@@ -71,6 +71,11 @@ const money = (s?: { shopMoney?: { amount?: string } } | null) => Number(s?.shop
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const num = (gid?: string | null) => (gid ? gid.split("/").pop()! : null);
 
+/** A discount on an order: its name (automatic discount title or code) and whether it applies to shipping. */
+const DISCOUNT_APP_FIELDS = `index targetType ... on DiscountCodeApplication { code } ... on AutomaticDiscountApplication { title } ... on ManualDiscountApplication { title } ... on ScriptDiscountApplication { title }`;
+type DiscountApp = { index?: number | null; targetType?: string | null; code?: string | null; title?: string | null };
+const discountName = (a: DiscountApp | undefined) => (a?.code || a?.title || "").trim() || "Discount";
+
 export const ORDER_MAP_VERSION = 5; // 5: payments (paid, refunded, pending, current total) and the order email
 /** One sales agreement of an order: the order itself, an edit or a refund, with the sales lines Shopify's reports are built from. */
 const AGREEMENT_FIELDS = (sales: number) => `pageInfo { hasNextPage endCursor } nodes { id happenedAt reason
@@ -95,10 +100,11 @@ export const ORDER_FIELDS = `
   transactions(first: 20) { gateway kind status amountSet { shopMoney { amount } } fees { amount { amount } } }
   refunds(first: 20) { id createdAt totalRefundedSet { shopMoney { amount } }
     refundLineItems(first: 50) { nodes { quantity restockType lineItem { id } subtotalSet { shopMoney { amount } } } } }
+  discountApplications(first: 20) { nodes { ${DISCOUNT_APP_FIELDS} } }
   lineItems(first: 100) { nodes { id sku title variantTitle quantity currentQuantity isGiftCard
     originalUnitPriceSet { shopMoney { amount } } totalDiscountSet { shopMoney { amount } }
-    discountAllocations { allocatedAmountSet { shopMoney { amount } } }
-    product { legacyResourceId } variant { legacyResourceId } } }
+    discountAllocations { allocatedAmountSet { shopMoney { amount } } discountApplication { index } }
+    product { legacyResourceId } variant { legacyResourceId compareAtPrice } } }
   agreements(first: 20) { ${AGREEMENT_FIELDS(100)} }
 `;
 
@@ -121,7 +127,8 @@ export type ShopifyOrder = {
   totalReceivedSet?: MoneySet; totalRefundedSet?: MoneySet; currentTotalPriceSet?: MoneySet;
   transactions: { gateway: string; kind: string; status: string; amountSet?: MoneySet; fees: { amount: { amount: string } }[] }[];
   refunds: { id: string; createdAt: string; totalRefundedSet: MoneySet; refundLineItems: { nodes: { quantity: number; restockType: string; lineItem?: { id: string } | null; subtotalSet: MoneySet }[] } }[];
-  lineItems: { nodes: { id: string; sku: string | null; title: string; variantTitle: string | null; quantity: number; currentQuantity?: number | null; isGiftCard?: boolean; originalUnitPriceSet: MoneySet; totalDiscountSet: MoneySet; discountAllocations?: { allocatedAmountSet: MoneySet }[]; product?: { legacyResourceId: string } | null; variant?: { legacyResourceId: string } | null }[] };
+  lineItems: { nodes: { id: string; sku: string | null; title: string; variantTitle: string | null; quantity: number; currentQuantity?: number | null; isGiftCard?: boolean; originalUnitPriceSet: MoneySet; totalDiscountSet: MoneySet; discountAllocations?: { allocatedAmountSet: MoneySet; discountApplication?: { index: number } | null }[]; product?: { legacyResourceId: string } | null; variant?: { legacyResourceId: string; compareAtPrice?: string | null } | null }[] };
+  discountApplications?: { nodes: DiscountApp[] } | null;
 };
 
 /**
@@ -225,6 +232,8 @@ export function mapOrder(o: ShopifyOrder) {
   for (const r of o.refunds) for (const n of r.refundLineItems.nodes) {
     if (n.restockType === "NO_RESTOCK" && n.lineItem?.id) keptOut.set(n.lineItem.id, (keptOut.get(n.lineItem.id) ?? 0) + n.quantity);
   }
+  const apps = o.discountApplications?.nodes ?? [];
+  const freshRead = Date.now() - new Date(o.processedAt).getTime() < COMPARE_AT_FRESH_MS;
   const lines = o.lineItems.nodes.filter((l) => !l.isGiftCard).map((l) => ({
     id: num(l.id)!, sku: l.sku, title: l.title, variant: l.variantTitle, quantity: l.quantity,
     // Units that carry a product cost: what is still on the order (Shopify's currentQuantity, after items removed by
@@ -235,6 +244,10 @@ export function mapOrder(o: ShopifyOrder) {
     // Allocations include order-level codes (e.g. BFCM26); totalDiscountSet alone misses them.
     discount: l.discountAllocations?.length ? r2(l.discountAllocations.reduce((a, d) => a + money(d.allocatedAmountSet), 0)) : money(l.totalDiscountSet),
     productId: l.product?.legacyResourceId ?? null, variantId: l.variant?.legacyResourceId ?? null,
+    promos: linePromoNames(l, apps),
+    // Shopify keeps no "compare at" price on the order, only on the product now: it tells what the price was when the
+    // order was placed only if read soon after. Older orders get none (the first read's value is kept, see writeOrder).
+    compareAt: freshRead && l.variant?.compareAtPrice != null && Number(l.variant.compareAtPrice) > 0 ? r2(Number(l.variant.compareAtPrice)) : null,
   }));
   let sales = mapAgreements(o.agreements?.nodes ?? []);
   let saleLines = mapSaleLines(o.agreements?.nodes ?? []);
@@ -293,7 +306,7 @@ export function mapOrder(o: ShopifyOrder) {
       channelFees: faire.commission, channelFeesSource: faire.commission != null ? "faire" : null,
       ...orderPayments(o),
       gateway: ok[0]?.gateway ?? o.transactions[0]?.gateway ?? null,
-      discountCodes: o.discountCodes, tags: o.tags,
+      discountCodes: o.discountCodes, tags: o.tags, shipPromos: shipPromoNames(o),
       landingSite: pending ? null : j?.firstVisit?.landingPage ?? null,
       referringSite: pending ? null : j?.firstVisit?.referrerUrl ?? null,
       visits: pending ? Prisma.DbNull : ((shopifyVisits(j) ?? { first: null, last: null }) as Prisma.InputJsonValue),
@@ -310,6 +323,28 @@ export function mapOrder(o: ShopifyOrder) {
     /** Shopify told us which order this is for the customer (otherwise upsertOrder counts it). */
     indexKnown: idx != null,
   };
+}
+
+/** Orders read within this long of being placed take the product's current "compare at" price as theirs. */
+const COMPARE_AT_FRESH_MS = 2 * 86_400_000;
+
+/** The discounts on one line, by name, in the order Shopify applied them. */
+export function linePromoNames(l: { discountAllocations?: { allocatedAmountSet: MoneySet; discountApplication?: { index: number } | null }[] }, apps: DiscountApp[]): string[] {
+  const out: string[] = [];
+  for (const d of l.discountAllocations ?? []) {
+    if (!(money(d.allocatedAmountSet) > 0) || d.discountApplication == null) continue;
+    const at = d.discountApplication.index;
+    const name = discountName(apps.find((a) => a.index === at) ?? apps[at]);
+    if (!out.includes(name)) out.push(name);
+  }
+  return out;
+}
+
+/** Discounts on shipping only (free shipping), by name. */
+export function shipPromoNames(o: Pick<ShopifyOrder, "discountApplications">): string[] {
+  const out: string[] = [];
+  for (const a of o.discountApplications?.nodes ?? []) if (a.targetType === "SHIPPING_LINE") { const n = discountName(a); if (!out.includes(n)) out.push(n); }
+  return out;
 }
 
 const JOURNEY_WAIT_MS = 3 * 86_400_000;
@@ -426,6 +461,51 @@ export async function fillFaireFees(opts: { budgetMs?: number } = {}) {
   return { faireFees: "in progress", read, found };
 }
 
+/**
+ * Orders stored before discount names were kept: read just their discounts from Shopify, a few orders at a time,
+ * newest first, and store each line's discount names and the order's shipping discounts. The place is saved
+ * (Setting order_promos_cursor), so it runs once over the history and then stops; new orders get theirs when stored.
+ */
+export async function fillOrderPromos(opts: { budgetMs?: number } = {}) {
+  const stop = Date.now() + (opts.budgetMs ?? 5 * 60_000);
+  const key = "order_promos_cursor";
+  const cur = (await prisma.setting.findUnique({ where: { key } }))?.value as { at: string; id: string } | "done" | undefined;
+  if (cur === "done") return { orderPromos: "done" };
+  let at = cur?.at ? new Date(cur.at) : new Date(Date.now() + 86_400_000), lastId = cur?.id ?? "";
+  let read = 0;
+  type Node = { legacyResourceId: string; processedAt: string; discountApplications: { nodes: DiscountApp[] };
+    lineItems: { pageInfo: { hasNextPage: boolean }; nodes: { id: string; isGiftCard?: boolean; discountAllocations: { allocatedAmountSet: MoneySet; discountApplication?: { index: number } | null }[]; variant?: { compareAtPrice?: string | null } | null }[] } };
+  while (Date.now() < stop) {
+    const todo = await prisma.$queryRaw<{ id: string; processedAt: Date }[]>`
+      SELECT id, "processedAt" FROM "Order" WHERE ("processedAt", id) < (${at}, ${lastId || "~"}) ORDER BY "processedAt" DESC, id DESC LIMIT 8`;
+    if (!todo.length) { await prisma.setting.upsert({ where: { key }, create: { key, value: "done" }, update: { value: "done" } }); return { orderPromos: "done", read }; }
+    const d = await shopifyGql<{ nodes: (Node | null)[] }>(
+      `query($ids:[ID!]!){ nodes(ids:$ids){ ... on Order { legacyResourceId processedAt discountApplications(first: 20) { nodes { ${DISCOUNT_APP_FIELDS} } }
+        lineItems(first: 40) { pageInfo { hasNextPage } nodes { id isGiftCard discountAllocations { allocatedAmountSet { shopMoney { amount } } discountApplication { index } } variant { compareAtPrice } } } } } }`,
+      { ids: todo.map((o) => `gid://shopify/Order/${o.id}`) });
+    for (const n of d.nodes) {
+      if (!n) continue;
+      // More lines than one page: read the whole order the usual way.
+      if (n.lineItems.pageInfo.hasNextPage) { await syncOrderById(n.legacyResourceId); continue; }
+      const apps = n.discountApplications.nodes;
+      const fresh = Date.now() - new Date(n.processedAt).getTime() < COMPARE_AT_FRESH_MS;
+      await prisma.$transaction([
+        prisma.order.update({ where: { id: n.legacyResourceId }, data: { shipPromos: shipPromoNames(n) } }),
+        ...n.lineItems.nodes.filter((l) => !l.isGiftCard).map((l) => {
+          const ca = l.variant?.compareAtPrice != null && Number(l.variant.compareAtPrice) > 0 ? r2(Number(l.variant.compareAtPrice)) : null;
+          return prisma.orderLine.updateMany({ where: { id: num(l.id)!, orderId: n.legacyResourceId }, data: { promos: linePromoNames(l, apps), ...(fresh && ca != null ? { compareAt: ca } : {}) } });
+        }),
+      ]);
+    }
+    read += todo.length;
+    const last = todo[todo.length - 1];
+    at = last.processedAt; lastId = last.id;
+    const value = { at: at.toISOString(), id: lastId };
+    await prisma.setting.upsert({ where: { key }, create: { key, value }, update: { value } });
+  }
+  return { orderPromos: "in progress", read, upTo: at.toISOString() };
+}
+
 /** An order with more agreements or sales lines than one page holds (very rare): read them all. */
 async function completeAgreements(o: ShopifyOrder) {
   const a = o.agreements;
@@ -475,9 +555,10 @@ async function writeOrder(m: ReturnType<typeof mapOrder>) {
     // An update never clears the visitor the pixel linked to this order.
     await tx.order.upsert({ where: { id: order.id }, create: data, update: { ...data, visitorId: data.visitorId ?? undefined } });
     // Lines are rewritten on every update; carry each line's unit cost over so an update doesn't blank it.
-    const cost = new Map((await tx.orderLine.findMany({ where: { orderId: order.id }, select: { id: true, unitCost: true } })).map((l) => [l.id, l.unitCost]));
+    // The same for the "compare at" price: the first read's value is the one from when the order was placed.
+    const prev = new Map((await tx.orderLine.findMany({ where: { orderId: order.id }, select: { id: true, unitCost: true, compareAt: true } })).map((l) => [l.id, l]));
     await tx.orderLine.deleteMany({ where: { orderId: order.id } });
-    if (m.lines.length) await tx.orderLine.createMany({ data: m.lines.map((l) => ({ ...l, orderId: order.id, unitCost: cost.get(l.id) ?? undefined })) });
+    if (m.lines.length) await tx.orderLine.createMany({ data: m.lines.map((l) => ({ ...l, orderId: order.id, unitCost: prev.get(l.id)?.unitCost ?? undefined, compareAt: prev.get(l.id)?.compareAt ?? l.compareAt })) });
     await tx.refund.deleteMany({ where: { orderId: order.id } });
     if (m.refunds.length) await tx.refund.createMany({ data: m.refunds.map((r) => ({ ...r, orderId: order.id })) });
     // The ledger rows are Shopify's own, so each read replaces the order's rows (and the stand-in rows from before).
@@ -550,6 +631,9 @@ export async function syncOrders(opts: { since?: string; max?: number; onOrder?:
   const q = `query($n:Int!,$after:String,$q:String,$rev:Boolean){ orders(first:$n, after:$after, query:$q, sortKey:UPDATED_AT, reverse:$rev){ pageInfo{hasNextPage endCursor} nodes{ updatedAt ${ORDER_FIELDS} } } }`;
   const filter = remap ? (since ? `updated_at:<='${since}'` : null) : `updated_at:>='${since}'`;
   type Page = { orders: { pageInfo: { hasNextPage: boolean; endCursor: string }; nodes: (ShopifyOrder & { updatedAt: string })[] } };
+  // Orders set aside by earlier runs get another try first.
+  const failed = new Map<string, string>();
+  const retried = await retrySetAside();
   try {
     for (;;) {
       let d: Page;
@@ -559,7 +643,16 @@ export async function syncOrders(opts: { since?: string; max?: number; onOrder?:
         throw e;
       }
       for (const o of d.orders.nodes) {
-        const m = await upsertOrder(o);
+        // One order that can't be saved must not stop every order after it (the place would never move on):
+        // it is set aside and read again on the next runs, and the run carries on.
+        let m: Awaited<ReturnType<typeof upsertOrder>>;
+        try { m = await upsertOrder(o); } catch (e) {
+          failed.set(o.legacyResourceId, String((e as Error).message).slice(0, 200));
+          if (failed.size > MAX_SET_ASIDE) throw e; // many at once is not one bad order: stop and keep the place
+          console.error(`[orders] set aside ${o.name ?? o.legacyResourceId}: ${(e as Error).message.slice(0, 200)}`);
+          if (o.updatedAt > last) last = o.updatedAt; if (o.updatedAt < oldest) oldest = o.updatedAt;
+          continue;
+        }
         if (m.journey && opts.onJourney) await opts.onJourney(m.order.id, m.journey);
         if (opts.onOrder) await opts.onOrder(m.order.id, o.updatedAt);
         n++; if (o.updatedAt > last) last = o.updatedAt; if (o.updatedAt < oldest) oldest = o.updatedAt;
@@ -570,16 +663,40 @@ export async function syncOrders(opts: { since?: string; max?: number; onOrder?:
       if (remap) { const value = { v: ORDER_MAP_VERSION, cursor: oldest }; await prisma.setting.upsert({ where: { key: "orders_remap" }, create: { key: "orders_remap", value }, update: { value } }); }
       else if (n % 1000 === 0) await prisma.syncStatus.upsert({ where: { source: "shopify-orders" }, create: { source: "shopify-orders", ranAt: new Date(), ok: true, cursor: last, rows: n, message: "loading history" }, update: { ranAt: new Date(), cursor: last, rows: n, message: "loading history" } });
     }
+    await saveSetAside(failed, retried);
     if (n) await refreshChannelCounts();
     if (remap) await prisma.setting.upsert({ where: { key: "orders_map_version" }, create: { key: "orders_map_version", value: ORDER_MAP_VERSION }, update: { value: ORDER_MAP_VERSION } });
     // A re-read leaves the everyday place (newest update seen) where it was.
     const cursor = remap ? (status?.cursor ?? last) : last;
-    await prisma.syncStatus.upsert({ where: { source: "shopify-orders" }, create: { source: "shopify-orders", ranAt: new Date(), ok: true, cursor, rows: n }, update: { ranAt: new Date(), ok: true, cursor, rows: n, message: null } });
+    const aside = failed.size ? `${failed.size} order(s) set aside to read again: ${[...failed.values()][0]}` : null;
+    await prisma.syncStatus.upsert({ where: { source: "shopify-orders" }, create: { source: "shopify-orders", ranAt: new Date(), ok: true, cursor, rows: n, message: aside }, update: { ranAt: new Date(), ok: true, cursor, rows: n, message: aside } });
   } catch (e) {
+    await saveSetAside(failed, retried).catch(() => {});
     await prisma.syncStatus.upsert({ where: { source: "shopify-orders" }, create: { source: "shopify-orders", ranAt: new Date(), ok: false, message: String(e) }, update: { ranAt: new Date(), ok: false, message: String(e) } });
     throw e;
   }
   return n;
+}
+
+/** More orders than this failing in one run means something bigger is wrong (database, Shopify): stop without moving on. */
+const MAX_SET_ASIDE = 20;
+const SET_ASIDE = "orders_set_aside";
+export type SetAside = Record<string, { error: string; at: string; tries: number }>;
+
+/** Orders a sync could not save, read again one by one. Returns those still failing, with their tries so far. */
+async function retrySetAside(): Promise<SetAside> {
+  const prev = ((await prisma.setting.findUnique({ where: { key: SET_ASIDE } }))?.value ?? {}) as SetAside;
+  const still: SetAside = {};
+  for (const [id, x] of Object.entries(prev)) {
+    try { await syncOrderById(id); } catch (e) { still[id] = { error: String((e as Error).message).slice(0, 200), at: new Date().toISOString(), tries: x.tries + 1 }; }
+  }
+  return still;
+}
+
+async function saveSetAside(now: Map<string, string>, still: SetAside) {
+  const value: SetAside = { ...still };
+  for (const [id, error] of now) value[id] = { error, at: new Date().toISOString(), tries: (value[id]?.tries ?? 0) + 1 };
+  await prisma.setting.upsert({ where: { key: SET_ASIDE }, create: { key: SET_ASIDE, value }, update: { value } });
 }
 
 export async function refreshChannelCounts() {

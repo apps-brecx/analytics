@@ -674,6 +674,17 @@ html.pn-open .ask-launch { display: none; }
 .lv-trail { display: flex; flex-direction: column; font-size: 12.5px; border-left: 2px solid var(--border); margin-left: 4px; }
 .lv-trail > li { display: flex; gap: 8px; padding: 3px 0 3px 10px; }
 
+/* Visitors page list (components/site/VisitorsBoard.tsx), same look as Live now's people list */
+.vb-row { display: grid; grid-template-columns: 22px minmax(150px, 1.3fr) minmax(140px, 1.3fr) minmax(110px, .9fr) minmax(140px, 1fr) 128px; gap: 12px; align-items: center; width: 100%; padding: 8px 14px; text-align: left; border-bottom: 1px solid var(--grid); }
+@media (max-width: 900px) {
+  .vb-row.lv-head { display: none; }
+  .vb-row { grid-template-columns: 22px minmax(0, 1fr) auto; gap: 4px 10px; }
+  .vb-row > :nth-child(3) { grid-column: 2 / -1; order: 4; }
+  .vb-row > :nth-child(4) { grid-column: 2 / 3; order: 5; }
+  .vb-row > :nth-child(5) { order: 3; justify-self: end; }
+  .vb-row > :nth-child(6) { order: 6; }
+}
+
 /* Search box at the top of a list page (Customers, Products) */
 .psrch { position: relative; display: flex; align-items: center; width: 100%; max-width: 360px; }
 .psrch-ico { position: absolute; left: 9px; color: var(--text-secondary); pointer-events: none; }
@@ -696,3 +707,74 @@ html.pn-open .ask-launch { display: none; }
 .sess-row > .rowlink:hover { background: transparent; }
 .hb-chart-note { margin-top: 6px; font-size: 12px; color: var(--text-secondary); }
 .hb-chart-empty { display: grid; place-items: center; padding: 0 24px; text-align: center; font-size: 13px; color: var(--text-secondary); }
+
+/* Orders page (components/orders/OrdersBoard) */
+.ord-table th:first-child, .ord-table td:first-child { width: 28px; padding-right: 0; }
+.ord-row { cursor: pointer; }
+.ord-row:hover > td { background: var(--surface-2); }
+.ord-row.open > td { background: var(--surface-2); border-bottom-color: transparent; }
+.ord-caret { display: inline-grid; place-items: center; width: 18px; height: 18px; margin: 0 2px 0 -2px; vertical-align: -3px; color: var(--text-secondary); border-radius: 4px; }
+.ord-caret svg { transform: rotate(-90deg); transition: transform .12s; }
+.ord-caret[aria-expanded="true"] svg { transform: none; }
+.ord-items { min-width: 18rem; max-width: 34rem; }
+.ord-focus { font-weight: 600; }
+.ord-new { display: inline-block; padding: 0 5px; border-radius: 4px; font-size: 11px; line-height: 16px; font-weight: 600; color: #047857; background: #ecfdf5; }
+.chip.ord-sale { border-color: #fcd34d; background: #fffbeb; color: #92400e; }
+.ord-detail > td { background: var(--surface-2); padding-top: 0; }
+.ord-lines { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-1); overflow: hidden; margin: 2px 0 8px; }
+.ord-lines table.data th { background: var(--surface-1); }
+.ord-lines tr:last-child td { border-bottom: 0; }
+.ord-focus-row > td { background: color-mix(in srgb, var(--accent) 6%, var(--surface-1)); }
+.ord-sum { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 8px 10px; border-top: 1px solid var(--border); font-size: 12.5px; color: var(--text-secondary); }
+.ui-trigger.ord-on { border-color: var(--accent); }
+.ord-pick { width: 26rem; }
+.ord-lines td:last-child { width: 40%; }
+
+/* recording player: a taller timeline bar that is easy to grab and drag */
+.replay-box .rr-progress { height: 22px !important; border-top-width: 9px !important; border-bottom-width: 9px !important; touch-action: none; }
+.replay-box .rr-progress__slider { inset: -9px 0 !important; }
+.replay-box .rr-progress__handler { top: 2px !important; }
+
+/* side menu editor (each person's own menu) */
+.sb-edit { color: var(--sb-muted); }
+.sb-toggle { margin-top: 0; }
+.me { display: flex; flex-direction: column; gap: 1px; padding-bottom: 8px; }
+.me-help { margin: 0 4px 8px; font-size: 11.5px; line-height: 1.45; color: var(--sb-muted); }
+.me-sec { display: flex; flex-direction: column; gap: 1px; }
+.me-subs { margin: 1px 0 4px 16px; padding-left: 6px; border-left: 1px solid var(--sb-active); }
+.me-row { display: flex; align-items: center; gap: 6px; padding: 3px 4px 3px 2px; border-radius: var(--radius); color: var(--sb-text); border: 1px solid transparent; }
+.me-row:hover { background: var(--sb-hover); }
+.me-row.over { border-color: var(--accent); background: var(--sb-hover); }
+.me-row.off .me-name, .me-row.off svg { opacity: .45; }
+.me-row.off .me-name { text-decoration: line-through; }
+.me-grip { cursor: grab; padding: 0 3px; font-size: 11px; letter-spacing: -2px; color: var(--sb-muted); user-select: none; }
+.me-grip:active { cursor: grabbing; }
+.me-name { flex: 1; min-width: 0; padding: 3px 6px; border-radius: 5px; border: 1px solid transparent; background: transparent; color: inherit; font-size: 13px; }
+.me-row.me-sub .me-name { font-size: 12.5px; }
+.me-name:hover { border-color: var(--sb-active); }
+.me-name:focus { outline: none; border-color: var(--accent); background: var(--sb-bg); color: var(--sb-active-text); }
+.me-btns { display: flex; gap: 1px; }
+.me-btns button { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 5px; font-size: 12px; color: var(--sb-muted); }
+.me-btns button:hover:not(:disabled) { background: var(--sb-active); color: var(--sb-active-text); }
+.me-btns button:disabled { opacity: .3; }
+.me-btns button[aria-pressed="true"] { color: var(--sb-active-text); }
+.me-err { margin: 6px 4px 0; font-size: 12px; color: #fca5a5; }
+.me-foot { position: sticky; bottom: -12px; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; padding: 10px 2px 14px; background: var(--sb-bg); border-top: 1px solid var(--sb-hover); }
+.me-foot button { height: 28px; padding: 0 12px; border-radius: 6px; font-size: 12.5px; font-weight: 500; }
+.me-save { background: var(--accent); color: #fff; }
+.me-cancel { background: var(--sb-hover); color: var(--sb-active-text); }
+.me-reset { margin-left: auto; color: var(--sb-muted); }
+.me-reset:hover { color: var(--sb-active-text); text-decoration: underline; }
+.me-foot button:disabled { opacity: .6; }
+
+/* Orders page breakdown tables (rows reuse .lv-bar from Live now / Visitors) */
+.ord-bd-head { display: flex; gap: 10px; padding: 6px 14px 2px; font-size: 11px; color: var(--text-secondary); }
+.ord-bd-n, .ord-bd-p, .ord-bd-s { text-align: right; font-variant-numeric: tabular-nums; flex: none; }
+.ord-bd-n { width: 3.25rem; }
+.ord-bd-p { width: 2.75rem; }
+.ord-bd-s { width: 5.5rem; }
+.lv-bar.ord-bd.muted { color: var(--text-secondary); }
+
+/* Visit page header: chips and buttons on the right all the same height */
+.visit-actions > .chip, .visit-actions > .btn { height: 28px; min-height: 28px; box-sizing: border-box; padding: 0 10px; font-size: 12.5px; line-height: 1; border-radius: var(--radius); }
+.visit-actions > .btn svg { width: 13px; height: 13px; }

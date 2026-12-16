@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { RecordingDigest, maskText, safePath } from "./recording-digest";
-import { costOf } from "./analysis";
+import { checkoutStory, costOf, pixelLine } from "./analysis";
 
 const T0 = 1_700_000_000_000;
 // A tiny product page as rrweb would record it.
@@ -68,5 +68,64 @@ describe("cost", () => {
     const u = { input_tokens: 20_000, output_tokens: 5_000 };
     expect(costOf("claude-opus-5-5", "standard", u)).toBeCloseTo(0.18, 5);
     expect(costOf("claude-opus-5-5", "fast", u)).toBeCloseTo(0.36, 5);
+  });
+});
+
+describe("checkout account", () => {
+  // Shaped like a real visit: pack built, checkout opened, signed in, back on the store 2 s after the reload.
+  const t0 = Date.parse("2026-12-16T19:02:57Z");
+  const ev = (s: number, type: string, path: string, props: Record<string, unknown> | null = null) => ({ ts: new Date(t0 + s * 1000), type, path, props });
+  const co = { items: 4, token: "tok", value: 22.53, shipping: 0, subtotal: 22.53 };
+  const events = [
+    ev(117, "discount_tried", "/products/choose-bundle-3-pack", { code: "CU5T3PACK15ASRVYA" }),
+    ev(146, "checkout_started", "/checkouts/cn/x/en-us", co),
+    ev(252, "checkout_started", "/checkouts/cn/x/en-us", co),
+    ev(254, "identify", "/products/choose-bundle-3-pack", { form: "login", customerId: "1" }),
+    ev(254, "page_view", "/products/choose-bundle-3-pack", { title: "Mix any 3" }),
+    ev(290, "page_view", "/collections/all-syrups", null),
+    ev(321, "page_view", "/products/blue-raspberry-syrup", null),
+  ];
+  it("says what happened in checkout and after", () => {
+    const text = checkoutStory(events, t0, null)!;
+    expect(text).toContain("total $22.53 before tax");
+    expect(text).toContain("shipping free");
+    expect(text).toContain("never finished the first checkout step");
+    expect(text).toContain("loaded 2 times");
+    expect(text).toContain("signed in to their customer account at 4:14, right as they left checkout");
+    expect(text).toContain("2 seconds later");
+    expect(text).toContain("never went back to checkout");
+  });
+  it("names automatic pack codes and sign-ins in the step list", () => {
+    expect(pixelLine(events[0], t0)).toContain("applied its own pack discount code automatically");
+    expect(pixelLine(events[3], t0)).toContain("Signed in to their customer account");
+    expect(pixelLine(ev(1, "discount_tried", "/", { code: "SAVE10", ok: false }), t0)).toContain("SAVE10 was applied to the cart (typed in, from a link, or by an app) and was rejected");
+  });
+});
+
+describe("checkout moves (new checkout pixel)", () => {
+  const t0 = Date.parse("2026-12-16T19:00:00Z");
+  const ev = (s: number, type: string, props: Record<string, unknown> | null = null, path = "/checkouts/cn/x/en-us") => ({ ts: new Date(t0 + s * 1000), type, path, props });
+  const events = [
+    ev(10, "checkout_started", { items: 3, value: 22.53, shipping: 0, subtotal: 22.53, codes: ["CU5T3PACK15ASRVYA"], off: 4 }),
+    ev(11, "ck_page"),
+    ev(20, "ck_field", { name: "email", act: "change", value: "pat@example.com" }),
+    ev(30, "ck_field", { name: "reductions", act: "change", value: "SAVE20" }),
+    ev(31, "ck_page"),
+    ev(32, "checkout_contact_info_submitted", { codes: ["CU5T3PACK15ASRVYA"] }),
+    ev(40, "ck_field", { name: "number", act: "change", hidden: true }),
+    ev(50, "page_view", null, "/products/choose-bundle-3-pack"),
+  ];
+  it("tells typed codes, rejection and reloads without personal details", () => {
+    const text = checkoutStory(events, t0, null)!;
+    expect(text).toContain("loaded 2 times");
+    expect(text).toContain("typed the discount code “SAVE20”");
+    expect(text).toContain("most likely rejected");
+    expect(text).toContain("discounts CU5T3PACK15ASRVYA ($4.00 off)");
+    expect(text).not.toContain("pat@example.com");
+  });
+  it("step lines hide personal values", () => {
+    expect(pixelLine(events[2], t0)).toBe("0:20 Checkout: filled in their email");
+    expect(pixelLine(events[3], t0)).toContain("typed discount code “SAVE20”");
+    expect(pixelLine(events[6], t0)).toContain("value never recorded");
   });
 });

@@ -1,4 +1,6 @@
+import { safeDecode } from "@/lib/clean";
 import Link from "next/link";
+import { BackLink } from "@/components/back/BackLink";
 import { AddToList } from "@/components/lists/AddToList";
 import { channelHref } from "@/lib/marketing-links";
 import { notFound } from "next/navigation";
@@ -24,7 +26,7 @@ const statusWord = (s: string | null) => (s ? s.charAt(0).toUpperCase() + s.slic
 
 export default async function AdPage({ params, searchParams }: { params: { id: string }; searchParams: SP }) {
   const f = await getFilters(searchParams);
-  const id = decodeURIComponent(params.id);
+  const id = safeDecode(params.id);
   const [d, { isOwner }] = await Promise.all([/^[a-z]+:(campaign|adset|ad):[A-Za-z0-9_.-]{1,80}$/.test(id) ? adDetail(id, f.range, f.channels, f.model, f.window) : null, ownerState()]);
   if (!d) notFound();
   const { ent: e, totals: t } = d;
@@ -32,9 +34,13 @@ export default async function AdPage({ params, searchParams }: { params: { id: s
   const roas = rate(t.revenue, t.spend), platRoas = rate(t.platValue, t.spend);
   const st = statusWord(e.status);
 
+  const platformName = PLATFORM[e.platform] ? `${PLATFORM[e.platform]}${e.platform === "google" ? "" : " Ads"}` : e.platform;
   return (
     <Shell path="/attribution" sp={searchParams}>
-      <Crumbs items={[["Marketing", `/marketing${keep}`], [PLATFORM[e.platform] ? `${PLATFORM[e.platform]}${e.platform === "google" ? "" : " Ads"}` : e.platform, channelHref(e.platform, keep)], ...d.parents.map((p) => [p.name, `${adHref(p.id)}${keep}`] as [string, string]), [e.name, null]]} />
+      <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
+        <BackLink parent={d.parents.length ? [d.parents[d.parents.length - 1].name, `${adHref(d.parents[d.parents.length - 1].id)}${keep}`] : [platformName, channelHref(e.platform, keep) ?? `/marketing${keep}`]} here={e.name} />
+        {d.parents.length > 0 && <Crumbs items={[[platformName, channelHref(e.platform, keep)], ...d.parents.map((p) => [p.name, `${adHref(p.id)}${keep}`] as [string, string])]} />}
+      </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {e.thumbnail && <img src={e.thumbnail} alt="" width={44} height={44} className="h-11 w-11 rounded-md border border-[var(--border)] object-cover" />}

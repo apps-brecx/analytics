@@ -19,8 +19,10 @@ export async function syncTikTok(from: string, to: string) {
   if (!ids.length || !c.token) throw new Error("TikTok is not connected: press Connect TikTok on the Connections page");
   TOKEN = c.token;
   let total = 0;
+  // Each account on its own: one the platform refuses must not stop the others from updating.
+  const failed: string[] = [];
   try {
-    for (const adv of ids) {
+    for (const adv of ids) try {
       const rows: StatRow[] = [];
       const names = new Map<string, { campaign_name: string; adgroup_name: string; ad_name: string; campaign_id: string; adgroup_id: string }>();
       let page = 1;
@@ -49,7 +51,8 @@ export async function syncTikTok(from: string, to: string) {
         await upsertEntity({ platform: "tiktok", level: "ad", externalId: adId, accountId: adv, campaignId: n.campaign_id, adsetId: n.adgroup_id, name: n.ad_name, format: "video" });
       }
       total += rows.length;
-    }
+    } catch (e) { failed.push(`${adv}: ${(e as Error).message}`); }
+    if (failed.length) throw new Error(failed.join("; "));
     await markSync("tiktok", true, total);
   } catch (e) { await markSync("tiktok", false, total, String(e)); throw e; }
   return total;

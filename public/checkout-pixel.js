@@ -30,8 +30,11 @@ async function ids(checkout, ck) {
   return { vid, sid };
 }
 
+// The checkout last seen on this page: DOM events (clicks, typing) carry no checkout of their own.
+let lastCheckout = null;
 async function send(type, event, props) {
-  const checkout = event.data && event.data.checkout;
+  const checkout = (event.data && event.data.checkout) || lastCheckout;
+  if (event.data && event.data.checkout) lastCheckout = event.data.checkout;
   const ck = cleanCk(event.clientId);
   const { vid, sid } = await ids(checkout, ck);
   const body = JSON.stringify({
@@ -45,6 +48,8 @@ const money = (m) => (m && m.amount != null ? Number(m.amount) : null);
 const base = (c) => ({
   value: money(c && c.totalPrice), subtotal: money(c && c.subtotalPrice), shipping: money(c && c.shippingLine && c.shippingLine.price),
   items: c && c.lineItems ? c.lineItems.reduce((a, l) => a + l.quantity, 0) : null, token: c && c.token,
+  codes: c && c.discountApplications ? c.discountApplications.map((d) => d.title).filter(Boolean).slice(0, 5) : undefined,
+  off: money(c && c.discountsAmount) || undefined,
 });
 
 // On store pages: tell the server which Shopify browser id goes with our visitor id, whenever the pair changes.
@@ -87,3 +92,32 @@ async function identifyFrom(c, e) {
 }
 analytics.subscribe("checkout_contact_info_submitted", (e) => identifyFrom(e.data.checkout, e));
 analytics.subscribe("alert_displayed", (e) => send("js_error", e, { msg: String((e.data && e.data.alert && e.data.alert.message) || "").slice(0, 200), src: "checkout_alert", target: e.data && e.data.alert && e.data.alert.target }));
+
+// ---- Every move at checkout (Shopify's DOM events inside checkout). Never card numbers or passwords:
+// card fields live in Shopify's payment frame and are not reported to pixels at all; anything that looks like
+// a card, security code or password is dropped here too.
+const where = (e) => (e.context && e.context.document && e.context.document.location && e.context.document.location.href) || "";
+const atCheckout = (e) => /\/checkouts?\//.test(where(e)) && !/\/thank[-_]?you/.test(where(e));
+const SECRET = /card|cc-?(num|csc|exp)|cvv|cvc|csc|expir|security.?code|verification|password|passcode|\bpin\b|otp|one.?time/i;
+const cardLike = (v) => { const d = String(v || "").replace(/[\s-]/g, ""); return /^\d{13,19}$/.test(d); };
+const label = (el) => (el ? [el.id, el.name].filter(Boolean).join(" ").slice(0, 80) : "");
+function field(el) {
+  if (!el) return {};
+  const o = { id: (el.id || "").slice(0, 80) || undefined, name: (el.name || "").slice(0, 80) || undefined, tag: el.tagName ? String(el.tagName).toLowerCase() : undefined, type: el.type || undefined };
+  const v = el.value == null ? "" : String(el.value);
+  if (SECRET.test(label(el)) || SECRET.test(el.type || "") || el.type === "password" || cardLike(v)) o.hidden = true;
+  else if (v) o.value = v.slice(0, 120);
+  if (el.href) o.href = String(el.href).slice(0, 200);
+  return o;
+}
+analytics.subscribe("page_viewed", (e) => { if (atCheckout(e)) send("ck_page", e, {}); });
+analytics.subscribe("clicked", (e) => { if (atCheckout(e)) send("ck_click", e, { ...field(e.data && e.data.element), x: e.data && e.data.clientX, y: e.data && e.data.clientY }); });
+analytics.subscribe("input_focused", (e) => { if (atCheckout(e)) send("ck_field", e, { ...field(e.data && e.data.element), act: "focus" }); });
+analytics.subscribe("input_changed", (e) => { if (atCheckout(e)) send("ck_field", e, { ...field(e.data && e.data.element), act: "change" }); });
+analytics.subscribe("form_submitted", (e) => {
+  if (!atCheckout(e)) return;
+  const f = e.data && e.data.element;
+  const fields = f && f.elements ? f.elements.map(field).filter((x) => x.id || x.name).slice(0, 25) : [];
+  send("ck_submit", e, { id: f && f.id, action: f && f.action ? String(f.action).slice(0, 200) : undefined, fields });
+});
+analytics.subscribe("ui_extension_errored", (e) => send("ck_error", e, { msg: String((e.data && e.data.error && e.data.error.message) || "").slice(0, 200), ext: e.data && e.data.error && (e.data.error.extensionName || e.data.error.appName) }));

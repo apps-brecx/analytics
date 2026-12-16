@@ -9,7 +9,10 @@ import { SB_COOKIE, readSideMenu } from "./shell/sideMenuState";
 import { SyncStatus } from "./shell/SyncStatus";
 import { UserMenu } from "./shell/UserMenu";
 import { RememberDates } from "./shell/RememberDates";
+import { BackTrail } from "./back/BackTrail";
 import { currentUser, signinRequired } from "@/lib/users";
+import { viewerId } from "@/lib/viewer";
+import { myMenu, sideMenuKey, visible } from "@/lib/side-menu";
 import { redirect } from "next/navigation";
 import { GlobalSearch } from "./search/GlobalSearch";
 import { SelectionBar } from "./lists/SelectionBar";
@@ -21,9 +24,10 @@ export type NavSection = { href: string; label: string; icon: string; subs?: [hr
 /** The side menu: the sections everyone uses (Lists last), then a smaller Setup group for whoever runs the data. Every page keeps its own address. */
 export const NAV_MAIN: NavSection[] = [
   { href: "/", label: "Home", icon: "summary", subs: [["/", "Overview"], ["/live", "Live now"], ["/insights", "Alerts"]] },
-  { href: "/marketing", label: "Marketing", icon: "channels", subs: [["/marketing", "Channels"], ["/creative", "Ads"], ["/email", "Email & SMS"], ["/journeys", "Customer paths"], ["/attribution", "Who gets credit"]] },
+  { href: "/orders", label: "Orders", icon: "orders", phoneMore: true },
+  { href: "/marketing", label: "Marketing", icon: "channels", subs: [["/marketing", "Channels"], ["/creative", "Ads"], ["/email", "Email & SMS"], ["/journeys", "Customer paths"], ["/attribution", "Attribution"]] },
   { href: "/products", label: "Products", icon: "products" },
-  { href: "/customers", label: "Customers", icon: "customers", subs: [["/customers", "Overview"], ["/customers/ltv", "Lifetime value"], ["/customers/reorder", "Due to reorder"]] },
+  { href: "/customers", label: "Customers", icon: "customers", subs: [["/customers", "Overview"], ["/customers/ltv", "Lifetime value"], ["/customers/reorder", "Due to reorder"], ["/customers/after", "After they buy"]] },
   { href: "/site", label: "Website", icon: "site", subs: [["/site", "Overview"], ["/site/sessions", "Recordings"], ["/site/visitors", "Visitors"], ["/site/heatmaps", "Heat maps"], ["/site/friction", "Problems"], ["/funnel", "Funnel details"]] },
   { href: "/lists", label: "Lists", icon: "lists", phoneMore: true },
 ];
@@ -37,6 +41,11 @@ export const NAV_SETUP: NavSection[] = [
 const ALL_SECTIONS = [...NAV_MAIN, ...NAV_SETUP];
 /** Every page in the menu, flat, for the search box: "Marketing: Ads" and so on. */
 export const NAV: [string, string][] = ALL_SECTIONS.flatMap((s) => s.subs ? s.subs.map(([h, l]) => [h, l === "Overview" || l === "Checks" ? s.label : `${s.label}: ${l}`] as [string, string]) : [[s.href, s.label] as [string, string]]);
+/** What a back button calls each menu page: "Live now", "Recordings", and the section's name for its first page ("Marketing"). */
+const PAGE_LABELS: Record<string, string> = Object.fromEntries([
+  ...ALL_SECTIONS.flatMap((s) => (s.subs ?? [[s.href, s.label]]).map(([h, l]) => [h, h === s.href ? s.label : l])),
+  ["/search", "Search"],
+]);
 const ATTR_PAGES = new Set(["/", "/attribution", "/marketing", "/journeys", "/creative", "/email", "/customers"]);
 // Pages that re-read their numbers every minute while open (Live has its own faster refresh; pages with forms are left alone).
 const AUTO_REFRESH = new Set(["/", "/attribution", "/marketing", "/journeys", "/funnel", "/products", "/customers", "/creative", "/email", "/health"]);
@@ -53,19 +62,24 @@ export async function Shell({ path, sp, children }: { path: string; sp: SP; chil
   const [me, required] = await Promise.all([currentUser(), signinRequired()]);
   if (required && !me) redirect(`/signin?next=${encodeURIComponent(path)}`);
   const f = await getFilters(sp);
-  const [sets, demo, last, reread] = await Promise.all([
+  const viewer = await viewerId();
+  const [sets, demo, last, reread, savedMenu] = await Promise.all([
     prisma.channelSet.findMany({ orderBy: { name: "asc" } }),
     prisma.setting.findUnique({ where: { key: "demo_data" } }),
     freshness(),
     rereadState(),
+    viewer ? prisma.setting.findUnique({ where: { key: sideMenuKey(viewer) } }) : Promise.resolve(null),
   ]);
+  // This person's own menu (order, hidden pages, names), else the standard one. Search and back buttons keep the standard names.
+  const mine = myMenu(NAV_MAIN, NAV_SETUP, savedMenu?.value);
+  const [main, setup] = [visible(mine.main), visible(mine.setup)];
   const newest = last.reduce<Date | null>((m, x) => (x.at && (!m || x.at > m) ? x.at : m), null);
   const synced = <SyncStatus items={last.map((x) => ({ key: x.key, label: x.label, state: x.state, age: x.at ? ago(x.at) : "nothing yet", note: x.note }))} newest={newest ? ago(newest) : "–"} />;
   const on = activeHref(path);
   const menu = readSideMenu(cookies().get(SB_COOKIE)?.value);
   return (
     <div className="flex min-h-screen">
-      <SideMenu main={NAV_MAIN} setup={NAV_SETUP} on={on} initial={menu} />
+      <SideMenu main={main} setup={setup} on={on} initial={menu} mine={mine} />
       <div className="min-w-0 flex-1">
         {demo?.value === true && <div className="border-b border-[color-mix(in_srgb,var(--st-warn)_45%,var(--border))] bg-[color-mix(in_srgb,var(--st-warn)_10%,var(--surface-1))] px-6 py-1.5 text-xs">Sample data: these numbers are made up so the pages can be checked. They are replaced when the real Shopify sync runs.</div>}
         {reread && <div className="border-b border-[color-mix(in_srgb,var(--st-warn)_45%,var(--border))] bg-[color-mix(in_srgb,var(--st-warn)_10%,var(--surface-1))] px-6 py-1.5 text-xs" role="status">
@@ -78,9 +92,10 @@ export async function Shell({ path, sp, children }: { path: string; sp: SP; chil
             lead={<div className="hdr-search"><GlobalSearch pages={NAV} compact /></div>} trail={<><span className="hidden sm:inline-flex">{synced}</span><UserMenu me={me} /></>} userId={me?.id ?? null} />
         </div>
         <RememberDates userId={me?.id ?? null} />
+        <BackTrail labels={PAGE_LABELS} />
         {AUTO_REFRESH.has(path) && <AutoRefresh seconds={60} />}
-        <main className="space-y-4 px-4 py-4 sm:px-6"><PhoneSubs main={NAV_MAIN} setup={NAV_SETUP} on={on} />{children}</main>
-        <PhoneNav main={NAV_MAIN} setup={NAV_SETUP} on={on} />
+        <main className="space-y-4 px-4 py-4 sm:px-6"><PhoneSubs main={main} setup={setup} on={on} />{children}</main>
+        <PhoneNav main={main} setup={setup} on={on} />
         <SelectionBar />
       </div>
     </div>

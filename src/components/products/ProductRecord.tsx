@@ -59,8 +59,8 @@ function missingIn(rows: EconRow[], k: "noShipUnits" | "noFeeUnits" | "uncostedU
   return [...by].sort((a, b) => b[1] - a[1]);
 }
 
-export function ProductRecord({ d, tab, tabHref, productsHref, isOwner, actions }: {
-  d: ProductView; tab: ProductTab; tabHref: Record<ProductTab, string>; productsHref: string; isOwner: boolean; actions?: React.ReactNode;
+export function ProductRecord({ d, tab, tabHref, productsHref, isOwner, actions, back }: {
+  d: ProductView; tab: ProductTab; tabHref: Record<ProductTab, string>; productsHref: string; isOwner: boolean; actions?: React.ReactNode; /** The page's back button; without one (the preview) a plain "Products" link. */ back?: React.ReactNode;
 }) {
   const p = d.product;
   const sel = d.econ.rows.filter((r) => d.selected.includes(r.channelKey));
@@ -80,7 +80,7 @@ export function ProductRecord({ d, tab, tabHref, productsHref, isOwner, actions 
 
   return (
     <>
-      <Crumbs items={[["Products", productsHref], [d.title, null]]} />
+      {back ?? <Crumbs items={[["Products", productsHref], [d.title, null]]} />}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {p?.imageUrl && <img src={p.imageUrl} alt="" width={44} height={44} className="h-11 w-11 rounded-md border border-[var(--border)] object-cover" />}
