@@ -229,9 +229,14 @@ export async function sessionDetail(id: string) {
   if (!s) return null;
   const events = await prisma.event.findMany({ where: { sessionId: id, type: { notIn: ["scroll", "web_vitals", "engaged", "identify", "session_start"] } }, orderBy: [{ ts: "asc" }, { id: "asc" }], take: 3000, select: { ts: true, type: true, path: true, props: true } });
   const [order, who] = await Promise.all([
-    s.orderId ? prisma.order.findUnique({ where: { id: String(s.orderId) }, select: { id: true, name: true, netSales: true, totalSales: true, processedAt: true, customerOrderIndex: true, units: true, discountCodes: true, lines: { select: { title: true, quantity: true }, take: 12 } } }) : null,
+    s.orderId ? prisma.order.findUnique({ where: { id: String(s.orderId) }, select: { id: true, name: true, netSales: true, totalSales: true, processedAt: true, customerOrderIndex: true, customerId: true, units: true, discountCodes: true, lines: { select: { title: true, quantity: true }, take: 12 } } }) : null,
     whoDetail(String(s.visitorId), id),
   ]);
+  // Which of their orders this is, counted now: the stored index is only filled in later by the order sync.
+  if (order?.customerId) {
+    const k = await prisma.order.count({ where: { customerId: order.customerId, cancelledAt: null, test: false, processedAt: { lte: order.processedAt } } });
+    order.customerOrderIndex = Math.max(1, k);
+  }
   return { session: { ...s, ...who.short, revenue: s.revenue == null ? null : n(s.revenue), recorded: Boolean(s.recorded), replayBytes: n(s.replayBytes) } as unknown as SessionRow & { replayStart: Date | null }, events, order, who };
 }
 
