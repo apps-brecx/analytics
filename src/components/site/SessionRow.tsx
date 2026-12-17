@@ -42,7 +42,7 @@ function RowBody({ s, strip, href, showVisitor, marks }: { s: Row; strip: StripE
       <div className="mt-1.5 pl-10">
         <SessionStrip events={strip} start={start} end={Math.max(end, start + 1000)} />
         <div className="muted mt-0.5 flex justify-between gap-3 text-xs">
-          <span className="truncate">{channelLabel(s.channel)}{searched ? <> · <span className="text-[var(--text)]">{searched}</span></> : s.campaign ? ` · ${s.campaign}` : ""} → landed on {s.landingPage ?? "/"}</span>
+          <span className="truncate">{channelLabel(s.channel)}{s.campaignName ? ` · ${s.campaignName}` : s.campaign && !searched ? ` · ${s.campaign}` : ""}{searched ? <> · <span className="text-[var(--text)]">{searched}</span></> : null} → landed on {s.landingPage ?? "/"}</span>
           <span className="shrink-0 truncate">{s.exitPath && s.exitPath !== s.landingPage ? `last page ${s.exitPath}` : ""}</span>
         </div>
       </div>
