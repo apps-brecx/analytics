@@ -29,6 +29,37 @@ function Col({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+const MATCH: Record<string, string> = { EXACT: "exact match", PHRASE: "phrase match", BROAD: "broad match" };
+const DEV_WORD: Record<string, string> = { mobile: "phone", tablet: "tablet", desktop: "computer" };
+
+/** What they searched on Google: exact when only one search fits this visit, else the likely ones, and why. */
+export function GoogleSearch({ facts, device, startedAt }: { facts: VisitFacts; device: string | null; startedAt: Date }) {
+  const { google, search: v } = facts.from;
+  if (!google) return null;
+  const ageH = (Date.now() - new Date(startedAt).getTime()) / 3_600_000;
+  const dev = DEV_WORD[device ?? ""] ?? "device";
+  const terms = v?.terms ?? [];
+  let body: ReactNode;
+  if (v && terms.length && v.exact) {
+    body = <><span className="font-semibold">“{terms[0].q}”</span>
+      <div className="muted text-xs">{v.how === "analytics" ? "From Google Analytics, which ties the search to this ad click." : v.how === "ads" ? "The only search that got a click on this ad that day, so it is theirs." : `The only Google search that brought anyone to this page that day on a ${dev}, so it is theirs.`}</div></>;
+  } else if (v && terms.length) {
+    body = <>{terms.slice(0, 3).map((t) => <div key={t.q}><span className="font-medium">“{t.q}”</span> <span className="muted text-xs">{t.clicks.toLocaleString()} {v.how === "analytics" ? "visit" : "click"}{t.clicks === 1 ? "" : "s"}</span></div>)}
+      {terms.length > 3 && <div className="muted text-xs">and {terms.length - 3} more</div>}
+      <div className="muted text-xs">{v.how === "analytics" ? "Google Analytics has more than one ad visit like this in the same minute." : v.how === "ads" ? "Likely: the searches that got clicks on this ad that day. Google doesn't say which was theirs." : `Likely: the searches that brought people to this page from Google that day on a ${dev}. Google doesn't say which was theirs.`}{v.hidden > 0 ? ` Plus ${v.hidden.toLocaleString()} click${v.hidden === 1 ? "" : "s"} on searches Google keeps private.` : ""}</div></>;
+  } else if (google === "ad") {
+    body = <span className="muted">{ageH < 30 ? "Not in yet. Google reports ad searches a few hours after the click." : "Google keeps this search private (it doesn't name rare searches)."}</span>;
+  } else {
+    body = <span className="muted">{ageH < 80 ? "Not in yet. Search Console shares searches about 2 days later." : "Google keeps this search private (it doesn't name rare searches)."}</span>;
+  }
+  return (
+    <>
+      <Row k="Google search">{body}</Row>
+      {v?.keyword && <Row k="Ad keyword">“{v.keyword}”{v.matchType && MATCH[v.matchType] ? <span className="muted text-xs"> · {MATCH[v.matchType]}</span> : null}</Row>}
+    </>
+  );
+}
+
 /** "About this visit": everything we know about the visit and the shopper, in four columns. */
 export function VisitDetails({ s, facts, who, order, outcome, visitorHref }: {
   s: { id: string; visitorId: string; channel: string; device: string | null; browser: string | null; os: string | null; country: string | null; region: string | null; engagedMs: number; pageviews: number };
@@ -47,6 +78,7 @@ export function VisitDetails({ s, facts, who, order, outcome, visitorHref }: {
       <div className="grid gap-x-8 gap-y-5 md:grid-cols-2 xl:grid-cols-4">
         <Col title="Where they came from">
           <Row k="Source"><ChannelLink channel={s.channel} className="hover:underline" /></Row>
+          <GoogleSearch facts={facts} device={s.device} startedAt={visit.start} />
           {from.ad && <Row k="Ad">{from.ad.name}{from.ad.campaign && <div className="muted text-xs">Campaign: {from.ad.campaign}</div>}</Row>}
           {from.click && <Row k="Arrived by">{from.click}</Row>}
           <Row k="Referrer">
@@ -89,7 +121,7 @@ export function VisitDetails({ s, facts, who, order, outcome, visitorHref }: {
           <Row k="Products seen">{visit.products.length ? visit.products.slice(0, 10).map((p) => <div key={p.handle} className="truncate" title={p.title}>{p.title}</div>) : <span className="muted">None</span>}
             {visit.products.length > 10 && <div className="muted text-xs">and {visit.products.length - 10} more</div>}</Row>
           {visit.collections.length > 0 && <Row k="Collections">{visit.collections.join(", ")}</Row>}
-          {visit.searches.length > 0 && <Row k="Searched">{visit.searches.map((q) => `“${q}”`).join(", ")}</Row>}
+          {visit.searches.length > 0 && <Row k="Searched the store">{visit.searches.map((q) => `“${q}”`).join(", ")}</Row>}
           <Row k="Cart">{visit.adds ? `Added ${plural(visit.adds, "time")}` : "Nothing added"}{visit.removes ? ` · removed ${plural(visit.removes, "time")}` : ""}</Row>
           {visit.codes.length > 0 && <Row k="Discount codes">{visit.codes.join(", ")}</Row>}
           {visit.checkout && <Row k="Checkout">{visit.checkout.value != null ? usd(visit.checkout.value) : "Reached"}{visit.checkout.items != null ? ` · ${plural(visit.checkout.items, "item")}` : ""}</Row>}

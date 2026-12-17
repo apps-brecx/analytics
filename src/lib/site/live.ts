@@ -1,6 +1,7 @@
 // Everything the Live now page shows, in one snapshot the browser re-reads every few seconds.
 // Kept light: every query is bounded by an indexed time column, and the "typical day" figures
 // (which read weeks of history) are cached for 10 minutes.
+import { searchShort } from "./search-match";
 import { safeDecode } from "../clean";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../db";
@@ -15,6 +16,8 @@ export type LiveVisitor = {
   id: string; visitorId: string; name: string; known: boolean; customerId: string | null; orders: number;
   status: LiveStatus; page: string; pageTitle: string; landing: string;
   channel: string; campaign: string | null; source: string | null;
+  /** What they searched on Google, when known ("searched “x”", "likely searched “x”", "ad keyword “x”"). */
+  search: string | null;
   device: string; browser: string | null; country: string | null;
   startedAt: number; lastAt: number; pages: number; engagedMs: number;
   returning: boolean; recorded: boolean; cartValue: number | null; cartItems: number | null;
@@ -161,14 +164,17 @@ export async function liveData(channels: string[], now = new Date()): Promise<Li
     id: string; visitorId: string; startedAt: Date; endedAt: Date; landingPage: string | null; channel: string; source: string | null; campaign: string | null;
     device: string | null; browser: string | null; country: string | null; pageviews: number; engagedMs: number; maxStep: number; orderId: string | null;
     revenue: number | null; rageClicks: number; errors: number; exitPath: string | null; firstSeen: Date; customerId: string | null; firstName: string | null;
-    lastName: string | null; ordersCount: number | null; recorded: boolean;
+    lastName: string | null; ordersCount: number | null; recorded: boolean; term: string | null;
+    searchTerms: { q: string; clicks: number }[] | null; searchExact: boolean | null; searchKeyword: string | null;
   }[]>`
     SELECT s.id, s."visitorId", s."startedAt", s."endedAt", s."landingPage", s.channel, s.source, s.campaign, s.device, s.browser, s.country,
            s.pageviews, s."engagedMs", s."maxStep", s."orderId", s.revenue::float8 AS revenue, s."rageClicks", s.errors, s."exitPath",
            v."firstSeen", c.id AS "customerId", c."firstName", c."lastName", c."ordersCount",
-           EXISTS (SELECT 1 FROM "Replay" r WHERE r."sessionId" = s.id) AS recorded
+           EXISTS (SELECT 1 FROM "Replay" r WHERE r."sessionId" = s.id) AS recorded,
+           s.term, vs.terms "searchTerms", vs.exact "searchExact", vs.keyword "searchKeyword"
     FROM "WebSession" s
     JOIN "Visitor" v ON v.id = s."visitorId"
+    LEFT JOIN "VisitSearch" vs ON vs."sessionId" = s.id
     LEFT JOIN "Person" p ON p.id = v."personId"
     LEFT JOIN "Customer" c ON c.id = p."customerId"
     WHERE s."startedAt" >= ${startFloor} AND s."endedAt" >= ${since} AND ${HUMAN}
@@ -226,6 +232,8 @@ export async function liveData(channels: string[], now = new Date()): Promise<Li
       id: s.id, visitorId: s.visitorId, name: named ?? visitorName(s.visitorId), known: Boolean(s.customerId), customerId: s.customerId, orders: s.ordersCount ?? 0,
       status: statusOf(s), page, pageTitle: pageName(page, titles), landing: s.landingPage ?? "/",
       channel: s.channel, campaign: s.campaign ? decode(s.campaign.replace(/\+/g, " ")) : null, source: s.source,
+      // the worked-out search; until then a search ad's keyword from its link (Shopping links carry a product id instead)
+      search: searchShort({ exact: s.searchExact, terms: s.searchTerms, keyword: s.searchKeyword }) ?? (s.channel === "google_paid" && s.term && !/^shopify_/i.test(s.term) ? `ad keyword “${decode(s.term.replace(/\+/g, " "))}”` : null),
       device: s.device === "tablet" ? "mobile" : s.device ?? "desktop", browser: s.browser, country: s.country,
       startedAt: s.startedAt.getTime(), lastAt: s.endedAt.getTime(), pages: s.pageviews, engagedMs: s.engagedMs,
       returning: s.firstSeen.getTime() < s.startedAt.getTime() - 30 * 60_000 || (s.ordersCount ?? 0) > 0, recorded: s.recorded,

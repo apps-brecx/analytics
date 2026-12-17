@@ -6,6 +6,7 @@ import { flagLine, type SessionMarks } from "@/lib/site/flags";
 import { Chip, DeviceIcon, CountryTag } from "./Bits";
 import { SessionStrip } from "./SessionStrip";
 import { SelectBox } from "@/components/lists/SelectBox";
+import { searchShort } from "@/lib/site/search-match";
 
 /** One visit as a row: who, when, what happened, and a timeline you can read at a glance. A tick box on the left adds it to a list. */
 export function SessionRow({ s, strip, href, showVisitor = true, marks }: { s: Row; strip: StripEvent[]; href: string; showVisitor?: boolean; marks?: SessionMarks }) {
@@ -20,6 +21,7 @@ export function SessionRow({ s, strip, href, showVisitor = true, marks }: { s: R
 function RowBody({ s, strip, href, showVisitor, marks }: { s: Row; strip: StripEvent[]; href: string; showVisitor: boolean; marks?: SessionMarks }) {
   const out = outcomeOf(s);
   const start = new Date(s.startedAt).getTime(), end = new Date(s.endedAt).getTime();
+  const searched = searchShort({ exact: s.searchExact, terms: s.searchTerms, keyword: s.searchKeyword });
   return (
     <Link href={href} className="rowlink min-w-0 flex-1 !border-b-0 py-2.5 pl-2.5 pr-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
@@ -40,7 +42,7 @@ function RowBody({ s, strip, href, showVisitor, marks }: { s: Row; strip: StripE
       <div className="mt-1.5 pl-10">
         <SessionStrip events={strip} start={start} end={Math.max(end, start + 1000)} />
         <div className="muted mt-0.5 flex justify-between gap-3 text-xs">
-          <span className="truncate">{channelLabel(s.channel)}{s.campaign ? ` · ${s.campaign}` : ""} → landed on {s.landingPage ?? "/"}</span>
+          <span className="truncate">{channelLabel(s.channel)}{searched ? <> · <span className="text-[var(--text)]">{searched}</span></> : s.campaign ? ` · ${s.campaign}` : ""} → landed on {s.landingPage ?? "/"}</span>
           <span className="shrink-0 truncate">{s.exitPath && s.exitPath !== s.landingPage ? `last page ${s.exitPath}` : ""}</span>
         </div>
       </div>

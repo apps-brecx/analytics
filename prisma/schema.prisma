@@ -869,3 +869,82 @@ model SessionNote {
 
   @@index([sessionId])
 }
+
+// What a Google visitor searched (lib/site/visit-search.ts). Google never puts the search in the
+// link, so it is worked out per visit, best source first:
+//  1. GaAdQuery: Google Analytics' "Session Google Ads query", read per minute, landing page, device
+//     and city and matched to our visit (Google joins it to the ad click itself, so it is exact).
+//  2. GoogleAdClick + GoogleSearchTerm: the gclid gives the click's campaign, ad group, keyword and
+//     device; Google Ads' search terms report says which searches got clicks there that day.
+//  3. GscSearch: free Google visits, Search Console's searches for the landing page that day.
+model GoogleAdClick {
+  gclid      String   @id
+  accountId  String
+  date       String   // the ad account's day, YYYY-MM-DD
+  campaignId String
+  adGroupId  String?
+  keyword    String?
+  matchType  String?
+  device     String?  // MOBILE | DESKTOP | TABLET | ...
+  network    String?  // SEARCH | SEARCH_PARTNERS | YOUTUBE ...
+  updatedAt  DateTime @updatedAt
+
+  @@index([date, campaignId])
+}
+
+model GoogleSearchTerm {
+  id          BigInt @id @default(autoincrement())
+  accountId   String
+  date        String
+  level       String // adgroup | keyword | pmax
+  campaignId  String
+  adGroupId   String @default("")
+  keyword     String @default("")
+  device      String @default("")
+  term        String
+  clicks      Int
+  impressions Int    @default(0)
+
+  @@index([date, campaignId])
+}
+
+model GaAdQuery {
+  id       BigInt   @id @default(autoincrement())
+  at       DateTime // the minute the session started
+  page     String   // landing path, no query string
+  device   String   // mobile | desktop | tablet
+  country  String  // ISO code, "" when Google doesn't know
+  query    String
+  campaign String   @default("")
+  sessions Int
+
+  @@index([at])
+}
+
+// Search Console: searches per landing page, day (Pacific time, as Google reports it) and device.
+// query "" is the page's total, so clicks on searches Google keeps private can be told apart.
+model GscSearch {
+  id          BigInt @id @default(autoincrement())
+  date        String
+  page        String // path, no query string
+  device      String // MOBILE | DESKTOP | TABLET
+  query       String
+  clicks      Int
+  impressions Int
+  position    Float?
+
+  @@index([date, page])
+}
+
+// The search worked out for one visit, kept so lists can show it without redoing the match.
+model VisitSearch {
+  sessionId String   @id
+  kind      String   // ad | organic
+  how       String   // analytics | ads | console (where it came from)
+  exact     Boolean  // only one search fits
+  terms     Json     // [{ q, clicks }] most likely first; [] = Google keeps it private
+  keyword   String?
+  matchType String?
+  hidden    Int      @default(0) // clicks in the same spot on searches Google doesn't name
+  updatedAt DateTime @updatedAt
+}

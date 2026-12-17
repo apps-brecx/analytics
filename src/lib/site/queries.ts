@@ -271,6 +271,8 @@ export type SessionRow = {
   revenue: number | null; rageClicks: number; deadClicks: number; errors: number; recorded: boolean; replayBytes: number;
   /** Who it was, when we know: the customer on the visit's order, else the customer our tracking linked this browser to. */
   customerId?: string | null; who?: string | null; known?: boolean;
+  /** What they searched on Google, when worked out (VisitSearch). */
+  searchTerms?: { q: string; clicks: number }[] | null; searchExact?: boolean | null; searchKeyword?: string | null;
 };
 
 // Who a visit belongs to. In order: the customer on the order this visit placed, then the customer our own
@@ -342,8 +344,8 @@ export async function sessionList(f: SessionFilter) {
   const order = f.show === "suggested" && !f.sort ? Prisma.sql`${FLAG_SCORE_SQL} DESC, s."startedAt" DESC` : f.sort === "frustrated" ? Prisma.sql`(s."rageClicks" * 3 + s."deadClicks") DESC, s."startedAt" DESC` : f.sort === "longest" ? Prisma.sql`s."engagedMs" DESC` : Prisma.sql`s."startedAt" DESC`;
   const [rows, [c]] = await Promise.all([
     timedSql<Row>`
-      SELECT s.*, (r."sessionId" IS NOT NULL) recorded, COALESCE(r.bytes, 0) "replayBytes"
-        FROM "WebSession" s LEFT JOIN "Replay" r ON r."sessionId" = s.id WHERE ${where} ORDER BY ${order} LIMIT ${f.limit ?? 40} OFFSET ${f.offset ?? 0}`,
+      SELECT s.*, (r."sessionId" IS NOT NULL) recorded, COALESCE(r.bytes, 0) "replayBytes", vs.terms "searchTerms", vs.exact "searchExact", vs.keyword "searchKeyword"
+        FROM "WebSession" s LEFT JOIN "Replay" r ON r."sessionId" = s.id LEFT JOIN "VisitSearch" vs ON vs."sessionId" = s.id WHERE ${where} ORDER BY ${order} LIMIT ${f.limit ?? 40} OFFSET ${f.offset ?? 0}`,
     timedSql<Row>`SELECT COUNT(*)::int n, COUNT(r."sessionId")::int recorded FROM "WebSession" s LEFT JOIN "Replay" r ON r."sessionId" = s.id WHERE ${where}`,
   ]);
   const who = await sessionWho(rows.map((r) => String(r.id)));
@@ -386,7 +388,7 @@ export async function noVideoWhy(s: { id: string; recorded: boolean; startedAt: 
 }
 
 export async function sessionDetail(id: string) {
-  const [s] = await timedSql<Row>`SELECT s.*, (r."sessionId" IS NOT NULL) recorded, COALESCE(r.bytes, 0) "replayBytes", r."startedAt" "replayStart" FROM "WebSession" s LEFT JOIN "Replay" r ON r."sessionId" = s.id WHERE s.id = ${id}`;
+  const [s] = await timedSql<Row>`SELECT s.*, (r."sessionId" IS NOT NULL) recorded, COALESCE(r.bytes, 0) "replayBytes", vs.terms "searchTerms", vs.exact "searchExact", vs.keyword "searchKeyword", r."startedAt" "replayStart" FROM "WebSession" s LEFT JOIN "Replay" r ON r."sessionId" = s.id LEFT JOIN "VisitSearch" vs ON vs."sessionId" = s.id WHERE s.id = ${id}`;
   if (!s) return null;
   const events = await prisma.event.findMany({ where: { sessionId: id, type: { notIn: ["scroll", "web_vitals", "engaged", "session_start"] } }, orderBy: [{ ts: "asc" }, { id: "asc" }], take: 3000, select: { ts: true, type: true, path: true, props: true } });
   const [order, who] = await Promise.all([

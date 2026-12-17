@@ -30,7 +30,7 @@ export function googleAdsError(e: { message?: string; status?: string; details?:
   return e?.message || "unknown error";
 }
 
-async function search(c: G, customer: string, token: string, query: string) {
+export async function search(c: G, customer: string, token: string, query: string) {
   const out: Record<string, Record<string, unknown>>[] = [];
   let pageToken: string | undefined;
   do {
