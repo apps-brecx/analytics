@@ -1,7 +1,7 @@
 import { gunzipSync, gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { elementLabel, flag, outcomeOf, visitorName } from "./common";
-import { parseChunkMeta } from "./replay";
+import { joinPages, parseChunkMeta } from "./replay";
 
 describe("recorder chunk metadata", () => {
   const q = (s: string) => new URLSearchParams(s);
@@ -48,5 +48,31 @@ describe("labels", () => {
     expect(outcomeOf({ maxStep: 4, pageviews: 2, engagedMs: 30000 })).toBe("cart");
     expect(outcomeOf({ maxStep: 1, pageviews: 1, engagedMs: 2000 })).toBe("bounced");
     expect(outcomeOf({ maxStep: 3, pageviews: 2, engagedMs: 20000 })).toBe("product");
+  });
+});
+
+describe("joining a recording page by page", () => {
+  const gz = (evs: unknown[]) => gzipSync(Buffer.from(JSON.stringify(evs)));
+  const chunk = (page: number, seq: number, ts: number, evs: unknown[]) => ({ page, seq, ts: new Date(ts), path: `/p${page}`, vw: 390, vh: 844, data: gz(evs) });
+  it("shows a page whose first copy never arrived as a 'no video' card, not on top of the previous page", () => {
+    const json = joinPages([
+      chunk(1, 0, 1000, [{ type: 4, timestamp: 1000 }, { type: 2, timestamp: 1000 }]),
+      chunk(1, 1, 2000, [{ type: 3, timestamp: 2000 }]),
+      chunk(2, 1, 5000, [{ type: 3, timestamp: 5000, data: { source: 0 } }, { type: 3, timestamp: 9000 }]),
+      chunk(3, 0, 12000, [{ type: 4, timestamp: 12000 }, { type: 2, timestamp: 12000 }]),
+    ]);
+    const evs = JSON.parse(json!) as { type: number; timestamp: number; data?: { tag?: string; href?: string } }[];
+    // page 2's own change events are gone; a card stands in from 5 s to 9 s
+    expect(evs.map((e) => [e.type, e.timestamp])).toEqual([[4, 1000], [2, 1000], [3, 2000], [4, 5000], [2, 5000], [5, 9000], [4, 12000], [2, 12000]]);
+    expect(evs[3].data?.href).toBe("https://syruvia.com/p2");
+    expect(JSON.stringify(evs[4])).toContain("No video for this page");
+    expect(JSON.stringify(evs[4])).toContain("picks up again on the next page");
+  });
+  it("is no recording at all when no page was captured", () => {
+    expect(joinPages([chunk(1, 1, 1000, [{ type: 3, timestamp: 1000 }])])).toBeNull();
+  });
+  it("leaves fully captured pages untouched", () => {
+    const json = joinPages([chunk(1, 0, 1000, [{ type: 4, timestamp: 1000 }, { type: 2, timestamp: 1000 }]), chunk(1, 1, 3000, [{ type: 3, timestamp: 3000 }])]);
+    expect(JSON.parse(json!)).toEqual([{ type: 4, timestamp: 1000 }, { type: 2, timestamp: 1000 }, { type: 3, timestamp: 3000 }]);
   });
 });

@@ -103,7 +103,13 @@
   }
   var origFetch0 = window.fetch;
   function post(url, body) {
-    return origFetch0.call(window, url, { method: "POST", body: body, headers: { "content-type": "text/plain" }, credentials: "include", keepalive: body.length < 60000 })
+    var opts = { method: "POST", body: body, headers: { "content-type": "text/plain" }, credentials: "include", keepalive: body.length < 60000 };
+    var req = function (o) { return origFetch0.call(window, url, o); };
+    var first;
+    try { first = req(opts); } catch (e) { first = Promise.reject(e); }
+    // The browser allows only 64 KB of keepalive sends at once (shared with the recorder's uploads) and
+    // refuses the rest on the spot: send those again as an ordinary request.
+    return first.catch(function (e) { if (!opts.keepalive) throw e; opts.keepalive = false; return req(opts); })
       .then(function (r) { if (!r.ok) throw new Error("status " + r.status); return r; });
   }
   function send(batch, useBeacon) {

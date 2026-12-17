@@ -33,15 +33,19 @@
   function url(gz, n, ts) {
     return EP + "?s=" + sa.sid() + "&v=" + sa.vid + "&p=" + page + "&n=" + n + "&gz=" + gz + "&w=" + innerWidth + "&h=" + innerHeight + "&t=" + ts + "&path=" + encodeURIComponent(location.pathname.slice(0, 300));
   }
-  function post(u, body, size, again) {
-    if (!again) sent += size;
-    try {
-      fetch(u, { method: "POST", body: body, mode: "no-cors", credentials: "omit", keepalive: size < BEACON_MAX }).catch(function () {
-        // first address blocked or down: switch to the second one for the rest of the page
-        if (again || !sa.recUrl2 || u.indexOf(EP) !== 0 || EP === sa.recUrl2) return;
-        var rest = u.slice(EP.length); EP = sa.recUrl2; post(EP + rest, body, size, true);
-      });
-    } catch (e) {}
+  function post(u, body, size, again, plain) {
+    if (!again && !plain) sent += size;
+    // "keepalive" lets an upload finish after the shopper moves on, but the browser allows only 64 KB of
+    // such uploads at once, shared with the store's own tracking. A page copy of 40-60 KB often went over
+    // and was refused on the spot, so the page had no video. A refused upload is sent again without it.
+    var ka = !plain && size < BEACON_MAX;
+    function failed() {
+      if (ka) return post(u, body, size, again, true);
+      // first address blocked or down: switch to the second one for the rest of the page
+      if (again || !sa.recUrl2 || u.indexOf(EP) !== 0 || EP === sa.recUrl2) return;
+      var rest = u.slice(EP.length); EP = sa.recUrl2; post(EP + rest, body, size, true);
+    }
+    try { fetch(u, { method: "POST", body: body, mode: "no-cors", credentials: "omit", keepalive: ka }).catch(failed); } catch (e) { failed(); }
   }
   function send(closing) {
     if (!buf.length) return;
