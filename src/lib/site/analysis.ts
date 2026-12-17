@@ -202,7 +202,7 @@ export function pixelLine(e: Ev, start: number): string | null {
 }
 
 /** Reads the stored recording a few chunks at a time and writes the account of it. */
-async function readRecording(sessionId: string, start: number): Promise<{ text: string; pages: number } | null> {
+async function readRecording(sessionId: string, start: number, maxChars = 22_000): Promise<{ text: string; pages: number } | null> {
   const digest = new RecordingDigest(start);
   let skip = 0, bytes = 0;
   while (bytes < 25_000_000) {
@@ -218,7 +218,7 @@ async function readRecording(sessionId: string, start: number): Promise<{ text: 
     skip += chunks.length;
   }
   if (!digest.pageCount) return null;
-  return { text: digest.text(22_000), pages: digest.pageCount };
+  return { text: digest.text(maxChars), pages: digest.pageCount };
 }
 
 /** Shopify's own record of this visit's checkout (codes, total), once the abandoned-checkout sync has it. */
@@ -234,7 +234,9 @@ async function safe<T>(p: Promise<T>): Promise<T | null> {
 }
 
 /** Everything about one visit, written out for the model, plus the size of each part. */
-export async function visitDossier(sessionId: string) {
+/** compact: a shorter version for analyzing several visits together (shorter recording account and step list, no store-wide comparison). */
+export async function visitDossier(sessionId: string, opts: { compact?: boolean } = {}) {
+  const compact = Boolean(opts.compact);
   const d = await sessionDetail(sessionId);
   if (!d) return null;
   const s = d.session as typeof d.session & { referrer: string | null; region: string | null; source: string | null; medium: string | null };
@@ -246,7 +248,7 @@ export async function visitDossier(sessionId: string) {
   if (!visitorIds.includes(s.visitorId)) visitorIds.push(s.visitorId);
 
   const [recording, others, touch, marks, customer, ordersByVisitor] = await Promise.all([
-    s.recorded ? safe(readRecording(sessionId, start)) : Promise.resolve(null),
+    s.recorded ? safe(readRecording(sessionId, start, compact ? 4_000 : 22_000)) : Promise.resolve(null),
     safe(sessionsFor(visitorIds, { limit: 40 })),
     safe(prisma.touchpoint.findFirst({ where: { sessionId }, select: { platform: true, campaignId: true, adsetId: true, adId: true } })),
     safe(sessionMarks([sessionId])),
@@ -292,11 +294,12 @@ export async function visitDossier(sessionId: string) {
     const line = pixelLine(e, start);
     if (line) steps.push(line);
   }
-  const stepText = steps.slice(0, 400).join("\n") + (steps.length > 400 ? `\n(${steps.length - 400} more steps left out)` : "");
+  const maxSteps = compact ? 90 : 400;
+  const stepText = steps.slice(0, maxSteps).join("\n") + (steps.length > maxSteps ? `\n(${steps.length - maxSteps} more steps left out)` : "");
 
   // ---------------------------------------------------------------- other visits
   const before = (others?.sessions ?? []).filter((o) => o.id !== sessionId);
-  const otherText = before.length ? before.slice(0, 25).map((o) => {
+  const otherText = before.length ? before.slice(0, compact ? 5 : 25).map((o) => {
     const t = new Date(o.startedAt).getTime();
     return `${t < start ? `${ago(start - t)} before` : `${ago(t - start)} after`}: ${channelLabel(o.channel)}${o.campaign ? ` (${o.campaign})` : ""}, landed on ${o.landingPage ? safePath(o.landingPage) : "/"}, ${o.pageviews} pages, ${dur(o.engagedMs)} active, ${OUTCOME[outcomeOf(o)].label}${o.revenue ? ` ${money(o.revenue)}` : ""}${o.rageClicks ? `, ${o.rageClicks} rage clicks` : ""}`;
   }).join("\n") : "None. This is the only visit we have seen from this shopper.";
@@ -320,7 +323,7 @@ export async function visitDossier(sessionId: string) {
   }
 
   // ---------------------------------------------------------------- how this compares
-  const compare = await safe(benchmarks(s, events));
+  const compare = compact ? null : await safe(benchmarks(s, events));
   const shopCo = events.some((e) => isCheckout(e.type)) ? await shopifyCheckout(sessionId) : null;
   const checkout = checkoutStory(events, start, shopCo);
 
@@ -331,7 +334,7 @@ export async function visitDossier(sessionId: string) {
     ["WHAT THE SCREEN RECORDING SHOWS (m:ss from the start of the visit)", recording?.text || (s.recorded ? "The recording could not be read." : "No recording.")],
     ["THIS SHOPPER'S OTHER VISITS", `${firstSeen}\n${otherText}`.trim()],
     ["ORDER HISTORY", history],
-    ["HOW THIS COMPARES (all real visitors, last 14 days)", compare ?? "Not available."],
+    ...(compact ? [] : [["HOW THIS COMPARES (all real visitors, last 14 days)", compare ?? "Not available."] as [string, string]]),
   ];
   const text = sections.map(([h, b]) => `## ${h}\n${b}`).join("\n\n");
   return { text, sizes: Object.fromEntries(sections.map(([h, b]) => [h.split(" (")[0], b.length])), visitorId: s.visitorId, recorded: Boolean(recording), start };
@@ -379,9 +382,8 @@ async function benchmarks(s: { channel: string; device: string | null; startedAt
 }
 
 // ------------------------------------------------------------------ the model call
-const SYSTEM = `You review single visits to Syruvia's online store (syruvia.com, a Shopify store selling flavored syrups, regular and sugar free, plus bundles and pumps) for the owners. You get everything the store's own tracking knows about one visit and write a clear breakdown of what happened and what went wrong.
-
-What you get:
+/** What each part of a visit's data means and its limits (shared with the several-visits breakdown). */
+export const DATA_GUIDE = `What you get:
 - THE VISIT: device, source, length and result.
 - WHAT HAPPENED AT CHECKOUT (only when they opened checkout): the order total and shipping when they walked in, which checkout steps they finished, what they clicked and which fields they filled (personal details are left out), discount codes typed and whether they were applied, errors, signing in, reloads, when they came back to the store and what they did after. Checkout is never on video, so this is the best evidence for why someone left there.
 - STEP LIST: what the tracking pixel logged, with times as m:ss from the start of the visit. Rage click = the same spot clicked many times fast. Dead click = clicked something that looks clickable and nothing happened. Page errors come from the theme's code; many fire on every page and do no harm on their own.
@@ -394,18 +396,23 @@ Limits of the data, keep them in mind:
 - Typed text is hidden (except search). "No movement" can mean reading, deciding or being away.
 - Most visits that don't buy are just people looking. Don't invent a website problem when the data shows normal browsing; say plainly that nothing went wrong; reasons can be about the shopper (price shopping, just browsing, distracted).
 - Use only what is in the data. When a reason is a guess, say so once and say what would confirm it.
-- Discount codes that the 3-pack builder adds by itself are not codes the shopper tried.
-
-Your main job is to explain why they didn't buy (or, if they bought, what nearly stopped them). Work it out from the evidence like a good shop assistant would: what were they doing right before they stopped? Did anything change just before (a price, shipping, a message, a popup, signing in, the checkout reloading)? How long did they hesitate, and where? What did they do afterwards (go back to a product, edit the cart, read ingredients, compare sizes or prices)? Name the single most likely reason in plain words, then say which facts point to it. If it is a guess, say so once and say what would confirm it. Only say they were distracted or just browsing when the facts really point that way, never as a fallback.
-
-How to write: imagine a store manager explaining this visit to the owner out loud. Use full, natural sentences with all the small connecting words left in, and the everyday words a regular person would use ("pressed the button", "nothing was added", "in the last two weeks", "left without buying"). Start with why they left, tell the story in order, then pull out the key points, then say what to do. When you use a number, say what it means ("212 other visitors had the same problem in the last two weeks"). Aim for about 200 to 250 words in total: long enough to be clear, short enough to read in a minute.
-
-Never write in clipped notes or shorthand. Don't drop words like "the", "they" or "was". No technical terms (no "rage click", "dead click", "session", "conversion rate", "CTA", "element", "fortnight"); describe what the person did instead. No code or page addresses.
+- Discount codes that the 3-pack builder adds by itself are not codes the shopper tried.`;
+/** Plain-language rules Meilech asked for (shared with the several-visits breakdown). */
+export const PLAIN_RULES = `Never write in clipped notes or shorthand. Don't drop words like "the", "they" or "was". No technical terms (no "rage click", "dead click", "session", "conversion rate", "CTA", "element", "fortnight"); describe what the person did instead. No code or page addresses.
 
 Bad (clipped, reads like notes): "Tapped + Add 5x on bundle page, nothing added. Same issue 212 visits this fortnight. Day 83 of reorder cycle."
 Good (how a person talks): "They pressed the + Add button on Sugar Free Vanilla five times, and nothing was added to the bundle. 212 other visitors ran into the same problem in the last two weeks. They usually reorder about every 80 days, and it had been 83 days, so they came back right on time."
 
 Times go in the "at" fields as seconds; leave them out of the sentences unless they help. Don't open with praise or "This visit...", and don't narrate your work ("I analyzed", "Based on the data"). No filler or chatbot words (delve, insights, leverage, robust, landscape, overall, it's worth noting, key takeaway), no emojis, no exclamation marks, no long dashes.`;
+const SYSTEM = `You review single visits to Syruvia's online store (syruvia.com, a Shopify store selling flavored syrups, regular and sugar free, plus bundles and pumps) for the owners. You get everything the store's own tracking knows about one visit and write a clear breakdown of what happened and what went wrong.
+
+${DATA_GUIDE}
+
+Your main job is to explain why they didn't buy (or, if they bought, what nearly stopped them). Work it out from the evidence like a good shop assistant would: what were they doing right before they stopped? Did anything change just before (a price, shipping, a message, a popup, signing in, the checkout reloading)? How long did they hesitate, and where? What did they do afterwards (go back to a product, edit the cart, read ingredients, compare sizes or prices)? Name the single most likely reason in plain words, then say which facts point to it. If it is a guess, say so once and say what would confirm it. Only say they were distracted or just browsing when the facts really point that way, never as a fallback.
+
+How to write: imagine a store manager explaining this visit to the owner out loud. Use full, natural sentences with all the small connecting words left in, and the everyday words a regular person would use ("pressed the button", "nothing was added", "in the last two weeks", "left without buying"). Start with why they left, tell the story in order, then pull out the key points, then say what to do. When you use a number, say what it means ("212 other visitors had the same problem in the last two weeks"). Aim for about 200 to 250 words in total: long enough to be clear, short enough to read in a minute.
+
+${PLAIN_RULES}`;
 
 export const ANALYSIS_MODEL = MODELS.opus;
 
