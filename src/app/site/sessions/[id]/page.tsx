@@ -142,7 +142,8 @@ export default async function SessionPage({ params, searchParams }: { params: { 
         <span className="muted inline-flex items-center gap-1 text-sm"><DeviceIcon device={s.device} />{s.browser}{s.os ? ` · ${s.os}` : ""}</span>
         <span className="muted text-sm">{clock(new Date(s.startedAt))} · {dur(s.engagedMs)} active · {s.pageviews} pages</span>
         <span className="visit-actions ml-auto flex flex-wrap items-center gap-1.5">
-          <Chip><ChannelLink channel={s.channel} className="hover:underline" />{searched ? ` · ${searched}` : s.campaign ? ` · ${s.campaign}` : ""}</Chip>
+          <Chip><ChannelLink channel={s.channel} className="hover:underline" />{s.campaignName && s.campaignKey ? <> · <Link href={`/ads/${encodeURIComponent(s.campaignKey)}`} className="hover:underline">{s.campaignName}</Link></> : s.campaign && !searched ? ` · ${s.campaign}` : ""}</Chip>
+          {searched && <Chip>{searched}</Chip>}
           {s.rageClicks > 0 && <Chip color="var(--st-critical)">{s.rageClicks} rage</Chip>}
           {s.deadClicks > 0 && <Chip color="var(--st-warn)">{s.deadClicks} dead</Chip>}
           <Chip color={OUTCOME[out].color}>{OUTCOME[out].label}{d.order ? ` · order ${d.order.name}` : ""}</Chip>

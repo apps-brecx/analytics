@@ -62,7 +62,7 @@ export function GoogleSearch({ facts, device, startedAt }: { facts: VisitFacts; 
 
 /** "About this visit": everything we know about the visit and the shopper, in four columns. */
 export function VisitDetails({ s, facts, who, order, outcome, visitorHref }: {
-  s: { id: string; visitorId: string; channel: string; device: string | null; browser: string | null; os: string | null; country: string | null; region: string | null; engagedMs: number; pageviews: number };
+  s: { id: string; visitorId: string; channel: string; device: string | null; campaignName?: string | null; campaignKey?: string | null; adGroupName?: string | null; adGroupKey?: string | null; browser: string | null; os: string | null; country: string | null; region: string | null; engagedMs: number; pageviews: number };
   facts: VisitFacts; who: WhoDetail; order: Order; outcome: Outcome; visitorHref: string;
 }) {
   const { from, person, visit } = facts;
@@ -78,6 +78,8 @@ export function VisitDetails({ s, facts, who, order, outcome, visitorHref }: {
       <div className="grid gap-x-8 gap-y-5 md:grid-cols-2 xl:grid-cols-4">
         <Col title="Where they came from">
           <Row k="Source"><ChannelLink channel={s.channel} className="hover:underline" /></Row>
+          {s.campaignName && s.campaignKey && <Row k="Campaign"><Link href={`/ads/${encodeURIComponent(s.campaignKey)}`} className="rec-link font-semibold">{s.campaignName}</Link></Row>}
+          {s.adGroupName && s.adGroupKey && <Row k={s.channel === "google_paid" ? "Ad group" : "Ad set"}><Link href={`/ads/${encodeURIComponent(s.adGroupKey)}`} className="rec-link">{s.adGroupName}</Link></Row>}
           <GoogleSearch facts={facts} device={s.device} startedAt={visit.start} />
           {from.ad && <Row k="Ad">{from.ad.name}{from.ad.campaign && <div className="muted text-xs">Campaign: {from.ad.campaign}</div>}</Row>}
           {from.click && <Row k="Arrived by">{from.click}</Row>}
@@ -87,7 +89,11 @@ export function VisitDetails({ s, facts, who, order, outcome, visitorHref }: {
           </Row>
           <Row k="First page">{from.landing ?? "/"}</Row>
           <Row k="Last page">{from.exit ?? from.landing ?? "/"}</Row>
-          {from.utm.length > 0 && <Row k="Link tags">{from.utm.map(([k, v]) => <div key={k}><span className="muted">{k}:</span> {v}</div>)}</Row>}
+          {from.utm.length > 0 && <Row k="Link tags">{from.utm.map(([k, v]) => {
+            // Google's Shopping links carry ids: say whose they are
+            const name = k === "Campaign" && s.campaignName && s.campaignKey?.endsWith(`:${v}`) ? s.campaignName : k === "Content" && s.adGroupName && s.adGroupKey?.endsWith(`:${v}`) ? s.adGroupName : null;
+            return <div key={k}><span className="muted">{k}:</span> {name ? <>{name} <span className="muted text-xs">(id {v})</span></> : v}</div>;
+          })}</Row>}
         </Col>
 
         <Col title="The shopper">

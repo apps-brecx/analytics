@@ -3,7 +3,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "./db";
 import { orderPayments, shopifyGql } from "./integrations/shopify";
-import { sessionStrips, type SessionRow, type StripEvent } from "./site/queries";
+import { AD_NAME_COLS, AD_NAME_JOIN, sessionStrips, type SessionRow, type StripEvent } from "./site/queries";
 import { dayOf } from "./site/common";
 import { classifyLanding, platformOf } from "./channels";
 import { eachDay, utcBounds, type Range } from "./tz";
@@ -33,8 +33,8 @@ async function sameShopper(visitorId: string): Promise<{ visitorIds: string[]; p
 export async function sessionsFor(visitorIds: string[], opts: { from?: Date; to?: Date; limit?: number } = {}): Promise<{ sessions: SessionRow[]; strips: Map<string, StripEvent[]> }> {
   if (!visitorIds.length) return { sessions: [], strips: new Map() };
   const rows = await prisma.$queryRaw<Row[]>`
-    SELECT s.*, (r."sessionId" IS NOT NULL) recorded, COALESCE(r.bytes, 0) "replayBytes", vs.terms "searchTerms", vs.exact "searchExact", vs.keyword "searchKeyword"
-      FROM "WebSession" s LEFT JOIN "Replay" r ON r."sessionId" = s.id LEFT JOIN "VisitSearch" vs ON vs."sessionId" = s.id
+    SELECT s.*, (r."sessionId" IS NOT NULL) recorded, COALESCE(r.bytes, 0) "replayBytes", vs.terms "searchTerms", vs.exact "searchExact", vs.keyword "searchKeyword", ${AD_NAME_COLS}
+      FROM "WebSession" s LEFT JOIN "Replay" r ON r."sessionId" = s.id LEFT JOIN "VisitSearch" vs ON vs."sessionId" = s.id ${AD_NAME_JOIN}
      WHERE s."visitorId" IN (${Prisma.join(visitorIds)})
        ${opts.from ? Prisma.sql`AND s."startedAt" >= ${opts.from}` : Prisma.empty} ${opts.to ? Prisma.sql`AND s."startedAt" <= ${opts.to}` : Prisma.empty}
      ORDER BY s."startedAt" DESC LIMIT ${opts.limit ?? 30}`;
@@ -336,7 +336,8 @@ export async function customerJourney(customerId: string, visitorIds: string[], 
     const t = tpBySession.get(s.id);
     items.push({
       kind: "visit", at: new Date(s.startedAt), touch: touchOf(s.channel), session: s, strip: visits.strips.get(s.id) ?? [],
-      campaign: named(t?.platform ?? platformOf(s.channel), "campaign", t?.campaignId ?? null, s.campaign), ad: named(t?.platform ?? null, "ad", t?.adId ?? null),
+      campaign: !t?.campaignId && s.campaignName && s.campaignKey ? { name: s.campaignName, href: `/ads/${encodeURIComponent(s.campaignKey)}` } : named(t?.platform ?? platformOf(s.channel), "campaign", t?.campaignId ?? null, s.campaign),
+      ad: named(t?.platform ?? null, "ad", t?.adId ?? null),
     });
   }
   const pixelTimes = visits.sessions.map((s) => new Date(s.startedAt).getTime());

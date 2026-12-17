@@ -265,6 +265,18 @@ export async function recFilterOptions(range: Range, device: Device, f: Partial<
   out.prod = prod.map((r) => ({ key: String(r.k), n: n(r.n), label: titles.get(String(r.k)) ?? String(r.k).replace(/-/g, " ") }));
   return out;
 }
+/** The campaign and ad group of a paid visit, by name: from Google's record of the click (gclid), else the
+ *  campaign / content ids in the link tags (Google's Shopping links carry ids, not names). Needs WebSession as s. */
+export const AD_NAME_COLS = Prisma.sql`ce.id "campaignKey", ce.name "campaignName", ae.id "adGroupKey", ae.name "adGroupName"`;
+export const AD_NAME_JOIN = Prisma.sql`
+  LEFT JOIN "GoogleAdClick" gac ON s."clickIdType" = 'gclid' AND gac.gclid = s."clickId"
+  LEFT JOIN LATERAL (SELECT e.id, e.name FROM "AdEntity" e WHERE right(s.channel, 5) = '_paid'
+      AND e.id IN (replace(s.channel, '_paid', '') || ':campaign:' || gac."campaignId", replace(s.channel, '_paid', '') || ':campaign:' || s.campaign)
+    ORDER BY (e.id = replace(s.channel, '_paid', '') || ':campaign:' || gac."campaignId") DESC NULLS LAST LIMIT 1) ce ON TRUE
+  LEFT JOIN LATERAL (SELECT e.id, e.name FROM "AdEntity" e WHERE right(s.channel, 5) = '_paid'
+      AND e.id IN (replace(s.channel, '_paid', '') || ':adset:' || gac."adGroupId", replace(s.channel, '_paid', '') || ':adset:' || s.content)
+    ORDER BY (e.id = replace(s.channel, '_paid', '') || ':adset:' || gac."adGroupId") DESC NULLS LAST LIMIT 1) ae ON TRUE`;
+
 export type SessionRow = {
   id: string; visitorId: string; startedAt: Date; endedAt: Date; landingPage: string | null; exitPath: string | null; channel: string; campaign: string | null;
   device: string | null; browser: string | null; os: string | null; country: string | null; pageviews: number; engagedMs: number; maxStep: number; orderId: string | null;
@@ -273,6 +285,8 @@ export type SessionRow = {
   customerId?: string | null; who?: string | null; known?: boolean;
   /** What they searched on Google, when worked out (VisitSearch). */
   searchTerms?: { q: string; clicks: number }[] | null; searchExact?: boolean | null; searchKeyword?: string | null;
+  /** Paid visits: campaign and ad group names and their dashboard keys (AD_NAME_JOIN). */
+  campaignKey?: string | null; campaignName?: string | null; adGroupKey?: string | null; adGroupName?: string | null;
 };
 
 // Who a visit belongs to. In order: the customer on the order this visit placed, then the customer our own
@@ -344,8 +358,8 @@ export async function sessionList(f: SessionFilter) {
   const order = f.show === "suggested" && !f.sort ? Prisma.sql`${FLAG_SCORE_SQL} DESC, s."startedAt" DESC` : f.sort === "frustrated" ? Prisma.sql`(s."rageClicks" * 3 + s."deadClicks") DESC, s."startedAt" DESC` : f.sort === "longest" ? Prisma.sql`s."engagedMs" DESC` : Prisma.sql`s."startedAt" DESC`;
   const [rows, [c]] = await Promise.all([
     timedSql<Row>`
-      SELECT s.*, (r."sessionId" IS NOT NULL) recorded, COALESCE(r.bytes, 0) "replayBytes", vs.terms "searchTerms", vs.exact "searchExact", vs.keyword "searchKeyword"
-        FROM "WebSession" s LEFT JOIN "Replay" r ON r."sessionId" = s.id LEFT JOIN "VisitSearch" vs ON vs."sessionId" = s.id WHERE ${where} ORDER BY ${order} LIMIT ${f.limit ?? 40} OFFSET ${f.offset ?? 0}`,
+      SELECT s.*, (r."sessionId" IS NOT NULL) recorded, COALESCE(r.bytes, 0) "replayBytes", vs.terms "searchTerms", vs.exact "searchExact", vs.keyword "searchKeyword", ${AD_NAME_COLS}
+        FROM "WebSession" s LEFT JOIN "Replay" r ON r."sessionId" = s.id LEFT JOIN "VisitSearch" vs ON vs."sessionId" = s.id ${AD_NAME_JOIN} WHERE ${where} ORDER BY ${order} LIMIT ${f.limit ?? 40} OFFSET ${f.offset ?? 0}`,
     timedSql<Row>`SELECT COUNT(*)::int n, COUNT(r."sessionId")::int recorded FROM "WebSession" s LEFT JOIN "Replay" r ON r."sessionId" = s.id WHERE ${where}`,
   ]);
   const who = await sessionWho(rows.map((r) => String(r.id)));
@@ -388,7 +402,7 @@ export async function noVideoWhy(s: { id: string; recorded: boolean; startedAt: 
 }
 
 export async function sessionDetail(id: string) {
-  const [s] = await timedSql<Row>`SELECT s.*, (r."sessionId" IS NOT NULL) recorded, COALESCE(r.bytes, 0) "replayBytes", vs.terms "searchTerms", vs.exact "searchExact", vs.keyword "searchKeyword", r."startedAt" "replayStart" FROM "WebSession" s LEFT JOIN "Replay" r ON r."sessionId" = s.id LEFT JOIN "VisitSearch" vs ON vs."sessionId" = s.id WHERE s.id = ${id}`;
+  const [s] = await timedSql<Row>`SELECT s.*, (r."sessionId" IS NOT NULL) recorded, COALESCE(r.bytes, 0) "replayBytes", vs.terms "searchTerms", vs.exact "searchExact", vs.keyword "searchKeyword", r."startedAt" "replayStart", ${AD_NAME_COLS} FROM "WebSession" s LEFT JOIN "Replay" r ON r."sessionId" = s.id LEFT JOIN "VisitSearch" vs ON vs."sessionId" = s.id ${AD_NAME_JOIN} WHERE s.id = ${id}`;
   if (!s) return null;
   const events = await prisma.event.findMany({ where: { sessionId: id, type: { notIn: ["scroll", "web_vitals", "engaged", "session_start"] } }, orderBy: [{ ts: "asc" }, { id: "asc" }], take: 3000, select: { ts: true, type: true, path: true, props: true } });
   const [order, who] = await Promise.all([
