@@ -2,7 +2,7 @@
 // Auth: Connect Meta on the Connections page (or META_ACCESS_TOKEN + META_AD_ACCOUNTS).
 import { metaCreds } from "../connect/creds";
 import { prisma } from "../db";
-import { STORE_TZ } from "../tz";
+import { STORE_TZ, addDayKey } from "../tz";
 import { accountDays, markSync, num, replaceHourly, replaceStats, toStoreHour, upsertEntity, type StatRow } from "./ads-common";
 
 const V = process.env.META_API_VERSION || "v26.0";
@@ -62,6 +62,20 @@ export async function metaAccountMonthly(from: string, to: string) {
   if (!token || !accounts.length) return [];
   const out: { accountId: string; month: string; spend: number; impressions: number; clicks: number; purchases: number; value: number }[] = [];
   for (const acct of accounts) {
+    const tz = await metaTzOf(token, acct);
+    if (tz !== STORE_TZ) {
+      // We store this account by store days, so Meta's months are added up from its hours the same way.
+      type H = Record<string, string> & { actions?: Action[]; action_values?: Action[] };
+      const byMonth = new Map<string, (typeof out)[number]>();
+      for (const r of await metaStoreHours<H>(token, acct, tz, "account", "spend,impressions,inline_link_clicks,actions,action_values", from, to)) {
+        const month = r.storeDate.slice(0, 7);
+        const m = byMonth.get(month) ?? { accountId: acct, month, spend: 0, impressions: 0, clicks: 0, purchases: 0, value: 0 };
+        m.spend += num(r.spend); m.impressions += num(r.impressions); m.clicks += num(r.inline_link_clicks); m.purchases += pick(r.actions); m.value += pick(r.action_values);
+        byMonth.set(month, m);
+      }
+      out.push(...byMonth.values());
+      continue;
+    }
     const q = new URLSearchParams({ access_token: token, level: "account", time_increment: "monthly", fields: "spend,impressions,inline_link_clicks,actions,action_values", limit: "100",
       time_range: JSON.stringify({ since: from, until: to }), use_unified_attribution_setting: "true" });
     type Row = Record<string, string> & { actions?: Action[]; action_values?: Action[]; date_start: string };
@@ -78,6 +92,22 @@ export async function metaAdTotals(adIds: string[], from: string, to: string, da
   if (!token || !accounts.length || !adIds.length) return [];
   const out: { adId: string; date: string; spend: number; impressions: number; clicks: number; purchases: number; value: number }[] = [];
   for (const acct of accounts) {
+    const tz = await metaTzOf(token, acct);
+    if (tz !== STORE_TZ) {
+      // Stored by store days: add Meta's hours up the same way (per ad, or per ad and store day).
+      type H = Record<string, string> & { actions?: Action[]; action_values?: Action[] };
+      const sums = new Map<string, (typeof out)[number]>();
+      const hours = await metaStoreHours<H>(token, acct, tz, "ad", "ad_id,spend,impressions,inline_link_clicks,actions,action_values", from, to,
+        { filtering: JSON.stringify([{ field: "ad.id", operator: "IN", value: adIds }]) });
+      for (const r of hours) {
+        const date = daily ? r.storeDate : from, k = `${r.ad_id}|${date}`;
+        const m = sums.get(k) ?? { adId: r.ad_id, date, spend: 0, impressions: 0, clicks: 0, purchases: 0, value: 0 };
+        m.spend += num(r.spend); m.impressions += num(r.impressions); m.clicks += num(r.inline_link_clicks); m.purchases += pick(r.actions); m.value += pick(r.action_values);
+        sums.set(k, m);
+      }
+      out.push(...sums.values());
+      continue;
+    }
     const q = new URLSearchParams({ access_token: token, level: "ad", fields: "ad_id,spend,impressions,inline_link_clicks,actions,action_values", limit: "500",
       time_range: JSON.stringify({ since: from, until: to }), use_unified_attribution_setting: "true",
       filtering: JSON.stringify([{ field: "ad.id", operator: "IN", value: adIds }]) });
@@ -105,6 +135,73 @@ export async function metaAccountsStatus() {
   return out;
 }
 
+type Row = Record<string, string> & { actions?: Action[]; action_values?: Action[]; video_play_actions?: Action[]; video_p50_watched_actions?: Action[]; video_p100_watched_actions?: Action[]; date_start: string };
+
+function toStat(acct: string, r: Row, date: string): StatRow {
+  return {
+    platform: "meta", date, accountId: acct, campaignId: r.campaign_id, adsetId: r.adset_id, adId: r.ad_id,
+    spend: num(r.spend), impressions: num(r.impressions), reach: r.reach == null ? null : num(r.reach), clicks: num(r.inline_link_clicks),
+    video3s: r.video_play_actions ? num(r.video_play_actions[0]?.value) : null,
+    videoP50: r.video_p50_watched_actions ? num(r.video_p50_watched_actions[0]?.value) : null,
+    videoP100: r.video_p100_watched_actions ? num(r.video_p100_watched_actions[0]?.value) : null,
+    platPurchases: pick(r.actions), platValue: pick(r.action_values),
+    platPurchasesClick: pick(r.actions, "7d_click"), platValueClick: pick(r.action_values, "7d_click"),
+    platPurchasesView: pick(r.actions, "1d_view"), platValueView: pick(r.action_values, "1d_view"),
+  };
+}
+
+const SUMMED = ["spend", "impressions", "clicks", "platPurchases", "platValue", "platPurchasesClick", "platValueClick", "platPurchasesView", "platValueView", "video3s", "videoP50", "videoP100"] as const;
+
+/** Adds up rows of the same ad and day (an ad's hours into its store day). Reach can't be added up, so it is left empty. */
+export function mergeStats(rows: StatRow[]): StatRow[] {
+  const out = new Map<string, StatRow>();
+  for (const r of rows) {
+    const k = `${r.date}|${r.campaignId}|${r.adsetId ?? ""}|${r.adId ?? ""}`;
+    const had = out.get(k);
+    if (!had) { out.set(k, { ...r, reach: null }); continue; }
+    for (const f of SUMMED) {
+      const a = had[f], b = r[f];
+      (had as Record<string, unknown>)[f] = a == null && b == null ? null : (a ?? 0) + (b ?? 0);
+    }
+  }
+  return [...out.values()];
+}
+
+const metaTz = new Map<string, string>();
+
+/** The ad account's own time zone (Meta reports days and hours in it). */
+async function metaTzOf(token: string, acct: string): Promise<string> {
+  let tz = metaTz.get(acct);
+  if (!tz) {
+    tz = (await get<{ timezone_name?: string }>(`${G}/act_${acct}?${new URLSearchParams({ access_token: token, fields: "timezone_name" })}`)).timezone_name ?? STORE_TZ;
+    metaTz.set(acct, tz);
+  }
+  return tz;
+}
+
+const HOUR = "hourly_stats_aggregated_by_advertiser_time_zone";
+
+/**
+ * Meta's insights by the hour for store days from..to, each row tagged with its store day and hour. Meta's hours are
+ * in the account's zone, so one account day more is read on each side; hours outside from..to are dropped. Read in
+ * 31-day pieces.
+ */
+async function metaStoreHours<T extends Record<string, unknown>>(token: string, acct: string, tz: string, level: string, fields: string, from: string, to: string, extra: Record<string, string> = {}) {
+  const { since, until } = accountDays(from, to, tz, STORE_TZ);
+  const out: (T & { storeDate: string; storeHour: number })[] = [];
+  for (let start = since; start <= until; start = addDayKey(start, 31)) {
+    const end = addDayKey(start, 30) < until ? addDayKey(start, 30) : until;
+    const q = new URLSearchParams({ access_token: token, level, time_increment: "1", fields, breakdowns: HOUR, limit: "500",
+      time_range: JSON.stringify({ since: start, until: end }), use_unified_attribution_setting: "true", ...extra });
+    for (const r of await all<T & { date_start: string }>(`${G}/act_${acct}/insights?${q}`)) {
+      // "13:00:00 - 13:59:59" is 1pm in the account's zone.
+      const at = toStoreHour(r.date_start, Number(String(r[HOUR]).slice(0, 2)), tz, STORE_TZ);
+      if (at.date >= from && at.date <= to) out.push({ ...r, storeDate: at.date, storeHour: at.hour });
+    }
+  }
+  return out;
+}
+
 /**
  * `light` is for the every-few-minutes refresh: spend and results only, and
  * names/creatives are fetched just for campaigns and ads we haven't seen before.
@@ -119,20 +216,27 @@ export async function syncMeta(from: string, to: string, opts: { light?: boolean
   try {
     for (const acct of accounts) try {
       const fields = "campaign_id,campaign_name,adset_id,adset_name,ad_id,ad_name,spend,impressions,reach,inline_link_clicks,actions,action_values,video_thruplay_watched_actions,video_p50_watched_actions,video_p100_watched_actions,video_play_actions";
-      const q = new URLSearchParams({ access_token: token, level: "ad", time_increment: "1", fields, limit: "500",
-        time_range: JSON.stringify({ since: from, until: to }), action_attribution_windows: JSON.stringify(["7d_click", "1d_view"]), use_unified_attribution_setting: "true" });
-      type Row = Record<string, string> & { actions?: Action[]; action_values?: Action[]; video_play_actions?: Action[]; video_p50_watched_actions?: Action[]; video_p100_watched_actions?: Action[]; date_start: string };
-      const rows = await all<Row>(`${G}/act_${acct}/insights?${q}`);
-      const stats: StatRow[] = rows.map((r) => ({
-        platform: "meta", date: r.date_start, accountId: acct, campaignId: r.campaign_id, adsetId: r.adset_id, adId: r.ad_id,
-        spend: num(r.spend), impressions: num(r.impressions), reach: num(r.reach), clicks: num(r.inline_link_clicks),
-        video3s: r.video_play_actions ? num(r.video_play_actions[0]?.value) : null,
-        videoP50: r.video_p50_watched_actions ? num(r.video_p50_watched_actions[0]?.value) : null,
-        videoP100: r.video_p100_watched_actions ? num(r.video_p100_watched_actions[0]?.value) : null,
-        platPurchases: pick(r.actions), platValue: pick(r.action_values),
-        platPurchasesClick: pick(r.actions, "7d_click"), platValueClick: pick(r.action_values, "7d_click"),
-        platPurchasesView: pick(r.actions, "1d_view"), platValueView: pick(r.action_values, "1d_view"),
-      }));
+      const tz = await metaTzOf(token, acct);
+      let rows: Row[] = [];
+      let stats: StatRow[] = [];
+      let byHour = false;
+      if (tz !== STORE_TZ) {
+        // An account on another time zone: Meta's days are not the store's days. Read it by the hour and add the
+        // hours up into store days, so its spend and results land on the same days as the orders and the other accounts.
+        try {
+          const hourly = await metaStoreHours<Row>(token, acct, tz, "ad", fields.replace(",reach", ""), from, to, { action_attribution_windows: JSON.stringify(["7d_click", "1d_view"]) });
+          rows = hourly;
+          stats = mergeStats(hourly.map((r) => toStat(acct, r, r.storeDate)));
+          await replaceHourly("meta", acct, from, to, hourly.map((r) => ({ date: r.storeDate, hour: r.storeHour, spend: num(r.spend) })));
+          byHour = true;
+        } catch (e) { console.error(`[meta] act_${acct} by the hour failed, using Meta's own days: ${(e as Error).message}`); }
+      }
+      if (!byHour) {
+        const q = new URLSearchParams({ access_token: token, level: "ad", time_increment: "1", fields, limit: "500",
+          time_range: JSON.stringify({ since: from, until: to }), action_attribution_windows: JSON.stringify(["7d_click", "1d_view"]), use_unified_attribution_setting: "true" });
+        rows = await all<Row>(`${G}/act_${acct}/insights?${q}`);
+        stats = rows.map((r) => toStat(acct, r, r.date_start));
+      }
       await replaceStats("meta", acct, from, to, stats);
       const seen = new Map<string, Row>();
       for (const r of rows) seen.set(r.ad_id, r);
@@ -152,7 +256,7 @@ export async function syncMeta(from: string, to: string, opts: { light?: boolean
           format: a.creative?.video_id || a.creative?.object_type === "VIDEO" ? "video" : a.creative?.object_type?.toLowerCase() ?? null, createdTime: a.created_time ? new Date(a.created_time) : null });
       }
       // Spend by hour for one-day charts. A failure here leaves those charts spreading the day evenly; it must not stop the daily figures.
-      await metaHourlyAccount(token, acct, from, to).catch((e) => console.error("[meta hourly]", (e as Error).message));
+      if (!byHour) await metaHourlyAccount(token, acct, from, to).catch((e) => console.error("[meta hourly]", (e as Error).message));
       if (!opts.light) await refreshMetaStatus(acct, token).catch((e) => console.error("[meta status]", (e as Error).message));
       total += stats.length;
     } catch (e) { failed.push(`act_${acct}: ${(e as Error).message}`); }
@@ -183,22 +287,11 @@ async function refreshMetaStatus(acct: string, token: string) {
   }
 }
 
-const metaTz = new Map<string, string>();
-
 /** Spend per hour for one ad account (Meta's hours in the account's time zone, turned into store hours). */
 async function metaHourlyAccount(token: string, acct: string, from: string, to: string) {
-  let tz = metaTz.get(acct);
-  if (!tz) {
-    tz = (await get<{ timezone_name?: string }>(`${G}/act_${acct}?${new URLSearchParams({ access_token: token, fields: "timezone_name" })}`)).timezone_name ?? STORE_TZ;
-    metaTz.set(acct, tz);
-  }
-  const HOUR = "hourly_stats_aggregated_by_advertiser_time_zone";
-  const q = new URLSearchParams({ access_token: token, level: "account", time_increment: "1", fields: "spend", breakdowns: HOUR, limit: "500",
-    time_range: JSON.stringify(accountDays(from, to, tz, STORE_TZ)) });
-  const rows = await all<Record<string, string>>(`${G}/act_${acct}/insights?${q}`);
-  // "13:00:00 - 13:59:59" is 1pm in the account's zone.
-  const hours = rows.map((r) => ({ ...toStoreHour(r.date_start, Number(String(r[HOUR]).slice(0, 2)), tz, STORE_TZ), spend: num(r.spend) }));
-  return replaceHourly("meta", acct, from, to, hours);
+  const tz = await metaTzOf(token, acct);
+  const rows = await metaStoreHours<Record<string, string>>(token, acct, tz, "account", "spend", from, to);
+  return replaceHourly("meta", acct, from, to, rows.map((r) => ({ date: r.storeDate, hour: r.storeHour, spend: num(r.spend) })));
 }
 
 /** Hourly spend only, for every connected Meta ad account (used to load past days once). */
