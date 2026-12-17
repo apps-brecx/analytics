@@ -2,15 +2,19 @@
 // The Orders page: every order in the picked dates and sales channels, with its items, a few plain filters,
 // and (when a product or promotion is picked) what else was in those orders.
 import Link from "next/link";
-import { Fragment, useMemo, useRef, useState } from "react";
+import React, { Fragment, useMemo, useRef, useState } from "react";
 import { Chevron, Popover } from "@/components/ui/Popover";
 import { Select } from "@/components/ui/Select";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { PageSearch } from "@/components/search/PageSearch";
 import { SelectAll, SelectBox } from "@/components/lists/SelectBox";
 import { channelHref } from "@/lib/marketing-links";
+import { BarList, Columns, ShareBar, type BarItem } from "@/components/charts/Bars";
+import { ChartCard } from "@/components/charts/ChartCard";
+import { Change } from "@/components/Card";
+import type { CardDef } from "@/lib/metrics";
 import {
-  ITEM_BANDS, NO_FILTER, NTH_BANDS, SALE, STORE_TZ, TIME_BANDS, VALUE_BANDS, boughtWith, breakdown, filterOrders, inFocus, isFiltered, isOnSale, linePromos, orderPromos,
+  ITEM_BANDS, NO_FILTER, NTH_BANDS, SALE, STORE_TZ, TIME_BANDS, VALUE_BANDS, boughtWith, breakdown, hourLabel, unitsSold, filterOrders, inFocus, isFiltered, isOnSale, linePromos, orderPromos,
   productOptions, promoOptions, totals, type Breakdown, type BreakdownDim, type OrderFilter, type OrderLine, type OrderRow, type ValueBand,
 } from "@/lib/order-list";
 
@@ -29,10 +33,12 @@ const SORTS: { value: Sort; label: string }[] = [
   { value: "items", label: "Most items" },
 ];
 
-export type StoreFigures = { orders: number; total: number; aov: number; unitsPerOrder: number; newCustomers: number };
+export type StoreFigures = { orders: number; total: number; aov: number; unitsPerOrder: number; newCustomers: number; units: number };
 
-export function OrdersBoard({ rows, codes, keep = "", multiDay = false, initial = NO_FILTER, store }: {
+export function OrdersBoard({ rows, codes, keep = "", multiDay = false, initial = NO_FILTER, store, prev }: {
   rows: OrderRow[];
+  /** Home's figures for the comparison dates picked at the top (none when comparison is off). */
+  prev?: (StoreFigures & { label: string }) | null;
   /** Home's own figures for the same dates and channels (Shopify's sales ledger). Shown when no filter is on, so the two pages always agree. */
   store?: StoreFigures;
   /** Promotion names that are discount codes (the rest are automatic discounts). */
@@ -73,6 +79,14 @@ export function OrdersBoard({ rows, codes, keep = "", multiDay = false, initial 
   }, [matched, bw, show, f, sort]);
   const filtered = isFiltered(f);
   const mine = useMemo(() => totals(matched), [matched]);
+  const ownUnits = useMemo(() => unitsSold(rows), [rows]);
+  const soldAll = store ? store.units : ownUnits;
+  // Units Home counts in these dates on orders placed earlier (edits adding items, returns): not on any order listed here.
+  const unitsEarlier = soldAll - ownUnits;
+  const soldNow = useMemo(() => (filtered ? unitsSold(matched) : soldAll), [filtered, matched, soldAll]);
+  const [view, setView] = useState<"orders" | "products">("orders");
+  const [psort, setPsort] = useState<PSort>("units");
+  const listRef = useRef<HTMLElement>(null);
   const sum = filtered ? mine : all;
 
   const focusName = useMemo(() => {
@@ -89,11 +103,18 @@ export function OrdersBoard({ rows, codes, keep = "", multiDay = false, initial 
   }, [rows, f]);
   const one = (v: string[]) => (v.length === 1 ? v[0] : null);
   const anyOf = (v: string) => (v === "any" ? null : v);
+  const item = (r: Breakdown["rows"][number], base: number): BarItem => ({
+    key: r.key, label: r.label, value: r.orders, tip: [`${int(r.orders)} ${r.orders === 1 ? "order" : "orders"} · ${pct(r.orders, base)}`, `${$(r.sales)} sales`],
+  });
+  const productLink = (() => { const k = one(f.products); const id = k ? bd.product.rows.find((r) => r.key === k)?.productId : null; return id ? `/products/${id}${keep}` : null; })();
   const pills: [string, Partial<OrderFilter>][] = [
     ...(f.items !== "any" ? [[ITEM_BANDS.find((b) => b.value === f.items)?.label ?? f.items, { items: "any" }] as [string, Partial<OrderFilter>]] : []),
     ...(f.nth !== "any" ? [[NTH_BANDS.find((b) => b.value === f.nth)?.label ?? f.nth, { nth: "any" }] as [string, Partial<OrderFilter>]] : []),
     ...(f.time !== "any" ? [[`Placed ${TIME_BANDS.find((b) => b.value === f.time)?.label.toLowerCase() ?? f.time}`, { time: "any" }] as [string, Partial<OrderFilter>]] : []),
   ];
+
+  // Change vs the comparison dates, on the unfiltered headline (the comparison has no per-order filters).
+  const vs = (now: number, before: number | undefined) => (prev && !filtered && before != null ? <><Change def={UP} value={now} prev={before} /> <span className="muted">vs {prev.label}</span></> : undefined);
 
   const toggleRow = (id: string) => setOpen((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const time = (iso: string) => new Date(iso).toLocaleString("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit", ...(multiDay ? { month: "short", day: "numeric" } : {}) });
@@ -101,11 +122,12 @@ export function OrdersBoard({ rows, codes, keep = "", multiDay = false, initial 
   return (
     <div className="space-y-4">
       <section className="kpis grid-cols-2 md:grid-cols-5">
-        <Kpi label="Orders" v={int(sum.orders)} of={filtered ? `of ${int(all.orders)} · ${pct(sum.orders, all.orders)}` : undefined} info="Orders placed in these dates in the sales channels picked at the top, the way Shopify counts them. With filters on, the orders that match." />
-        <Kpi label="Total sales" v={$(sum.total)} of={filtered ? `of ${$(all.total)} · ${pct(sum.total, all.total)}` : earlier ? `after ${$(-earlier)} refunded on earlier orders` : undefined} info="Everything customers were charged: products after discounts, plus shipping and taxes, less refunds made in these dates. The same figure as Home and Shopify's Total sales. With filters on, the orders that match (each with its own refunds in these dates)." />
-        <Kpi label="Average order" v={$(sum.aov)} of={filtered ? `all orders ${$(all.aov)}` : undefined} info="Net sales (products after discounts, before shipping and tax) ÷ orders worth more than $0." />
-        <Kpi label="Items per order" v={sum.unitsPerOrder.toFixed(1)} of={filtered ? `all orders ${all.unitsPerOrder.toFixed(1)}` : undefined} info="Units on these orders ÷ orders." />
-        <Kpi wide label="New customers" v={int(sum.newCustomers)} of={`${pct(sum.newCustomers, sum.orders)} of these orders`} info="Orders that were the customer's first order with the store, on any sales channel." />
+        <Kpi label="Orders" v={int(sum.orders)} vs={vs(sum.orders, prev?.orders)} of={filtered ? `of ${int(all.orders)} · ${pct(sum.orders, all.orders)}` : undefined} info="Orders placed in these dates in the sales channels picked at the top, the way Shopify counts them. With filters on, the orders that match." />
+        <Kpi label="Total sales" v={$(sum.total)} vs={vs(sum.total, prev?.total)} of={filtered ? `of ${$(all.total)} · ${pct(sum.total, all.total)}` : earlier ? `after ${$(-earlier)} refunded on earlier orders` : undefined} info="Everything customers were charged: products after discounts, plus shipping and taxes, less refunds made in these dates. The same figure as Home and Shopify's Total sales. With filters on, the orders that match (each with its own refunds in these dates)." />
+        <Kpi label="Average order" v={$(sum.aov)} vs={vs(sum.aov, prev?.aov)} of={filtered ? `all orders ${$(all.aov)}` : undefined} info="Net sales (products after discounts, before shipping and tax) ÷ orders worth more than $0." />
+        <Kpi label="Products sold" v={int(soldNow)} vs={vs(soldNow, prev?.units)} of={filtered ? `of ${int(soldAll)} · ${(sum.orders ? soldNow / sum.orders : 0).toFixed(1)} per order` : `${(sum.orders ? soldAll / sum.orders : 0).toFixed(1)} per order${unitsEarlier ? ` · incl. ${int(unitsEarlier)} ${unitsEarlier > 0 ? "added to" : "returned from"} earlier orders` : ""}`}
+          info="Units of every product sold in these dates, the way Shopify counts them (net items sold): order edits add units, returns made in these dates take them off. The same figure as Units sold on Home. See them by product under Products, below." />
+        <Kpi wide label="New customers" v={int(sum.newCustomers)} vs={vs(sum.newCustomers, prev?.newCustomers)} of={`${pct(sum.newCustomers, sum.orders)} of these orders`} info="Orders that were the customer's first order with the store, on any sales channel." />
       </section>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -125,20 +147,39 @@ export function OrdersBoard({ rows, codes, keep = "", multiDay = false, initial 
       </div>
 
       {rows.length > 0 && (
-        <div className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-3">
-          <BreakdownCard title="Order source" bd={bd.source} active={one(f.sources)} onPick={(k) => set({ sources: one(f.sources) === k ? [] : [k] })}
-            href={(k) => channelHref(k, keep)} info="Where each order came from: the marketing channel with the biggest share of credit under the attribution model picked at the top. Share = % of these orders." />
-          <BreakdownCard title="Items per order" bd={bd.items} active={anyOf(f.items)} onPick={(k) => set({ items: f.items === k ? "any" : k })}
-            info="How many units were on each order (a 6-pack counts as 1). Share = % of these orders." />
-          <BreakdownCard title="Customer's order number" bd={bd.nth} active={anyOf(f.nth)} onPick={(k) => set({ nth: f.nth === k ? "any" : k, who: "all" })}
-            info="Which order this was for the customer with the store, counting every sales channel: 1st = a new customer, 2nd = their first reorder, and so on. Guest checkouts count as 1st. Share = % of these orders." />
-          <BreakdownCard title="Order value" bd={bd.value} active={anyOf(f.value)} onPick={(k) => set({ value: (f.value === k ? "any" : k) as ValueBand })}
-            info="Orders by their total: what the customer was charged for products after discounts, plus shipping and tax, less refunds in these dates (the Total column). Share = % of these orders." />
-          <BreakdownCard title="Time of day" bd={bd.time} active={anyOf(f.time)} onPick={(k) => set({ time: f.time === k ? "any" : k })}
-            info="When orders were placed, in store time (New York). Share = % of these orders." />
-          <BreakdownCard title="Top products" bd={{ ...bd.product, rows: bd.product.rows.map((r) => ({ ...r, label: short(r.label), full: r.label })) }} active={one(f.products)} onPick={(k) => set({ products: one(f.products) === k ? [] : [k] })} limit={6} product
-            href={(k) => { const id = bd.product.rows.find((r) => r.key === k)?.productId; return id ? `/products/${id}${keep}` : null; }}
-            info="Products in these orders, by how many orders had them. Share = % of these orders that had the product (an order with two products counts under both, so shares add up to more than 100%). Sales = what customers paid for that product, after discounts, before shipping and tax." />
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          <ChartCard title="Order source" summary={`${int(bd.source.base)} ${bd.source.base === 1 ? "order" : "orders"}`} foot={<><span>Click a source to show only its orders</span><span className="flex-1" />{one(f.sources) && channelHref(one(f.sources), keep) ? <Link className="lv-link" href={channelHref(one(f.sources), keep)!}>Open its page →</Link> : null}</>} top
+            info="Where each order came from: the marketing channel with the biggest share of credit under the attribution model picked at the top. Bar and % = share of these orders.">
+            <ShareBar ariaLabel="Orders by source" total={bd.source.base} active={one(f.sources)} onPick={(k) => set({ sources: one(f.sources) === k ? [] : [k] })}
+              items={bd.source.rows.map((r) => item(r, bd.source.base))}
+              right={(it) => <><span className="bx-cell w-10">{int(it.value)}</span><span className="bx-cell w-10 font-medium">{pct(it.value, bd.source.base)}</span></>} />
+          </ChartCard>
+          <ChartCard title="Items per order" summary={`avg ${(bd.items.base ? bd.items.rows.reduce((a, r) => a + r.units, 0) / bd.items.base : 0).toFixed(1)} items`} foot="Click a bar to show only those orders"
+            info="How many units were on each order (a 6-pack counts as 1). Bars = % of these orders.">
+            <Columns ariaLabel="Orders by items per order" active={anyOf(f.items)} onPick={(k) => set({ items: f.items === k ? "any" : k })} fmt={(v) => pct(v, bd.items.base)}
+              items={bd.items.rows.map((r) => ({ ...item(r, bd.items.base), tick: r.key }))} />
+          </ChartCard>
+          <ChartCard title="Customer's order number" summary={`${pct(bd.nth.rows[0]?.orders ?? 0, bd.nth.base)} first orders`} foot="Click a bar to show only those orders"
+            info="Which order this was for the customer with the store, counting every sales channel: 1st = a new customer, 2nd = their first reorder, and so on. Guest checkouts count as 1st. Bars = % of these orders.">
+            <Columns ariaLabel="Orders by the customer's order number" active={anyOf(f.nth)} onPick={(k) => set({ nth: f.nth === k ? "any" : k, who: "all" })} fmt={(v) => pct(v, bd.nth.base)}
+              items={bd.nth.rows.map((r) => ({ ...item(r, bd.nth.base), tick: NTH_TICK[r.key] ?? r.key }))} />
+          </ChartCard>
+          <ChartCard title="Order value" summary={mostOf(bd.value.rows, VALUE_TICK)} foot="Click a bar to show only those orders"
+            info="Orders by their total: what the customer was charged for products after discounts, plus shipping and tax, less refunds in these dates (the Total column). Bars = % of these orders.">
+            <Columns ariaLabel="Orders by order value" active={anyOf(f.value)} onPick={(k) => set({ value: (f.value === k ? "any" : k) as ValueBand })} fmt={(v) => pct(v, bd.value.base)}
+              items={bd.value.rows.map((r) => ({ ...item(r, bd.value.base), tick: VALUE_TICK[r.key] ?? r.label }))} />
+          </ChartCard>
+          <ChartCard title="Time of day" summary={busiest(bd.time.rows)} foot="Store time (New York). Click an hour to show only its orders"
+            info="Orders placed in each hour of the day, in store time (New York). Hover a bar for its orders and sales.">
+            <Columns ariaLabel="Orders by hour of the day" active={anyOf(f.time)} onPick={(k) => set({ time: f.time === k ? "any" : k })} labels="max" ticks={6} fmt={(v) => int(v)}
+              items={bd.time.rows.map((r) => ({ ...item(r, bd.time.base), tick: HOUR_TICK[Number(r.key)] }))} />
+          </ChartCard>
+          <ChartCard title="Top products" summary={`${int(soldNow)} units`} top
+            foot={<><button type="button" className="ui-link" onClick={() => { setView("products"); listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }); }}>All {int(bd.product.rows.length)} products →</button><span className="flex-1" />{productLink ? <Link className="lv-link truncate" href={productLink}>Open product page →</Link> : <span>Click to show its orders</span>}</>}
+            info="Products by units sold in these orders (net items sold, like Shopify). Orders = orders that had it. Sales = what customers paid for it after discounts, less returns, before shipping and tax.">
+            <BarList ariaLabel="Top products by units sold" head="Product" cols={["Units", "Orders", "Sales"]} widths={["2.75rem", "3rem", "4.5rem"]} active={one(f.products)} onPick={(k) => set({ products: one(f.products) === k ? [] : [k] })}
+              items={bd.product.rows.slice(0, 6).map((r) => ({ key: r.key, label: short(r.label), value: r.units, tip: [r.label], cells: [int(r.units), int(r.orders), $(r.sales)] }))} />
+          </ChartCard>
         </div>
       )}
 
@@ -178,14 +219,19 @@ export function OrdersBoard({ rows, codes, keep = "", multiDay = false, initial 
         </section>
       )}
 
-      <section className="card flush min-w-0">
+      <section ref={listRef} className="card flush min-w-0 scroll-mt-4">
         <div className="panel-head">
-          <h2 className="section">{int(shown.length)} {shown.length === 1 ? "order" : "orders"}</h2>
+          <div className="seg" role="tablist" aria-label="Show orders or products">
+            <button type="button" role="tab" aria-selected={view === "orders"} className={view === "orders" ? "on" : ""} onClick={() => setView("orders")}>Orders · {int(shown.length)}</button>
+            <button type="button" role="tab" aria-selected={view === "products"} className={view === "products" ? "on" : ""} onClick={() => setView("products")}>Products · {int(bd.product.rows.length)}</button>
+          </div>
+          {view === "products" ? <Select ariaLabel="Sort products" prefix="Sort" options={PSORTS} value={psort} onChange={(v) => setPsort(v as PSort)} /> :
           <div className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
             <button type="button" className="ui-link hidden sm:inline" onClick={() => setOpen(open.size ? new Set() : new Set(shown.map((o) => o.id)))}>{open.size ? "Close all" : "Open all"}</button>
             <Select ariaLabel="Sort orders" prefix="Sort" options={SORTS} value={sort} onChange={(v) => setSort(v as Sort)} />
-          </div>
+          </div>}
         </div>
+        {view === "products" ? <ProductsTable bd={bd.product} sort={psort} keep={keep} unitsEarlier={filtered ? 0 : unitsEarlier} onOrders={(k) => { set({ products: [k] }); setView("orders"); }} /> :
         <div className="overflow-x-auto">
           <table className="data ord-table">
             <thead><tr>
@@ -236,7 +282,7 @@ export function OrdersBoard({ rows, codes, keep = "", multiDay = false, initial 
               {!shown.length && <tr><td colSpan={8} className="muted">{rows.length ? "No orders match these filters." : "No orders in these dates and sales channels."}</td></tr>}
             </tbody>
           </table>
-        </div>
+        </div>}
       </section>
     </div>
   );
@@ -282,54 +328,65 @@ function OrderItems({ o, f, keep }: { o: OrderRow; f: OrderFilter; keep: string 
   );
 }
 
-function Kpi({ label, v, of, info, wide = false }: { label: string; v: string; of?: string; info: string; wide?: boolean }) {
+const UP = { fmt: "int", good: "up" } as CardDef;
+
+function Kpi({ label, v, vs, of, info, wide = false }: { label: string; v: string; vs?: React.ReactNode; of?: string; info: string; wide?: boolean }) {
   return (
     <div className={`card has-corner px-3.5 py-2.5 ${wide ? "col-span-2 md:col-span-1" : ""}`}>
       <div className="muted label-row text-xs"><span className="lbl">{label}</span><InfoTip corner text={info} label={label} /></div>
       <div className="mt-0.5 text-xl font-semibold tabular-nums tracking-[-0.01em]">{v}</div>
+      {vs && <div className="truncate text-xs">{vs}</div>}
       {of && <div className="muted text-xs">{of}</div>}
     </div>
   );
 }
 
-/** One breakdown table: each row is a button that shows only those orders (click again to undo), with a bar for its share. */
-function BreakdownCard({ title, info, bd, active, onPick, href, limit = 8, product = false }: {
-  title: string; info: string; bd: { base: number; rows: (Breakdown["rows"][number] & { full?: string })[] }; active: string | null; onPick: (k: string) => void;
-  href?: (k: string) => string | null; limit?: number; product?: boolean;
-}) {
-  const [all, setAll] = useState(false);
-  const max = Math.max(1, ...bd.rows.map((r) => r.orders));
-  const list = all ? bd.rows : bd.rows.slice(0, limit);
-  const picked = active ? bd.rows.find((r) => r.key === active) : null;
-  const link = picked && href ? href(picked.key) : null;
+type PSort = "units" | "sales" | "orders" | "name";
+const PSORTS: { value: PSort; label: string }[] = [
+  { value: "units", label: "Most units" }, { value: "sales", label: "Most sales" }, { value: "orders", label: "Most orders" }, { value: "name", label: "Name" },
+];
+
+/** Every product sold in these orders: units (net items sold), orders, share of orders, sales and average price paid. */
+function ProductsTable({ bd, sort, keep, unitsEarlier, onOrders }: { bd: Breakdown; sort: PSort; keep: string; unitsEarlier: number; onOrders: (key: string) => void }) {
+  const rows = [...bd.rows].sort((a, b) => sort === "sales" ? b.sales - a.sales : sort === "orders" ? b.orders - a.orders || b.units - a.units : sort === "name" ? a.label.localeCompare(b.label) : b.units - a.units || b.sales - a.sales);
+  const units = rows.reduce((a, r) => a + r.units, 0), sales = Math.round(rows.reduce((a, r) => a + r.sales, 0) * 100) / 100;
   return (
-    <section className="card flush min-w-0">
-      <div className="panel-head"><h2 className="section">{title}<InfoTip text={info} label={title} /></h2></div>
-      <div className="ord-bd-head"><span className="flex-1">{product ? "Product" : ""}</span><span className="ord-bd-n">Orders</span><span className="ord-bd-p">Share</span><span className="ord-bd-s">Sales</span></div>
-      <ul className="pb-1">
-        {list.map((r) => (
-          <li key={r.key}>
-            <button type="button" className={`lv-bar ord-bd${active === r.key ? " on" : ""}${r.orders === 0 ? " muted" : ""}`} aria-pressed={active === r.key} onClick={() => onPick(r.key)}
-              title={`${r.full ?? r.label}: ${int(r.orders)} ${r.orders === 1 ? "order" : "orders"}${product ? `, ${int(r.units)} units` : ""}. Click to ${active === r.key ? "show all orders again" : "show only these orders"}.`}>
-              <span className="lv-fill" style={{ width: `${(r.orders / max) * 100}%` }} />
-              <span className="relative min-w-0 flex-1 truncate">{r.label}</span>
-              <span className="ord-bd-n relative font-medium">{int(r.orders)}</span>
-              <span className="ord-bd-p relative">{pct(r.orders, bd.base)}</span>
-              <span className="ord-bd-s relative muted">{$(r.sales)}</span>
-            </button>
-          </li>
-        ))}
-        {!bd.rows.length && <li className="muted px-3.5 py-3 text-sm">No orders match.</li>}
-      </ul>
-      {(bd.rows.length > limit || link) && (
-        <div className="muted flex items-center gap-3 border-t border-[var(--grid)] px-3.5 py-1.5 text-xs">
-          {bd.rows.length > limit && <button type="button" className="ui-link" onClick={() => setAll(!all)}>{all ? `Show the top ${limit}` : `Show all ${bd.rows.length}`}</button>}
-          <span className="flex-1" />
-          {link && picked && <Link className="lv-link truncate" href={link}>Open {picked.label} page →</Link>}
-        </div>
-      )}
-    </section>
+    <div className="overflow-x-auto">
+      <table className="data">
+        <thead><tr><th>Product</th><th className="num">Units sold</th><th className="num">Orders</th><th className="num">% of orders</th><th className="num">Sales</th><th className="num hidden sm:table-cell">Avg price</th><th className="hidden md:table-cell" /></tr></thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.key}>
+              <td className="max-w-[28rem] truncate">{r.productId ? <Link className="rec-link" href={`/products/${r.productId}${keep}`}>{r.label}</Link> : r.label}</td>
+              <td className="num font-medium">{int(r.units)}</td>
+              <td className="num">{int(r.orders)}</td>
+              <td className="num muted">{pct(r.orders, bd.base)}</td>
+              <td className="num">{$(r.sales)}</td>
+              <td className="num muted hidden sm:table-cell">{r.units > 0 ? $(r.sales / r.units) : "–"}</td>
+              <td className="hidden text-right md:table-cell"><button type="button" className="ui-link text-xs" onClick={() => onOrders(r.key)}>Show orders</button></td>
+            </tr>
+          ))}
+          {!rows.length && <tr><td colSpan={7} className="muted">No products in these orders.</td></tr>}
+        </tbody>
+        {rows.length > 0 && <tfoot><tr className="font-medium">
+          <td>{int(rows.length)} products{unitsEarlier ? <span className="muted text-xs font-normal"> · plus {int(Math.abs(unitsEarlier))} units {unitsEarlier > 0 ? "added to" : "returned from"} orders placed earlier</span> : null}</td>
+          <td className="num">{int(units)}</td><td className="num">{int(bd.base)}</td><td /><td className="num">{$(sales)}</td><td className="hidden sm:table-cell" /><td className="hidden md:table-cell" />
+        </tr></tfoot>}
+      </table>
+    </div>
   );
+}
+
+const NTH_TICK: Record<string, string> = { "1": "1st", "2": "2nd", "3": "3rd", "4-5": "4th–5th", "6-9": "6th–9th", "10+": "10th+" };
+const VALUE_TICK: Record<string, string> = { lt25: "<$25", "25to50": "$25–50", "50to75": "$50–75", "75to100": "$75–100", "100to150": "$100–150", "150plus": "$150+" };
+const HOUR_TICK = Array.from({ length: 24 }, (_, h) => (h === 0 ? "12a" : h === 12 ? "12p" : h < 12 ? `${h}a` : `${h - 12}p`));
+function mostOf(rows: { key: string; orders: number }[], ticks: Record<string, string>): string {
+  const top = rows.reduce<{ key: string; orders: number } | null>((m, r) => (r.orders > (m?.orders ?? 0) ? r : m), null);
+  return top ? `most: ${ticks[top.key] ?? top.key}` : "no orders";
+}
+function busiest(rows: { key: string; orders: number }[]): string {
+  const top = rows.reduce<{ key: string; orders: number } | null>((m, r) => (r.orders > (m?.orders ?? 0) ? r : m), null);
+  return top ? `busiest ${hourLabel(Number(top.key))}` : "no orders";
 }
 
 type Opt = { value: string; label: string; hint?: string };

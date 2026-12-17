@@ -15,7 +15,13 @@ export type OrderLine = {
   compareAt: number | null;
   /** Names of the discounts on this line: automatic discount titles and discount codes. */
   promos: string[];
+  /** Units sold on this line in the picked dates, from Shopify's sales ledger (order edits added, returns in these dates taken off). Missing = qty. */
+  sold?: number;
+  /** Net sales of this line in the picked dates from the ledger (after discounts, less returns). Missing = paid. */
+  net?: number;
 };
+export const lineSold = (l: OrderLine) => l.sold ?? l.qty;
+export const lineNet = (l: OrderLine) => l.net ?? l.paid;
 
 export type OrderRow = {
   id: string;
@@ -99,15 +105,14 @@ export const NTH_BANDS: { value: string; label: string; max: number }[] = [
 ];
 export const nthBand = (nth: number) => (NTH_BANDS.find((b) => Math.max(1, nth) <= b.max) ?? NTH_BANDS[0]).value;
 
-/** Time of day in store time, in 3-hour blocks. */
+/** Time of day in store time, by hour ("0".."23"). */
 export const STORE_TZ = "America/New_York";
-export const TIME_BANDS: { value: string; label: string }[] = [
-  { value: "0", label: "12am to 3am" }, { value: "3", label: "3am to 6am" }, { value: "6", label: "6am to 9am" }, { value: "9", label: "9am to noon" },
-  { value: "12", label: "Noon to 3pm" }, { value: "15", label: "3pm to 6pm" }, { value: "18", label: "6pm to 9pm" }, { value: "21", label: "9pm to midnight" },
-];
+const hr = (h: number) => `${h % 12 === 0 ? 12 : h % 12}${h < 12 ? "am" : "pm"}`;
+export const hourLabel = (h: number) => `${hr(h)} to ${hr((h + 1) % 24)}`;
+export const TIME_BANDS: { value: string; label: string }[] = Array.from({ length: 24 }, (_, h) => ({ value: String(h), label: hourLabel(h) }));
 const hourFmt = new Intl.DateTimeFormat("en-US", { timeZone: STORE_TZ, hour: "numeric", hourCycle: "h23" });
 export const storeHour = (iso: string) => Number(hourFmt.format(new Date(iso))) % 24;
-export const timeBand = (iso: string) => String(Math.floor(storeHour(iso) / 3) * 3);
+export const timeBand = (iso: string) => String(storeHour(iso));
 
 const inBand = (v: number, b: ValueBand) => b === "any" || valueBand(v) === b;
 
@@ -122,7 +127,7 @@ export type OrderFilter = {
   items: string;
   /** NTH_BANDS value or "any". */
   nth: string;
-  /** TIME_BANDS value or "any". */
+  /** Store hour ("0".."23") or "any". */
   time: string;
 };
 export const NO_FILTER: OrderFilter = { q: "", products: [], promos: [], who: "all", sources: [], value: "any", items: "any", nth: "any", time: "any" };
@@ -167,6 +172,9 @@ export function filterOrders(rows: OrderRow[], f: OrderFilter): OrderRow[] {
 const cents = (v: number) => Math.round(v * 100) / 100;
 
 export type Totals = { orders: number; total: number; net: number; units: number; newCustomers: number; aov: number; unitsPerOrder: number };
+/** Units of every product sold on these orders in the picked dates (ledger), the "Products sold" figure. */
+export const unitsSold = (rows: OrderRow[]) => rows.reduce((a, o) => a + o.lines.reduce((b, l) => b + lineSold(l), 0), 0);
+
 export function totals(rows: OrderRow[]): Totals {
   let total = 0, net = 0, units = 0, paidOrders = 0;
   const firsts = new Set<string>();
@@ -284,16 +292,19 @@ export function breakdown(rows: OrderRow[], f: OrderFilter, dim: BreakdownDim): 
       for (const l of o.lines) {
         const k = productKey(l);
         const e = per.get(k) ?? { title: l.title, productId: l.productId, paid: 0, qty: 0 };
-        e.paid += l.paid; e.qty += l.qty;
+        e.paid += lineNet(l); e.qty += lineSold(l);
         per.set(k, e);
       }
-      for (const [k, e] of per) add(k, e.title, e.paid, e.qty, e.productId);
+      // An order whose only units of a product were returned in these dates doesn't count as an order with it.
+      for (const [k, e] of per) if (e.qty > 0 || e.paid > 0) add(k, e.title, e.paid, e.qty, e.productId);
       continue;
     }
     const key = dim === "source" ? o.source ?? "none" : dim === "items" ? itemBand(o.units) : dim === "nth" ? nthBand(o.nth) : dim === "time" ? timeBand(o.at) : valueBand(o.total);
     add(key, dim === "source" ? o.sourceLabel ?? "Not known" : key, o.total, o.units);
   }
   let out = [...by.values()].map((r) => ({ ...r, sales: cents(r.sales) }));
-  if (!fixed) out = out.sort((a, b) => b.orders - a.orders || b.sales - a.sales || a.label.localeCompare(b.label));
+  if (!fixed) out = out.sort(dim === "product"
+    ? (a, b) => b.units - a.units || b.sales - a.sales || a.label.localeCompare(b.label)
+    : (a, b) => b.orders - a.orders || b.sales - a.sales || a.label.localeCompare(b.label));
   return { base: base.length, rows: out };
 }
