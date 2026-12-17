@@ -241,8 +241,10 @@ async function findVisitors(p: Parsed, limit: number): Promise<{ hits: Hit[]; to
   if (s) {
     const { visitSearches } = await import("./site/visit-search");
     const { searchShort } = await import("./site/search-match");
+    const { campaignShort, visitCampaigns } = await import("./site/visit-campaign");
     const searched = searchShort((await visitSearches([s.id])).get(s.id));
-    hits.push({ kind: "visitor", id: s.id, title: `Visit ${s.id}`, sub: `${dateShort(s.startedAt)} · ${plural(s.pageviews, "page")}${searched ? ` · ${searched}` : ""} · landed on ${s.landingPage ?? "/"}`, href: `/site/sessions/${s.id}` });
+    const camp = campaignShort((await visitCampaigns([s.id])).get(s.id));
+    hits.push({ kind: "visitor", id: s.id, title: `Visit ${s.id}`, sub: `${dateShort(s.startedAt)} · ${plural(s.pageviews, "page")}${camp ? ` · ${camp}` : ""}${searched ? ` · ${searched}` : ""} · landed on ${s.landingPage ?? "/"}`, href: `/site/sessions/${s.id}` });
   }
   return { hits, total: hits.length };
 }
