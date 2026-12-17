@@ -38,7 +38,8 @@ async function hourlyHistory(months: number) {
   return out;
 }
 
-const HISTORY_VERSION: Record<string, number> = { google: 2 };
+// meta v2: accounts on another time zone are stored by store days (added up from Meta's hours).
+const HISTORY_VERSION: Record<string, number> = { google: 2, meta: 2 };
 
 export const JOBS = {
   "shopify-orders": { every: "every 15 min, safety net behind the webhooks", run: async (a: string[]) => { const n = await syncOrders({ since: a[0] }); await rebuildCustomers(); await applyCosts({ syncedAt: { gte: new Date(Date.now() - 3_600_000) } });

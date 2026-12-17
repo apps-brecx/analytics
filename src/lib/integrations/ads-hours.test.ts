@@ -24,3 +24,22 @@ describe("accountDays", () => {
     expect(far.until < "2099-01-03").toBe(true);
   });
 });
+
+describe("mergeStats", () => {
+  it("adds an ad's hours up into one row per store day and leaves reach empty", async () => {
+    const { mergeStats } = await import("./meta");
+    const base = { platform: "meta", accountId: "a", campaignId: "c", adsetId: "s", adId: "x", reach: 5, clicks: 1, impressions: 10, platPurchases: 1, platValue: 20, platPurchasesClick: 1, platValueClick: 20, platPurchasesView: 0, platValueView: 0, video3s: null, videoP50: null, videoP100: null };
+    const out = mergeStats([
+      { ...base, date: "2026-12-16", spend: 1.25 },
+      { ...base, date: "2026-12-16", spend: 2.5, video3s: 3 },
+      { ...base, date: "2026-12-17", spend: 4 },
+    ]);
+    expect(out).toHaveLength(2);
+    const d16 = out.find((r) => r.date === "2026-12-16")!;
+    expect(d16.spend).toBe(3.75);
+    expect(d16.impressions).toBe(20);
+    expect(d16.platValue).toBe(40);
+    expect(d16.video3s).toBe(3);
+    expect(d16.reach).toBeNull();
+  });
+});
