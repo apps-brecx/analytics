@@ -33,8 +33,8 @@ async function sameShopper(visitorId: string): Promise<{ visitorIds: string[]; p
 export async function sessionsFor(visitorIds: string[], opts: { from?: Date; to?: Date; limit?: number } = {}): Promise<{ sessions: SessionRow[]; strips: Map<string, StripEvent[]> }> {
   if (!visitorIds.length) return { sessions: [], strips: new Map() };
   const rows = await prisma.$queryRaw<Row[]>`
-    SELECT s.*, (r."sessionId" IS NOT NULL) recorded, COALESCE(r.bytes, 0) "replayBytes"
-      FROM "WebSession" s LEFT JOIN "Replay" r ON r."sessionId" = s.id
+    SELECT s.*, (r."sessionId" IS NOT NULL) recorded, COALESCE(r.bytes, 0) "replayBytes", vs.terms "searchTerms", vs.exact "searchExact", vs.keyword "searchKeyword"
+      FROM "WebSession" s LEFT JOIN "Replay" r ON r."sessionId" = s.id LEFT JOIN "VisitSearch" vs ON vs."sessionId" = s.id
      WHERE s."visitorId" IN (${Prisma.join(visitorIds)})
        ${opts.from ? Prisma.sql`AND s."startedAt" >= ${opts.from}` : Prisma.empty} ${opts.to ? Prisma.sql`AND s."startedAt" <= ${opts.to}` : Prisma.empty}
      ORDER BY s."startedAt" DESC LIMIT ${opts.limit ?? 30}`;

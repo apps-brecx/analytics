@@ -401,7 +401,7 @@ function PeopleList({ vs, now, onPick, selected }: { vs: LiveVisitor[]; now: num
             </span>
             <span className="min-w-0"><span className="block truncate">{v.pageTitle}</span><span className="muted block truncate text-xs">{idle < 60_000 ? "active now" : `last move ${ago(idle)} ago`} · {v.pages} page{v.pages === 1 ? "" : "s"}</span></span>
             <span className="min-w-0"><Chip color={STATUS[v.status].color}>{STATUS[v.status].label}</Chip>{v.cartValue && (v.status === "checkout" || v.status === "cart") ? <span className="ml-1 text-xs font-medium">{money(v.cartValue)}</span> : null}{v.status === "bought" && v.revenue ? <span className="ml-1 text-xs font-medium">{money(v.revenue)}</span> : null}{v.rage > 0 && <span className="ml-1"><Chip color="var(--st-critical)">Rage clicks</Chip></span>}</span>
-            <span className="min-w-0"><span className="block truncate">{channelLabel(v.channel)}</span>{v.campaign && <span className="muted block truncate text-xs">{v.campaign}</span>}</span>
+            <span className="min-w-0"><span className="block truncate">{channelLabel(v.channel)}</span>{(v.search ?? v.campaign) && <span className="muted block truncate text-xs" title={v.search ?? undefined}>{v.search ?? v.campaign}</span>}</span>
             <span className="text-right tabular-nums">{ago(v.lastAt - v.startedAt)}{v.recorded && <span className="lv-rec" title="Recording available">▶</span>}</span>
           </button>
         );

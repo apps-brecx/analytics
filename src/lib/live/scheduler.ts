@@ -29,6 +29,8 @@ import { reorderStats } from "../reorder";
 import { ltvCustomers } from "../ltv";
 import { checkSiteTag } from "../site-tag";
 import { syncShopifyCheckouts } from "../shopify-checkouts";
+import { syncGoogleSearches } from "../integrations/google-searches";
+import { computeVisitSearches } from "../site/visit-search";
 
 const MIN = 60_000;
 const every = (name: string, fallbackMin: number) => (Number(process.env[`LIVE_${name}_MIN`]) || fallbackMin) * MIN;
@@ -148,6 +150,29 @@ async function warmReports() {
   return { reorderProducts: r.length, reorderMs: t1 - t0, ltvCustomers: l.length, ltvMs: Date.now() - t1 };
 }
 
+/**
+ * What each Google visitor searched: the last 3 days of Google Ads clicks and search terms, Google
+ * Analytics' ad searches and Search Console (all fill in late, so they are read again), then the match
+ * for every Google visit of the last 5 days. Each source's first good run also goes back to when our
+ * tracking began (Dec 9), so older visits get their search too.
+ */
+const TRACKING_BEGAN = "2026-12-09";
+async function googleSearches() {
+  const to = todayKey(), recent = addDayKey(to, -2);
+  const row = await prisma.setting.findUnique({ where: { key: "google_searches_backfill" } });
+  const done = ((row?.value ?? {}) as Record<string, string>);
+  const range = (k: string) => ({ from: done[k] ? recent : TRACKING_BEGAN, to });
+  const sync = await syncGoogleSearches({ ads: range("ads"), analytics: range("analytics"), console: range("console") });
+  const firstTime = (["ads", "analytics", "console"] as const).filter((k) => sync[k].ok && !done[k]);
+  const match = await computeVisitSearches(firstTime.length ? TRACKING_BEGAN : addDayKey(to, -4), to);
+  if (firstTime.length) {
+    const value = { ...done, ...Object.fromEntries(firstTime.map((k) => [k, new Date().toISOString()])) };
+    await prisma.setting.upsert({ where: { key: "google_searches_backfill" }, create: { key: "google_searches_backfill", value }, update: { value } });
+  }
+  const say = (p: { ok: boolean; rows?: number; note?: string }) => (p.ok ? p.rows : p.note?.slice(0, 100));
+  return { ads: say(sync.ads), analytics: say(sync.analytics), console: say(sync.console), ...match };
+}
+
 const TASKS: Task[] = [
   { name: "webhooks", everyMs: 360 * MIN, firstMs: 15_000, run: ensureWebhooks },
   { name: "costs", everyMs: every("COSTS", 5), firstMs: 30_000, run: costs },
@@ -171,6 +196,8 @@ const TASKS: Task[] = [
   // Website orders saved before Shopify finished their visit record: fill in where the shopper came from and
   // which order it is for the customer as soon as Shopify has it, then re-credit those orders.
   { name: "order-journeys", everyMs: every("ORDER_JOURNEYS", 5), firstMs: 50_000, run: () => fillOrderVisits({ days: 3, budgetMs: 60_000, countsBudgetMs: 0, onFilled: (ids) => attributeOrders(ids) }) },
+  // What each Google visitor searched (visit page, recordings, visitor lists).
+  { name: "google-searches", everyMs: every("GOOGLE_SEARCHES", 30), firstMs: 6 * MIN, run: googleSearches },
   // Opens syruvia.com like a shopper and confirms our tracking line is on the live theme (alert on every page if not).
   { name: "site-tag", everyMs: every("SITE_TAG", 10), firstMs: 35_000, run: checkSiteTag },
   // Checks the platforms and works out the audiences every hour; sends only the feeds switched on (Ad signals page).

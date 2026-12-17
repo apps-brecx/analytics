@@ -4,7 +4,11 @@ import Anthropic from "@anthropic-ai/sdk";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { env, getConn, saveConn, type Meta, type Secrets } from "./store";
 import { hubCreds, klaviyoAuth, shopifyCreds, googleCreds, metaCreds, tiktokCreds, anthropicKey, veeqoKey, impactCreds } from "./creds";
+import { GA_SCOPE, GSC_SCOPE } from "../integrations/google-searches";
 import { GOOGLE_ADS_BASE, googleAccessToken, googleAdsError, googleHeaders } from "../integrations/google";
+
+// Google Ads, plus Google Analytics and Search Console (read only) for what each Google visitor searched.
+const GOOGLE_SCOPES = ["https://www.googleapis.com/auth/adwords", "https://www.googleapis.com/auth/datamanager", GA_SCOPE, GSC_SCOPE].join(" ");
 
 export type ProviderId = "shopify" | "meta" | "google" | "tiktok" | "klaviyo" | "veeqo" | "impact" | "anthropic" | "inventory_hub";
 
@@ -60,7 +64,7 @@ export const PROVIDERS: Provider[] = [
     keep: ["clientId", "clientSecret", "configId"],
   },
   {
-    id: "google", name: "Google Ads", brings: "Spend and conversions", oauth: true,
+    id: "google", name: "Google Ads", brings: "Spend, conversions, and what each Google visitor searched", oauth: true,
     fields: [
       { key: "clientId", label: "OAuth client ID" },
       { key: "clientSecret", label: "OAuth client secret", secret: true },
@@ -70,6 +74,7 @@ export const PROVIDERS: Provider[] = [
       "In Google Cloud (signed in with your syruvia.com Google account) create a project and enable the Google Ads API.",
       "OAuth consent screen: user type Internal. Then Credentials, Create OAuth client ID, type Web application, redirect URL {redirect}.",
       "In Google Cloud open the Google Ads API Overview page for that project and apply for Explorer access (Google retired developer tokens in September 2026).",
+      "For Google visitors' searches, also enable the Google Analytics Data API, Google Analytics Admin API and Google Search Console API in that project.",
       "Paste the client ID and secret here, then press Connect.",
     ],
     setupLink: { href: "https://console.cloud.google.com/apis/credentials", label: "Open Google Cloud credentials" },
@@ -190,7 +195,7 @@ export async function authorizeUrl(id: ProviderId, origin: string, state: string
     }
     case "google":
       return `https://accounts.google.com/o/oauth2/v2/auth?${new URLSearchParams({ client_id: clientId, redirect_uri: redirect, state, response_type: "code",
-        scope: "https://www.googleapis.com/auth/adwords https://www.googleapis.com/auth/datamanager", access_type: "offline", prompt: "consent", include_granted_scopes: "true" })}`;
+        scope: GOOGLE_SCOPES, access_type: "offline", prompt: "consent", include_granted_scopes: "true" })}`;
     case "tiktok":
       return `https://business-api.tiktok.com/portal/auth?${new URLSearchParams({ app_id: clientId, state, redirect_uri: redirect })}`;
     case "klaviyo":
@@ -251,7 +256,7 @@ export async function finishOAuth(id: ProviderId, params: URLSearchParams, origi
     const j = await json(await fetch("https://oauth2.googleapis.com/token", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ code, client_id: clientId, client_secret: clientSecret, redirect_uri: redirect, grant_type: "authorization_code" }) }));
     if (!j.refresh_token) throw new Error(`Google: ${j.error_description || j.error || "no refresh token came back; press Connect again"}`);
-    await saveConn(id, { secrets: { refreshToken: j.refresh_token }, meta: { connectedAt: now, expiresAt: null } });
+    await saveConn(id, { secrets: { refreshToken: j.refresh_token }, meta: { connectedAt: now, expiresAt: null, scope: typeof j.scope === "string" ? j.scope : null } });
     await refreshAccounts(id);
     return;
   }

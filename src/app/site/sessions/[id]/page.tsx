@@ -16,6 +16,7 @@ import { getAnalysis } from "@/lib/site/analysis";
 import { FLAG_BY_KEY, sessionMarks } from "@/lib/site/flags";
 import { VisitDetails } from "@/components/site/VisitDetails";
 import { visitFacts } from "@/lib/site/visit-facts";
+import { searchShort } from "@/lib/site/search-match";
 import { VisitNotes } from "@/components/site/VisitNotes";
 import { prisma } from "@/lib/db";
 import { customerHref } from "@/lib/search";
@@ -131,6 +132,7 @@ export default async function SessionPage({ params, searchParams }: { params: { 
   const reasons = (marks.get(s.id)?.flags ?? []).map((k) => ({ label: FLAG_BY_KEY[k].label, why: FLAG_BY_KEY[k].why }));
   const initial: BreakdownData | null = analysis ? { status: analysis.status, createdAt: new Date(analysis.createdAt).toISOString(), report: analysis.report, costUsd: analysis.costUsd, error: analysis.error, requestedBy: analysis.requestedBy, speed: analysis.speed } : null;
   const why = await noVideoWhy(s);
+  const searched = searchShort(facts.from.search);
   return (
     <Shell path="/site/sessions" sp={searchParams}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -140,7 +142,7 @@ export default async function SessionPage({ params, searchParams }: { params: { 
         <span className="muted inline-flex items-center gap-1 text-sm"><DeviceIcon device={s.device} />{s.browser}{s.os ? ` · ${s.os}` : ""}</span>
         <span className="muted text-sm">{clock(new Date(s.startedAt))} · {dur(s.engagedMs)} active · {s.pageviews} pages</span>
         <span className="visit-actions ml-auto flex flex-wrap items-center gap-1.5">
-          <Chip><ChannelLink channel={s.channel} className="hover:underline" />{s.campaign ? ` · ${s.campaign}` : ""}</Chip>
+          <Chip><ChannelLink channel={s.channel} className="hover:underline" />{searched ? ` · ${searched}` : s.campaign ? ` · ${s.campaign}` : ""}</Chip>
           {s.rageClicks > 0 && <Chip color="var(--st-critical)">{s.rageClicks} rage</Chip>}
           {s.deadClicks > 0 && <Chip color="var(--st-warn)">{s.deadClicks} dead</Chip>}
           <Chip color={OUTCOME[out].color}>{OUTCOME[out].label}{d.order ? ` · order ${d.order.name}` : ""}</Chip>

@@ -4,6 +4,7 @@
 import { prisma } from "../db";
 import { channelLabel } from "../channels";
 import { n } from "./common";
+import { visitSearches } from "./visit-search";
 
 type Ev = { ts: Date; type: string; path: string | null; props: unknown };
 type S = {
@@ -24,7 +25,7 @@ export async function visitFacts(s: S, events: Ev[], customerId: string | null) 
   const start = new Date(s.startedAt);
   const handles = [...new Set(events.filter((e) => e.type === "page_view" && e.path).map((e) => /\/products\/([^/?]+)/.exec(e.path!)?.[1]).filter((h): h is string => !!h))];
   const adKey = s.adId ? s.adId : null;
-  const [visits, earlier, lastBefore, firstSeen, products, ad, ordersBefore, customer] = await Promise.all([
+  const [visits, earlier, lastBefore, firstSeen, products, ad, ordersBefore, customer, googleSearch] = await Promise.all([
     prisma.webSession.count({ where: { visitorId: s.visitorId, isBot: false } }),
     prisma.webSession.count({ where: { visitorId: s.visitorId, startedAt: { lt: start } } }),
     prisma.webSession.findFirst({ where: { visitorId: s.visitorId, startedAt: { lt: start } }, orderBy: { startedAt: "desc" }, select: { startedAt: true, channel: true } }),
@@ -33,7 +34,10 @@ export async function visitFacts(s: S, events: Ev[], customerId: string | null) 
     adKey ? prisma.adEntity.findFirst({ where: { externalId: adKey, level: "ad" }, select: { name: true, campaignId: true, platform: true } }) : null,
     customerId ? prisma.order.findMany({ where: { customerId, processedAt: { lt: start }, test: false }, select: { totalSales: true, processedAt: true }, orderBy: { processedAt: "desc" } }) : [],
     customerId ? prisma.customer.findUnique({ where: { id: customerId }, select: { ordersCount: true, totalSpent: true, firstOrderAt: true, lastOrderAt: true, tags: true, firstChannel: true } }).catch(() => null) : null,
+    visitSearches([s.id]),
   ]);
+  // A Google visit (ad, or free search on Google) gets a "Google search" row even before the search is known.
+  const google = s.channel === "google_paid" ? "ad" as const : s.channel === "organic_search" && /google/i.test(s.source ?? "") ? "organic" as const : null;
   const campaignName = ad?.campaignId ? (await prisma.adEntity.findFirst({ where: { externalId: ad.campaignId, level: "campaign" }, select: { name: true } }))?.name ?? null : null;
   const titles = new Map(products.map((p) => [p.handle ?? "", p.title]));
 
@@ -58,6 +62,7 @@ export async function visitFacts(s: S, events: Ev[], customerId: string | null) 
       utm: [["Source", s.source], ["Medium", s.medium], ["Campaign", s.campaign], ["Content", s.content], ["Term", s.term]].filter(([, v]) => v) as [string, string][],
       click: s.clickIdType ? CLICK[s.clickIdType] ?? `${s.clickIdType} click` : null,
       ad: ad ? { name: ad.name, campaign: campaignName } : s.adId ? { name: `Ad ${s.adId}`, campaign: null } : null,
+      google, search: googleSearch.get(s.id) ?? null,
     },
     person: {
       visits, visitNumber: earlier + 1,
