@@ -238,7 +238,12 @@ async function findVisitors(p: Parsed, limit: number): Promise<{ hits: Hit[]; to
     prisma.webSession.findUnique({ where: { id: p.term }, select: { id: true, startedAt: true, pageviews: true, landingPage: true } }),
   ]);
   if (v) hits.push({ kind: "visitor", id: v.id, title: `Visitor ${v.id}`, sub: `${plural(v._count.sessions, "visit")} · first seen ${dateShort(v.firstSeen)} · last seen ${dateShort(v.lastSeen)}`, href: `/site/visitors/${v.id}` });
-  if (s) hits.push({ kind: "visitor", id: s.id, title: `Visit ${s.id}`, sub: `${dateShort(s.startedAt)} · ${plural(s.pageviews, "page")} · landed on ${s.landingPage ?? "/"}`, href: `/site/sessions/${s.id}` });
+  if (s) {
+    const { visitSearches } = await import("./site/visit-search");
+    const { searchShort } = await import("./site/search-match");
+    const searched = searchShort((await visitSearches([s.id])).get(s.id));
+    hits.push({ kind: "visitor", id: s.id, title: `Visit ${s.id}`, sub: `${dateShort(s.startedAt)} · ${plural(s.pageviews, "page")}${searched ? ` · ${searched}` : ""} · landed on ${s.landingPage ?? "/"}`, href: `/site/sessions/${s.id}` });
+  }
   return { hits, total: hits.length };
 }
 

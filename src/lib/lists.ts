@@ -13,6 +13,9 @@ import { utcBounds, type Range } from "./tz";
 
 export { KIND, LIST_KINDS, isKind, kindWord, type ListKind } from "./list-kinds";
 import { isKind, type ListKind } from "./list-kinds";
+import { visitSearches } from "./site/visit-search";
+import { searchShort } from "./site/search-match";
+import { channelLabel } from "./channels";
 
 /** The most items one list holds, and the most added in one go (keeps pages and the comparison quick). */
 export const MAX_ITEMS = 5000;
@@ -118,10 +121,13 @@ export async function listTable(kind: ListKind, ids: string[]): Promise<ListTabl
       }))) };
     }
     case "session": {
-      const ss = await prisma.webSession.findMany({ where: { id: { in: ids } }, select: { id: true, visitorId: true, startedAt: true, engagedMs: true, pageviews: true, device: true, rageClicks: true, orderId: true, revenue: true, exitPath: true } });
-      return { head: ["Recording", "Visitor", "Pages", "Active time", "Device", "What happened", "Last page"], rows: sorted(ss.map((s) => ({
+      const [ss, googleSearch] = await Promise.all([
+        prisma.webSession.findMany({ where: { id: { in: ids } }, select: { id: true, visitorId: true, startedAt: true, engagedMs: true, pageviews: true, device: true, rageClicks: true, orderId: true, revenue: true, exitPath: true, channel: true } }),
+        visitSearches(ids),
+      ]);
+      return { head: ["Recording", "Visitor", "Came from", "Pages", "Active time", "Device", "What happened", "Last page"], rows: sorted(ss.map((s) => ({
         id: s.id, href: `/site/sessions/${enc(s.id)}`, title: when.format(s.startedAt),
-        cells: [visitorName(s.visitorId), String(s.pageviews), mins(s.engagedMs), DEVICE[s.device ?? ""] ?? "–", s.orderId ? `Bought ${usd.format(num(s.revenue))}` : s.rageClicks ? `${s.rageClicks} rage clicks` : "No order", s.exitPath ?? "–"],
+        cells: [visitorName(s.visitorId), [channelLabel(s.channel), searchShort(googleSearch.get(s.id))].filter(Boolean).join(" · "), String(s.pageviews), mins(s.engagedMs), DEVICE[s.device ?? ""] ?? "–", s.orderId ? `Bought ${usd.format(num(s.revenue))}` : s.rageClicks ? `${s.rageClicks} rage clicks` : "No order", s.exitPath ?? "–"],
       }))) };
     }
   }
