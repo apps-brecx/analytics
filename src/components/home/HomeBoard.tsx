@@ -8,12 +8,13 @@ import { Select } from "@/components/ui/Select";
 import { fmt } from "@/lib/format";
 import type { CardDef } from "@/lib/metrics";
 import {
-  BLOCK_NAMES, CHART_HEIGHT, COLS, MAX_LINES, MIN_W, WIDTHS, isDaily, metricHref, metricPageName, newId,
+  BLOCK_NAMES, CHART_HEIGHT, COLS, DAY_ONLY, MAX_LINES, MIN_W, WIDTHS, isDaily, metricHref, metricPageName, newId,
   type Block, type BlockType, type Layout,
 } from "@/lib/home-layout";
 import { resetHomeLayout, saveChartLines, saveHomeLayout } from "@/app/actions/home";
 import { ChartLines } from "./ChartLines";
-import { HomeChart } from "./HomeChart";
+import { HomeChart, SERIES_COLORS } from "./HomeChart";
+import type { Daily } from "@/lib/home-data";
 
 type Props = {
   layout: Layout;              // with the lines this person ticked on its charts already applied
@@ -25,7 +26,7 @@ type Props = {
   sectionTitles: Record<string, string>;
   cur: Record<string, number>;
   prev: Record<string, number> | null;
-  daily: { days: string[]; series: Record<string, number[]> };
+  daily: Daily;                // by day, or by hour when the dates are a single day
   targets: Record<string, number>;
   keep: string;                // "?range=..." so links keep the dates
   fixed: Record<"platforms" | "attribution" | "worth", React.ReactNode>;
@@ -268,24 +269,38 @@ function BlockBody({ b, p, byKey, editing, onDay, setLines }: { b: Block; p: Pro
     case "metric": {
       const d = byKey.get(b.metric);
       if (!d) return null;
-      const card = <Card def={d} value={val(d.key)} prev={pv(d.key)} series={p.daily.series[d.key]} target={p.targets[d.key]} />;
+      const card = <Card def={d} value={val(d.key)} prev={pv(d.key)} series={p.daily.series[d.key]?.slice(0, (p.daily.until ?? Infinity) + 1)} target={p.targets[d.key]} />;
       return editing ? <div className="hb-tile">{card}</div>
         : <Link href={metricHref(d, p.keep)} className="hb-tile" title={`Open ${metricPageName(d)}`}>{card}</Link>;
     }
     case "chart": {
       const defs = b.metrics.map((k) => byKey.get(k)).filter((d): d is CardDef => Boolean(d));
-      const lines = defs.map((d) => ({ key: d.key, label: d.label, fmt: d.fmt, values: p.daily.series[d.key] ?? [] }));
+      // One day is drawn hour by hour. Lines only known per day (ad spend, profit, Klaviyo) can't be, so they are
+      // left off with a note; each line keeps the colour it has in the Lines picker.
+      const hourly = p.daily.by === "hour";
+      const shown = defs.filter((d) => p.daily.series[d.key]);
+      const missing = defs.filter((d) => !p.daily.series[d.key]);
+      const lines = shown.map((d) => ({ key: d.key, label: d.label, fmt: d.fmt, values: p.daily.series[d.key] ?? [] }));
+      const colors = shown.map((d) => SERIES_COLORS[b.metrics.indexOf(d.key) % SERIES_COLORS.length]);
       const own = p.chartBase[b.id];
+      const title = (b.title || "Chart").replace(/\bby day\b/i, (m) => (hourly ? (m[0] === "B" ? "By hour" : "by hour") : m));
+      const names = (ds: CardDef[]) => list(ds.map((d) => d.label));
       const right = !editing && (
         <>
-          <span className="hidden sm:inline">Click a day to open it</span>
+          {!hourly && <span className="hidden sm:inline">Click a day to open it</span>}
           {setLines && <ChartLines selected={b.metrics} byKey={byKey} onChange={(k) => setLines(b.id, k)} onReset={() => setLines(b.id, null)}
-            canReset={Boolean(own) && own.join() !== b.metrics.join()} />}
+            canReset={Boolean(own) && own.join() !== b.metrics.join()} dayOnly={hourly ? DAY_ONLY : undefined} />}
         </>
       );
       return (
-        <Panel title={b.title || "Chart"} pad right={right}>
-          <HomeChart days={p.daily.days} lines={lines} style={b.style} height={CHART_HEIGHT[b.h]} onDay={editing ? undefined : onDay} />
+        <Panel title={title} pad right={right}>
+          {lines.length
+            ? <HomeChart days={p.daily.days} lines={lines} colors={colors} style={b.style} height={CHART_HEIGHT[b.h]} by={p.daily.by} until={p.daily.until}
+                onDay={editing || hourly ? undefined : onDay} />
+            : <div className="hb-chart-empty" style={{ height: CHART_HEIGHT[b.h] }}>{names(missing)} {missing.length > 1 ? "are" : "is"} only reported by the day, not by the hour. Pick 2 or more days at the top to see {missing.length > 1 ? "them" : "it"} here, or add a sales line with Lines.</div>}
+          {lines.length > 0 && missing.length > 0 && (
+            <p className="hb-chart-note">{names(missing)} {missing.length > 1 ? "are" : "is"} only reported by the day, not by the hour, so {missing.length > 1 ? "they show" : "it shows"} when 2 or more days are picked.</p>
+          )}
         </Panel>
       );
     }
@@ -331,7 +346,6 @@ const FIXED_TEXT: Record<"platforms" | "attribution" | "worth" | "heading", stri
 function describe(c: Cand, byKey: Map<string, CardDef>): { text: string; opens?: string } {
   const b = c.block as Block;
   const names = (ks: string[]) => ks.map((k) => byKey.get(k)?.label ?? k);
-  const list = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}` : xs[0] ?? "");
   if (b.type === "metric") { const d = byKey.get(b.metric); return { text: d?.formula ?? "", opens: d ? `Clicking the tile opens ${metricPageName(d)}.` : undefined }; }
   if (b.type === "chart") return { text: c.open ? "Starts with one line. After adding it, pick up to eight lines, lines or bars, and the height." : `Day by day over the dates you picked: ${list(names(b.metrics))}.`, opens: "Clicking a day opens Summary for just that day." };
   if (b.type === "table") return { text: c.open ? "Starts with one row. After adding it, pick the metrics and their order." : `Value, previous period and change for ${b.metrics.length} metrics: ${list(names(b.metrics).slice(0, 6))}${b.metrics.length > 6 ? " and more" : ""}.`, opens: "Each row opens the page behind that number." };
@@ -570,3 +584,6 @@ function Seg({ value, options, onChange }: { value: string; options: (readonly [
 }
 
 const unitName = (f: string) => ({ money: "dollar", int: "count", pct: "percentage", ratio: "ratio", num: "number", duration: "time" } as Record<string, string>)[f] ?? f;
+
+/** "A", "A and B", "A, B and C". */
+const list = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}` : xs[0] ?? "");

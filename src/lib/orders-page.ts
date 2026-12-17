@@ -44,6 +44,12 @@ export async function ordersForPage(r: Range, channels: string[], model: Model, 
     select: { id: true, orderId: true, productId: true, title: true, variant: true, quantity: true, price: true, discount: true, compareAt: true, promos: true },
     orderBy: { id: "asc" },
   }) : [];
+  // Each line's units and net sales in these dates from the sales ledger (what Home, Products and Shopify count).
+  const sold = ids.length ? await prisma.$queryRaw<{ lineId: string; q: number; net: unknown }[]>`
+    SELECT "lineId", SUM(quantity)::int q, SUM(gross - discounts - returns) net FROM "SaleLine"
+     WHERE "orderId" IN (${Prisma.join(ids)}) AND "happenedAt" >= ${b.gte} AND "happenedAt" < ${b.lt}
+     GROUP BY "lineId"` : [];
+  const soldBy = new Map(sold.map((x) => [x.lineId, x]));
   const byOrder = new Map<string, typeof lines>();
   for (const l of lines) { const a = byOrder.get(l.orderId) ?? []; a.push(l); byOrder.set(l.orderId, a); }
 
@@ -61,6 +67,7 @@ export async function ordersForPage(r: Range, channels: string[], model: Model, 
       return {
         key: l.id, productId: l.productId, title: l.title, variant: l.variant && l.variant !== "Default Title" ? l.variant : null,
         qty: l.quantity, price: n(l.price), paid: cents(n(l.price) * l.quantity - n(l.discount)), compareAt: l.compareAt == null ? null : n(l.compareAt), promos,
+        sold: soldBy.get(l.id)?.q ?? 0, net: cents(n(soldBy.get(l.id)?.net)),
       };
     });
     return {

@@ -8,9 +8,10 @@ import { HomeBoard } from "@/components/home/HomeBoard";
 import { WorthPanel, WorthSkeleton } from "@/components/home/WorthPanel";
 import { getFilters, qs } from "@/lib/filters";
 import { CARDS, SECTIONS, adAgg, attributedByChannel, computeTotals } from "@/lib/metrics";
-import { dailyHome } from "@/lib/home-data";
+import { homeSeries } from "@/lib/home-data";
 import { LAYOUT_KEY, chartLinesKey, cleanLayout, defaultLayout, personalLayoutKey, withChartLines } from "@/lib/home-layout";
 import { viewerId } from "@/lib/viewer";
+import { fmtRange } from "@/lib/days";
 import { MODEL_LABELS, OVERLAPPING_MODELS } from "@/lib/attribution";
 import { fmt } from "@/lib/format";
 import { prisma } from "@/lib/db";
@@ -26,7 +27,7 @@ export default async function Summary({ searchParams }: { searchParams: SP }) {
   const [cur, prev, daily, attr, ads, settings] = await Promise.all([
     computeTotals(f.range, f.channels),
     f.compareRange ? computeTotals(f.compareRange, f.channels) : Promise.resolve(null),
-    dailyHome(f.range, f.channels),
+    homeSeries(f.range, f.channels),
     attributedByChannel(f.range, f.channels, f.model, f.window),
     adAgg(f.range),
     prisma.setting.findMany({ where: { key: { in: ["targets", "board_cards", LAYOUT_KEY, ...(mine ? [mine] : []), ...(lines ? [lines] : [])] } } }),
@@ -126,8 +127,8 @@ export default async function Summary({ searchParams }: { searchParams: SP }) {
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <h1 className="page">Home</h1>
             <span className="muted">
-              {f.range.from} to {f.range.to}
-              {f.compareRange ? `, compared with ${f.compareRange.from} to ${f.compareRange.to}` : ""}
+              {fmtRange(f.range)}
+              {f.compareRange ? `, compared with ${fmtRange(f.compareRange)}` : ""}
             </span>
           </div>
         }

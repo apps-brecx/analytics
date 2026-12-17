@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NO_FILTER, SALE, boughtWith, breakdown, timeBand, filterOrders, inFocus, productKey, promoOptions, totals, type OrderLine, type OrderRow } from "./order-list";
+import { NO_FILTER, SALE, boughtWith, breakdown, timeBand, unitsSold, filterOrders, inFocus, productKey, promoOptions, totals, type OrderLine, type OrderRow } from "./order-list";
 
 const line = (title: string, qty: number, price: number, paid: number, promos: string[] = [], compareAt: number | null = null): OrderLine =>
   ({ key: `${title}-${qty}-${paid}`, productId: title.length.toString(), title, variant: null, qty, price, paid, compareAt, promos });
@@ -70,11 +70,16 @@ describe("orders page sums", () => {
     expect(p.rows.map((r) => [r.key, r.orders, r.units, r.sales])).toEqual([
       ["cookie butter coffee syrup", 2, 3, 23.97], ["holiday gingerbread syrup", 2, 3, 14.97], ["syrup pump", 1, 1, 1.99],
     ]);
+    // Ledger units win over ordered quantity (an edit added a unit; a return in these dates took one off).
+    const edited = [order("9", [{ ...line("Syrup Pump", 1, 1.99, 1.99), sold: 2, net: 3.98 }, { ...line("Holiday Gingerbread Syrup", 1, 4.99, 4.99), sold: 0, net: 0 }])];
+    expect(breakdown(edited, NO_FILTER, "product").rows.map((r) => [r.key, r.units, r.sales])).toEqual([["syrup pump", 2, 3.98]]);
+    expect(unitsSold(edited)).toBe(2);
   });
 
   it("time of day uses store time", () => {
     expect(timeBand("2026-12-16T17:00:00Z")).toBe("12"); // noon ET
-    expect(timeBand("2026-12-17T04:30:00Z")).toBe("21"); // 11:30pm ET
+    expect(timeBand("2026-12-17T04:30:00Z")).toBe("23"); // 11:30pm ET
+    expect(timeBand("2026-12-16T05:10:00Z")).toBe("0"); // 12:10am ET
   });
 });
 

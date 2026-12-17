@@ -15,6 +15,8 @@ import { ownerState } from "@/lib/connect/owner";
 import { getAnalysis } from "@/lib/site/analysis";
 import { FLAG_BY_KEY, sessionMarks } from "@/lib/site/flags";
 import { WhoCard } from "@/components/site/WhoCard";
+import { VisitNotes } from "@/components/site/VisitNotes";
+import { prisma } from "@/lib/db";
 import { customerHref } from "@/lib/search";
 import { checkoutForVisit, shopifyAdminUrl } from "@/lib/shopify-checkouts";
 
@@ -120,7 +122,8 @@ export default async function SessionPage({ params, searchParams }: { params: { 
   if (!d) notFound();
   const s = d.session, out = outcomeOf(s);
   const ck = await checkoutForVisit(s.id, d.events);
-  const items = toItems(d.events, ck);
+  const notes = await prisma.sessionNote.findMany({ where: { sessionId: s.id }, orderBy: { createdAt: "asc" }, take: 200 });
+  const items = [...toItems(d.events, ck), ...notes.filter((n) => n.at).map((n) => ({ t: n.at!.getTime(), kind: "note" as const, label: `Note: ${n.text.slice(0, 80)}`, sub: n.author ?? undefined }))].sort((a, b) => a.t - b.t);
   const shopifyCustomer = d.who.customer?.id ?? ck?.customerId ?? null;
   const [analysis, marks, owner, enabled] = await Promise.all([getAnalysis(s.id), sessionMarks([s.id]), ownerState(), aiEnabled()]);
   const reasons = (marks.get(s.id)?.flags ?? []).map((k) => ({ label: FLAG_BY_KEY[k].label, why: FLAG_BY_KEY[k].why }));
@@ -156,6 +159,7 @@ export default async function SessionPage({ params, searchParams }: { params: { 
       {/* the video comes first, sized to fit the window with its timeline bar visible */}
       <ReplayPlayer sessionId={s.id} items={items} sessionStart={new Date(s.startedAt).getTime()} why={why} />
       <p className="muted text-xs">Only card numbers and passwords are hidden. Checkout is Shopify&apos;s own page and can&apos;t be recorded, so a visit that goes to checkout pauses there and shows the checkout steps in the list only.</p>
+      <VisitNotes sessionId={s.id} initial={notes.map((n) => ({ id: n.id, text: n.text, at: n.at ? n.at.toISOString() : null, author: n.author, createdAt: n.createdAt.toISOString() }))} sessionStart={new Date(s.startedAt).getTime()} />
       <WhoCard who={d.who} order={d.order} visitorId={s.visitorId} visitorHref={`/site/visitors/${s.visitorId}${qs(f, {})}`} />
     </Shell>
   );
