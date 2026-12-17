@@ -12,6 +12,7 @@ import { getGroup } from "@/lib/site/group-analysis";
 import { STORE_TZ } from "@/lib/tz";
 import { visitSearches } from "@/lib/site/visit-search";
 import { searchShort } from "@/lib/site/search-match";
+import { campaignShort, visitCampaigns } from "@/lib/site/visit-campaign";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -29,7 +30,7 @@ export default async function GroupPage({ params, searchParams }: { params: { id
   const n = g.sessionIds.length;
   const rep = g.status === "done" ? g.report : null;
   const byN = new Map(g.visits.map((v) => [v.n, v]));
-  const googleSearch = await visitSearches(g.visits.map((v) => v.id));
+  const [googleSearch, camps] = await Promise.all([visitSearches(g.visits.map((v) => v.id)), visitCampaigns(g.visits.map((v) => v.id))]);
   const title = `Breakdown of ${n} visits`;
   const visitLink = (num: number) => {
     const v = byN.get(num);
@@ -87,7 +88,7 @@ export default async function GroupPage({ params, searchParams }: { params: { id
                 <Link href={`/site/sessions/${v.id}`} className="flex items-start gap-3 px-4 py-2.5 text-sm hover:bg-[var(--grid)]">
                   <span className="muted w-5 shrink-0 pt-px text-right text-xs tabular-nums">{v.n}</span>
                   <span className="min-w-0">
-                    <span className="muted block text-xs">{fmtWhen(v.startedAt)} · {device(v.device)} · {v.outcome}{searchShort(googleSearch.get(v.id)) ? ` · ${searchShort(googleSearch.get(v.id))}` : ""}</span>
+                    <span className="muted block text-xs">{fmtWhen(v.startedAt)} · {device(v.device)} · {v.outcome}{campaignShort(camps.get(v.id)) ? ` · ${campaignShort(camps.get(v.id))}` : ""}{searchShort(googleSearch.get(v.id)) ? ` · ${searchShort(googleSearch.get(v.id))}` : ""}</span>
                     {line && <span className="mt-0.5 block leading-relaxed">{line}</span>}
                   </span>
                 </Link>

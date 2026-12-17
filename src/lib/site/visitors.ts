@@ -14,6 +14,7 @@ import { HUMAN, deviceOf, deviceSql, n, type Device } from "./common";
 import { pageName } from "./live";
 import { visitSearches } from "./visit-search";
 import { searchShort } from "./search-match";
+import { visitCampaigns, type VisitCampaign } from "./visit-campaign";
 
 export type Who = "all" | "new" | "returning" | "customers";
 export type Step = "all" | "product" | "cart" | "checkout" | "bought" | "left" | "rage";
@@ -155,6 +156,8 @@ export type Person = {
   recorded: number; lastSessionId: string; lastRecordedId: string | null;
   /** What they searched on Google before their latest visit, when known. */
   search: string | null;
+  /** Paid latest visit: its campaign and ad group by name, with links. */
+  ad: VisitCampaign | null;
 };
 
 async function peopleNow(range: Range, vf: VisitorFilters, channels: string[], limit: number, offset: number): Promise<{ total: number; people: Person[]; pageNames: Record<string, string> }> {
@@ -184,7 +187,8 @@ async function peopleNow(range: Range, vf: VisitorFilters, channels: string[], l
        ORDER BY pp."lastSeen" DESC`,
     timedSql`${sc} SELECT COUNT(DISTINCT "visitorId")::int n FROM g`,
   ]);
-  const googleSearch = await visitSearches(rows.map((r) => String((r.ids as string[])[0])));
+  const lastIds = rows.map((r) => String((r.ids as string[])[0]));
+  const [googleSearch, camps] = await Promise.all([visitSearches(lastIds), visitCampaigns(lastIds)]);
   const short = (f: unknown, l: unknown) => { const a = String(f ?? "").trim(), z = String(l ?? "").trim(); return a ? `${a}${z ? ` ${z[0].toUpperCase()}.` : ""}` : null; };
   return {
     total: n(c.n),
@@ -198,6 +202,7 @@ async function peopleNow(range: Range, vf: VisitorFilters, channels: string[], l
       country: (r.country as string) ?? null, device: (r.device as string) ?? null, browser: (r.browser as string) ?? null, os: (r.os as string) ?? null,
       channel: String(r.channel ?? ""), landing: String(r.landing ?? "/"), recorded: n(r.recorded), lastSessionId: String((r.ids as string[])[0]), lastRecordedId: (r.lastRecordedId as string) ?? null,
       search: searchShort(googleSearch.get(String((r.ids as string[])[0]))),
+      ad: camps.get(String((r.ids as string[])[0])) ?? null,
     })),
   };
 }

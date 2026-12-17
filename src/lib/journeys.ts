@@ -151,6 +151,11 @@ export async function visitSources(visits: { key: string; channel: string; visit
   const ents = platforms.length ? await prisma.adEntity.findMany({ where: { platform: { in: platforms } }, select: { id: true, platform: true, level: true, externalId: true, name: true, campaignId: true, adsetId: true } }) : [];
   const byExt = new Map(ents.map((e) => [`${e.platform}:${e.level}:${e.externalId}`, e]));
   const campByName = new Map(ents.filter((e) => e.level === "campaign").map((e) => [`${e.platform}:${nameKey(e.name)}`, e]));
+  // Google visits: the click's own campaign and ad group, from its gclid (links often carry no ids).
+  const gIds = visits.filter((v) => v.channel === "google_paid").map((v) => v.key);
+  const clicks = gIds.length ? new Map((await prisma.$queryRaw<{ id: string; campaignId: string; adGroupId: string | null }[]>`
+    SELECT s.id, g."campaignId", g."adGroupId" FROM "WebSession" s JOIN "GoogleAdClick" g ON s."clickIdType" = 'gclid' AND g.gclid = s."clickId"
+     WHERE s.id IN (${Prisma.join(gIds)})`).map((r) => [r.id, r])) : new Map<string, { campaignId: string; adGroupId: string | null }>();
   for (const v of visits) {
     const page = pageByChannel(v.channel);
     const source = sourceOf(v.channel, v.visit, names);
@@ -158,9 +163,11 @@ export async function visitSources(visits: { key: string; channel: string; visit
     if (page?.platform) {
       const pf = page.platform, camp = v.visit.campaign ?? null;
       const ids = adIdsFromUrl(pf, v.visit.url);
+      const click = clicks.get(v.key);
       const ad = byExt.get(`${pf}:ad:${ids.adId ?? v.adId ?? ""}`);
-      const set = byExt.get(`${pf}:adset:${ids.adsetId ?? ad?.adsetId ?? ""}`);
-      const c = (camp ? byExt.get(`${pf}:campaign:${camp}`) ?? campByName.get(`${pf}:${nameKey(camp)}`) : undefined) ?? byExt.get(`${pf}:campaign:${set?.campaignId ?? ad?.campaignId ?? ""}`);
+      const set = (click?.adGroupId ? byExt.get(`${pf}:adset:${click.adGroupId}`) : undefined) ?? byExt.get(`${pf}:adset:${ids.adsetId ?? ad?.adsetId ?? ""}`);
+      const c = (click ? byExt.get(`${pf}:campaign:${click.campaignId}`) : undefined)
+        ?? (camp ? byExt.get(`${pf}:campaign:${camp}`) ?? campByName.get(`${pf}:${nameKey(camp)}`) : undefined) ?? byExt.get(`${pf}:campaign:${set?.campaignId ?? ad?.campaignId ?? ""}`);
       for (const e of [c, set, ad]) if (e) ads.push({ name: e.name, href: adHref(e.id) + keep });
     }
     const href = page && !page.platform && source.key !== "unknown" ? sourceHref(v.channel, source.key, keep) : null;

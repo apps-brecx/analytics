@@ -283,7 +283,8 @@ export async function visitDossier(sessionId: string, opts: { compact?: boolean 
   // ---------------------------------------------------------------- the visit itself
   const out = outcomeOf(s);
   const ad = touch?.platform && touch.adId ? names?.get(`${touch.platform}:ad:${touch.adId}`) : null;
-  const campaign = (touch?.platform && touch.campaignId ? names?.get(`${touch.platform}:campaign:${touch.campaignId}`) : null) ?? s.campaign;
+  const campaign = s.campaignName ?? (touch?.platform && touch.campaignId ? names?.get(`${touch.platform}:campaign:${touch.campaignId}`) : null) ?? s.campaign;
+  const adGroup = s.adGroupName ?? null;
   const ref = (() => { try { return s.referrer ? new URL(s.referrer).hostname : null; } catch { return null; } })();
   const buyOrder = s.orderId ? orders.find((o) => o.id === s.orderId) ?? await safe(prisma.order.findUnique({ where: { id: String(s.orderId) }, select: { id: true, name: true, processedAt: true, channelName: true, netSales: true, discountCodes: true, cancelledAt: true, returns: true, lines: { where: { price: { gt: 0 } }, select: { title: true, quantity: true } } } })) : null;
   const gs = (await safe(visitSearches([String(s.id)])))?.get(String(s.id));
@@ -291,7 +292,7 @@ export async function visitDossier(sessionId: string, opts: { compact?: boolean 
     `When: ${when(new Date(s.startedAt))} (store time, ${STORE_TZ})`,
     `Device: ${s.device ?? "unknown"} · ${s.browser ?? "?"}${s.os ? ` · ${s.os}` : ""}`,
     `Location: ${[s.region, s.country].filter(Boolean).join(", ") || "unknown"}`,
-    `Came from: ${channelLabel(s.channel)}${s.source ? ` (source ${s.source}${s.medium ? `, medium ${s.medium}` : ""})` : ""}${campaign ? `, campaign “${campaign}”` : ""}${ad ? `, ad “${ad}”` : ""}${ref ? `, referrer ${ref}` : ""}`,
+    `Came from: ${channelLabel(s.channel)}${s.source ? ` (source ${s.source}${s.medium ? `, medium ${s.medium}` : ""})` : ""}${campaign ? `, campaign “${campaign}”` : ""}${adGroup ? `, ${s.channel === "google_paid" ? "ad group" : "ad set"} “${adGroup}”` : ""}${ad ? `, ad “${ad}”` : ""}${ref ? `, referrer ${ref}` : ""}`,
     ...(gs && gs.terms.length ? [`Google search before this visit: ${gs.exact ? `“${gs.terms[0].q}” (known exactly)` : `likely one of ${gs.terms.slice(0, 3).map((t) => `“${t.q}”`).join(", ")} (Google doesn't say which)`}`] : gs?.keyword ? [`Google ad keyword clicked: “${gs.keyword}”`] : []),
     `Landed on: ${s.landingPage ? safePath(s.landingPage) : "/"}; last page: ${s.exitPath ? safePath(s.exitPath) : "same"}`,
     `Length: ${dur(s.engagedMs)} active over ${mmss(new Date(s.endedAt).getTime() - start)} start to end, ${s.pageviews} page views`,
@@ -322,7 +323,7 @@ export async function visitDossier(sessionId: string, opts: { compact?: boolean 
   const before = (others?.sessions ?? []).filter((o) => o.id !== sessionId);
   const otherText = before.length ? before.slice(0, compact ? 5 : 25).map((o) => {
     const t = new Date(o.startedAt).getTime();
-    return `${t < start ? `${ago(start - t)} before` : `${ago(t - start)} after`}: ${channelLabel(o.channel)}${o.campaign ? ` (${o.campaign})` : ""}, landed on ${o.landingPage ? safePath(o.landingPage) : "/"}, ${o.pageviews} pages, ${dur(o.engagedMs)} active, ${OUTCOME[outcomeOf(o)].label}${o.revenue ? ` ${money(o.revenue)}` : ""}${o.rageClicks ? `, ${o.rageClicks} rage clicks` : ""}`;
+    return `${t < start ? `${ago(start - t)} before` : `${ago(t - start)} after`}: ${channelLabel(o.channel)}${o.campaignName ?? o.campaign ? ` (${o.campaignName ?? o.campaign})` : ""}, landed on ${o.landingPage ? safePath(o.landingPage) : "/"}, ${o.pageviews} pages, ${dur(o.engagedMs)} active, ${OUTCOME[outcomeOf(o)].label}${o.revenue ? ` ${money(o.revenue)}` : ""}${o.rageClicks ? `, ${o.rageClicks} rage clicks` : ""}`;
   }).join("\n") : "None. This is the only visit we have seen from this shopper.";
   const firstSeen = visitor?.firstSeen ? `First seen ${ago(start - visitor.firstSeen.getTime())} before this visit${visitor.firstChannel ? `, from ${channelLabel(visitor.firstChannel)}` : ""}.` : "";
 
