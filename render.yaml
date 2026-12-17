@@ -43,6 +43,9 @@ services:
         fromDatabase: { name: syruvia-analytics-db, property: connectionString }
       - key: PIXEL_COOKIE_DOMAIN
         value: .syruvia.com
+      # Read-only token for /api/bot/*. Paste it in the Render dashboard; blueprint sync will not overwrite it.
+      - key: ANALYTICS_BOT_TOKEN
+        sync: false
       - fromGroup: syruvia-analytics-secrets
 
   - type: cron

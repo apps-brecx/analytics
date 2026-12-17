@@ -203,7 +203,7 @@
     track("product_viewed", { productId: pr.id ? String(pr.id) : null, title: (pr.type || "") + "", variants: pr.variants ? pr.variants.length : null, price: pr.variants && pr.variants[0] ? pr.variants[0].price / 100 : null });
   } else if (/\/collections\//.test(path)) track("collection_viewed", { handle: path.split("/collections/")[1] });
   else if (/^\/cart\/?$/.test(path)) { track("cart_viewed"); tagCart(); }
-  else if (/^\/search/.test(path)) track("search_submitted", { q: (qs.get("q") || "").slice(0, 100), results: document.querySelectorAll("[data-search-result], .search-result, .product-card, .card-wrapper").length });
+  else if (/^\/search/.test(path)) track("search_submitted", { q: maskBits(qs.get("q") || "").slice(0, 100), results: document.querySelectorAll("[data-search-result], .search-result, .product-card, .card-wrapper").length });
 
   // add to cart: Ajax API calls and plain forms
   var lastNet = 0;
@@ -283,7 +283,11 @@
   }, { passive: true });
 
   // Anything that looks like an email address or a long number never leaves the page.
-  function scrub(t) { return String(t || "").replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, "***").replace(/\d[\d\s().-]{6,}\d/g, "***").replace(/\s+/g, " ").trim().slice(0, 60); }
+  // maskBits keeps the rest of a search query; scrub is the short label on a click.
+  function maskBits(t) {
+    return String(t || "").replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, function (m) { return m.replace(/[^@.]/g, "*"); }).replace(/\d[\d\s().-]{6,}\d/g, function (m) { return m.replace(/\d/g, "*"); });
+  }
+  function scrub(t) { return maskBits(t).replace(/\s+/g, " ").trim().slice(0, 60); }
   function describe(el) { return el && el.tagName ? (el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + (typeof el.className === "string" && el.className.trim() ? "." + el.className.trim().split(/\s+/)[0] : "")).slice(0, 80) : ""; }
   // A CSS path that finds the same element again on a saved copy of the page.
   function cssPath(el) {
@@ -381,13 +385,16 @@
   window.addEventListener("unhandledrejection", function (e) { onErr(e.reason && e.reason.message || e.reason, "promise"); });
 
   // ---- session recording: loaded separately so the page is never slowed down. The server
-  // decides whether recording is on. Checkout is Shopify's own page and can't be recorded.
+  // decides whether recording is on. Account and checkout pages are never recorded.
+  // Search, cart and checkout events above are not affected by this skip.
   // window.__sa.recStage says how far the recorder got on this page; it goes out with web_vitals
   // (rs), so missing recordings can be counted by cause: hidden (tab never shown), wait (left before
   // the start moment), net (script still downloading), blocked (no address could load it), off (the
   // server sent the empty recorder), run (recording), slow (low-memory phone, skipped on purpose),
   // team (the team's own visit, not recorded).
-  if (!/^\/(challenge|checkouts?|orders|tools|\d+\/(checkouts|orders))(\/|$)/i.test(path) && window.MutationObserver && window.fetch && !window.__sa.isInternal) {
+  // Keep in step with src/lib/site/record-privacy.ts and the same check in public/rec-core.js.
+  var NO_RECORD = /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?(?:challenge|checkouts?|orders|account|tools|\d+\/(?:checkouts|orders|account))(?:\/|$)/i;
+  if (!NO_RECORD.test(path) && window.MutationObserver && window.fetch && !window.__sa.isInternal) {
     var recStarted = false;
     window.__sa.recStage = "wait";
     // First choice our server's own address; if a blocker or a network fault stops it, the store's

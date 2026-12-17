@@ -1,11 +1,14 @@
 /* Syruvia Analytics session recorder. Served by /rec.js right after rrweb's record build.
-   Everything shoppers see and type is recorded except card numbers (and passwords), which are
-   starred out in the browser so they never reach our server. Checkout is Shopify's own page and
-   can't load this file. */
+   Typed text is starred out in the browser before upload. A search box keeps the words that
+   were searched. Emails and long numbers are starred in every field and in on-screen text.
+   Account and checkout pages are not recorded (p.js also refuses to load this file there). */
 (function () {
   "use strict";
   var sa = window.__sa, lib = window.rrwebRecord, rec = lib && (lib.record || lib);
   if (!sa || typeof rec !== "function" || sa.recording) return;
+  // Keep in step with src/lib/site/record-privacy.ts and the NO_RECORD check in public/p.js.
+  var NO_RECORD = /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?(?:challenge|checkouts?|orders|account|tools|\d+\/(?:checkouts|orders|account))(?:\/|$)/i;
+  if (NO_RECORD.test(location.pathname || "")) return;
   sa.recording = true;
 
   var EP = sa.recUrl || sa.origin + "/api/rec", page = sa.page || 1, seq = 0, buf = [], sent = 0, started = Date.now(), stopFn = null, done = false;
@@ -22,13 +25,36 @@
   }
   // Fields that ask for card details or a password are hidden whatever is typed in them.
   var SECRET = /card|cc-?num|cvv|cvc|csc|security.?code|expir/i;
+  // Emails and long numbers (phones, card-length runs) become stars. Other words stay.
+  function hideSensitive(t) {
+    return String(t == null ? "" : t)
+      .replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, function (m) { return m.replace(/[^@.]/g, "*"); })
+      .replace(/\d[\d\s().-]{6,}\d/g, function (m) { return m.replace(/\d/g, "*"); });
+  }
+  function isSearch(el) {
+    if (!el) return false;
+    var type = String(el.type || "").toLowerCase();
+    var name = String(el.name || (el.getAttribute && el.getAttribute("name")) || "").toLowerCase();
+    var role = "";
+    try { role = String((el.getAttribute && el.getAttribute("role")) || "").toLowerCase(); } catch (e) {}
+    return type === "search" || name === "q" || name === "search" || role === "searchbox";
+  }
+  // rrweb calls this for every masked field. Search keeps the query (still scrubbed). Selects,
+  // checks and buttons keep their labels so the recording can still show what was chosen or tapped.
+  // Everything else the shopper typed is replaced with stars.
   function maskInput(text, el) {
+    var raw = text == null ? "" : String(text);
     try {
       var ac = (el && el.getAttribute && el.getAttribute("autocomplete")) || "";
-      if (el && (el.type === "password" || el.hasAttribute("data-rr-is-password") || /^cc-/.test(ac) || SECRET.test((el.name || "") + " " + (el.id || "") + " " + (el.getAttribute("placeholder") || ""))))
-        return String(text).replace(/./g, "*");
+      var type = el ? String(el.type || "").toLowerCase() : "";
+      var tag = el && el.tagName ? String(el.tagName).toLowerCase() : "";
+      var hint = ((el && (el.name || "")) + " " + (el && (el.id || "")) + " " + (el && el.getAttribute ? (el.getAttribute("placeholder") || "") : ""));
+      if (el && (type === "password" || (el.hasAttribute && el.hasAttribute("data-rr-is-password")) || /^cc-/.test(ac) || SECRET.test(hint)))
+        return raw.replace(/./g, "*");
+      if (tag === "select" || /^(checkbox|radio|button|submit|reset|image|file|range|color)$/.test(type)) return cards(hideSensitive(raw));
+      if (isSearch(el)) return cards(hideSensitive(raw));
     } catch (e) {}
-    return cards(text);
+    return raw.replace(/./g, "*");
   }
   function url(gz, n, ts) {
     return EP + "?s=" + sa.sid() + "&v=" + sa.vid + "&p=" + page + "&n=" + n + "&gz=" + gz + "&w=" + innerWidth + "&h=" + innerHeight + "&t=" + ts + "&path=" + encodeURIComponent(location.pathname.slice(0, 300));
@@ -88,12 +114,12 @@
           if (ev.type === 2) setTimeout(function () { send(false); }, 0); // ship the page snapshot straight away
           else if (buf.length >= 600) send(false);
         },
-        maskAllInputs: false,
-        // every field goes through maskInput, which only hides passwords and card details
-        maskInputOptions: { input: true, textarea: true, password: true },
+        // true: rrweb sends every input, textarea and select through maskInput. Search is the
+        // exception inside maskInput; leaving this false recorded typed text in the clear.
+        maskAllInputs: true,
         maskInputFn: maskInput,
         maskTextSelector: "*",
-        maskTextFn: function (t) { return cards(t); },
+        maskTextFn: function (t) { return cards(hideSensitive(t)); },
         blockSelector: "[data-sa-block],.sa-block",
         slimDOMOptions: "all",
         inlineStylesheet: false,

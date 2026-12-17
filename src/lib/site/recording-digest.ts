@@ -4,8 +4,8 @@
 // cart changes appeared, and where they stopped moving. The visit analysis sends this text to
 // Claude instead of video, so it can "watch" the recording at a few cents per visit.
 //
-// The recorder already stars out typed text, emails, long numbers and shopper names in the
-// browser. Everything here is masked once more before it leaves the server.
+// The recorder stars out typed text in the browser (a search box keeps the query) and stars
+// emails and long numbers in on-screen text. Everything here is masked once more before it leaves the server.
 
 type Attrs = Record<string, string | number | boolean | null>;
 type SnapNode = { type: number; id: number; tagName?: string; attributes?: Attrs; childNodes?: SnapNode[]; textContent?: string; isStyle?: boolean };

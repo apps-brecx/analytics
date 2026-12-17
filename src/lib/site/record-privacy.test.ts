@@ -1,0 +1,224 @@
+import { readFileSync } from "node:fs";
+import { createContext, runInContext } from "node:vm";
+import { describe, expect, it } from "vitest";
+import { UNRECORDED_PATH_SOURCE, isUnrecordedPath } from "./record-privacy";
+
+describe("pages that are never recorded", () => {
+  it("skips account and checkout, including a locale prefix, and keeps search, cart and products", () => {
+    for (const path of ["/account", "/account/login", "/account/orders", "/en/account", "/en-us/account/addresses", "/checkout", "/checkouts/cn/abc", "/orders", "/fr/orders/123", "/challenge", "/tools", "/12345/checkouts/x"]) {
+      expect(isUnrecordedPath(path), path).toBe(true);
+    }
+    for (const path of ["/", "/search", "/search?q=vanilla", "/cart", "/products/vanilla-syrup", "/pages/our-story", "/accountant", "/collections/all"]) {
+      expect(isUnrecordedPath(path), path).toBe(false);
+    }
+  });
+
+  it("uses the same pattern in the pixel and the recorder", () => {
+    for (const file of ["public/p.js", "public/rec-core.js"]) {
+      expect(readFileSync(file, "utf8")).toContain(UNRECORDED_PATH_SOURCE);
+    }
+    const core = readFileSync("public/rec-core.js", "utf8");
+    expect(core).toContain("maskAllInputs: true");
+    expect(core).not.toContain("maskAllInputs: false");
+    const pixel = readFileSync("public/p.js", "utf8");
+    // Search, cart and the checkout button are tracked before the recorder is even considered.
+    const gate = pixel.indexOf("var NO_RECORD");
+    expect(pixel.indexOf("search_submitted")).toBeLessThan(gate);
+    expect(pixel.indexOf("/cart/add")).toBeLessThan(gate);
+    expect(pixel.indexOf("checkout_button")).toBeLessThan(gate);
+  });
+});
+
+type MaskFns = { maskAllInputs: boolean; maskInputFn: (text: string, el: unknown) => string; maskTextFn: (text: string) => string };
+
+function field(o: { tag?: string; type?: string; name?: string; id?: string; role?: string; placeholder?: string; password?: boolean }) {
+  return {
+    tagName: (o.tag ?? "input").toUpperCase(),
+    type: o.type ?? "text",
+    name: o.name ?? "",
+    id: o.id ?? "",
+    getAttribute: (k: string) => (k === "role" ? o.role ?? null : k === "placeholder" ? o.placeholder ?? null : k === "name" ? o.name ?? null : k === "autocomplete" ? null : null),
+    hasAttribute: (k: string) => k === "data-rr-is-password" && Boolean(o.password),
+  };
+}
+
+function loadRecorder(pathname: string): MaskFns | null {
+  let opts: MaskFns | null = null;
+  const sandbox: Record<string, unknown> = {
+    console, Date, URL, Blob, Response,
+    fetch: () => Promise.resolve(),
+    setTimeout: (fn: () => void) => { fn(); return 1; },
+    setInterval: () => 1,
+    clearInterval: () => {},
+    requestIdleCallback: (fn: () => void) => { fn(); return 1; },
+    matchMedia: () => ({ matches: false }),
+    innerWidth: 1280,
+    innerHeight: 800,
+    navigator: { sendBeacon: () => false },
+    location: { pathname, href: `https://syruvia.com${pathname}` },
+    document: { addEventListener() {}, visibilityState: "visible" },
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  sandbox.window = sandbox;
+  sandbox.__sa = { sid: () => "abcdefgh12345678", vid: "abcdefgh12345678", origin: "https://t.syruvia.com", page: 1 };
+  sandbox.rrwebRecord = { record: (o: MaskFns) => { opts = o; return () => {}; } };
+  runInContext(readFileSync("public/rec-core.js", "utf8"), createContext(sandbox));
+  return opts;
+}
+
+describe("recorder masking", () => {
+  const opts = loadRecorder("/products/vanilla-syrup");
+
+  it("stars typed text, emails and long numbers, and keeps a search query", () => {
+    expect(opts).not.toBeNull();
+    const mask = opts!.maskInputFn;
+    const page = opts!.maskTextFn;
+    expect(opts!.maskAllInputs).toBe(true);
+    expect(mask("jane@example.com", field({ type: "email", name: "email" }))).toBe("*".repeat("jane@example.com".length));
+    expect(mask("hello there", field({ type: "text", name: "note" }))).toBe("***********");
+    expect(mask("vanilla syrup", field({ type: "search", name: "q" }))).toBe("vanilla syrup");
+    expect(mask("shopper@example.com", field({ type: "search", name: "q" }))).not.toContain("shopper");
+    expect(mask("4242424242424242", field({ type: "text", name: "cc-number" }))).toMatch(/^\*+$/);
+    expect(mask("secret", field({ type: "password" }))).toBe("******");
+    expect(mask("Sugar Free", field({ tag: "select", type: "" }))).toBe("Sugar Free");
+    expect(page("Add to cart")).toBe("Add to cart");
+    expect(page("$12.99")).toBe("$12.99");
+    expect(page("Write to hi@syruvia.com or 555-123-4567")).not.toMatch(/hi@syruvia|555/);
+  });
+
+  it("does not start on an account or checkout page", () => {
+    expect(loadRecorder("/account/login")).toBeNull();
+    expect(loadRecorder("/en/account")).toBeNull();
+    expect(loadRecorder("/checkouts/cn/abc")).toBeNull();
+    expect(loadRecorder("/cart")).not.toBeNull();
+    expect(loadRecorder("/search")).not.toBeNull();
+  });
+});
+
+type Tracked = { t: string; p?: { q?: string; via?: string } };
+type Pixel = { events: Tracked[]; scripts: string[]; recStage: string | undefined; fetch: (url: string, init?: { method?: string; body?: string }) => Promise<{ ok: boolean }>; flush: () => void };
+
+function loadPixel(pathname: string, search = ""): Pixel {
+  const events: Tracked[] = [];
+  const scripts: string[] = [];
+  const later: (() => void)[] = [];
+  let cookie = "";
+  const storage = () => {
+    const m = new Map<string, string>();
+    return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, String(v)); }, removeItem: (k: string) => { m.delete(k); } };
+  };
+  const document = {
+    title: "Syruvia",
+    referrer: "",
+    hidden: false,
+    visibilityState: "visible",
+    readyState: "complete",
+    documentElement: {},
+    body: { scrollHeight: 2000 },
+    currentScript: { src: "https://t.syruvia.com/p.js" },
+    head: { appendChild(el: { tag?: string; src?: string }) { if (el.tag === "script" && el.src) scripts.push(el.src); } },
+    createElement(tag: string) {
+      return { tag, src: "", rel: "", as: "", href: "", async: false };
+    },
+    querySelectorAll: () => [],
+    addEventListener() {},
+    removeEventListener() {},
+    get cookie() { return cookie; },
+    set cookie(v: string) { cookie = cookie ? `${cookie}; ${v.split(";")[0]}` : v.split(";")[0]; },
+  };
+  const sandbox: Record<string, unknown> = {
+    console, Date, URL, URLSearchParams, Blob, Response, JSON, Math, Intl, crypto, performance,
+    setTimeout: (fn: () => void) => { later.push(fn); return later.length; },
+    clearTimeout: () => {},
+    setInterval: () => 1,
+    clearInterval: () => {},
+    requestIdleCallback: (fn: () => void) => { fn(); return 1; },
+    matchMedia: () => ({ matches: false }),
+    MutationObserver: class { observe() {} disconnect() {} },
+    XMLHttpRequest: class { open() {} addEventListener() {} },
+    innerWidth: 390, innerHeight: 800, scrollY: 0, screen: { width: 390 },
+    navigator: { language: "en-US", deviceMemory: 8, sendBeacon: () => false },
+    location: { pathname, search, hostname: "syruvia.com", href: `https://syruvia.com${pathname}${search}`, origin: "https://syruvia.com" },
+    document, localStorage: storage(), sessionStorage: storage(),
+    addEventListener() {}, removeEventListener() {},
+    fetch: async (url: string, init?: { body?: string }) => {
+      if (init?.body && /\/(api\/collect|\/e)$/.test(String(url).split("?")[0])) {
+        try { events.push(...((JSON.parse(init.body) as { e?: Tracked[] }).e ?? [])); } catch { /* not a batch */ }
+      }
+      return { ok: true, status: 200 };
+    },
+  };
+  sandbox.window = sandbox;
+  runInContext(readFileSync("public/p.js", "utf8"), createContext(sandbox));
+  for (let i = 0; i < 10 && later.length; i++) for (const fn of later.splice(0)) fn();
+  const sa = sandbox.__sa as { flush: () => void; recStage?: string };
+  sa.flush();
+  return { events, scripts, recStage: sa.recStage, fetch: sandbox.fetch as Pixel["fetch"], flush: () => sa.flush() };
+}
+
+describe("storefront pixel", () => {
+  it("still tracks search and cart, and does not load the recorder on account pages", async () => {
+    const search = loadPixel("/search", "?q=vanilla+syrup");
+    expect(search.events.map((e) => e.t)).toContain("search_submitted");
+    expect(search.events.find((e) => e.t === "search_submitted")?.p?.q).toBe("vanilla syrup");
+    expect(search.scripts.some((src) => /rec\.js|\/r\.js/.test(src))).toBe(true);
+
+    const emailSearch = loadPixel("/search", "?q=shopper@example.com");
+    expect(emailSearch.events.find((e) => e.t === "search_submitted")?.p?.q).not.toContain("shopper");
+
+    const account = loadPixel("/account/login");
+    expect(account.events.map((e) => e.t)).toContain("page_view");
+    expect(account.recStage).toBeUndefined();
+    expect(account.scripts).toEqual([]);
+
+    const cart = loadPixel("/cart");
+    expect(cart.events.map((e) => e.t)).toContain("cart_viewed");
+
+    const product = loadPixel("/products/vanilla-syrup");
+    await product.fetch("/cart/add.js", { method: "POST", body: "{}" });
+    await new Promise((r) => setTimeout(r, 0));
+    product.flush();
+    expect(product.events.map((e) => e.t)).toContain("add_to_cart");
+    expect(product.events.find((e) => e.t === "add_to_cart")?.p?.via).toBe("fetch");
+  });
+});
+
+describe("checkout pixel", () => {
+  it("keeps checkout events and discount codes, and does not copy an email or a card", async () => {
+    const subs: Record<string, (e: unknown) => Promise<unknown> | unknown> = {};
+    const posts: { e: { t: string; p: Record<string, unknown> }[] }[] = [];
+    const sandbox: Record<string, unknown> = {
+      console, Date, URL, JSON, Math, TextEncoder, crypto,
+      analytics: { subscribe(name: string, fn: (e: unknown) => unknown) { subs[name] = fn; } },
+      browser: {
+        cookie: { get: async () => null },
+        localStorage: { getItem: async () => null },
+        sessionStorage: { getItem: async () => null, setItem: async () => {} },
+      },
+      fetch: async (_url: string, init?: { body?: string }) => { posts.push(JSON.parse(init?.body || "{}")); return { ok: true }; },
+    };
+    runInContext(readFileSync("public/checkout-pixel.js", "utf8"), createContext(sandbox));
+    const checkout = { token: "tok", attributes: [], lineItems: [{ quantity: 1 }], email: "shopper@example.com", totalPrice: { amount: "28.00" } };
+    const event = (element: Record<string, unknown>) => ({
+      clientId: "client-1",
+      context: { document: { location: { href: "https://syruvia.com/checkouts/cn/abc" } } },
+      data: { checkout, element },
+    });
+    await subs.checkout_started({ clientId: "client-1", context: { document: { location: { href: "https://syruvia.com/checkouts/cn/abc" } } }, data: { checkout } });
+    await subs.input_changed(event({ id: "email", name: "email", tagName: "INPUT", type: "email", value: "shopper@example.com" }));
+    await subs.input_changed(event({ id: "reductions", name: "reductions", tagName: "INPUT", type: "text", value: "WELCOME10" }));
+    await subs.input_changed(event({ id: "number", name: "number", tagName: "INPUT", type: "text", value: "4242424242424242" }));
+    await subs.checkout_completed({ clientId: "client-1", context: { document: { location: { href: "https://syruvia.com/checkouts/cn/abc/thank-you" } } }, data: { checkout: { ...checkout, order: { id: "gid://shopify/Order/99" } } } });
+    await new Promise((r) => setTimeout(r, 20));
+    const types = posts.flatMap((p) => p.e.map((e) => e.t));
+    expect(types).toContain("checkout_started");
+    expect(types).toContain("checkout_completed");
+    const fields = posts.flatMap((p) => p.e.filter((e) => e.t === "ck_field").map((e) => e.p));
+    expect(fields.find((p) => p.name === "email")).toMatchObject({ hidden: true });
+    expect(fields.find((p) => p.name === "reductions")).toMatchObject({ value: "WELCOME10" });
+    expect(fields.find((p) => p.name === "number")).toMatchObject({ hidden: true });
+    expect(JSON.stringify(posts)).not.toContain("shopper@example.com");
+    expect(JSON.stringify(posts)).not.toContain("4242424242424242");
+  });
+});
