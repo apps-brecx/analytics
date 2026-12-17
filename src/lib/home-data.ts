@@ -12,8 +12,8 @@ const div = (a: number, b: number) => (b ? a / b : 0);
 
 /**
  * `by` "day": one point per day ("YYYY-MM-DD"). "hour": one point per hour of a one-day range ("00" to "23"); figures
- * that only exist per day (ad spend and what depends on it, Klaviyo, platform-reported revenue, expenses) are left out
- * of `series`. `until`: index of the last point that has happened (the current hour when the range is today), so a
+ * that only exist per day (Klaviyo, platform-reported revenue) are left out of `series`; ad spend and expenses are
+ * split into hours by hourlySpend / hourlyExpenses, so the hours still add up to the day's tiles. `until`: index of the last point that has happened (the current hour when the range is today), so a
  * chart doesn't draw the hours still to come as zero.
  */
 export type Daily = { days: string[]; series: Record<string, number[]>; by?: "day" | "hour"; until?: number };
@@ -21,8 +21,8 @@ export type Daily = { days: string[]; series: Record<string, number[]>; by?: "da
 /** The Home charts' numbers: by hour when the dates are a single day, else by day. */
 export async function homeSeries(r: Range, channels: string[]): Promise<Daily> {
   if (r.from !== r.to) return { ...(await dailyHome(r, channels)), by: "day" };
-  const out = await dailyHome(r, channels, "hour");
   const until = r.from === todayKey() ? currentHour() : r.from > todayKey() ? -1 : 23;
+  const out = await dailyHome(r, channels, "hour", until);
   return { ...out, by: "hour", until };
 }
 
@@ -30,7 +30,8 @@ function currentHour(now = new Date()): number {
   return Number(new Intl.DateTimeFormat("en-US", { timeZone: STORE_TZ, hour: "2-digit", hourCycle: "h23" }).format(now)) % 24;
 }
 
-export async function dailyHome(r: Range, channels: string[], by: "day" | "hour" = "day"): Promise<Daily> {
+/** `until` (hourly only): the last hour that has happened, so costs known only for the whole day are spread over the hours so far. */
+export async function dailyHome(r: Range, channels: string[], by: "day" | "hour" = "day", until = 23): Promise<Daily> {
   const b = utcBounds(r);
   const hourly = by === "hour";
   const none = <T,>(): Promise<T[]> => Promise.resolve([]);
@@ -39,7 +40,7 @@ export async function dailyHome(r: Range, channels: string[], by: "day" | "hour"
   const ch = channels.length ? Prisma.sql`AND o."channelKey" IN (${Prisma.join(channels)})` : Prisma.sql`AND false`;
   const [store, spend, plat, web, mail, credit] = await Promise.all([
     dailyStore(r, channels, by),
-    hourly ? none<{ day: string; spend: number }>() : dailySpend(r),
+    hourly ? hourlySpend(r.from, until) : dailySpend(r),
     hourly ? none<{ day: string; platform: string; spend: unknown; value: unknown }>() : prisma.$queryRaw<{ day: string; platform: string; spend: unknown; value: unknown }[]>`
       SELECT to_char(date, 'YYYY-MM-DD') AS day, platform, SUM(spend) spend, SUM("platValue") value
         FROM "AdStatDaily" WHERE date >= ${new Date(r.from)} AND date <= ${new Date(r.to)} GROUP BY 1, 2`,
@@ -65,12 +66,13 @@ export async function dailyHome(r: Range, channels: string[], by: "day" | "hour"
   const days = hourly ? HOURS : eachDay(r.from, r.to);
   const sp = new Map(spend.map((x) => [x.day, x.spend]));
   const pl = new Map(plat.map((x) => [`${x.day}|${x.platform}`, n(x.spend)]));
+  if (hourly) for (const x of spend as HourSpend[]) for (const [p, v] of Object.entries(x.byPlatform)) pl.set(`${x.day}|${p}`, v);
   const pv = new Map(plat.map((x) => [`${x.day}|${x.platform}`, n(x.value)]));
   const cr = new Map(credit.map((x) => [`${x.day}|${x.channel}`, n(x.revenue)]));
   const wb = new Map(web.map((x) => [x.day, x]));
   const st = new Map(store.map((x) => [x.day, x]));
   const ml = new Map(mail.map((x) => [`${x.day}|${x.channel}`, n(x.revenue)]));
-  const exp = hourly ? [] : await dailyExpenses(r, channels, store);
+  const exp = hourly ? await hourlyExpenses(r, channels, store, until) : await dailyExpenses(r, channels, store);
   const ex = new Map(store.map((x, i) => [x.day, exp[i]]));
   const series: Record<string, number[]> = {};
   const put = (k: string, f: (d: string) => number) => { series[k] = days.map(f); };
@@ -120,4 +122,43 @@ export async function dailyHome(r: Range, channels: string[], by: "day" | "hour"
   put("checkoutRate", (d) => div(wb.get(d)?.checkout ?? 0, wb.get(d)?.sessions ?? 0));
   if (hourly) for (const k of DAY_ONLY) delete series[k];
   return { days, series };
+}
+
+type HourSpend = { day: string; spend: number; byPlatform: Record<string, number> };
+
+/**
+ * One day's ad spend by store hour, adding up to the day's ad spend tile. Each platform's day total (as the tile
+ * counts it) is split by that platform's own hourly spend (Meta, Google Ads). Spend only known for the whole day
+ * (TikTok, Impact commissions, spend typed in on the Costs page) is spread evenly over the hours so far.
+ */
+export async function hourlySpend(day: string, until: number): Promise<HourSpend[]> {
+  const date = new Date(day);
+  const [totals, manual, hours] = await Promise.all([
+    prisma.adStatDaily.groupBy({ by: ["platform"], where: { date }, _sum: { spend: true } }),
+    prisma.manualSpend.groupBy({ by: ["channel"], where: { date }, _sum: { amount: true } }),
+    prisma.adSpendHourly.groupBy({ by: ["platform", "hour"], where: { date }, _sum: { spend: true } }),
+  ]);
+  const out = HOURS.map((h) => ({ day: h, spend: 0, byPlatform: {} as Record<string, number> }));
+  const last = Math.max(0, Math.min(23, until));
+  const add = (platform: string, total: number) => {
+    if (!total) return;
+    const shares = HOURS.map((_, h) => n(hours.find((x) => x.platform === platform && x.hour === h)?._sum.spend));
+    const sum = shares.reduce((a, b) => a + b, 0);
+    out.forEach((o, h) => {
+      const v = sum > 0 ? total * shares[h] / sum : h <= last ? total / (last + 1) : 0;
+      o.spend += v;
+      o.byPlatform[platform] = (o.byPlatform[platform] ?? 0) + v;
+    });
+  };
+  for (const t of totals) add(t.platform, n(t._sum.spend));
+  for (const m of manual) add(`manual:${m.channel}`, n(m._sum.amount));
+  return out;
+}
+
+/** Custom expenses by store hour: costs per sale follow each hour's sales; monthly and one-time costs are spread over the hours so far. */
+async function hourlyExpenses(r: Range, channels: string[], hours: { netSales: number; orders: number; units: number }[], until: number): Promise<number[]> {
+  const fixed = (await dailyExpenses(r, channels, [{ day: r.from, netSales: 0, orders: 0, units: 0 }]))[0];
+  const withSales = await dailyExpenses(r, channels, hours.map((x) => ({ day: r.from, netSales: x.netSales, orders: x.orders, units: x.units })));
+  const last = Math.max(0, Math.min(23, until));
+  return withSales.map((v, h) => v - fixed + (h <= last ? fixed / (last + 1) : 0));
 }

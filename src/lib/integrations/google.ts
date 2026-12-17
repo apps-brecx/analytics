@@ -6,7 +6,8 @@
 // since Google ignores the header; none is needed.
 import { googleCreds } from "../connect/creds";
 import { prisma } from "../db";
-import { markSync, num, replaceStats, upsertEntity, type StatRow } from "./ads-common";
+import { STORE_TZ } from "../tz";
+import { markSync, num, replaceHourly, replaceStats, toStoreHour, upsertEntity, type StatRow } from "./ads-common";
 
 const V = process.env.GOOGLE_ADS_API_VERSION || "v26";
 
@@ -102,6 +103,8 @@ export async function syncGoogle(from: string, to: string) {
         await prisma.setting.upsert({ where: { key: `google_purchase_actions_${cid}` }, create: { key: `google_purchase_actions_${cid}`, value }, update: { value } }).catch(() => undefined);
       });
       await replaceStats("google", cid, from, to, rows);
+      // Spend by hour for one-day charts. A failure here leaves those charts spreading the day evenly; it must not stop the daily figures.
+      await googleHourlyAccount(c, cid, token, from, to).catch((e) => console.error("[google hourly]", (e as Error).message));
       const seen = new Set<string>();
       for (const r of [...ag, ...pmax]) {
         const c = String(r.campaign.id);
@@ -163,4 +166,25 @@ async function recordPurchaseActions(c: G, cid: string, token: string, from: str
       byClickDay: num(r.metrics.conversions), allByClickDay: num(r.metrics.allConversions) })),
   };
   await prisma.setting.upsert({ where: { key: `google_purchase_actions_${cid}` }, create: { key: `google_purchase_actions_${cid}`, value }, update: { value } });
+}
+
+/** Spend per hour for one ad account (Google's hours in the account's time zone, turned into store hours). */
+async function googleHourlyAccount(c: G, cid: string, token: string, from: string, to: string) {
+  const rows = await search(c, cid, token, `SELECT customer.time_zone, segments.date, segments.hour, metrics.cost_micros
+    FROM customer WHERE segments.date BETWEEN '${from}' AND '${to}' AND metrics.cost_micros > 0`);
+  const hours = rows.map((r) => ({
+    ...toStoreHour(String(r.segments.date), num(r.segments.hour), r.customer?.timeZone ? String(r.customer.timeZone) : null, STORE_TZ),
+    spend: num(r.metrics.costMicros) / 1e6,
+  }));
+  return replaceHourly("google", cid, from, to, hours);
+}
+
+/** Hourly spend only, for every connected Google Ads account (used to load past days once). */
+export async function syncGoogleHourly(from: string, to: string) {
+  const c = await googleCreds();
+  if (!c.customerIds.length || !c.refreshToken) return 0;
+  const token = await googleAccessToken(c);
+  let n = 0;
+  for (const cid of c.customerIds) n += await googleHourlyAccount(c, cid, token, from, to);
+  return n;
 }

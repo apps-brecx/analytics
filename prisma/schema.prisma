@@ -428,6 +428,19 @@ model AdStatDaily {
   @@index([date])
 }
 
+// Ad spend per hour of the store's day (store time zone), per ad account, from the platforms that report it
+// (Meta, Google Ads). Only used to split a day's spend into hours on one-day charts; totals stay on AdStatDaily.
+model AdSpendHourly {
+  platform  String
+  accountId String
+  date      DateTime @db.Date
+  hour      Int
+  spend     Decimal  @default(0) @db.Decimal(12, 2)
+
+  @@id([platform, accountId, date, hour])
+  @@index([date])
+}
+
 // ---------------------------------------------------------------- email/sms
 
 model EmailStatDaily {

@@ -2,7 +2,8 @@
 // Auth: Connect Meta on the Connections page (or META_ACCESS_TOKEN + META_AD_ACCOUNTS).
 import { metaCreds } from "../connect/creds";
 import { prisma } from "../db";
-import { markSync, num, replaceStats, upsertEntity, type StatRow } from "./ads-common";
+import { STORE_TZ } from "../tz";
+import { markSync, num, replaceHourly, replaceStats, toStoreHour, upsertEntity, type StatRow } from "./ads-common";
 
 const V = process.env.META_API_VERSION || "v26.0";
 const G = `https://graph.facebook.com/${V}`;
@@ -150,6 +151,8 @@ export async function syncMeta(from: string, to: string, opts: { light?: boolean
           thumbnail: a.creative?.thumbnail_url ?? null, creativeId: a.creative?.id ?? null, landingUrl: a.creative?.object_story_spec?.link_data?.link ?? null,
           format: a.creative?.video_id || a.creative?.object_type === "VIDEO" ? "video" : a.creative?.object_type?.toLowerCase() ?? null, createdTime: a.created_time ? new Date(a.created_time) : null });
       }
+      // Spend by hour for one-day charts. A failure here leaves those charts spreading the day evenly; it must not stop the daily figures.
+      await metaHourlyAccount(token, acct, from, to).catch((e) => console.error("[meta hourly]", (e as Error).message));
       if (!opts.light) await refreshMetaStatus(acct, token).catch((e) => console.error("[meta status]", (e as Error).message));
       total += stats.length;
     } catch (e) { failed.push(`act_${acct}: ${(e as Error).message}`); }
@@ -178,4 +181,31 @@ async function refreshMetaStatus(acct: string, token: string) {
   for (const [status, ids] of byStatus) for (let i = 0; i < ids.length; i += 500) {
     await prisma.adEntity.updateMany({ where: { platform: "meta", level: "ad", externalId: { in: ids.slice(i, i + 500) } }, data: { status } });
   }
+}
+
+const metaTz = new Map<string, string>();
+
+/** Spend per hour for one ad account (Meta's hours in the account's time zone, turned into store hours). */
+async function metaHourlyAccount(token: string, acct: string, from: string, to: string) {
+  let tz = metaTz.get(acct);
+  if (!tz) {
+    tz = (await get<{ timezone_name?: string }>(`${G}/act_${acct}?${new URLSearchParams({ access_token: token, fields: "timezone_name" })}`)).timezone_name ?? STORE_TZ;
+    metaTz.set(acct, tz);
+  }
+  const HOUR = "hourly_stats_aggregated_by_advertiser_time_zone";
+  const q = new URLSearchParams({ access_token: token, level: "account", time_increment: "1", fields: "spend", breakdowns: HOUR, limit: "500",
+    time_range: JSON.stringify({ since: from, until: to }) });
+  const rows = await all<Record<string, string>>(`${G}/act_${acct}/insights?${q}`);
+  // "13:00:00 - 13:59:59" is 1pm in the account's zone.
+  const hours = rows.map((r) => ({ ...toStoreHour(r.date_start, Number(String(r[HOUR]).slice(0, 2)), tz, STORE_TZ), spend: num(r.spend) }));
+  return replaceHourly("meta", acct, from, to, hours);
+}
+
+/** Hourly spend only, for every connected Meta ad account (used to load past days once). */
+export async function syncMetaHourly(from: string, to: string) {
+  const { token, accounts } = await metaCreds();
+  if (!token || !accounts.length) return 0;
+  let n = 0;
+  for (const acct of accounts) n += await metaHourlyAccount(token, acct, from, to);
+  return n;
 }
