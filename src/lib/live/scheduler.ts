@@ -3,6 +3,7 @@
 // is asked for on a short timer here. The Render cron jobs stay as the safety
 // net and do the heavy work (history loads, the full re-cost, refitting the
 // attribution model).
+import { markKnownTeamVisits } from "../internal-traffic";
 import { prisma } from "../db";
 import { googleCreds, hubCreds, impactCreds, metaCreds, tiktokCreds, veeqoKey } from "../connect/creds";
 import { syncImpact } from "../integrations/impact";
@@ -160,6 +161,8 @@ const TASKS: Task[] = [
   { name: "checkout-links", everyMs: 10 * MIN, firstMs: 210_000, run: async () => ({ ...(await linkCheckoutOrders()), visits: await linkOrderVisits() }) },
   // Shopify's abandoned checkouts, tied to our visits (links and codes on a visit page).
   { name: "shopify-checkouts", everyMs: every("SHOPIFY_CHECKOUTS", 10), firstMs: 240_000, run: () => syncShopifyCheckouts() },
+  // the team's own visits we can recognise without an address (team emails, theme editor, previews, admin)
+  { name: "team-visits", everyMs: every("TEAM_VISITS", 60), firstMs: 300_000, run: () => markKnownTeamVisits() },
   { name: "klaviyo-visits", everyMs: every("KLAVIYO_VISITS", 15), firstMs: 225_000, run: klaviyoVisits },
   { name: "search-index", everyMs: every("SEARCH", 5), firstMs: 20_000, run: () => searchIndexPass() },
   { name: "contacts", everyMs: every("CONTACTS", 5), firstMs: 40_000, run: () => syncContacts() },

@@ -5,6 +5,7 @@ import { EVENT_TYPES, STEP_OF, type IncomingBatch } from "./events";
 import { linkVisitor, sha256, type Key } from "./identity";
 import { trackingConfig } from "./tracking-config";
 import { moneyOrNull } from "./clean";
+import { isInternalIp, isReason, markSession, type Reason } from "./internal-traffic";
 
 const BOT = /(bot|crawl|spider|slurp|headless|lighthouse|pingdom|uptime|preview|facebookexternalhit|bingpreview|python|curl|wget|httpclient|phantom|selenium|puppeteer|playwright)/i;
 const ID = /^[A-Za-z0-9_-]{8,64}$/;
@@ -55,7 +56,7 @@ async function rememberBrowsers(keys: Key[]) {
   if (known.length) await prisma.identityKey.createMany({ data: known.map((v) => ({ kind: "browser", value: v.id, visitorId: v.id })), skipDuplicates: true });
 }
 
-export async function ingest(b: IncomingBatch, meta: { ua: string; country?: string | null; region?: string | null }) {
+export async function ingest(b: IncomingBatch, meta: { ua: string; country?: string | null; region?: string | null; ip?: string | null }) {
   const now = new Date();
   const ua = parseUa(meta.ua || b.ua);
   // Shopify's browser id is used only while its switch on the Tracking page is on.
@@ -86,7 +87,11 @@ export async function ingest(b: IncomingBatch, meta: { ua: string; country?: str
   if (!events.length) return { accepted: 0 };
   const first = events[0];
 
-  await prisma.visitor.upsert({ where: { id: b.v }, create: { id: b.v, firstSeen: first.ts, lastSeen: now }, update: { lastSeen: now } });
+  const visitor = await prisma.visitor.upsert({ where: { id: b.v }, create: { id: b.v, firstSeen: first.ts, lastSeen: now }, update: { lastSeen: now }, select: { internal: true } });
+  // The team's own visit (lib/internal-traffic.ts): a team browser, the page said so (theme editor,
+  // preview, opened from admin, team address seen by the recorder), or a team address seen here.
+  const said = events.map((e) => (e.t === "internal" ? e.p?.why : null)).find(isReason);
+  const internal: Reason | null = (isReason(visitor.internal) ? visitor.internal : null) ?? said ?? ((await isInternalIp(meta.ip ?? null)) ? "ip" : null);
 
   let session = await prisma.webSession.findUnique({ where: { id: b.s } });
   if (!session) {
@@ -99,7 +104,7 @@ export async function ingest(b: IncomingBatch, meta: { ua: string; country?: str
       id: b.s, visitorId: b.v, startedAt: first.ts, endedAt: first.ts, landingPage: pathOf(landing), referrer: clip(first.ref, 500),
       channel: c.channel, source: c.source, medium: c.medium, campaign: clip(c.campaign, 200), content: clip(c.content, 200), term: clip(c.term, 200),
       clickIdType: c.clickIdType, clickId: clip(c.clickId, 300), adId: clip(q.get("ad_id") || (c.channel === "meta_paid" ? q.get("utm_id") : null), 64),
-      device: ua.device, browser: ua.browser, os: ua.os, country: meta.country ?? null, region: meta.region ?? null, isBot: ua.isBot,
+      device: ua.device, browser: ua.browser, os: ua.os, country: meta.country ?? null, region: meta.region ?? null, isBot: ua.isBot || !!internal, internal,
       marketing: typeof b.mk === "boolean" ? b.mk : null,
       userAgent: clip(meta.ua || b.ua, 400), // Meta's Conversions API needs the browser for a website purchase (lib/adsignals)
     } }).catch((err: { code?: string }) => {
@@ -110,7 +115,7 @@ export async function ingest(b: IncomingBatch, meta: { ua: string; country?: str
     // One ad click is one touchpoint: a tab reopened hours later still carries the same
     // gclid/fbclid in its address, which would otherwise count as a second click.
     const repeat = c.clickId ? await prisma.webSession.findFirst({ where: { visitorId: b.v, clickId: c.clickId.slice(0, 300), id: { not: b.s } }, select: { id: true } }) : null;
-    if (made && !ua.isBot && !repeat) {
+    if (made && !ua.isBot && !internal && !repeat) {
       await prisma.touchpoint.create({ data: {
         personKey: b.v, visitorId: b.v, sessionId: b.s, ts: first.ts, channel: c.channel,
         platform: platformOf(c.channel),
@@ -120,6 +125,8 @@ export async function ingest(b: IncomingBatch, meta: { ua: string; country?: str
       if (!v?.firstChannel) await prisma.visitor.update({ where: { id: b.v }, data: { firstChannel: c.channel } });
     }
   }
+
+  if (internal && !session.internal) await markSession(b.s, internal);
 
   // A new ad or email click in the middle of a visit keeps the visit going (one recording) but is
   // still a touchpoint of its own, once per click id.
