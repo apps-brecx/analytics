@@ -50,7 +50,7 @@ export function GoogleSearch({ facts, device, startedAt }: { facts: VisitFacts; 
   } else if (google === "ad") {
     body = <span className="muted">{ageH < 30 ? "Not in yet. Google reports ad searches a few hours after the click." : "Google keeps this search private (it doesn't name rare searches)."}</span>;
   } else {
-    body = <span className="muted">{ageH < 80 ? "Not in yet. Search Console shares searches about 2 days later." : "Google keeps this search private (it doesn't name rare searches)."}</span>;
+    body = <span className="muted">{ageH < 30 ? "Not in yet. Search Console shares searches a few hours later." : "Google keeps this search private (it doesn't name rare searches)."}</span>;
   }
   return (
     <>

@@ -5,6 +5,7 @@
 import { TZDate } from "@date-fns/tz";
 import { format } from "date-fns";
 import { prisma } from "../db";
+import { pacificHour } from "../integrations/google-searches";
 import { dayKey, startOfDayUtc, addDayKey } from "../tz";
 import { matchAdClick, matchGa, matchGsc, merge, fromSpot, type AdClick, type AdTermRow, type Found, type Term } from "./search-match";
 
@@ -65,10 +66,12 @@ export async function computeVisitSearches(from: string, to: string) {
   }
 
   // Search Console for free Google visits (its days are Pacific time)
-  const pdays = [...new Set(free.map((s) => pacificDay(s.startedAt)))];
+  // By the hour first (fresher and narrower), else the day.
+  const pdays = [...new Set(free.flatMap((s) => [pacificDay(s.startedAt), pacificHour(s.startedAt)]))];
   const gsc = pdays.length ? await prisma.gscSearch.findMany({ where: { date: { in: pdays } }, select: { date: true, page: true, device: true, query: true, clicks: true } }) : [];
   for (const s of free) {
-    const f = matchGsc({ date: pacificDay(s.startedAt), page: s.landingPage ?? "/", device: GOOGLE_DEVICE[s.device ?? ""] ?? "" }, gsc);
+    const v = { page: s.landingPage ?? "/", device: GOOGLE_DEVICE[s.device ?? ""] ?? "" };
+    const f = matchGsc({ ...v, date: pacificHour(s.startedAt) }, gsc) ?? matchGsc({ ...v, date: pacificDay(s.startedAt) }, gsc);
     if (f) out.set(s.id, { kind: "organic", how: "console", exact: f.exact, terms: f.terms, keyword: null, matchType: null, hidden: f.hidden });
   }
 
