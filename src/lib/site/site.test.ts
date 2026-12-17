@@ -76,3 +76,18 @@ describe("joining a recording page by page", () => {
     expect(JSON.parse(json!)).toEqual([{ type: 4, timestamp: 1000 }, { type: 2, timestamp: 1000 }, { type: 3, timestamp: 3000 }]);
   });
 });
+
+describe("a page's first picture sent again", () => {
+  const gz = (evs: unknown[]) => gzipSync(Buffer.from(JSON.stringify(evs)));
+  const chunk = (page: number, seq: number, ts: number, evs: unknown[]) => ({ page, seq, ts: new Date(ts), path: `/p${page}`, vw: 390, vh: 844, data: gz(evs) });
+  it("plays the page from the copy sent again, with the card only before it", () => {
+    const json = joinPages([
+      chunk(1, 0, 1000, [{ type: 4, timestamp: 1000 }, { type: 2, timestamp: 1000 }]),
+      chunk(2, 1, 5000, [{ type: 3, timestamp: 5000 }]),
+      chunk(2, 2, 7000, [{ type: 3, timestamp: 7000 }, { type: 4, timestamp: 7500 }, { type: 2, timestamp: 7500 }, { type: 3, timestamp: 8000 }]),
+    ]);
+    const evs = JSON.parse(json!) as { type: number; timestamp: number }[];
+    expect(evs.map((e) => [e.type, e.timestamp])).toEqual([[4, 1000], [2, 1000], [4, 5000], [2, 5000], [5, 7499], [4, 7500], [2, 7500], [3, 8000]]);
+    expect(JSON.stringify(evs[3])).toContain("picks up in a moment");
+  });
+});

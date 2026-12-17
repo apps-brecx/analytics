@@ -79,10 +79,12 @@ export async function sessionEventsJson(sessionId: string): Promise<string | nul
 export type StoredChunk = { page: number; seq: number; ts: Date; path: string | null; vw: number | null; vh: number | null; data: Buffer | Uint8Array };
 
 /**
- * Joins a session's chunks page by page. A page whose first chunk (the full copy of the page) never
- * arrived can't be shown: its later chunks only describe changes to that copy, and played on top of
- * the previous page they make the video show the wrong page while the steps say something else.
- * Such a page is shown as a plain "not captured" card for as long as the visitor was on it.
+ * Joins a session's chunks page by page. A page's recording starts with a full copy of the page (chunk 0)
+ * and the rest only describes changes to it. If that copy never arrived, those changes played on top of
+ * the previous page and the video showed the wrong page while the steps said something else. Now:
+ * - the recorder sends the copy again if it is lost, so it can arrive in a later chunk: the page plays
+ *   from that copy on;
+ * - whatever comes before a copy shows as a plain "No video for this page" card for that stretch.
  * Returns null when no page at all was captured.
  */
 export function joinPages(chunks: StoredChunk[]): string | null {
@@ -92,33 +94,42 @@ export function joinPages(chunks: StoredChunk[]): string | null {
     let j = i;
     while (j < chunks.length && chunks[j].page === chunks[i].page) j++;
     const page = chunks.slice(i, j);
+    const later = j < chunks.length;
+    i = j;
     if (page[0].seq === 0) {
       captured++;
       const t = joinChunks(page.map((c) => c.data));
       if (t.length > 2) parts.push(t.slice(1, -1));
-    } else {
-      const c = page[0];
-      const start = c.ts.getTime();
-      const end = Math.max(start, ...page.map((p) => lastTimestamp(p.data)));
-      const later = j < chunks.length;
-      parts.push(JSON.stringify(notCapturedPage({ start, end, path: c.path, vw: c.vw, vh: c.vh, later })).slice(1, -1));
+      continue;
     }
-    i = j;
+    // No first copy: read the page's events to find a copy sent again later.
+    const c = page[0];
+    const evs = page.flatMap((p) => readEvents(p.data)).sort((a, b) => a.timestamp - b.timestamp);
+    const k = evs.findIndex((e) => e.type === 2);
+    const start = c.ts.getTime();
+    if (k < 0) {
+      const end = Math.max(start, ...evs.map((e) => e.timestamp));
+      parts.push(JSON.stringify(notCapturedPage({ start, end, path: c.path, vw: c.vw, vh: c.vh, later })).slice(1, -1));
+      continue;
+    }
+    captured++;
+    const from = k > 0 && evs[k - 1].type === 4 ? k - 1 : k; // the copy's own size and address come just before it
+    const at = evs[from].timestamp;
+    const card = at - 1 > start ? notCapturedPage({ start, end: at - 1, path: c.path, vw: c.vw, vh: c.vh, later: true, soon: true }) : [];
+    parts.push(JSON.stringify([...card, ...evs.slice(from)]).slice(1, -1));
   }
   return captured ? `[${parts.join(",")}]` : null;
 }
 
-function lastTimestamp(d: Buffer | Uint8Array): number {
+function readEvents(d: Buffer | Uint8Array): { type: number; timestamp: number }[] {
   try {
-    const evs = JSON.parse(gunzipSync(d).toString("utf8")) as { timestamp?: unknown }[];
-    let max = 0;
-    for (const e of evs) if (typeof e?.timestamp === "number" && e.timestamp > max) max = e.timestamp;
-    return max;
-  } catch { return 0; }
+    const evs = JSON.parse(gunzipSync(d).toString("utf8")) as { type?: unknown; timestamp?: unknown }[];
+    return Array.isArray(evs) ? (evs.filter((e) => e && typeof e.timestamp === "number" && typeof e.type === "number") as { type: number; timestamp: number }[]) : [];
+  } catch { return []; }
 }
 
 /** rrweb events that draw a plain card saying this page has no video, from start until end. */
-export function notCapturedPage(o: { start: number; end: number; path: string | null; vw: number | null; vh: number | null; later: boolean }) {
+export function notCapturedPage(o: { start: number; end: number; path: string | null; vw: number | null; vh: number | null; later: boolean; soon?: boolean }) {
   let id = 1;
   const el = (tagName: string, style: string, childNodes: unknown[] = []) => ({ type: 2, tagName, attributes: style ? { style } : {}, childNodes, id: id++ });
   const text = (t: string) => ({ type: 3, textContent: t, id: id++ });
@@ -127,7 +138,7 @@ export function notCapturedPage(o: { start: number; end: number; path: string | 
     el("div", "max-width:300px;padding:24px", [
       line("No video for this page", "font-weight:600;font-size:17px;color:#18181b"),
       line(o.path ?? "", "margin-top:6px;font-size:13px;color:#71717a;word-break:break-all"),
-      line(`The visitor was on this page, but its first picture never reached us, so the video can't show it. The steps on the right are still correct.${o.later ? " The video picks up again on the next page." : ""}`, "margin-top:12px"),
+      line(`The visitor was on this page, but the first picture of it was lost on the way, so the video can't show this part. The steps on the right are still correct.${o.soon ? " The video picks up in a moment, once the picture was sent again." : o.later ? " The video picks up again on the next page." : ""}`, "margin-top:12px"),
     ]),
   ]);
   const node = { type: 0, id: id++, childNodes: [{ type: 1, name: "html", publicId: "", systemId: "", id: id++ }, el("html", "", [el("head", ""), body])] };

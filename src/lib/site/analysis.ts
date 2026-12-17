@@ -209,13 +209,21 @@ async function readRecording(sessionId: string, start: number, maxChars = 22_000
     const chunks = await prisma.replayChunk.findMany({ where: { sessionId }, orderBy: [{ page: "asc" }, { seq: "asc" }], select: { page: true, seq: true, data: true }, skip, take: 25 });
     if (!chunks.length) break;
     for (const c of chunks) {
-      // A page whose full copy (chunk 0) never arrived is left out: its changes would be read against the previous page.
+      // A page is read from its full copy on (chunk 0, or a copy the recorder sent again later). Changes
+      // before any copy are left out: they would be read against the previous page.
       if (c.page !== page) { page = c.page; keep = c.seq === 0; }
-      if (!keep) continue;
       bytes += c.data.length;
       try {
-        const evs = JSON.parse(gunzipSync(c.data).toString("utf8")) as RrEvent[];
-        if (Array.isArray(evs)) digest.add(evs.sort((a, b) => a.timestamp - b.timestamp));
+        let evs = JSON.parse(gunzipSync(c.data).toString("utf8")) as RrEvent[];
+        if (!Array.isArray(evs)) continue;
+        evs.sort((a, b) => a.timestamp - b.timestamp);
+        if (!keep) {
+          const k = evs.findIndex((e) => e?.type === 2);
+          if (k < 0) continue;
+          keep = true;
+          evs = evs.slice(k > 0 && evs[k - 1]?.type === 4 ? k - 1 : k);
+        }
+        digest.add(evs);
       } catch { /* skip a damaged chunk */ }
     }
     skip += chunks.length;

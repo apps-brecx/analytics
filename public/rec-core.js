@@ -33,25 +33,34 @@
   function url(gz, n, ts) {
     return EP + "?s=" + sa.sid() + "&v=" + sa.vid + "&p=" + page + "&n=" + n + "&gz=" + gz + "&w=" + innerWidth + "&h=" + innerHeight + "&t=" + ts + "&path=" + encodeURIComponent(location.pathname.slice(0, 300));
   }
-  function post(u, body, size, again, plain) {
+  function post(u, body, size, again, plain, lost) {
     if (!again && !plain) sent += size;
     // "keepalive" lets an upload finish after the shopper moves on, but the browser allows only 64 KB of
     // such uploads at once, shared with the store's own tracking. A page copy of 40-60 KB often went over
     // and was refused on the spot, so the page had no video. A refused upload is sent again without it.
     var ka = !plain && size < BEACON_MAX;
     function failed() {
-      if (ka) return post(u, body, size, again, true);
+      if (ka) return post(u, body, size, again, true, lost);
       // first address blocked or down: switch to the second one for the rest of the page
-      if (again || !sa.recUrl2 || u.indexOf(EP) !== 0 || EP === sa.recUrl2) return;
-      var rest = u.slice(EP.length); EP = sa.recUrl2; post(EP + rest, body, size, true);
+      if (again || !sa.recUrl2 || u.indexOf(EP) !== 0 || EP === sa.recUrl2) { if (lost) lost(); return; }
+      var rest = u.slice(EP.length); EP = sa.recUrl2; post(EP + rest, body, size, true, false, lost);
     }
     try { fetch(u, { method: "POST", body: body, mode: "no-cors", credentials: "omit", keepalive: ka }).catch(failed); } catch (e) { failed(); }
+  }
+  // The first picture of the page is what every later change is drawn on: without it the page has no
+  // video. If every way of sending it failed, take a fresh one and send that (at most twice a page).
+  var resnaps = 0;
+  function resnap() {
+    if (done || resnaps >= 2 || typeof rec.takeFullSnapshot !== "function") return;
+    resnaps++;
+    setTimeout(function () { try { if (!done) rec.takeFullSnapshot(true); } catch (e) {} }, 1500);
   }
   function send(closing) {
     if (!buf.length) return;
     var events = buf; buf = [];
-    var n = seq++, ts = events[0].timestamp, json;
-    try { json = JSON.stringify(events); } catch (e) { return; }
+    var n = seq++, ts = events[0].timestamp, json, snap = null;
+    for (var i = 0; i < events.length; i++) if (events[i].type === 2) { snap = resnap; break; }
+    try { json = JSON.stringify(events); } catch (e) { if (snap) snap(); return; }
     if (closing && json.length < BEACON_MAX && navigator.sendBeacon) {
       // the page is going away: no time to compress, the server compresses instead
       if (navigator.sendBeacon(url(0, n, ts), new Blob([json], { type: "text/plain" }))) { sent += json.length / 8; return; }
@@ -59,12 +68,12 @@
     if (window.CompressionStream) {
       try {
         new Response(new Blob([json]).stream().pipeThrough(new CompressionStream("gzip"))).blob()
-          .then(function (b) { post(url(1, n, ts), b, b.size); })
-          .catch(function () { post(url(0, n, ts), new Blob([json], { type: "text/plain" }), json.length / 8); });
+          .then(function (b) { post(url(1, n, ts), b, b.size, false, false, snap); })
+          .catch(function () { post(url(0, n, ts), new Blob([json], { type: "text/plain" }), json.length / 8, false, false, snap); });
         return;
       } catch (e) {}
     }
-    post(url(0, n, ts), new Blob([json], { type: "text/plain" }), json.length / 8);
+    post(url(0, n, ts), new Blob([json], { type: "text/plain" }), json.length / 8, false, false, snap);
   }
   function stop() { if (done) return; done = true; try { if (stopFn) stopFn(); } catch (e) {} send(false); }
 
