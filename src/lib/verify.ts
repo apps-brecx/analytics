@@ -570,6 +570,16 @@ export async function checkTracking(): Promise<{ checks: Check[]; note: string }
   if (rec && rec.eng >= 30 && replay?.enabled !== false) {
     out.push({ area, label: `Visits recorded, of visits that stayed 3+ seconds (${rec.rec} of ${rec.eng}); must be at least 80%`, period: "last 3 hours", unit: "pct", ours: rec.rec / rec.eng, theirs: 0.8, ok: rec.rec / rec.eng >= 0.8 });
   }
+  // Recorded pages that have their first picture (chunk 0, or a big chunk the recorder sent again). Without it the
+  // page has no video. Was 1-2% missing until 12-16, then 7-20% when the new theme's smaller pages hit the
+  // browser's 64 KB keepalive limit (PR 122).
+  const [pg] = await prisma.$queryRaw<{ pages: number; whole: number }[]>`
+    SELECT COUNT(*)::int pages, COUNT(*) FILTER (WHERE has0)::int whole FROM (
+      SELECT bool_or(seq = 0 OR bytes > 20000) has0 FROM "ReplayChunk"
+       WHERE ts >= now() - interval '190 minutes' AND ts < now() - interval '10 minutes' GROUP BY "sessionId", page) p`;
+  if (pg && pg.pages >= 50 && replay?.enabled !== false) {
+    out.push({ area, label: `Recorded pages with their video complete (${pg.whole} of ${pg.pages}); must be at least 97%`, period: "last 3 hours", unit: "pct", ours: pg.whole / pg.pages, theirs: 0.97, ok: pg.whole / pg.pages >= 0.97 });
+  }
 
   // Yesterday: our visits against Shopify's sessions, and website orders matched to a visit.
   const y = addDayKey(todayKey(), -1);
