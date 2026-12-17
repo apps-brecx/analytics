@@ -49,10 +49,10 @@ export const CHART_HEIGHT = { s: 180, m: 260, l: 360 } as const;
  * the revenue lines first and the other dollar lines under "More lines". Every key here has a day-by-day series in
  * lib/home-data.ts that follows the same rules as its total.
  */
-export const CHART_MAIN = ["netSales", "totalSales", "grossSales", "newRevenue", "returningRevenue", "metaRevenue", "googleRevenue", "affiliateRevenue", "emailRevenue", "smsRevenue", "adSpend", "contribution"];
+export const CHART_MAIN = ["netSales", "totalSales", "grossSales", "newRevenue", "returningRevenue", "metaRevenue", "googleRevenue", "affiliateRevenue", "emailRevenue", "smsRevenue", "adSpend", "cogs", "contribution"];
 export const CHART_MORE: { group: string; keys: string[] }[] = [
   { group: "Ad revenue", keys: ["tiktokRevenue", "metaPlatRevenue", "googlePlatRevenue", "tiktokPlatRevenue"] },
-  { group: "Costs", keys: ["cogs", "shippingCost", "paymentFees", "channelFees", "discounts", "returns", "metaSpend", "googleSpend", "tiktokSpend"] },
+  { group: "Costs", keys: ["shippingCost", "paymentFees", "channelFees", "discounts", "returns", "metaSpend", "googleSpend", "tiktokSpend"] },
   { group: "Profit", keys: ["grossProfit", "netProfit"] },
   { group: "Per order and per customer", keys: ["aov", "ncac"] },
   { group: "Orders and customers", keys: ["orders", "units", "newCustomers", "returningCustomers"] },
@@ -61,13 +61,10 @@ export const CHART_MORE: { group: string; keys: string[] }[] = [
   { group: "Per ad dollar", keys: ["mer", "poas", "ncroas"] },
 ];
 /**
- * Lines only known per day: ad platforms and Klaviyo report whole days, and these figures include them. A one-day
- * chart is drawn by hour, so it leaves them out (the Lines picker says so).
+ * Lines only known per day: Klaviyo and the ad platforms' own purchase reports come as whole days. A one-day chart is
+ * drawn by hour, so it leaves them out (the Lines picker says so). Ad spend and what depends on it do have hours.
  */
-export const DAY_ONLY = [
-  "adSpend", "contribution", "mer", "netProfit", "poas", "ncroas", "ncac", "emailRevenue", "smsRevenue",
-  "metaSpend", "googleSpend", "tiktokSpend", "metaPlatRevenue", "googlePlatRevenue", "tiktokPlatRevenue",
-];
+export const DAY_ONLY = ["emailRevenue", "smsRevenue", "metaPlatRevenue", "googlePlatRevenue", "tiktokPlatRevenue"];
 export const DAILY_METRICS = [...CHART_MAIN, ...CHART_MORE.flatMap((g) => g.keys)];
 export const isDaily = (k: string) => (DAILY_METRICS as readonly string[]).includes(k);
 

@@ -4,8 +4,8 @@ import { runAttribution } from "./attribution";
 import { runInsights } from "./insights";
 import { applyCosts } from "../costs";
 import { fillFaireFees, fillOrderPromos, rebuildCustomers, refreshCostQuantities, shopifyGql, shopifySessionsByDay, syncOrders, syncProducts } from "../integrations/shopify";
-import { syncMeta } from "../integrations/meta";
-import { syncGoogle } from "../integrations/google";
+import { syncMeta, syncMetaHourly } from "../integrations/meta";
+import { syncGoogle, syncGoogleHourly } from "../integrations/google";
 import { syncTikTok } from "../integrations/tiktok";
 import { syncImpact } from "../integrations/impact";
 import { impactCreds } from "../connect/creds";
@@ -23,6 +23,20 @@ import { syncContacts } from "../integrations/shopify-contacts";
 import { runChecks } from "../verify";
 import { runAdSignals } from "../adsignals/run";
 import { refreshLift } from "../lift/platforms";
+
+/** Meta's and Google's spend by hour for the past months, 30 days at a time. */
+async function hourlyHistory(months: number) {
+  const to = todayKey(); const out: Record<string, unknown> = {};
+  for (const [name, fn] of [["meta", syncMetaHourly], ["google", syncGoogleHourly]] as const) {
+    let hours = 0; const errors: string[] = [];
+    for (let start = addDayKey(to, -months * 30); start <= to; start = addDayKey(start, 30)) {
+      const end = addDayKey(start, 29) < to ? addDayKey(start, 29) : to;
+      try { hours += await fn(start, end); } catch (e) { errors.push(`${start}: ${(e as Error).message.slice(0, 200)}`); }
+    }
+    out[name] = errors.length ? { hours, errors: errors.slice(0, 5) } : hours;
+  }
+  return out;
+}
 
 const HISTORY_VERSION: Record<string, number> = { google: 2 };
 
@@ -122,8 +136,15 @@ export const JOBS = {
       } catch (e) { out[name] = (e as Error).message; }
     }
     if (deep) await prisma.setting.upsert({ where: { key: deepKey }, create: { key: deepKey, value: to }, update: { value: to } });
+    // Spend by hour (for one-day charts) arrived after the daily history: load it once for the same 13 months.
+    const hourKey = "ads_hourly_history_v1";
+    if (!a[0] && !(await prisma.setting.findUnique({ where: { key: hourKey } }))) {
+      out.hourly_history = await hourlyHistory(13);
+      await prisma.setting.create({ data: { key: hourKey, value: true } });
+    }
     return out;
   } },
+  "ads-hourly": { every: "manual", run: async (a: string[]) => hourlyHistory(Number(a[0]) || 13) },
   "ads-backfill": { every: "manual", run: async (a: string[]) => {
     const months = Number(a[0]) || 13; const to = todayKey(); const out: Record<string, unknown> = {};
     for (let start = addDayKey(to, -months * 30); start <= to; start = addDayKey(start, 30)) {

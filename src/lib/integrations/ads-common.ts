@@ -1,3 +1,5 @@
+import { TZDate } from "@date-fns/tz";
+import { format } from "date-fns";
 import { prisma } from "../db";
 
 export type StatRow = {
@@ -29,3 +31,35 @@ export async function markSync(source: string, ok: boolean, rows: number, messag
 }
 
 export const num = (v: unknown) => (v == null || v === "" ? 0 : Number(v));
+
+export type HourRow = { date: string; hour: number; spend: number };
+
+/**
+ * The store-time day and hour of an hour a platform reports in its ad account's time zone (`date` YYYY-MM-DD,
+ * `hour` 0-23). The same when the account runs on the store's time zone, as Syruvia's do.
+ */
+export function toStoreHour(date: string, hour: number, accountTz: string | null | undefined, storeTz: string): { date: string; hour: number } {
+  if (!accountTz || accountTz === storeTz) return { date, hour };
+  const [y, m, d] = date.split("-").map(Number);
+  const at = new TZDate(y, m - 1, d, hour, 0, 0, accountTz);
+  const local = new TZDate(at.getTime(), storeTz);
+  return { date: format(local, "yyyy-MM-dd"), hour: local.getHours() };
+}
+
+/** Replace an ad account's hourly spend for store days from..to (rows outside them are dropped). */
+export async function replaceHourly(platform: string, accountId: string, from: string, to: string, rows: HourRow[]) {
+  const keep = new Map<string, HourRow>();
+  for (const r of rows) {
+    if (r.date < from || r.date > to) continue;
+    const k = `${r.date}|${r.hour}`;
+    const had = keep.get(k);
+    keep.set(k, had ? { ...had, spend: had.spend + r.spend } : r); // two account hours on one store hour (clock change)
+  }
+  await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`adhours:${platform}:${accountId}`}))`;
+    await tx.adSpendHourly.deleteMany({ where: { platform, accountId, date: { gte: new Date(from), lte: new Date(to) } } });
+    const data = [...keep.values()].filter((r) => r.spend).map((r) => ({ platform, accountId, date: new Date(r.date), hour: r.hour, spend: Math.round(r.spend * 100) / 100 }));
+    for (let i = 0; i < data.length; i += 1000) await tx.adSpendHourly.createMany({ data: data.slice(i, i + 1000) });
+  }, { timeout: 120_000 });
+  return keep.size;
+}
