@@ -9,4 +9,4 @@ export function middleware(req: NextRequest) {
   return NextResponse.next({ request: { headers } });
 }
 
-export const config = { matcher: ["/((?!api/|sv/|_next/|fonts/|rec\\.js|p\\.js|rec-core\\.js|checkout-pixel\\.js|favicon\\.ico).*)"] };
+export const config = { matcher: ["/((?!api/|sv/|_next/|fonts/|rec\\.js|p\\.js|rec-core\\.js|checkout-pixel\\.js|favicon\\.ico|apple-icon\\.png|icon-\\d+\\.png|manifest\\.webmanifest).*)"] };
