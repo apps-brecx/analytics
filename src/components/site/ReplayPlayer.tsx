@@ -1,28 +1,68 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
-import "rrweb-player/dist/style.css";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import "@rrweb/replay/dist/style.css";
+import { barScale, clockText, idleStretches, pageIndexAt, pagesOf, spanText, type BarScale, type IdleStretch, type PlayerPage, type RecEvent } from "@/lib/site/player-timeline";
 
 export type TimelineItem = { t: number; kind: "page" | "click" | "cart" | "checkout" | "buy" | "rage" | "dead" | "error" | "search" | "note" | "other"; label: string; sub?: string };
 const DOT: Record<TimelineItem["kind"], string> = {
   page: "var(--series-1)", click: "var(--text-secondary)", cart: "var(--series-4)", checkout: "var(--series-3)", buy: "var(--st-good)",
-  rage: "var(--st-critical)", dead: "var(--st-warn)", error: "var(--series-5)", search: "var(--series-7)", note: "var(--accent)", other: "var(--border)",
+  rage: "var(--st-critical)", dead: "var(--st-warn)", error: "var(--series-5)", search: "var(--series-7)", note: "var(--accent)", other: "var(--border-strong)",
 };
-type PlayerLike = { goto: (ms: number, play?: boolean) => void; addEventListener: (ev: string, fn: (p: unknown) => void) => void; $destroy?: () => void; getReplayer?: () => { pause: () => void }; getMetaData?: () => { totalTime: number } };
-const CONTROLS = 80; // rrweb-player's control bar under the video
-const clockOf = (ms: number) => { const s = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+// moments drawn as dots on the timeline (clicks and page changes would crowd it; pages show as breaks in the bar)
+const MARKED = new Set<TimelineItem["kind"]>(["cart", "checkout", "buy", "rage", "dead", "error", "search", "note"]);
+const SPEEDS = [0.5, 1, 1.5, 2, 4, 8];
+const PREFS = "sa_player_v1";
+
+type Rep = {
+  play: (t?: number) => void; pause: (t?: number) => void; getCurrentTime: () => number; destroy?: () => void;
+  getMetaData: () => { startTime: number; endTime: number; totalTime: number };
+  setConfig: (c: Record<string, unknown>) => void; on: (ev: string, fn: (p: unknown) => void) => void;
+};
+type Info = { start: number; total: number; pages: PlayerPage[]; idle: IdleStretch[] };
+type Status = "loading" | "ready" | "none" | "locked" | "error";
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+const inField = (t: EventTarget | null) => { const el = t as HTMLElement | null; return !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)); };
 
 /** Plays a recorded visit next to a step-by-step list of what the visitor did. Click a step to jump there. */
 export function ReplayPlayer({ sessionId, items, sessionStart, why }: { sessionId: string; items: TimelineItem[]; sessionStart: number; why?: string | null }) {
-  const box = useRef<HTMLDivElement>(null);
-  const player = useRef<PlayerLike | null>(null);
-  const [status, setStatus] = useState<"loading" | "ready" | "none" | "locked" | "error">("loading");
-  const [start, setStart] = useState<number | null>(null);
+  const shell = useRef<HTMLDivElement>(null), col = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null), root = useRef<HTMLDivElement>(null);
+  const fill = useRef<HTMLDivElement>(null), thumb = useRef<HTMLDivElement>(null), clock = useRef<HTMLSpanElement>(null);
+  const rep = useRef<Rep | null>(null);
+  const [status, setStatus] = useState<Status>("loading");
+  const [info, setInfo] = useState<Info | null>(null);
   const [now, setNow] = useState(0);
+  const nowRef = useRef(0);
+  const [playing, setPlaying] = useState(false);
+  const playingRef = useRef(false);
+  const [ended, setEnded] = useState(false);
+  const [speed, setSpeed] = useState(1);
+  const [skipIdle, setSkipIdle] = useState(true);
+  const skipRef = useRef(true);
+  const [view, setView] = useState({ vw: 1280, vh: 800 });
+  const [box, setBox] = useState({ w: 0, h: 420 });
+  const [askPad, setAskPad] = useState(0);
+  const [full, setFull] = useState<false | "native" | "page">(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const [flash, setFlash] = useState<{ k: number; icon: "play" | "pause" } | null>(null);
   const [hideClicks, setHideClicks] = useState(false);
-  const [boxH, setBoxH] = useState<number | null>(null);
+  const [hoverStep, setHoverStep] = useState<number | null>(null);
+  const [shellH, setShellH] = useState<number | null>(null);
+  const dragging = useRef(false);
+  const bar = useMemo<BarScale>(() => barScale(info?.total ?? 1, info?.idle ?? [], skipIdle), [info, skipIdle]);
+  const barRef = useRef(bar); barRef.current = bar;
   const list = useRef<HTMLOListElement>(null);
   const hoverList = useRef(false);
 
+  // speed and skip-idle are remembered on this browser
+  useEffect(() => {
+    try { const p = JSON.parse(localStorage.getItem(PREFS) ?? "{}"); if (SPEEDS.includes(p.speed)) setSpeed(p.speed); if (typeof p.skip === "boolean") { setSkipIdle(p.skip); skipRef.current = p.skip; } } catch { /* defaults */ }
+  }, []);
+  const savePrefs = (p: { speed?: number; skip?: boolean }) => { try { localStorage.setItem(PREFS, JSON.stringify({ speed, skip: skipIdle, ...p })); } catch { /* private mode */ } };
+
+  const say = useCallback((text: string) => { setToast(text); }, []);
+  useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 2600); return () => clearTimeout(t); }, [toast]);
+
+  // load the recording and start playing
   useEffect(() => {
     let dead = false;
     (async () => {
@@ -31,100 +71,181 @@ export function ReplayPlayer({ sessionId, items, sessionStart, why }: { sessionI
         if (res.status === 403) return setStatus("locked");
         if (res.status === 404) return setStatus("none");
         if (!res.ok) return setStatus("error");
-        const events = (await res.json()) as { type: number; timestamp: number }[];
+        const events = (await res.json()) as RecEvent[];
         if (dead) return;
         if (events.length < 2 || !events.some((e) => e.type === 2)) return setStatus("none");
         events.sort((a, b) => a.timestamp - b.timestamp);
-        const { default: Player } = await import("rrweb-player");
-        if (dead || !box.current) return;
-        box.current.innerHTML = "";
-        const width = Math.max(320, box.current.clientWidth);
-        // Video plus its timeline bar fit the window, so the bar can be reached without scrolling.
-        const top = box.current.getBoundingClientRect().top + window.scrollY;
-        const room = window.innerHeight - Math.min(top, 460) - CONTROLS - 24;
-        const height = Math.max(260, Math.min(Math.round(width * 0.62), room));
-        const p = new Player({ target: box.current, props: { events: events as never, width, height, autoPlay: true, skipInactive: true, speedOption: [1, 2, 4, 8], mouseTail: false, inactiveColor: "#d9d9d9" } }) as unknown as PlayerLike;
-        player.current = p;
-        setBoxH(height + CONTROLS);
-        const first = events[0].timestamp;
-        p.addEventListener("ui-update-current-time", (e) => {
-          const at = Number((e as { payload: number }).payload) || 0;
-          setNow(at);
-          // The moment on screen, for "add a note at this moment".
-          (window as unknown as { __saReplayAt?: number }).__saReplayAt = first + at;
-        });
-        // Back 10 seconds and forward 15 seconds, on either side of the play button.
-        const skip = (ms: number) => {
-          const total = p.getMetaData?.().totalTime ?? 0;
-          const cur = (p.getReplayer?.() as unknown as { getCurrentTime?: () => number })?.getCurrentTime?.() ?? 0;
-          p.goto(Math.max(0, Math.min(total, cur + ms)));
-        };
-        const btns = box.current.querySelector<HTMLElement>(".rr-controller__btns");
-        if (btns && btns.firstElementChild) {
-          const mk = (label: string, title: string, ms: number) => {
-            const b = document.createElement("button");
-            b.type = "button"; b.className = "sa-skip"; b.textContent = label; b.title = title; b.setAttribute("aria-label", title);
-            b.addEventListener("click", () => skip(ms));
-            return b;
-          };
-          const play = btns.firstElementChild;
-          btns.insertBefore(mk("−10s", "Back 10 seconds", -10_000), play);
-          play.after(mk("+15s", "Forward 15 seconds", 15_000));
-        }
-        let playing = true;
-        p.addEventListener("ui-update-player-state", (e) => { playing = (e as { payload: string }).payload === "playing"; });
-        // Drag along the timeline bar to move through the video (the player itself only jumps on a click).
-        const bar = box.current.querySelector<HTMLElement>(".rr-progress");
-        if (bar) {
-          const at = (x: number) => { const r = bar.getBoundingClientRect(); const total = p.getMetaData?.().totalTime ?? 0; return Math.max(0, Math.min(1, (x - r.left) / r.width)) * total; };
-          bar.addEventListener("pointerdown", (ev) => {
-            if (ev.button !== 0) return;
-            const resume = playing; let raf = 0, last = at(ev.clientX);
-            p.goto(last, false);
-            const move = (m: PointerEvent) => { last = at(m.clientX); if (!raf) raf = requestAnimationFrame(() => { raf = 0; p.goto(last, false); }); };
-            const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); cancelAnimationFrame(raf); p.goto(last, resume); };
-            window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
-            ev.preventDefault();
-          });
-        }
-        setStart(events[0].timestamp);
+        const { Replayer } = await import("@rrweb/replay");
+        if (dead || !root.current) return;
+        root.current.innerHTML = "";
+        const start = events[0].timestamp, pages = pagesOf(events);
+        const r = new Replayer(events as never, {
+          root: root.current, skipInactive: false, mouseTail: false, showWarning: false, triggerFocus: false,
+          // rrweb freezes CSS animations while paused; the theme's fade-in sections then stay almost invisible
+          pauseAnimation: false, speed: 1,
+        } as never) as unknown as Rep;
+        rep.current = r;
+        const total = Math.max(1, r.getMetaData().totalTime);
+        const steps = items.map((i) => i.t - start).filter((x) => x >= 0 && x <= total);
+        setInfo({ start, total, pages, idle: idleStretches(events, steps) });
+        setView({ vw: pages[0].vw, vh: pages[0].vh });
+        r.on("resize", (p) => { const d = p as { width: number; height: number }; if (d?.width && d?.height) setView({ vw: d.width, vh: d.height }); });
+        r.on("finish", () => { playingRef.current = false; setPlaying(false); setEnded(true); });
         setStatus("ready");
-      } catch { if (!dead) setStatus("error"); }
+      } catch (e) { console.error("replay", e); if (!dead) setStatus("error"); }
     })();
-    return () => { dead = true; try { player.current?.getReplayer?.().pause(); player.current?.$destroy?.(); } catch { /* already gone */ } player.current = null; };
+    return () => { dead = true; try { rep.current?.pause(); rep.current?.destroy?.(); } catch { /* already gone */ } rep.current = null; };
+    // items only feed the idle calculation; reloading the video when a note is added would be worse
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId]);
 
-  // The visit breakdown's times ask to play from a moment.
+  // start playing once the player has its size
+  const started = useRef(false);
   useEffect(() => {
-    const on = (e: Event) => {
-      const ts = Number((e as CustomEvent<{ ts: number }>).detail?.ts);
-      if (!player.current || start == null || !Number.isFinite(ts)) return;
-      player.current.goto(Math.max(0, ts - start - 1500), true);
-      box.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-    };
-    window.addEventListener("replay:goto", on);
-    return () => window.removeEventListener("replay:goto", on);
-  }, [start]);
+    if (status !== "ready" || started.current || !rep.current || !box.w) return;
+    started.current = true;
+    rep.current.setConfig({ speed });
+    rep.current.play(0); playingRef.current = true; setPlaying(true);
+  }, [status, box.w, speed]);
 
-  // Left and right arrow keys move 5 seconds back or forward.
+  const seek = useCallback((t: number, play?: boolean) => {
+    const r = rep.current; if (!r || !info) return;
+    const at = clamp(t, 0, info.total);
+    const go = play ?? playingRef.current;
+    if (go && at < info.total) { r.play(at); playingRef.current = true; setPlaying(true); } else { r.pause(at); playingRef.current = false; setPlaying(false); }
+    nowRef.current = at; setNow(at); setEnded(at >= info.total);
+  }, [info]);
+
+  const toggle = useCallback(() => {
+    const r = rep.current; if (!r || !info) return;
+    if (playingRef.current) { r.pause(); playingRef.current = false; setPlaying(false); setFlash({ k: Date.now(), icon: "pause" }); return; }
+    const from = ended || nowRef.current >= info.total - 50 ? 0 : nowRef.current;
+    r.play(from); playingRef.current = true; setPlaying(true); setEnded(false); setFlash({ k: Date.now(), icon: "play" });
+  }, [info, ended]);
+
+  const jump = useCallback((ms: number) => seek(nowRef.current + ms), [seek]);
+  const page = info ? pageIndexAt(info.pages, now) : 0;
+  const gotoPage = useCallback((i: number) => { if (info && info.pages[i]) seek(info.pages[i].at + 1); }, [info, seek]);
+
+  // the clock and the bar move every frame; idle stretches are jumped over when Skip idle is on
+  useEffect(() => {
+    if (status !== "ready" || !info) return;
+    let raf = 0, lastSet = 0;
+    const tick = () => {
+      const r = rep.current; if (!r) return;
+      let t = clamp(r.getCurrentTime(), 0, info.total);
+      if (playingRef.current && skipRef.current && !dragging.current) {
+        const gap = info.idle.find((g) => t >= g.from + 1500 && t < g.to - 1500);
+        if (gap) {
+          t = Math.max(t, gap.to - 1000); r.play(t);
+          const ck = items.some((i) => i.kind === "checkout" && i.t - info.start > gap.from && i.t - info.start < gap.to);
+          say(`Skipped ${spanText(gap.to - gap.from)} ${ck ? "at Shopify checkout (can't be recorded)" : "with no activity"}`);
+        }
+      }
+      if (!dragging.current) {
+        nowRef.current = t;
+        const pct = `${barRef.current.toBar(t) * 100}%`;
+        if (fill.current) fill.current.style.width = pct;
+        if (thumb.current) thumb.current.style.left = pct;
+        if (clock.current) clock.current.textContent = clockText(base + t);
+        if (performance.now() - lastSet > 200) { lastSet = performance.now(); setNow(t); }
+      }
+      (window as unknown as { __saReplayAt?: number }).__saReplayAt = info.start + nowRef.current; // "add a note at this moment"
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+    // base is derived from info and sessionStart
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, info, items, say]);
+
+  // The video fills the column and fits the window with its controls visible; full screen fills the screen.
+  const fit = useCallback(() => {
+    const sh = shell.current, st = stage.current; if (!sh || !st) return;
+    const w = st.clientWidth;
+    const chrome = sh.offsetHeight - st.offsetHeight;
+    let h: number;
+    if (full) h = window.innerHeight - chrome;
+    else {
+      const ideal = w * (info ? info.pages[0].vh / info.pages[0].vw : 0.62);
+      // the round Ask button floats bottom-right; when it sits over the player, keep the controls above it
+      const ask = document.querySelector(".ask-launch")?.getBoundingClientRect();
+      const right = sh.getBoundingClientRect().right;
+      const under = ask && ask.width && ask.left < right ? Math.max(0, window.innerHeight - ask.top + 6) : 0;
+      // and the right-hand controls never sit where it floats
+      setAskPad(ask && ask.width && ask.left < right && window.innerWidth >= 640 ? Math.round(right - ask.left + 4) : 0);
+      // phones: leave room for the top bar, the bottom menu and the Ask button, so the controls stay uncovered
+      if (window.innerWidth < 640) h = Math.min(ideal, window.innerHeight - chrome - 56 - under);
+      else {
+        const top = sh.getBoundingClientRect().top + window.scrollY;
+        h = Math.min(ideal, window.innerHeight - Math.min(top, 460) - chrome - Math.max(20, under));
+      }
+      h = Math.max(h, 300);
+    }
+    setBox((b) => (b.w === w && b.h === Math.round(h) ? b : { w, h: Math.round(h) }));
+    // first page's shape sets the height, so the box doesn't jump when a later page has another size
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [full, info?.pages[0]?.vw, info?.pages[0]?.vh]);
+  useEffect(() => {
+    fit();
+    const ro = new ResizeObserver(() => fit());
+    if (col.current) ro.observe(col.current);
+    window.addEventListener("resize", fit);
+    return () => { ro.disconnect(); window.removeEventListener("resize", fit); };
+  }, [fit, status]);
+  useEffect(() => {
+    const sh = shell.current; if (!sh) return;
+    const ro = new ResizeObserver(() => setShellH(sh.offsetHeight));
+    ro.observe(sh);
+    return () => ro.disconnect();
+  }, [status]);
+
+  // full screen: the browser's own where it exists, otherwise the player covers the page (iPhone)
+  const toggleFull = useCallback(async () => {
+    const sh = shell.current; if (!sh) return;
+    if (full === "native") { await document.exitFullscreen?.().catch(() => {}); return; }
+    if (full === "page") { setFull(false); return; }
+    if (sh.requestFullscreen) { try { await sh.requestFullscreen(); return; } catch { /* fall through */ } }
+    setFull("page");
+  }, [full]);
+  useEffect(() => {
+    const on = () => setFull(document.fullscreenElement === shell.current ? "native" : false);
+    document.addEventListener("fullscreenchange", on);
+    return () => document.removeEventListener("fullscreenchange", on);
+  }, []);
+
+  // keys: space or K play/pause, arrows 5 s, shift+arrows previous/next page, F full screen, Esc leaves it
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (!player.current || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
-      const t = e.target as HTMLElement | null;
-      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
-      const total = player.current.getMetaData?.().totalTime ?? 0;
-      const cur = (player.current.getReplayer?.() as unknown as { getCurrentTime?: () => number })?.getCurrentTime?.() ?? 0;
-      player.current.goto(Math.max(0, Math.min(total, cur + (e.key === "ArrowLeft" ? -5000 : 5000))));
+      if (status !== "ready" || inField(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
+      const k = e.key;
+      if (k === " " || k === "k" || k === "K") { if (k === " " && (e.target as HTMLElement)?.closest?.("button,a")) return; toggle(); }
+      else if (k === "ArrowLeft" || k === "ArrowRight") { const d = k === "ArrowLeft" ? -1 : 1; if (e.shiftKey) gotoPage(clamp(page + d, 0, (info?.pages.length ?? 1) - 1)); else jump(d * 5000); }
+      else if (k === "f" || k === "F") toggleFull();
+      else if (k === "Escape" && full === "page") setFull(false);
+      else return;
       e.preventDefault();
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, []);
+  }, [status, toggle, jump, gotoPage, page, info, toggleFull, full]);
 
-  const base = start ?? sessionStart;
+  // The visit breakdown's and notes' times ask to play from a moment.
+  useEffect(() => {
+    const on = (e: Event) => {
+      const ts = Number((e as CustomEvent<{ ts: number }>).detail?.ts);
+      if (!info || !Number.isFinite(ts)) return;
+      seek(ts - info.start - 1500, true);
+      shell.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    };
+    window.addEventListener("replay:goto", on);
+    return () => window.removeEventListener("replay:goto", on);
+  }, [info, seek]);
+
+  const base = Math.max(0, (info?.start ?? sessionStart) - sessionStart);
   const shown = hideClicks ? items.filter((i) => i.kind !== "click" && i.kind !== "error") : items;
   let current = -1;
-  shown.forEach((it, i) => { if (it.t - base <= now + 300) current = i; });
+  if (info) shown.forEach((it, i) => { if (it.t - info.start <= now + 300) current = i; });
   // The step playing now stays in view in the list, unless the mouse is over the list (someone reading or scrolling it).
   useEffect(() => {
     const ol = list.current; if (!ol || current < 0 || hoverList.current || status !== "ready") return;
@@ -132,41 +253,222 @@ export function ReplayPlayer({ sessionId, items, sessionStart, why }: { sessionI
     if (li.offsetTop < ol.scrollTop || li.offsetTop + li.offsetHeight > ol.scrollTop + ol.clientHeight - 64) ol.scrollTo({ top: Math.max(0, li.offsetTop - ol.clientHeight / 3), behavior: "smooth" });
   }, [current, status]);
 
-  return (
+  const playStep = (it: TimelineItem) => {
+    if (!info) return;
+    const at = it.t - info.start;
+    if (at > info.total + 500) { seek(info.total, false); say(it.kind === "checkout" ? "The video ends here: checkout is Shopify's page and can't be recorded" : "This happened after the video ended"); return; }
+    seek(at - 1200, true);
+  };
+
+  const scale = box.w ? Math.min(box.w / view.vw, box.h / view.vh, 1.5) : 0;
+  const phoneShape = view.vw < 600;
+  const cur = info?.pages[page];
+  const after = info ? items.filter((i) => i.t - info.start > info.total + 500) : [];
+  const ready = status === "ready";
+
+  if (status === "none" || status === "locked" || status === "error") return (
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
       <div>
-        <div ref={box} className={`replay-box ${status === "ready" || status === "loading" ? "" : "hidden"}`} />
-        {status === "loading" && <div className="card muted p-10 text-center text-sm">Loading the recording…</div>}
         {status === "none" && <div className="card p-8 text-center text-sm"><div className="font-medium">No recording for this visit</div><div className="mt-1">{why ?? "Video starts about 1 to 3 seconds after a page is usable."}</div><div className="muted mt-2 text-xs">Visits that left within the first seconds, visits that only touched checkout, older phones with little memory, and visitors who declined tracking have the step list on the right but no video.</div></div>}
         {status === "locked" && <div className="card p-8 text-center text-sm"><div className="font-medium">Sign in to watch recordings</div><div className="muted mt-1"><a className="underline" href="/signin">Sign in</a> once on this device.</div></div>}
         {status === "error" && <div className="card p-8 text-center text-sm text-[var(--bad-text)]">The recording could not be loaded. Reload the page to try again.</div>}
       </div>
-      <div className="card flex min-h-0 flex-col" style={{ maxHeight: boxH ? Math.max(boxH, 360) : "78vh" }}>
-        <div className="flex items-center justify-between border-b border-[var(--border)] px-3 py-2">
-          <span className="section">What they did</span>
-          <label className="muted flex items-center gap-1 text-xs"><input type="checkbox" checked={hideClicks} onChange={(e) => setHideClicks(e.target.checked)} /> Key moments only</label>
+      <StepList shown={shown} current={-1} can={false} sessionStart={sessionStart} hideClicks={hideClicks} setHideClicks={setHideClicks} list={list} hoverList={hoverList} maxH="78vh" onPlay={() => {}} onHover={() => {}} outside={() => false} />
+    </div>
+  );
+
+  return (
+    <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
+      <div ref={col} className="min-w-0">
+        <div ref={shell} className={`rp ${full ? "rp-full" : ""} ${full === "page" ? "rp-cover" : ""}`} data-player>
+          <div className="rp-bar">
+            <div className="flex min-w-0 items-center gap-1">
+              <IconBtn label="Previous page (Shift + ←)" disabled={!ready || page <= 0} onClick={() => gotoPage(page - 1)}><Chevron dir="left" /></IconBtn>
+              <IconBtn label="Next page (Shift + →)" disabled={!ready || !info || page >= info.pages.length - 1} onClick={() => gotoPage(page + 1)}><Chevron dir="right" /></IconBtn>
+              <span className="ml-1 shrink-0 font-medium">{info ? `Page ${page + 1} of ${info.pages.length}` : "Loading…"}</span>
+              {cur && <span className="muted min-w-0 truncate" title={cur.path}>{cur.path}</span>}
+              {cur?.noVideo && <span className="rp-tag">No video</span>}
+            </div>
+            {info && <span className="muted hidden shrink-0 items-center gap-1.5 sm:inline-flex">{phoneShape ? <PhoneIcon /> : <ScreenIcon />}{view.vw} × {view.vh}</span>}
+          </div>
+
+          <div ref={stage} className="rp-stage" style={{ height: full ? undefined : box.h }} onClick={() => ready && toggle()}>
+            <div ref={root} className={`rp-root ${phoneShape ? "rp-phone" : ""}`}
+              style={{ width: view.vw, height: view.vh, transform: `scale(${scale})`, ["--rp-inv" as string]: Math.min(2.5, Math.max(1, 1 / (scale || 1))), left: Math.round((box.w - view.vw * scale) / 2), top: Math.round((box.h - view.vh * scale) / 2), visibility: ready && scale ? "visible" : "hidden" }} />
+            {status === "loading" && <div className="rp-center"><span className="rp-spin" /><span>Loading recording…</span></div>}
+            {flash && <div key={flash.k} className="rp-flash">{flash.icon === "play" ? <PlayIcon /> : <PauseIcon />}</div>}
+            {toast && <div className="rp-toast" role="status">{toast}</div>}
+            {ended && ready && (
+              <div className="rp-end" onClick={(e) => e.stopPropagation()}>
+                <div className="font-medium">End of recording</div>
+                {after.some((i) => i.kind === "checkout") && <div className="muted mt-1 max-w-[300px] text-xs">They went on to Shopify checkout, which can&apos;t be recorded. The steps list shows what they did there.</div>}
+                <button type="button" className="btn btn-sm mt-3" onClick={() => seek(0, true)}><ReplayIcon /> Watch again</button>
+              </div>
+            )}
+          </div>
+
+          <Timeline info={info} bar={bar} now={now} base={base} items={items} hoverStep={hoverStep != null ? shown[hoverStep] : null} fill={fill} thumb={thumb} dragging={dragging}
+            onSeek={(t, done) => {
+              const r = rep.current; if (!r || !info) return;
+              if (!done) { r.pause(t); nowRef.current = t; const x = `${bar.toBar(t) * 100}%`; if (fill.current) fill.current.style.width = x; if (thumb.current) thumb.current.style.left = x; if (clock.current) clock.current.textContent = clockText(base + t); }
+              else seek(t, done === "play");
+            }} wasPlaying={() => playingRef.current} />
+
+          <div className="rp-controls" style={askPad && !full ? { paddingRight: askPad } : undefined}>
+            <IconBtn label={playing ? "Pause (Space)" : "Play (Space)"} disabled={!ready} onClick={toggle} big>{playing ? <PauseIcon /> : ended ? <ReplayIcon /> : <PlayIcon />}</IconBtn>
+            <IconBtn label="Back 10 seconds (←: 5 s)" disabled={!ready} onClick={() => jump(-10_000)}><SkipIcon back n="10" /></IconBtn>
+            <IconBtn label="Forward 15 seconds (→: 5 s)" disabled={!ready} onClick={() => jump(15_000)}><SkipIcon n="15" /></IconBtn>
+            <span className="rp-time"><span ref={clock}>{clockText(base + now)}</span><span className="muted"> / {clockText(base + (info?.total ?? 0))}</span></span>
+            <span className="flex-1" />
+            <button type="button" className={`rp-chip ${skipIdle ? "on" : ""}`} aria-pressed={skipIdle} disabled={!ready}
+              title={skipIdle ? "Skipping stretches of 10+ seconds where nothing happened. Click to watch them." : "Click to skip stretches of 10+ seconds where nothing happened"}
+              onClick={() => { const v = !skipIdle; setSkipIdle(v); skipRef.current = v; savePrefs({ skip: v }); }}>
+              <FastIcon /><span className="hidden sm:inline">Skip idle</span>
+            </button>
+            <SpeedMenu speed={speed} disabled={!ready} onPick={(s) => { setSpeed(s); rep.current?.setConfig({ speed: s }); savePrefs({ speed: s }); }} />
+            <IconBtn label={full ? "Exit full screen (F)" : "Full screen (F)"} disabled={!ready} onClick={toggleFull}>{full ? <ShrinkIcon /> : <ExpandIcon />}</IconBtn>
+          </div>
         </div>
-        <ol ref={list} onMouseEnter={() => { hoverList.current = true; }} onMouseLeave={() => { hoverList.current = false; }} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-1 pb-16 pt-1 text-sm">
-          {shown.map((it, i) => {
-            const off = it.t - base;
-            const can = status === "ready";
-            return (
-              <li key={i}>
-                <button type="button" disabled={!can} onClick={() => player.current?.goto(Math.max(0, off - 1200), true)}
-                  className={`flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left ${can ? "hover:bg-[var(--grid)]" : "cursor-default"} ${i === current && can ? "bg-[var(--grid)]" : ""}`}>
-                  <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: DOT[it.kind] }} />
-                  <span className="min-w-0 flex-1">
-                    <span className={`block truncate ${it.kind === "rage" || it.kind === "buy" ? "font-semibold" : ""} ${it.kind === "click" || it.kind === "error" ? "text-[13px]" : ""}`} title={it.label}>{it.label}</span>
-                    {it.sub && <span className="muted block truncate text-xs" title={it.sub}>{it.sub}</span>}
-                  </span>
-                  <span className="muted shrink-0 text-xs tabular-nums">{clockOf(it.t - sessionStart)}</span>
-                </button>
-              </li>
-            );
-          })}
-          {!shown.length && <li className="muted px-2 py-3 text-sm">Nothing recorded for this visit.</li>}
-        </ol>
+      </div>
+      <StepList shown={shown} current={ready ? current : -1} can={ready} sessionStart={sessionStart} hideClicks={hideClicks} setHideClicks={setHideClicks} list={list} hoverList={hoverList}
+        maxH={shellH ? Math.max(shellH, 360) : "78vh"} onPlay={playStep} onHover={setHoverStep} outside={(it) => !!info && it.t - info.start > info.total + 500} />
+    </div>
+  );
+}
+
+/** The bar under the video: played part, idle stretches, page breaks, key moments; click or drag to move. */
+function Timeline({ info, bar, now, base, items, hoverStep, fill, thumb, dragging, onSeek, wasPlaying }: {
+  info: Info | null; bar: BarScale; now: number; base: number; items: TimelineItem[]; hoverStep: TimelineItem | null;
+  fill: React.RefObject<HTMLDivElement>; thumb: React.RefObject<HTMLDivElement>; dragging: React.MutableRefObject<boolean>;
+  onSeek: (t: number, done?: "play" | "pause") => void; wasPlaying: () => boolean;
+}) {
+  const track = useRef<HTMLDivElement>(null);
+  const [hover, setHover] = useState<number | null>(null);
+  const total = info?.total ?? 1;
+  const at = (x: number) => { const r = track.current!.getBoundingClientRect(); return bar.fromBar((x - r.left) / r.width); };
+  const marks = useMemo(() => (info ? items.filter((i) => MARKED.has(i.kind)).map((i) => ({ ...i, off: i.t - info.start })).filter((i) => i.off >= 0 && i.off <= total) : []), [info, items, total]);
+  const pct = (t: number) => `${bar.toBar(t) * 100}%`;
+  const span = (a: number, b: number) => `${(bar.toBar(b) - bar.toBar(a)) * 100}%`;
+  const hoverPage = info && hover != null ? info.pages[pageIndexAt(info.pages, hover)] : null;
+  const hoverIdle = info && hover != null ? info.idle.find((g) => hover >= g.from && hover <= g.to) : null;
+  const hx = hover != null ? bar.toBar(hover) : 0;
+  const near = hover != null ? marks.reduce<(typeof marks)[number] | null>((b, m) => (Math.abs(bar.toBar(m.off) - hx) < 0.012 && (!b || Math.abs(m.off - hover) < Math.abs(b.off - hover)) ? m : b), null) : null;
+  const hs = hoverStep && info ? hoverStep.t - info.start : null;
+
+  return (
+    <div className={`rp-timeline ${info ? "" : "rp-off"}`}>
+      <div ref={track} className="rp-track" role="slider" aria-label="Video position" aria-valuemin={0} aria-valuemax={Math.round(total / 1000)} aria-valuenow={Math.round(now / 1000)} aria-valuetext={clockText(base + now)}
+        onPointerDown={(e) => {
+          if (!info || e.button !== 0) return;
+          const resume = wasPlaying(); dragging.current = true;
+          (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+          let last = at(e.clientX), raf = 0;
+          onSeek(last);
+          const el = e.currentTarget as HTMLElement;
+          const move = (m: PointerEvent) => { last = at(m.clientX); setHover(last); if (!raf) raf = requestAnimationFrame(() => { raf = 0; onSeek(last); }); };
+          const up = () => { el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up); cancelAnimationFrame(raf); dragging.current = false; onSeek(last, resume ? "play" : "pause"); };
+          el.addEventListener("pointermove", move); el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
+          e.preventDefault();
+        }}
+        onPointerMove={(e) => { if (info && !dragging.current && e.pointerType === "mouse") setHover(at(e.clientX)); }}
+        onPointerLeave={() => { if (!dragging.current) setHover(null); }}>
+        <div className="rp-rail">
+          {info?.idle.map((g, i) => <div key={i} className="rp-idle" style={{ left: pct(g.from), width: span(g.from, g.to) }} />)}
+          {info?.pages.map((p, i) => p.noVideo && <div key={`n${i}`} className="rp-novid" style={{ left: pct(p.at), width: span(p.at, info.pages[i + 1]?.at ?? total) }} />)}
+          <div ref={fill} className="rp-fill" style={{ width: pct(now) }} />
+          {info?.pages.slice(1).map((p, i) => <div key={`p${i}`} className="rp-break" style={{ left: pct(p.at) }} />)}
+        </div>
+        {marks.map((m, i) => <span key={i} className="rp-mark" style={{ left: pct(m.off), background: DOT[m.kind] }} />)}
+        {hs != null && hs >= 0 && hs <= total && <span className="rp-stepline" style={{ left: pct(hs) }} />}
+        <div ref={thumb} className="rp-thumb" style={{ left: pct(now) }} />
+        {hover != null && info && (
+          <div className="rp-tip" style={{ left: `clamp(70px, ${pct(hover)}, calc(100% - 70px))` }}>
+            <b>{clockText(base + hover)}</b> · Page {pageIndexAt(info.pages, hover) + 1}
+            <div className="rp-tip-sub">{hoverPage?.path}</div>
+            {near ? <div className="rp-tip-sub" style={{ color: "inherit" }}>{near.label}</div> : hoverPage?.noVideo ? <div className="rp-tip-sub">No video for this page</div> : hoverIdle ? <div className="rp-tip-sub">No activity for {spanText(hoverIdle.to - hoverIdle.from)}</div> : null}
+          </div>
+        )}
       </div>
     </div>
   );
 }
+
+function StepList({ shown, current, can, sessionStart, hideClicks, setHideClicks, list, hoverList, maxH, onPlay, onHover, outside }: {
+  shown: TimelineItem[]; current: number; can: boolean; sessionStart: number; hideClicks: boolean; setHideClicks: (v: boolean) => void;
+  list: React.RefObject<HTMLOListElement>; hoverList: React.MutableRefObject<boolean>; maxH: number | string;
+  onPlay: (it: TimelineItem) => void; onHover: (i: number | null) => void; outside: (it: TimelineItem) => boolean;
+}) {
+  return (
+    <div className="card flex min-h-0 flex-col" style={{ maxHeight: maxH }}>
+      <div className="flex items-center justify-between border-b border-[var(--border)] px-3 py-2">
+        <span className="section">What they did</span>
+        <label className="muted flex cursor-pointer items-center gap-1.5 text-xs"><input type="checkbox" checked={hideClicks} onChange={(e) => setHideClicks(e.target.checked)} /> Key moments only</label>
+      </div>
+      <ol ref={list} onMouseEnter={() => { hoverList.current = true; }} onMouseLeave={() => { hoverList.current = false; onHover(null); }} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-1 pb-16 pt-1 text-sm">
+        {shown.map((it, i) => {
+          const out = outside(it);
+          return (
+            <li key={i}>
+              <button type="button" disabled={!can} onClick={() => onPlay(it)} onMouseEnter={() => onHover(i)}
+                title={can ? (out ? "After the video ended" : "Play from here") : undefined}
+                className={`rp-step ${can ? "can" : ""} ${i === current ? "now" : ""} ${out ? "opacity-60" : ""}`}>
+                <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: DOT[it.kind] }} />
+                <span className="min-w-0 flex-1">
+                  <span className={`block truncate ${it.kind === "rage" || it.kind === "buy" ? "font-semibold" : ""} ${it.kind === "click" || it.kind === "error" ? "text-[13px]" : ""}`} title={it.label}>{it.label}</span>
+                  {it.sub && <span className="muted block truncate text-xs" title={it.sub}>{it.sub}</span>}
+                </span>
+                <span className="muted shrink-0 text-xs tabular-nums">{clockText(it.t - sessionStart)}</span>
+              </button>
+            </li>
+          );
+        })}
+        {!shown.length && <li className="muted px-2 py-3 text-sm">Nothing recorded for this visit.</li>}
+      </ol>
+    </div>
+  );
+}
+
+function SpeedMenu({ speed, disabled, onPick }: { speed: number; disabled: boolean; onPick: (s: number) => void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const off = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", off); document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", off); document.removeEventListener("keydown", esc); };
+  }, [open]);
+  return (
+    <div ref={ref} className="relative">
+      <button type="button" className="rp-chip rp-speed" disabled={disabled} aria-haspopup="menu" aria-expanded={open} title="Playback speed" onClick={() => setOpen(!open)}>{speed}×</button>
+      {open && (
+        <div className="rp-menu" role="menu">
+          <div className="rp-menu-head">Speed</div>
+          {SPEEDS.map((s) => <button key={s} type="button" role="menuitemradio" aria-checked={s === speed} className={s === speed ? "on" : ""} onClick={() => { onPick(s); setOpen(false); }}>{s === 1 ? "Normal" : `${s}×`}{s === speed && <CheckIcon />}</button>)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function IconBtn({ label, onClick, disabled, children, big }: { label: string; onClick: () => void; disabled?: boolean; children: ReactNode; big?: boolean }) {
+  return <button type="button" className={`rp-icon ${big ? "rp-big" : ""}`} aria-label={label} title={label} disabled={disabled} onClick={(e) => { e.stopPropagation(); onClick(); }}>{children}</button>;
+}
+
+const S = { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.9, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
+const PlayIcon = () => <svg {...S} fill="currentColor" stroke="none"><path d="M7 4.8v14.4a1 1 0 0 0 1.5.86l11.6-7.2a1 1 0 0 0 0-1.72L8.5 3.94A1 1 0 0 0 7 4.8Z" /></svg>;
+const PauseIcon = () => <svg {...S} fill="currentColor" stroke="none"><rect x="6" y="4.5" width="4" height="15" rx="1.2" /><rect x="14" y="4.5" width="4" height="15" rx="1.2" /></svg>;
+const ReplayIcon = () => <svg {...S}><path d="M3 12a9 9 0 1 0 3-6.7" /><path d="M3 4v5h5" /></svg>;
+const SkipIcon = ({ back, n }: { back?: boolean; n: string }) => (
+  <svg {...S} width={20} height={20}>
+    {back ? <><path d="M4.5 12a7.5 7.5 0 1 0 2.4-5.5" /><path d="M4.5 3.5v4h4" /></> : <><path d="M19.5 12a7.5 7.5 0 1 1-2.4-5.5" /><path d="M19.5 3.5v4h-4" /></>}
+    <text x="12" y="15.2" textAnchor="middle" fontSize="7.6" fontWeight="700" fill="currentColor" stroke="none" fontFamily="inherit">{n}</text>
+  </svg>
+);
+const FastIcon = () => <svg {...S} width={16} height={16}><path d="m4 6 7 6-7 6V6Z" /><path d="m13 6 7 6-7 6V6Z" /></svg>;
+const ExpandIcon = () => <svg {...S}><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>;
+const ShrinkIcon = () => <svg {...S}><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /></svg>;
+const Chevron = ({ dir }: { dir: "left" | "right" }) => <svg {...S} width={16} height={16}><path d={dir === "left" ? "m15 6-6 6 6 6" : "m9 6 6 6-6 6"} /></svg>;
+const CheckIcon = () => <svg {...S} width={14} height={14}><path d="m5 12 5 5 9-10" /></svg>;
+const PhoneIcon = () => <svg {...S} width={14} height={14}><rect x="7" y="2.5" width="10" height="19" rx="2" /><path d="M11 18h2" /></svg>;
+const ScreenIcon = () => <svg {...S} width={14} height={14}><rect x="3" y="4" width="18" height="12" rx="1.5" /><path d="M9 20h6M12 16v4" /></svg>;
