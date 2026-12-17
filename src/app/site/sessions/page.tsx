@@ -9,13 +9,24 @@ import { InfoTip } from "@/components/ui/InfoTip";
 import { StripLegend } from "@/components/site/SessionStrip";
 import { getFilters, qs } from "@/lib/filters";
 import { deviceOf, elementLabel } from "@/lib/site/common";
-import { FUNNEL_STAGES, sessionList } from "@/lib/site/queries";
+import { FIXED, FUNNEL_STAGES, VALUED, recFilterOptions, recFilters, sessionList, type FixedKey, type ValuedKey } from "@/lib/site/queries";
+import { RecordingFilters, type FilterDef } from "@/components/site/RecordingFilters";
+import { channelLabel } from "@/lib/channels";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? null;
 const PER = 40;
 const SHOW: [string | null, string][] = [[null, "All visits"], ["suggested", "Worth analyzing"], ["analyzed", "Analyzed"], ["recorded", "With recording"], ["rage", "Rage clicks"], ["dead", "Dead clicks"], ["cart", "Left with a cart"], ["checkout", "Left at checkout"], ["purchased", "Purchased"], ["nobuy", "Didn't buy"], ["bounced", "Bounced"], ["long", "2+ minutes"]];
+const COUNTRY = new Intl.DisplayNames(["en"], { type: "region" });
+const MAIN: (FixedKey | ValuedKey)[] = ["go", "src", "who", "len", "prod"];
+const MORE: (FixedKey | ValuedKey)[] = ["pv", "did", "prob", "val", "hr", "rec", "camp", "land", "exitp", "cc", "br", "os"];
+function valuedLabel(k: ValuedKey, key: string, label?: string): string {
+  if (k === "src") return channelLabel(key);
+  if (k === "camp") return key === "(none)" ? "No campaign" : key;
+  if (k === "cc") { if (key === "??") return "Unknown"; try { return COUNTRY.of(key) ?? key; } catch { return key; } }
+  return label ?? key;
+}
 const SORT: [string | null, string][] = [[null, "Newest"], ["frustrated", "Most frustrated"], ["longest", "Longest"]];
 
 export default async function Sessions({ searchParams }: { searchParams: SP }) {
@@ -24,8 +35,19 @@ export default async function Sessions({ searchParams }: { searchParams: SP }) {
   const show = one(searchParams.show), sort = one(searchParams.sort), page = one(searchParams.page), type = one(searchParams.type), el = one(searchParams.el), text = one(searchParams.text), msg = one(searchParams.msg), exit = one(searchParams.exit);
   const stage = one(searchParams.stage) != null && /^\d$/.test(one(searchParams.stage)!) ? Number(one(searchParams.stage)) : null;
   const p = Math.max(0, (Number(one(searchParams.p)) || 1) - 1);
-  const keep = { dev: device === "all" ? null : device, show, sort, page, type, el, text, msg, exit, stage: stage == null ? null : String(stage) };
-  const { sessions, strips, marks, total, recorded } = await sessionList({ range: f.range, device, show: show ?? undefined, sort, page, type, el, text, msg, exit, stage, limit: PER, offset: p * PER });
+  const rf = recFilters((k) => one(searchParams[k]));
+  const keep = { dev: device === "all" ? null : device, show, sort, page, type, el, text, msg, exit, stage: stage == null ? null : String(stage), ...rf };
+  const [{ sessions, strips, marks, total, recorded }, opts] = await Promise.all([
+    sessionList({ range: f.range, device, show: show ?? undefined, sort, page, type, el, text, msg, exit, stage, limit: PER, offset: p * PER, ...rf }),
+    recFilterOptions(f.range, device, rf),
+  ]);
+  const def = (k: FixedKey | ValuedKey): FilterDef => k in FIXED
+    ? { key: k, label: FIXED[k as FixedKey].label, options: Object.entries(FIXED[k as FixedKey].choices).map(([value, c]) => ({ value, label: (c as { label: string }).label })) }
+    : { key: k, label: VALUED[k as ValuedKey].label, options: (() => {
+        const list = opts[k as ValuedKey].map((o) => ({ value: o.key, label: valuedLabel(k as ValuedKey, o.key, o.label), hint: `${o.n.toLocaleString()} visit${o.n === 1 ? "" : "s"}` }));
+        const cur = rf[k as ValuedKey];
+        return cur && !list.some((o) => o.value === cur) ? [{ value: cur, label: valuedLabel(k as ValuedKey, cur), hint: "0 visits" }, ...list] : list;
+      })() };
 
   const narrowed: string[] = [];
   if (type === "rage_click") narrowed.push(`rage-clicked ${elementLabel(text, el)}`);
@@ -50,6 +72,8 @@ export default async function Sessions({ searchParams }: { searchParams: SP }) {
         {SORT.map(([k, label]) => <Link key={label} href={`/site/sessions${qs(f, { ...keep, sort: k, p: null })}`} className={`text-xs ${sort === k ? "font-semibold underline" : "muted hover:underline"}`}>{label}</Link>)}
       </div>
 
+      <RecordingFilters main={MAIN.map(def)} more={MORE.map(def)} current={rf} />
+
       {show === "suggested" && (
         <div className="muted flex items-center gap-1 text-[13px]">Recorded visits where something probably went wrong, most telling first. Open one and press Analyze for a full breakdown. <InfoTip term="worthAnalyzing" /></div>
       )}
@@ -57,7 +81,7 @@ export default async function Sessions({ searchParams }: { searchParams: SP }) {
       {narrowed.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[var(--accent)] bg-[var(--surface-1)] px-3 py-2 text-sm">
           <span>Showing visits that {narrowed.join(" and ")}.</span>
-          <Link className="underline" href={`/site/sessions${qs(f, { dev: keep.dev, show, sort })}`}>Clear</Link>
+          <Link className="underline" href={`/site/sessions${qs(f, { dev: keep.dev, show, sort, ...rf })}`}>Clear</Link>
         </div>
       )}
 

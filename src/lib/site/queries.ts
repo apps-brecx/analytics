@@ -3,7 +3,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "../db";
 import { hot, timedSql } from "../timed";
-import { utcBounds, type Range } from "../tz";
+import { STORE_TZ, utcBounds, type Range } from "../tz";
 import { HUMAN, PAGE_TYPE, dayOf, deviceSql, n, type Device } from "./common";
 import { ANALYZED_SQL, FLAG_SCORE_SQL, SUGGESTED_SQL, sessionMarks } from "./flags";
 
@@ -129,7 +129,140 @@ async function checkoutStepsNow(range: Range) {
 }
 
 // ---------------------------------------------------------------- sessions
-export type SessionFilter = { range?: Range; device: Device; show?: string; page?: string | null; type?: string | null; el?: string | null; text?: string | null; msg?: string | null; visitorId?: string | null; sort?: string | null; limit?: number; offset?: number; exit?: string | null; stage?: number | null };
+export type SessionFilter = { range?: Range; device: Device; show?: string; page?: string | null; type?: string | null; el?: string | null; text?: string | null; msg?: string | null; visitorId?: string | null; sort?: string | null; limit?: number; offset?: number; exit?: string | null; stage?: number | null } & Partial<RecFilters>;
+
+// ---- Recordings page filters: every fact we keep about a visit, one dropdown each, kept in the address ----
+type Choice = { label: string; sql: Prisma.Sql };
+const ev = (types: string[]) => Prisma.sql`EXISTS (SELECT 1 FROM "Event" x WHERE x."sessionId" = s.id AND x.type IN (${Prisma.join(types)}))`;
+const HOUR = Prisma.sql`EXTRACT(HOUR FROM (s."startedAt" AT TIME ZONE 'UTC') AT TIME ZONE ${STORE_TZ})`;
+const hours = (a: number, b: number) => Prisma.sql`${HOUR} >= ${a} AND ${HOUR} < ${b}`;
+/** Filters with a fixed list of choices. */
+export const FIXED = {
+  go: { label: "Got as far as", choices: {
+    browse: { label: "Only browsed (no product viewed)", sql: Prisma.sql`s."maxStep" < 3 AND s."orderId" IS NULL` },
+    product: { label: "Viewed a product, no cart", sql: Prisma.sql`s."maxStep" = 3 AND s."orderId" IS NULL` },
+    cart: { label: "Added to cart, no checkout", sql: Prisma.sql`s."maxStep" IN (4, 5) AND s."orderId" IS NULL` },
+    checkout: { label: "Reached checkout, didn't buy", sql: Prisma.sql`s."maxStep" BETWEEN 6 AND 9 AND s."orderId" IS NULL` },
+    anycart: { label: "Added to cart (any outcome)", sql: Prisma.sql`(s."maxStep" >= 4 OR s."orderId" IS NOT NULL)` },
+    nobuy: { label: "Didn't buy", sql: Prisma.sql`s."maxStep" < 10 AND s."orderId" IS NULL` },
+    bought: { label: "Bought", sql: Prisma.sql`(s."maxStep" >= 10 OR s."orderId" IS NOT NULL)` },
+  } },
+  who: { label: "Shopper", choices: {
+    new: { label: "First visit", sql: Prisma.sql`NOT EXISTS (SELECT 1 FROM "WebSession" e WHERE e."visitorId" = s."visitorId" AND e."startedAt" < s."startedAt")` },
+    returning: { label: "Came back", sql: Prisma.sql`EXISTS (SELECT 1 FROM "WebSession" e WHERE e."visitorId" = s."visitorId" AND e."startedAt" < s."startedAt")` },
+    customer: { label: "Had bought before", sql: Prisma.sql`(EXISTS (SELECT 1 FROM "Order" o WHERE o."visitorId" = s."visitorId" AND o."processedAt" < s."startedAt")
+      OR EXISTS (SELECT 1 FROM "Visitor" v JOIN "Person" p ON p.id = v."personId" JOIN "Customer" c ON c.id = p."customerId" OR c."emailHash" = p."emailHash" WHERE v.id = s."visitorId" AND c."firstOrderAt" < s."startedAt"))` },
+    known: { label: "We know who they are", sql: Prisma.sql`(s."orderId" IS NOT NULL OR EXISTS (SELECT 1 FROM "Visitor" v JOIN "Person" p ON p.id = v."personId" WHERE v.id = s."visitorId" AND (p."emailHash" IS NOT NULL OR p."customerId" IS NOT NULL)))` },
+    anon: { label: "Unknown shopper", sql: Prisma.sql`(s."orderId" IS NULL AND NOT EXISTS (SELECT 1 FROM "Visitor" v JOIN "Person" p ON p.id = v."personId" WHERE v.id = s."visitorId" AND (p."emailHash" IS NOT NULL OR p."customerId" IS NOT NULL)))` },
+  } },
+  len: { label: "Time spent", choices: {
+    s10: { label: "Under 10 seconds", sql: Prisma.sql`s."engagedMs" < 10000` },
+    s30: { label: "10 to 30 seconds", sql: Prisma.sql`s."engagedMs" >= 10000 AND s."engagedMs" < 30000` },
+    m2: { label: "30 seconds to 2 minutes", sql: Prisma.sql`s."engagedMs" >= 30000 AND s."engagedMs" < 120000` },
+    m5: { label: "2 to 5 minutes", sql: Prisma.sql`s."engagedMs" >= 120000 AND s."engagedMs" < 300000` },
+    m10: { label: "5 to 10 minutes", sql: Prisma.sql`s."engagedMs" >= 300000 AND s."engagedMs" < 600000` },
+    more: { label: "Over 10 minutes", sql: Prisma.sql`s."engagedMs" >= 600000` },
+  } },
+  pv: { label: "Pages viewed", choices: {
+    p1: { label: "1 page", sql: Prisma.sql`s.pageviews <= 1` },
+    p2: { label: "2 to 4 pages", sql: Prisma.sql`s.pageviews BETWEEN 2 AND 4` },
+    p5: { label: "5 to 9 pages", sql: Prisma.sql`s.pageviews BETWEEN 5 AND 9` },
+    p10: { label: "10 or more pages", sql: Prisma.sql`s.pageviews >= 10` },
+  } },
+  did: { label: "Did", choices: {
+    search: { label: "Searched", sql: ev(["search_submitted"]) },
+    code: { label: "Used a discount code", sql: Prisma.sql`(${ev(["discount_tried"])} OR EXISTS (SELECT 1 FROM "Order" o WHERE o.id = s."orderId" AND cardinality(o."discountCodes") > 0)
+      OR EXISTS (SELECT 1 FROM "ShopifyCheckout" k WHERE k."sessionId" = s.id AND cardinality(k."discountCodes") > 0))` },
+    remove: { label: "Removed something from the cart", sql: ev(["remove_from_cart"]) },
+    login: { label: "Logged in", sql: Prisma.sql`EXISTS (SELECT 1 FROM "Event" x WHERE x."sessionId" = s.id AND x.type = 'identify' AND x.props->>'form' = 'login')` },
+    collection: { label: "Opened a collection", sql: ev(["collection_viewed"]) },
+    adclick: { label: "Clicked an ad or email during the visit", sql: ev(["campaign_click"]) },
+  } },
+  prob: { label: "Problems", choices: {
+    any: { label: "Any problem", sql: Prisma.sql`(s."rageClicks" > 0 OR s."deadClicks" > 0 OR s.errors > 0)` },
+    rage: { label: "Rage clicks", sql: Prisma.sql`s."rageClicks" > 0` },
+    dead: { label: "Dead clicks", sql: Prisma.sql`s."deadClicks" > 0` },
+    error: { label: "Page errors", sql: Prisma.sql`s.errors > 0` },
+    none: { label: "No problems", sql: Prisma.sql`s."rageClicks" = 0 AND s."deadClicks" = 0 AND s.errors = 0` },
+  } },
+  val: { label: "Order value", choices: {
+    v25: { label: "Under $25", sql: Prisma.sql`s.revenue > 0 AND s.revenue < 25` },
+    v50: { label: "$25 to $50", sql: Prisma.sql`s.revenue >= 25 AND s.revenue < 50` },
+    v100: { label: "$50 to $100", sql: Prisma.sql`s.revenue >= 50 AND s.revenue < 100` },
+    vmore: { label: "$100 or more", sql: Prisma.sql`s.revenue >= 100` },
+  } },
+  hr: { label: "Time of day", choices: {
+    night: { label: "Night (12 to 6 AM)", sql: hours(0, 6) },
+    morning: { label: "Morning (6 AM to 12 PM)", sql: hours(6, 12) },
+    afternoon: { label: "Afternoon (12 to 6 PM)", sql: hours(12, 18) },
+    evening: { label: "Evening (6 PM to 12 AM)", sql: hours(18, 24) },
+  } },
+  rec: { label: "Video", choices: {
+    yes: { label: "Has a recording", sql: Prisma.sql`r."sessionId" IS NOT NULL` },
+    no: { label: "No recording", sql: Prisma.sql`r."sessionId" IS NULL` },
+  } },
+} satisfies Record<string, { label: string; choices: Record<string, Choice> }>;
+/** Filters whose choices come from the visits in the dates (with counts). */
+const LANDING_PATH = Prisma.sql`split_part(COALESCE(s."landingPage", '/'), '?', 1)`;
+const EXIT_PATH = Prisma.sql`split_part(COALESCE(s."exitPath", s."landingPage", '/'), '?', 1)`;
+export const VALUED = {
+  src: { label: "Came from", col: Prisma.sql`s.channel` },
+  camp: { label: "Campaign", col: Prisma.sql`s.campaign` },
+  prod: { label: "Viewed product", col: null },
+  land: { label: "First page", col: LANDING_PATH },
+  exitp: { label: "Last page", col: EXIT_PATH },
+  cc: { label: "Country", col: Prisma.sql`COALESCE(s.country, '??')` },
+  br: { label: "Browser", col: Prisma.sql`COALESCE(s.browser, 'Other')` },
+  os: { label: "System", col: Prisma.sql`COALESCE(s.os, 'Other')` },
+} as const;
+export type FixedKey = keyof typeof FIXED;
+export type ValuedKey = keyof typeof VALUED;
+export type RecFilters = { [K in FixedKey]: string | null } & { [K in ValuedKey]: string | null };
+export const REC_KEYS = [...Object.keys(FIXED), ...Object.keys(VALUED)] as (FixedKey | ValuedKey)[];
+
+export function recFilters(get: (k: string) => string | null): RecFilters {
+  const out = {} as RecFilters;
+  for (const k of Object.keys(FIXED) as FixedKey[]) { const v = get(k); out[k] = v && Object.prototype.hasOwnProperty.call(FIXED[k].choices, v) ? v : null; }
+  for (const k of Object.keys(VALUED) as ValuedKey[]) { const v = get(k); out[k] = v && v.length <= 300 && !/[\u0000-\u001f]/.test(v) ? v : null; }
+  if (out.prod && !/^[a-z0-9][a-z0-9-]{0,200}$/i.test(out.prod)) out.prod = null;
+  return out;
+}
+export function choiceLabel(k: FixedKey, v: string): string {
+  return (FIXED[k].choices as Record<string, Choice>)[v]?.label ?? v;
+}
+
+function recWhere(f: Partial<RecFilters>, skip?: string): Prisma.Sql[] {
+  const w: Prisma.Sql[] = [];
+  for (const k of Object.keys(FIXED) as FixedKey[]) {
+    const v = f[k];
+    if (v && k !== skip) { const c = (FIXED[k].choices as Record<string, Choice>)[v]; if (c) w.push(c.sql); }
+  }
+  for (const k of Object.keys(VALUED) as ValuedKey[]) {
+    const v = f[k];
+    if (!v || k === skip) continue;
+    if (k === "prod") w.push(Prisma.sql`EXISTS (SELECT 1 FROM "Event" x WHERE x."sessionId" = s.id AND x.type = 'page_view' AND x.path ~ ${`/products/${v}(/|$)`})`);
+    else if (k === "camp" && v === "(none)") w.push(Prisma.sql`s.campaign IS NULL`);
+    else w.push(Prisma.sql`${VALUED[k].col!} = ${v}`);
+  }
+  return w;
+}
+
+/** Choices for the dropdowns that depend on the dates, each with how many visits it has once the
+ *  other filters are applied (a dropdown leaves out its own filter, so its other rows stay visible). */
+export async function recFilterOptions(range: Range, device: Device, f: Partial<RecFilters>, extra: Prisma.Sql[] = []) {
+  const base = (skip: string) => Prisma.join([inRange(range), HUMAN, Prisma.sql`TRUE ${deviceSql(device)}`, ...extra, ...recWhere(f, skip)], " AND ");
+  const FROM = Prisma.sql`FROM "WebSession" s LEFT JOIN "Replay" r ON r."sessionId" = s.id`;
+  const keys = (Object.keys(VALUED) as ValuedKey[]).filter((k) => k !== "prod");
+  const lists = await Promise.all(keys.map((k) => timedSql<Row>`SELECT ${k === "camp" ? Prisma.sql`COALESCE(s.campaign, '(none)')` : VALUED[k].col!} k, COUNT(*)::int n ${FROM} WHERE ${base(k)} GROUP BY 1 ORDER BY 2 DESC LIMIT 40`));
+  const prod = await timedSql<Row>`SELECT substring(x.path from '/products/([^/?]+)') k, COUNT(DISTINCT s.id)::int n ${FROM} JOIN "Event" x ON x."sessionId" = s.id AND x.type = 'page_view' AND x.path LIKE '%/products/%'
+       WHERE ${base("prod")} GROUP BY 1 HAVING substring(x.path from '/products/([^/?]+)') IS NOT NULL ORDER BY 2 DESC LIMIT 60`;
+  const handles = prod.map((r) => String(r.k));
+  const titles = new Map((handles.length ? await prisma.product.findMany({ where: { handle: { in: handles } }, select: { handle: true, title: true } }) : []).map((p) => [p.handle ?? "", p.title]));
+  const out = {} as Record<ValuedKey, { key: string; n: number; label?: string }[]>;
+  keys.forEach((k, i) => { out[k] = lists[i].map((r) => ({ key: String(r.k), n: n(r.n) })); });
+  out.prod = prod.map((r) => ({ key: String(r.k), n: n(r.n), label: titles.get(String(r.k)) ?? String(r.k).replace(/-/g, " ") }));
+  return out;
+}
 export type SessionRow = {
   id: string; visitorId: string; startedAt: Date; endedAt: Date; landingPage: string | null; exitPath: string | null; channel: string; campaign: string | null;
   device: string | null; browser: string | null; os: string | null; country: string | null; pageviews: number; engagedMs: number; maxStep: number; orderId: string | null;
@@ -183,6 +316,7 @@ function sessionWhere(f: SessionFilter) {
     case "suggested": parts.push(SUGGESTED_SQL); break;
     case "analyzed": parts.push(ANALYZED_SQL); break;
   }
+  parts.push(...recWhere(f));
   if (f.exit) parts.push(Prisma.sql`COALESCE(s."exitPath", s."landingPage", '/') = ${f.exit}`);
   if (f.stage != null && f.stage >= 0 && f.stage < STAGE_MIN_STEP.length) {
     parts.push(Prisma.sql`s."maxStep" >= ${STAGE_MIN_STEP[f.stage]}`);
