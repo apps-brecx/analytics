@@ -6,6 +6,7 @@ import { SessionStrip } from "@/components/site/SessionStrip";
 import { Chip, DeviceIcon } from "@/components/site/Bits";
 import { OUTCOME, dur, outcomeOf, visitorName } from "@/lib/site/common";
 import { Tag } from "@/components/search/Bits";
+import { searchShort } from "@/lib/site/search-match";
 
 export const JOURNEY_SHOW = { all: "Everything", orders: "Orders", ads: "Ad clicks", email: "Email clicks", visits: "All visits", recorded: "Recordings" } as const;
 export type JourneyShow = keyof typeof JOURNEY_SHOW;
@@ -98,6 +99,7 @@ function Body({ i, label, f, multiBrowser }: { i: JourneyItem; label: string; f:
           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
             <span className="font-medium">{label}</span>
             <span><ChannelLink channel={v.channel} /></span>
+            {searchShort({ exact: v.searchExact, terms: v.searchTerms, keyword: v.searchKeyword }) && <span>{searchShort({ exact: v.searchExact, terms: v.searchTerms, keyword: v.searchKeyword })}</span>}
             {i.campaign && <span className="muted">campaign <span className="text-[var(--text-primary)]">{i.campaign.name}</span></span>}
             {i.ad && <span className="muted">ad <span className="text-[var(--text-primary)]">{i.ad.name}</span></span>}
             <span className="ml-auto flex items-center gap-1.5">

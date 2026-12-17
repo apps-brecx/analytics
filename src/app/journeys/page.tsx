@@ -21,6 +21,8 @@ import { FUNNEL } from "@/lib/events";
 import { fmt } from "@/lib/format";
 import { STORE_TZ } from "@/lib/tz";
 import { InfoTip } from "@/components/ui/InfoTip";
+import { visitSearches } from "@/lib/site/visit-search";
+import { searchShort } from "@/lib/site/search-match";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -212,6 +214,7 @@ async function Timeline({ sp, orderId, visitorId, back }: { sp: SP; orderId: str
     const c = classifyLanding({ url: u.toString(), referrer: v.ref });
     return { at: new Date(v.at), url: u.toString(), ref: v.ref, source: c.source, medium: c.medium, campaign: c.campaign, content: c.content, term: c.term, from: "shopify" };
   };
+  const googleSearch = await visitSearches(t.sessions.map((x) => x.id));
   const src = await visitSources([
     ...t.sessions.map((x) => ({ key: x.id, channel: x.channel, adId: x.adId, visit: { at: x.startedAt, url: urls.get(x.id) ?? (x.landingPage ? `https://syruvia.com${x.landingPage}` : null), ref: x.referrer, source: x.source, medium: x.medium, campaign: x.campaign, content: x.content, term: x.term, from: "pixel" as const } })),
     ...shopVisits.map(([k, v]) => { const vv = shopVisit(v!); return { key: `shop:${k}`, channel: classifyLanding({ url: vv.url ?? "https://syruvia.com/", referrer: vv.ref }).channel, visit: vv }; }),
@@ -278,6 +281,7 @@ async function Timeline({ sp, orderId, visitorId, back }: { sp: SP; orderId: str
                   <span className="font-medium">{when(x.startedAt)}</span>
                   <ChannelLink channel={x.channel} keep={keep} />
                   <SourceBits x={src.get(x.id)} />
+                  {searchShort(googleSearch.get(x.id)) && <span className="text-xs">{searchShort(googleSearch.get(x.id))}</span>}
                   <span className="muted text-xs">{x.device ?? ""} · {fmt(x.engagedMs / 1000, "duration")} engaged · reached &quot;{STEP[x.maxStep] ?? "Visited"}&quot;</span>
                   <Link href={`/site/sessions/${x.id}`} className="rec-link text-xs">Open visit</Link>
                   {x.orderId && <Link href={orderHref(x.orderId)} className="rec-link text-xs font-medium">Purchased: open order</Link>}

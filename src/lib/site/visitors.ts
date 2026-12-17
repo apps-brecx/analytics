@@ -12,6 +12,8 @@ import { cached, timedSql } from "../timed";
 import { STORE_TZ, utcBounds, type Range } from "../tz";
 import { HUMAN, deviceOf, deviceSql, n, type Device } from "./common";
 import { pageName } from "./live";
+import { visitSearches } from "./visit-search";
+import { searchShort } from "./search-match";
 
 export type Who = "all" | "new" | "returning" | "customers";
 export type Step = "all" | "product" | "cart" | "checkout" | "bought" | "left" | "rage";
@@ -151,6 +153,8 @@ export type Person = {
   rage: number; orders: number; revenue: number; lastOrderId: string | null;
   country: string | null; device: string | null; browser: string | null; os: string | null; channel: string; landing: string;
   recorded: number; lastSessionId: string; lastRecordedId: string | null;
+  /** What they searched on Google before their latest visit, when known. */
+  search: string | null;
 };
 
 async function peopleNow(range: Range, vf: VisitorFilters, channels: string[], limit: number, offset: number): Promise<{ total: number; people: Person[]; pageNames: Record<string, string> }> {
@@ -180,6 +184,7 @@ async function peopleNow(range: Range, vf: VisitorFilters, channels: string[], l
        ORDER BY pp."lastSeen" DESC`,
     timedSql`${sc} SELECT COUNT(DISTINCT "visitorId")::int n FROM g`,
   ]);
+  const googleSearch = await visitSearches(rows.map((r) => String((r.ids as string[])[0])));
   const short = (f: unknown, l: unknown) => { const a = String(f ?? "").trim(), z = String(l ?? "").trim(); return a ? `${a}${z ? ` ${z[0].toUpperCase()}.` : ""}` : null; };
   return {
     total: n(c.n),
@@ -192,6 +197,7 @@ async function peopleNow(range: Range, vf: VisitorFilters, channels: string[], l
       rage: n(r.rage), orders: n(r.orders), revenue: n(r.revenue), lastOrderId: (r.lastOrderId as string) ?? null,
       country: (r.country as string) ?? null, device: (r.device as string) ?? null, browser: (r.browser as string) ?? null, os: (r.os as string) ?? null,
       channel: String(r.channel ?? ""), landing: String(r.landing ?? "/"), recorded: n(r.recorded), lastSessionId: String((r.ids as string[])[0]), lastRecordedId: (r.lastRecordedId as string) ?? null,
+      search: searchShort(googleSearch.get(String((r.ids as string[])[0]))),
     })),
   };
 }

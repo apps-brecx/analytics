@@ -21,6 +21,7 @@ import { HUMAN, dur, elementLabel, n, outcomeOf, OUTCOME } from "./common";
 import { FLAG_BY_KEY, sessionMarks } from "./flags";
 import { RecordingDigest, maskText, mmss, safePath, type RrEvent } from "./recording-digest";
 import { sessionDetail } from "./queries";
+import { visitSearches } from "./visit-search";
 
 // ------------------------------------------------------------------ the report
 // Meilech, 2026-12-15: a short story of the visit and a few key points, told the way a person
@@ -285,11 +286,13 @@ export async function visitDossier(sessionId: string, opts: { compact?: boolean 
   const campaign = (touch?.platform && touch.campaignId ? names?.get(`${touch.platform}:campaign:${touch.campaignId}`) : null) ?? s.campaign;
   const ref = (() => { try { return s.referrer ? new URL(s.referrer).hostname : null; } catch { return null; } })();
   const buyOrder = s.orderId ? orders.find((o) => o.id === s.orderId) ?? await safe(prisma.order.findUnique({ where: { id: String(s.orderId) }, select: { id: true, name: true, processedAt: true, channelName: true, netSales: true, discountCodes: true, cancelledAt: true, returns: true, lines: { where: { price: { gt: 0 } }, select: { title: true, quantity: true } } } })) : null;
+  const gs = (await safe(visitSearches([String(s.id)])))?.get(String(s.id));
   const visit = [
     `When: ${when(new Date(s.startedAt))} (store time, ${STORE_TZ})`,
     `Device: ${s.device ?? "unknown"} · ${s.browser ?? "?"}${s.os ? ` · ${s.os}` : ""}`,
     `Location: ${[s.region, s.country].filter(Boolean).join(", ") || "unknown"}`,
     `Came from: ${channelLabel(s.channel)}${s.source ? ` (source ${s.source}${s.medium ? `, medium ${s.medium}` : ""})` : ""}${campaign ? `, campaign “${campaign}”` : ""}${ad ? `, ad “${ad}”` : ""}${ref ? `, referrer ${ref}` : ""}`,
+    ...(gs && gs.terms.length ? [`Google search before this visit: ${gs.exact ? `“${gs.terms[0].q}” (known exactly)` : `likely one of ${gs.terms.slice(0, 3).map((t) => `“${t.q}”`).join(", ")} (Google doesn't say which)`}`] : gs?.keyword ? [`Google ad keyword clicked: “${gs.keyword}”`] : []),
     `Landed on: ${s.landingPage ? safePath(s.landingPage) : "/"}; last page: ${s.exitPath ? safePath(s.exitPath) : "same"}`,
     `Length: ${dur(s.engagedMs)} active over ${mmss(new Date(s.endedAt).getTime() - start)} start to end, ${s.pageviews} page views`,
     `Furthest step: ${stepName(s.maxStep)}. Result: ${OUTCOME[out].label}${buyOrder ? `, order ${buyOrder.name} for ${money(buyOrder.netSales)} (${buyOrder.lines.map((l) => `${l.quantity} × ${l.title}`).join(", ")})${buyOrder.discountCodes.length ? `, code ${buyOrder.discountCodes.join(", ")}` : ""}` : ""}`,

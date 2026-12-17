@@ -176,7 +176,7 @@ export function VisitorsBoard({ board: b, people, total, pageNames, vf, page, pe
               <span className="block truncate font-medium">{nameOf(p)}</span>
               <span className="muted flex items-center gap-1.5 truncate text-xs"><span title={countryName(p.country)}>{flag(p.country)}</span><Device d={p.device} /><span className="truncate">{p.customerId ? `Customer · ${p.customerOrders} order${p.customerOrders === 1 ? "" : "s"}` : p.isNew ? "First time here" : "Been here before"}</span></span>
             </span>
-            <span className="min-w-0"><span className="block truncate">{channelLabel(p.channel)}</span><span className="muted block truncate text-xs">landed on {pageTitle(p.landing)}</span></span>
+            <span className="min-w-0"><span className="block truncate">{channelLabel(p.channel)}</span>{p.search && <span className="block truncate text-xs" title={p.search}>{p.search}</span>}<span className="muted block truncate text-xs">landed on {pageTitle(p.landing)}</span></span>
             <span className="inline-flex items-center gap-1" title={`${p.visits} visit${p.visits === 1 ? "" : "s"}, each coloured by how far it got`}>
               {p.steps.slice(-10).map((st, i) => <span key={i} className="inline-block h-3 w-3 rounded-sm" style={{ background: stepColor(st) }} />)}
               <span className="muted ml-1 text-xs">{p.visits}</span>
@@ -288,7 +288,7 @@ function Drawer({ p, pageTitle, onClose }: { p: Person; pageTitle: (path: string
             <p className="muted mt-1.5 text-xs">Furthest they got in these dates.</p>
           </div>
           <dl className="lv-facts">
-            <dt>Came from</dt><dd>{ch ? <Link className="rec-link" href={ch}>{channelLabel(p.channel)}</Link> : channelLabel(p.channel)} <span className="muted text-xs">(latest visit)</span></dd>
+            <dt>Came from</dt><dd>{ch ? <Link className="rec-link" href={ch}>{channelLabel(p.channel)}</Link> : channelLabel(p.channel)} <span className="muted text-xs">(latest visit)</span>{p.search && <span className="block text-xs">{p.search}</span>}</dd>
             <dt>Landed on</dt><dd>{pageTitle(p.landing)}<span className="muted block truncate text-xs">{p.landing}</span></dd>
             <dt>Visits</dt><dd>{p.visits} in these dates · {p.pages} page{p.pages === 1 ? "" : "s"} · {dur(p.engagedMs)} on site</dd>
             <dt>First seen</dt><dd>{when(p.firstSeen)}</dd>
