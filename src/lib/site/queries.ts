@@ -155,20 +155,6 @@ export const FIXED = {
     known: { label: "We know who they are", sql: Prisma.sql`(s."orderId" IS NOT NULL OR EXISTS (SELECT 1 FROM "Visitor" v JOIN "Person" p ON p.id = v."personId" WHERE v.id = s."visitorId" AND (p."emailHash" IS NOT NULL OR p."customerId" IS NOT NULL)))` },
     anon: { label: "Unknown shopper", sql: Prisma.sql`(s."orderId" IS NULL AND NOT EXISTS (SELECT 1 FROM "Visitor" v JOIN "Person" p ON p.id = v."personId" WHERE v.id = s."visitorId" AND (p."emailHash" IS NOT NULL OR p."customerId" IS NOT NULL)))` },
   } },
-  len: { label: "Time spent", choices: {
-    s10: { label: "Under 10 seconds", sql: Prisma.sql`s."engagedMs" < 10000` },
-    s30: { label: "10 to 30 seconds", sql: Prisma.sql`s."engagedMs" >= 10000 AND s."engagedMs" < 30000` },
-    m2: { label: "30 seconds to 2 minutes", sql: Prisma.sql`s."engagedMs" >= 30000 AND s."engagedMs" < 120000` },
-    m5: { label: "2 to 5 minutes", sql: Prisma.sql`s."engagedMs" >= 120000 AND s."engagedMs" < 300000` },
-    m10: { label: "5 to 10 minutes", sql: Prisma.sql`s."engagedMs" >= 300000 AND s."engagedMs" < 600000` },
-    more: { label: "Over 10 minutes", sql: Prisma.sql`s."engagedMs" >= 600000` },
-  } },
-  pv: { label: "Pages viewed", choices: {
-    p1: { label: "1 page", sql: Prisma.sql`s.pageviews <= 1` },
-    p2: { label: "2 to 4 pages", sql: Prisma.sql`s.pageviews BETWEEN 2 AND 4` },
-    p5: { label: "5 to 9 pages", sql: Prisma.sql`s.pageviews BETWEEN 5 AND 9` },
-    p10: { label: "10 or more pages", sql: Prisma.sql`s.pageviews >= 10` },
-  } },
   did: { label: "Did", choices: {
     search: { label: "Searched", sql: ev(["search_submitted"]) },
     code: { label: "Used a discount code", sql: Prisma.sql`(${ev(["discount_tried"])} OR EXISTS (SELECT 1 FROM "Order" o WHERE o.id = s."orderId" AND cardinality(o."discountCodes") > 0)
@@ -184,12 +170,6 @@ export const FIXED = {
     dead: { label: "Dead clicks", sql: Prisma.sql`s."deadClicks" > 0` },
     error: { label: "Page errors", sql: Prisma.sql`s.errors > 0` },
     none: { label: "No problems", sql: Prisma.sql`s."rageClicks" = 0 AND s."deadClicks" = 0 AND s.errors = 0` },
-  } },
-  val: { label: "Order value", choices: {
-    v25: { label: "Under $25", sql: Prisma.sql`s.revenue > 0 AND s.revenue < 25` },
-    v50: { label: "$25 to $50", sql: Prisma.sql`s.revenue >= 25 AND s.revenue < 50` },
-    v100: { label: "$50 to $100", sql: Prisma.sql`s.revenue >= 50 AND s.revenue < 100` },
-    vmore: { label: "$100 or more", sql: Prisma.sql`s.revenue >= 100` },
   } },
   hr: { label: "Time of day", choices: {
     night: { label: "Night (12 to 6 AM)", sql: hours(0, 6) },
@@ -215,9 +195,18 @@ export const VALUED = {
   br: { label: "Browser", col: Prisma.sql`COALESCE(s.browser, 'Other')` },
   os: { label: "System", col: Prisma.sql`COALESCE(s.os, 'Other')` },
 } as const;
+/** Number filters: at least and/or at most (either can be left empty). Values in the address are in
+ *  seconds (time), pages, or dollars. */
+export const RANGES = {
+  len: { label: "Time spent", unit: "time", col: Prisma.sql`s."engagedMs"`, scale: 1000 },
+  pv: { label: "Pages viewed", unit: "count", col: Prisma.sql`s.pageviews`, scale: 1 },
+  val: { label: "Order value", unit: "money", col: Prisma.sql`COALESCE(s.revenue, 0)`, scale: 1 },
+} as const;
+export type RangeKey = keyof typeof RANGES;
+export type RangeValue = { min: number | null; max: number | null };
 export type FixedKey = keyof typeof FIXED;
 export type ValuedKey = keyof typeof VALUED;
-export type RecFilters = { [K in FixedKey]: string | null } & { [K in ValuedKey]: string | null };
+export type RecFilters = { [K in FixedKey]: string | null } & { [K in ValuedKey]: string | null } & { ranges: Partial<Record<RangeKey, RangeValue>> };
 export const REC_KEYS = [...Object.keys(FIXED), ...Object.keys(VALUED)] as (FixedKey | ValuedKey)[];
 
 export function recFilters(get: (k: string) => string | null): RecFilters {
@@ -225,6 +214,12 @@ export function recFilters(get: (k: string) => string | null): RecFilters {
   for (const k of Object.keys(FIXED) as FixedKey[]) { const v = get(k); out[k] = v && Object.prototype.hasOwnProperty.call(FIXED[k].choices, v) ? v : null; }
   for (const k of Object.keys(VALUED) as ValuedKey[]) { const v = get(k); out[k] = v && v.length <= 300 && !/[\u0000-\u001f]/.test(v) ? v : null; }
   if (out.prod && !/^[a-z0-9][a-z0-9-]{0,200}$/i.test(out.prod)) out.prod = null;
+  out.ranges = {};
+  const num = (v: string | null) => { if (v == null || v.trim() === "") return null; const x = Number(v); return Number.isFinite(x) && x >= 0 && x < 1e9 ? x : null; };
+  for (const k of Object.keys(RANGES) as RangeKey[]) {
+    const min = num(get(`${k}min`)), max = num(get(`${k}max`));
+    if (min != null || max != null) out.ranges[k] = { min, max };
+  }
   return out;
 }
 export function choiceLabel(k: FixedKey, v: string): string {
@@ -243,6 +238,13 @@ function recWhere(f: Partial<RecFilters>, skip?: string): Prisma.Sql[] {
     if (k === "prod") w.push(Prisma.sql`EXISTS (SELECT 1 FROM "Event" x WHERE x."sessionId" = s.id AND x.type = 'page_view' AND x.path ~ ${`/products/${v}(/|$)`})`);
     else if (k === "camp" && v === "(none)") w.push(Prisma.sql`s.campaign IS NULL`);
     else w.push(Prisma.sql`${VALUED[k].col!} = ${v}`);
+  }
+  for (const k of Object.keys(RANGES) as RangeKey[]) {
+    const r = f.ranges?.[k];
+    if (!r || k === skip) continue;
+    const { col, scale } = RANGES[k];
+    if (r.min != null) w.push(Prisma.sql`${col} >= ${r.min * scale}`);
+    if (r.max != null) w.push(Prisma.sql`${col} <= ${r.max * scale}`);
   }
   return w;
 }
@@ -574,3 +576,15 @@ export const frictionGroups = warm("frictionGroups", frictionGroupsNow);
 export const errorGroups = warm("errorGroups", errorGroupsNow);
 export const frictionDaily = warm("frictionDaily", frictionDailyNow);
 export const speed = warm("speed", speedNow);
+
+/** The Recordings filters as address parameters (null = not set), for links that keep them. */
+export function recParams(f: RecFilters): Record<string, string | null> {
+  const out: Record<string, string | null> = {};
+  for (const k of [...Object.keys(FIXED), ...Object.keys(VALUED)] as (FixedKey | ValuedKey)[]) out[k] = f[k];
+  for (const k of Object.keys(RANGES) as RangeKey[]) {
+    const r = f.ranges[k];
+    out[`${k}min`] = r?.min != null ? String(r.min) : null;
+    out[`${k}max`] = r?.max != null ? String(r.max) : null;
+  }
+  return out;
+}

@@ -2,6 +2,8 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Select, type Option } from "@/components/ui/Select";
+import { RangeFilter, rangeText, type RangeDef } from "./RangeFilter";
+export type { RangeDef } from "./RangeFilter";
 
 export type FilterDef = { key: string; label: string; options: Option[] };
 
@@ -10,10 +12,11 @@ export type FilterDef = { key: string; label: string; options: Option[] };
  * Each is a dropdown whose first choice is "Any"; picking one changes the address (so a filtered view is a link)
  * and goes back to page 1. Filters in use show as pills that remove themselves when clicked.
  */
-export function RecordingFilters({ main, more, current }: { main: FilterDef[]; more: FilterDef[]; current: Record<string, string | null> }) {
+export function RecordingFilters({ main, more, current, mainRanges = [], moreRanges = [] }: { main: FilterDef[]; more: FilterDef[]; current: Record<string, string | null>; mainRanges?: RangeDef[]; moreRanges?: RangeDef[] }) {
   const router = useRouter();
   const [pending, start] = useTransition();
-  const moreOn = more.filter((d) => current[d.key]).length;
+  const isOn = (r: RangeDef) => r.min != null || r.max != null;
+  const moreOn = more.filter((d) => current[d.key]).length + moreRanges.filter(isOn).length;
   const [open, setOpen] = useState(moreOn > 0);
 
   function go(changes: Record<string, string | null>) {
@@ -25,6 +28,10 @@ export function RecordingFilters({ main, more, current }: { main: FilterDef[]; m
   }
   const all = [...main, ...more];
   const active = all.filter((d) => current[d.key]);
+  const ranges = [...mainRanges, ...moreRanges];
+  const activeRanges = ranges.filter(isOn);
+  const setRange = (r: RangeDef, min: number | null, max: number | null) => go({ [`${r.key}min`]: min == null ? null : String(+min.toFixed(2)), [`${r.key}max`]: max == null ? null : String(+max.toFixed(2)) });
+  const range = (r: RangeDef) => <RangeFilter key={`${r.key}:${r.min}:${r.max}`} d={r} onApply={(min, max) => setRange(r, min, max)} />;
   const nameOf = (d: FilterDef) => d.options.find((o) => o.value === current[d.key])?.label ?? current[d.key];
 
   const select = (d: FilterDef) => (
@@ -36,13 +43,15 @@ export function RecordingFilters({ main, more, current }: { main: FilterDef[]; m
   return (
     <section className={`card space-y-2 p-3 ${pending ? "opacity-70" : ""}`} aria-label="Filter recordings">
       <div className="flex flex-wrap items-center gap-2">
-        {main.map(select)}
+        {main.slice(0, 3).map(select)}
+        {mainRanges.map(range)}
+        {main.slice(3).map(select)}
         <button type="button" className="btn" aria-expanded={open} onClick={() => setOpen(!open)}>
           {open ? "Fewer filters" : `More filters${moreOn ? ` (${moreOn})` : ""}`}
         </button>
       </div>
-      {open && <div className="flex flex-wrap items-center gap-2 border-t border-[var(--border)] pt-2">{more.map(select)}</div>}
-      {active.length > 0 && (
+      {open && <div className="flex flex-wrap items-center gap-2 border-t border-[var(--border)] pt-2">{moreRanges.map(range)}{more.map(select)}</div>}
+      {active.length + activeRanges.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5 border-t border-[var(--border)] pt-2 text-[13px]">
           <span className="muted">Showing visits with</span>
           {active.map((d) => (
@@ -50,7 +59,12 @@ export function RecordingFilters({ main, more, current }: { main: FilterDef[]; m
               <span className="muted">{d.label}:</span> {nameOf(d)} <span aria-hidden>×</span>
             </button>
           ))}
-          <button type="button" className="muted ml-1 underline" onClick={() => go(Object.fromEntries(all.map((d) => [d.key, null])))}>Clear all</button>
+          {activeRanges.map((r) => (
+            <button key={r.key} type="button" className="chip !py-0.5 hover:border-[var(--accent)]" title="Remove this filter" onClick={() => setRange(r, null, null)}>
+              <span className="muted">{r.label}:</span> {rangeText(r)} <span aria-hidden>×</span>
+            </button>
+          ))}
+          <button type="button" className="muted ml-1 underline" onClick={() => go(Object.fromEntries([...all.map((d) => [d.key, null]), ...ranges.flatMap((r) => [[`${r.key}min`, null], [`${r.key}max`, null]])]))}>Clear all</button>
         </div>
       )}
     </section>

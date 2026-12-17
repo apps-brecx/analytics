@@ -9,8 +9,8 @@ import { InfoTip } from "@/components/ui/InfoTip";
 import { StripLegend } from "@/components/site/SessionStrip";
 import { getFilters, qs } from "@/lib/filters";
 import { deviceOf, elementLabel } from "@/lib/site/common";
-import { FIXED, FUNNEL_STAGES, VALUED, recFilterOptions, recFilters, sessionList, type FixedKey, type ValuedKey } from "@/lib/site/queries";
-import { RecordingFilters, type FilterDef } from "@/components/site/RecordingFilters";
+import { FIXED, FUNNEL_STAGES, RANGES, VALUED, recFilterOptions, recFilters, recParams, sessionList, type FixedKey, type RangeKey, type ValuedKey } from "@/lib/site/queries";
+import { RecordingFilters, type FilterDef, type RangeDef } from "@/components/site/RecordingFilters";
 import { channelLabel } from "@/lib/channels";
 
 export const dynamic = "force-dynamic";
@@ -19,8 +19,9 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) 
 const PER = 40;
 const SHOW: [string | null, string][] = [[null, "All visits"], ["suggested", "Worth analyzing"], ["analyzed", "Analyzed"], ["recorded", "With recording"], ["rage", "Rage clicks"], ["dead", "Dead clicks"], ["cart", "Left with a cart"], ["checkout", "Left at checkout"], ["purchased", "Purchased"], ["nobuy", "Didn't buy"], ["bounced", "Bounced"], ["long", "2+ minutes"]];
 const COUNTRY = new Intl.DisplayNames(["en"], { type: "region" });
-const MAIN: (FixedKey | ValuedKey)[] = ["go", "src", "who", "len", "prod"];
-const MORE: (FixedKey | ValuedKey)[] = ["pv", "did", "prob", "val", "hr", "rec", "camp", "land", "exitp", "cc", "br", "os"];
+const MAIN: (FixedKey | ValuedKey)[] = ["go", "src", "who", "prod"];
+const MORE: (FixedKey | ValuedKey)[] = ["did", "prob", "hr", "rec", "camp", "land", "exitp", "cc", "br", "os"];
+const rangeDef = (k: RangeKey, r: { min: number | null; max: number | null } | undefined): RangeDef => ({ key: k, label: RANGES[k].label, unit: RANGES[k].unit, min: r?.min ?? null, max: r?.max ?? null });
 function valuedLabel(k: ValuedKey, key: string, label?: string): string {
   if (k === "src") return channelLabel(key);
   if (k === "camp") return key === "(none)" ? "No campaign" : key;
@@ -36,7 +37,8 @@ export default async function Sessions({ searchParams }: { searchParams: SP }) {
   const stage = one(searchParams.stage) != null && /^\d$/.test(one(searchParams.stage)!) ? Number(one(searchParams.stage)) : null;
   const p = Math.max(0, (Number(one(searchParams.p)) || 1) - 1);
   const rf = recFilters((k) => one(searchParams[k]));
-  const keep = { dev: device === "all" ? null : device, show, sort, page, type, el, text, msg, exit, stage: stage == null ? null : String(stage), ...rf };
+  const rp = recParams(rf);
+  const keep = { dev: device === "all" ? null : device, show, sort, page, type, el, text, msg, exit, stage: stage == null ? null : String(stage), ...rp };
   const [{ sessions, strips, marks, total, recorded }, opts] = await Promise.all([
     sessionList({ range: f.range, device, show: show ?? undefined, sort, page, type, el, text, msg, exit, stage, limit: PER, offset: p * PER, ...rf }),
     recFilterOptions(f.range, device, rf),
@@ -72,7 +74,8 @@ export default async function Sessions({ searchParams }: { searchParams: SP }) {
         {SORT.map(([k, label]) => <Link key={label} href={`/site/sessions${qs(f, { ...keep, sort: k, p: null })}`} className={`text-xs ${sort === k ? "font-semibold underline" : "muted hover:underline"}`}>{label}</Link>)}
       </div>
 
-      <RecordingFilters main={MAIN.map(def)} more={MORE.map(def)} current={rf} />
+      <RecordingFilters main={MAIN.map(def)} more={MORE.map(def)} current={rp}
+        mainRanges={[rangeDef("len", rf.ranges.len)]} moreRanges={[rangeDef("pv", rf.ranges.pv), rangeDef("val", rf.ranges.val)]} />
 
       {show === "suggested" && (
         <div className="muted flex items-center gap-1 text-[13px]">Recorded visits where something probably went wrong, most telling first. Open one and press Analyze for a full breakdown. <InfoTip term="worthAnalyzing" /></div>
@@ -81,7 +84,7 @@ export default async function Sessions({ searchParams }: { searchParams: SP }) {
       {narrowed.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[var(--accent)] bg-[var(--surface-1)] px-3 py-2 text-sm">
           <span>Showing visits that {narrowed.join(" and ")}.</span>
-          <Link className="underline" href={`/site/sessions${qs(f, { dev: keep.dev, show, sort, ...rf })}`}>Clear</Link>
+          <Link className="underline" href={`/site/sessions${qs(f, { dev: keep.dev, show, sort, ...rp })}`}>Clear</Link>
         </div>
       )}
 
