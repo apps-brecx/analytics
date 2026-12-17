@@ -3,7 +3,7 @@
 import { metaCreds } from "../connect/creds";
 import { prisma } from "../db";
 import { STORE_TZ } from "../tz";
-import { markSync, num, replaceHourly, replaceStats, toStoreHour, upsertEntity, type StatRow } from "./ads-common";
+import { accountDays, markSync, num, replaceHourly, replaceStats, toStoreHour, upsertEntity, type StatRow } from "./ads-common";
 
 const V = process.env.META_API_VERSION || "v26.0";
 const G = `https://graph.facebook.com/${V}`;
@@ -194,7 +194,7 @@ async function metaHourlyAccount(token: string, acct: string, from: string, to: 
   }
   const HOUR = "hourly_stats_aggregated_by_advertiser_time_zone";
   const q = new URLSearchParams({ access_token: token, level: "account", time_increment: "1", fields: "spend", breakdowns: HOUR, limit: "500",
-    time_range: JSON.stringify({ since: from, until: to }) });
+    time_range: JSON.stringify(accountDays(from, to, tz, STORE_TZ)) });
   const rows = await all<Record<string, string>>(`${G}/act_${acct}/insights?${q}`);
   // "13:00:00 - 13:59:59" is 1pm in the account's zone.
   const hours = rows.map((r) => ({ ...toStoreHour(r.date_start, Number(String(r[HOUR]).slice(0, 2)), tz, STORE_TZ), spend: num(r.spend) }));

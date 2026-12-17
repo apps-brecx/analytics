@@ -7,7 +7,7 @@
 import { googleCreds } from "../connect/creds";
 import { prisma } from "../db";
 import { STORE_TZ } from "../tz";
-import { markSync, num, replaceHourly, replaceStats, toStoreHour, upsertEntity, type StatRow } from "./ads-common";
+import { accountDays, markSync, num, replaceHourly, replaceStats, toStoreHour, upsertEntity, type StatRow } from "./ads-common";
 
 const V = process.env.GOOGLE_ADS_API_VERSION || "v26";
 
@@ -169,11 +169,20 @@ async function recordPurchaseActions(c: G, cid: string, token: string, from: str
 }
 
 /** Spend per hour for one ad account (Google's hours in the account's time zone, turned into store hours). */
+const googleTz = new Map<string, string>();
+
 async function googleHourlyAccount(c: G, cid: string, token: string, from: string, to: string) {
-  const rows = await search(c, cid, token, `SELECT customer.time_zone, segments.date, segments.hour, metrics.cost_micros
-    FROM customer WHERE segments.date BETWEEN '${from}' AND '${to}' AND metrics.cost_micros > 0`);
+  let tz = googleTz.get(cid);
+  if (!tz) {
+    const [row] = await search(c, cid, token, "SELECT customer.time_zone FROM customer");
+    tz = row?.customer?.timeZone ? String(row.customer.timeZone) : STORE_TZ;
+    googleTz.set(cid, tz);
+  }
+  const { since, until } = accountDays(from, to, tz, STORE_TZ);
+  const rows = await search(c, cid, token, `SELECT segments.date, segments.hour, metrics.cost_micros
+    FROM customer WHERE segments.date BETWEEN '${since}' AND '${until}' AND metrics.cost_micros > 0`);
   const hours = rows.map((r) => ({
-    ...toStoreHour(String(r.segments.date), num(r.segments.hour), r.customer?.timeZone ? String(r.customer.timeZone) : null, STORE_TZ),
+    ...toStoreHour(String(r.segments.date), num(r.segments.hour), tz, STORE_TZ),
     spend: num(r.metrics.costMicros) / 1e6,
   }));
   return replaceHourly("google", cid, from, to, hours);

@@ -1,6 +1,7 @@
 import { TZDate } from "@date-fns/tz";
 import { format } from "date-fns";
 import { prisma } from "../db";
+import { addDayKey } from "../days";
 
 export type StatRow = {
   platform: string; date: string; accountId: string; campaignId: string; adsetId: string | null; adId: string | null;
@@ -44,6 +45,18 @@ export function toStoreHour(date: string, hour: number, accountTz: string | null
   const at = new TZDate(y, m - 1, d, hour, 0, 0, accountTz);
   const local = new TZDate(at.getTime(), storeTz);
   return { date: format(local, "yyyy-MM-dd"), hour: local.getHours() };
+}
+
+/**
+ * The account days to ask a platform for so every hour of store days from..to is covered: one day more on each side
+ * when the account runs on another time zone (a Pacific-time account's 9pm is the store's midnight), never past the
+ * account's today.
+ */
+export function accountDays(from: string, to: string, accountTz: string | null | undefined, storeTz: string): { since: string; until: string } {
+  if (!accountTz || accountTz === storeTz) return { since: from, until: to };
+  const today = format(new TZDate(Date.now(), accountTz), "yyyy-MM-dd");
+  const later = addDayKey(to, 1);
+  return { since: addDayKey(from, -1), until: later < today ? later : today };
 }
 
 /** Replace an ad account's hourly spend for store days from..to (rows outside them are dropped). */
