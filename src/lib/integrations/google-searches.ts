@@ -12,6 +12,7 @@ import { getConn, saveConn } from "../connect/store";
 import { prisma } from "../db";
 import { addDayKey, STORE_TZ, todayKey } from "../tz";
 import { TZDate } from "@date-fns/tz";
+import { format } from "date-fns";
 import { googleAccessToken, search } from "./google";
 import { normPath } from "../site/search-match";
 
@@ -177,10 +178,10 @@ async function gscSite(token: string): Promise<string> {
 async function consolePart(token: string, from: string, to: string): Promise<Part> {
   const site = await gscSite(token);
   const url = `${GSC}/sites/${encodeURIComponent(site)}/searchAnalytics/query`;
-  const read = async (dimensions: string[]) => {
+  const read = async (dimensions: string[], dataState = "all", start = from) => {
     const out: { keys: string[]; clicks: number; impressions: number; position?: number }[] = [];
     for (let startRow = 0; startRow < 250_000; startRow += 25_000) {
-      const j = await gjson(url, token, { startDate: from, endDate: to, dimensions, type: "web", dataState: "all", rowLimit: 25_000, startRow });
+      const j = await gjson(url, token, { startDate: start, endDate: to, dimensions, type: "web", dataState, rowLimit: 25_000, startRow });
       out.push(...(j.rows ?? []));
       if ((j.rows ?? []).length < 25_000) break;
     }
@@ -193,10 +194,34 @@ async function consolePart(token: string, from: string, to: string): Promise<Par
     ...totals.map((r) => ({ date: r.keys[0], page: path(r.keys[1]), device: r.keys[2], query: "", clicks: Math.round(r.clicks), impressions: Math.round(r.impressions), position: r.position ?? null })),
   ].filter((r) => r.clicks > 0);
   await prisma.$transaction([
-    prisma.gscSearch.deleteMany({ where: { date: { gte: from, lte: to } } }),
+    prisma.gscSearch.deleteMany({ where: { date: { gte: from, lte: to }, NOT: { date: { contains: "T" } } } }),
     prisma.gscSearch.createMany({ data }),
   ]);
-  return { ok: true, rows: data.length };
+  // By the hour, for the last 3 days: fresher (hours, not days, behind) and narrower, so more visits get
+  // their exact search. Kept with date "YYYY-MM-DDTHH" (Pacific). Daily rows stay as the fallback.
+  let hourly = 0, note: string | undefined;
+  try {
+    const start = addDayKey(to, -2);
+    const [hq, ht] = await Promise.all([read(["hour", "page", "device", "query"], "hourly_all", start), read(["hour", "page", "device"], "hourly_all", start)]);
+    // keys look like 2026-12-17T14:00:00-08:00; one without an offset is already Pacific
+    const hk = (k: string) => (/(Z|[+-]\d\d:?\d\d)$/i.test(k) ? pacificHour(new Date(k)) : /^\d{4}-\d\d-\d\dT\d\d/.test(k) ? k.slice(0, 13) : "");
+    const rows = [
+      ...hq.map((r) => ({ date: hk(r.keys[0]), page: path(r.keys[1]), device: r.keys[2], query: r.keys[3], clicks: Math.round(r.clicks), impressions: Math.round(r.impressions), position: r.position ?? null })),
+      ...ht.map((r) => ({ date: hk(r.keys[0]), page: path(r.keys[1]), device: r.keys[2], query: "", clicks: Math.round(r.clicks), impressions: Math.round(r.impressions), position: r.position ?? null })),
+    ].filter((r) => r.clicks > 0 && r.date);
+    await prisma.$transaction([
+      prisma.gscSearch.deleteMany({ where: { date: { gte: `${start}T`, lte: `${to}T99`, contains: "T" } } }),
+      prisma.gscSearch.createMany({ data: rows }),
+    ]);
+    hourly = rows.length;
+  } catch (e) { note = `hourly: ${(e as Error).message.slice(0, 160)}`; }
+  return { ok: true, rows: data.length + hourly, note };
+}
+
+/** "2026-12-17T14" in Pacific time (Search Console's clock); "" for a bad time. */
+export function pacificHour(d: Date): string {
+  if (Number.isNaN(d.getTime())) return "";
+  return format(new TZDate(d, "America/Los_Angeles"), "yyyy-MM-dd'T'HH");
 }
 
 type R = { from: string; to: string };

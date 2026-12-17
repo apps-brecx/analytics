@@ -99,3 +99,12 @@ describe("words", () => {
     expect(searchShort(null)).toBeNull();
   });
 });
+
+describe("pacificHour", () => {
+  it("puts an instant on Search Console's Pacific clock", async () => {
+    const { pacificHour } = await import("../integrations/google-searches");
+    expect(pacificHour(new Date("2026-12-17T14:30:00-08:00"))).toBe("2026-12-17T14");
+    expect(pacificHour(new Date("2026-12-17T03:10:00Z"))).toBe("2026-12-16T19");
+    expect(pacificHour(new Date("nope"))).toBe("");
+  });
+});
