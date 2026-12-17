@@ -3,6 +3,7 @@ import { qs, type Filters } from "@/lib/filters";
 import type { Device } from "@/lib/site/common";
 import type { TermKey } from "@/lib/glossary";
 import { InfoTip } from "@/components/ui/InfoTip";
+import { VsLine, type Vs } from "@/components/Card";
 
 export const SITE_TABS: [string, string][] = [
   ["/site", "Overview"], ["/site/sessions", "Recordings"], ["/site/visitors", "Visitors"], ["/site/heatmaps", "Heat maps"],
@@ -36,7 +37,7 @@ const STATUS = { good: { c: "var(--st-good)", i: "●", l: "Healthy" }, warn: { 
  * `info` adds an info icon (a glossary key, or `infoText` for a one-off). With `href` the whole tile is a link;
  * the link sits underneath so the info icon stays its own button.
  */
-export function Tile({ label, value, sub, status, series, href, statusLabel, info, infoText, infoExtra }: { label: string; value: string; sub?: string; status?: Status; series?: number[]; href?: string; statusLabel?: string; info?: TermKey; infoText?: React.ReactNode; infoExtra?: React.ReactNode }) {
+export function Tile({ label, value, sub, status, series, href, statusLabel, info, infoText, infoExtra, vs }: { label: string; value: string; sub?: string; status?: Status; series?: number[]; href?: string; statusLabel?: string; info?: TermKey; infoText?: React.ReactNode; infoExtra?: React.ReactNode; vs?: Vs }) {
   const st = status ? STATUS[status] : null;
   return (
     <div className={`card relative flex h-full flex-col gap-0.5 px-3.5 py-2.5 ${href ? "tile-link" : ""} ${info || infoText ? "has-corner" : ""}`}>
@@ -47,6 +48,7 @@ export function Tile({ label, value, sub, status, series, href, statusLabel, inf
         {st && <span className="inline-flex items-center gap-1 text-xs font-semibold" style={{ color: st.c }}><span style={{ fontSize: 8 }} aria-hidden>{st.i}</span>{statusLabel ?? st.l}</span>}
       </div>
       <div className="text-[22px] font-semibold leading-tight tracking-[-0.01em] tabular-nums">{value}</div>
+      <VsLine c={vs} />
       <div className="mt-auto flex items-end justify-between gap-2">
         <span className="muted text-xs">{sub}</span>
         {series && series.length > 1 && <Spark values={series} />}

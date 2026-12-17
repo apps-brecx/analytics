@@ -1,10 +1,12 @@
 import Link from "next/link";
+import { ChartCard } from "@/components/charts/ChartCard";
+import { ServerColumns } from "@/components/charts/ServerColumns";
 import { BackLink } from "@/components/back/BackLink";
 import { SelectAll, SelectBox } from "@/components/lists/SelectBox";
 import { ChannelLink } from "@/components/marketing/ChannelLink";
 import { Shell } from "@/components/Shell";
 import { Stat } from "@/components/Stat";
-import { BarChart } from "@/components/BarChart";
+import { vs } from "@/components/Card";
 import { getFilters, qs } from "@/lib/filters";
 import { customerSummary, firstUrls, orderPaths, orderPeople, pathKey, summarizePaths, timeline, collapse, visitSources, type VisitSource } from "@/lib/journeys";
 import type { ShopifyVisit, ShopifyVisits } from "@/lib/integrations/shopify";
@@ -52,8 +54,10 @@ export default async function Journeys({ searchParams }: { searchParams: SP }) {
   const orderId = one(searchParams.order), visitorId = one(searchParams.visitor);
   if (orderId || visitorId) return <Timeline sp={searchParams} orderId={orderId} visitorId={visitorId} back={`/journeys${qs(f)}`} />;
 
-  const [{ paths, unseen }, { isOwner }] = await Promise.all([orderPaths(f.range, f.channels, f.window), ownerState()]);
+  const [{ paths, unseen }, prev, { isOwner }] = await Promise.all([orderPaths(f.range, f.channels, f.window), f.compareRange ? orderPaths(f.compareRange, f.channels, f.window) : null, ownerState()]);
   const s = summarizePaths(paths);
+  const ps = prev ? summarizePaths(prev.paths) : null; // the same figures for the comparison dates
+  const one1 = (n: number) => n.toFixed(1);
   const keep = qs(f);
   // What the order list below is narrowed to: one path, or a first + last channel pair.
   const selPath = one(searchParams.path), selFirst = one(searchParams.first), selLast = one(searchParams.last);
@@ -75,11 +79,11 @@ export default async function Journeys({ searchParams }: { searchParams: SP }) {
       </div>
 
       <section className="kpis grid-cols-2 md:grid-cols-5">
-        <Stat label="Orders with a journey" v={fmt(s.withTouches, "int")} hint={unseen ? `${fmt(unseen, "int")} orders the pixel did not see` : undefined} info="ordersWithJourney" />
-        <Stat label="Touchpoints per order" v={s.avgTouches.toFixed(1)} info="touchpointsPerOrder" />
-        <Stat label="Days from first touch" v={s.avgDays.toFixed(1)} info="daysFromFirstTouch" />
-        <Stat label="Bought on first touch" v={fmt(s.singleTouchShare, "pct")} info="boughtOnFirstTouch" />
-        <Stat label="Distinct paths" v={fmt(s.top.length, "int")} info="distinctPaths" />
+        <Stat label="Orders with a journey" v={fmt(s.withTouches, "int")} hint={unseen ? `${fmt(unseen, "int")} orders the pixel did not see` : undefined} info="ordersWithJourney" vs={vs(s.withTouches, ps?.withTouches, "int")} />
+        <Stat label="Touchpoints per order" v={s.avgTouches.toFixed(1)} info="touchpointsPerOrder" vs={vs(s.avgTouches, ps?.avgTouches, one1, { good: "neutral" })} />
+        <Stat label="Days from first touch" v={s.avgDays.toFixed(1)} info="daysFromFirstTouch" vs={vs(s.avgDays, ps?.avgDays, one1, { good: "neutral" })} />
+        <Stat label="Bought on first touch" v={fmt(s.singleTouchShare, "pct")} info="boughtOnFirstTouch" vs={vs(s.singleTouchShare, ps?.singleTouchShare, "pct", { good: "neutral" })} />
+        <Stat label="Distinct paths" v={fmt(s.top.length, "int")} info="distinctPaths" vs={vs(s.top.length, ps?.top.length, "int", { good: "neutral" })} />
       </section>
 
       <section className="card overflow-x-auto p-4">
@@ -126,10 +130,9 @@ export default async function Journeys({ searchParams }: { searchParams: SP }) {
             </tbody>
           </table>
         </section>
-        <section className="card p-4">
-          <h2 className="section mb-2">Touchpoints before buying<InfoTip label="Touchpoints before buying" text="Orders with a journey, grouped by how many tracked visits came before the order (in the click window)." /></h2>
-          <BarChart data={s.lengths} x="touches" y="orders" label="Orders" />
-        </section>
+        <ChartCard title="Touchpoints before buying" info="Orders with a journey, grouped by how many tracked visits came before the order (in the click window)." summary={`${fmt(s.withTouches, "int")} orders`}>
+          <ServerColumns ariaLabel="Touchpoints before buying" height={260} format="int" items={s.lengths.map((l) => ({ key: l.touches, label: `${l.touches} touchpoint${l.touches === "1" ? "" : "s"}`, tick: l.touches, value: l.orders, tip: [`${fmt(l.orders, "int")} orders · ${fmt(s.withTouches ? l.orders / s.withTouches : 0, "pct")}`] }))} />
+        </ChartCard>
       </div>
 
       <section id="orders" className="card overflow-x-auto p-4">

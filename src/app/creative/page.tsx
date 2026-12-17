@@ -4,6 +4,7 @@ import { ChannelLink } from "@/components/marketing/ChannelLink";
 import { adHref } from "@/lib/search";
 import { Shell } from "@/components/Shell";
 import { Stat } from "@/components/Stat";
+import { vs } from "@/components/Card";
 import { getFilters, qs } from "@/lib/filters";
 import { creatives, type CreativeRow } from "@/lib/creative";
 import { byModel } from "@/lib/attribution";
@@ -35,11 +36,20 @@ export default async function Creative({ searchParams }: { searchParams: SP }) {
   const f = await getFilters(searchParams);
   const sort = one(searchParams.sort) ?? "spend";
   const platform = one(searchParams.platform);
-  const all = await creatives({ range: f.range, channels: f.channels, model: f.model, window: f.window });
+  const [all, prevAll] = await Promise.all([
+    creatives({ range: f.range, channels: f.channels, model: f.model, window: f.window }),
+    f.compareRange ? creatives({ range: f.compareRange, channels: f.channels, model: f.model, window: f.window }) : Promise.resolve(null),
+  ]);
   const rows = all.filter((r) => !platform || r.platform === platform).sort((a, b) => (SORTS[sort] ?? SORTS.spend)[1](b) - (SORTS[sort] ?? SORTS.spend)[1](a));
-  const tot = rows.reduce((s, r) => ({ spend: s.spend + r.spend, revenue: s.revenue + r.revenue, imp: s.imp + r.impressions, clk: s.clk + r.clicks }), { spend: 0, revenue: 0, imp: 0, clk: 0 });
-  const avgRoas = rate(tot.revenue, tot.spend);
-  const verdicts = rows.map((r) => verdict(r, avgRoas));
+  // Headline figures, worked out the same way for these dates and for the comparison dates.
+  const head = (list: typeof all) => {
+    const tot = list.reduce((s, r) => ({ spend: s.spend + r.spend, revenue: s.revenue + r.revenue, imp: s.imp + r.impressions, clk: s.clk + r.clicks }), { spend: 0, revenue: 0, imp: 0, clk: 0 });
+    const avgRoas = rate(tot.revenue, tot.spend);
+    const verdicts = list.map((r) => verdict(r, avgRoas));
+    return { tot, avgRoas, verdicts, withSpend: list.filter((r) => r.spend > 0).length, winners: verdicts.filter((v) => v.tone === "good").length, losing: verdicts.filter((v) => v.tone === "bad").length };
+  };
+  const { tot, avgRoas, verdicts, withSpend, winners, losing } = head(rows);
+  const was = prevAll ? head(prevAll.filter((r) => !platform || r.platform === platform)) : null;
 
   if (!all.length) {
     return (
@@ -58,12 +68,12 @@ export default async function Creative({ searchParams }: { searchParams: SP }) {
       </div>
 
       <section className="kpis grid-cols-2 md:grid-cols-6">
-        <Stat label="Ads with spend" v={fmt(rows.filter((r) => r.spend > 0).length, "int")} info="adsWithSpend" />
-        <Stat label="Spend" v={fmt(tot.spend, "money")} info="spend" />
-        <Stat label="Credited ROAS" v={fmt(avgRoas, "ratio")} info="creditedRoas" />
-        <Stat label="CTR" v={fmt(rate(tot.clk, tot.imp), "pct")} info="ctr" />
-        <Stat label="Winners" v={fmt(verdicts.filter((v) => v.tone === "good").length, "int")} info="winners" />
-        <Stat label="Tiring or losing" v={fmt(verdicts.filter((v) => v.tone === "bad").length, "int")} hint={`${fmt(rows.filter((_, i) => verdicts[i].tone === "bad").reduce((s, r) => s + r.spend, 0), "money")} spend`} info="tiring" />
+        <Stat label="Ads with spend" v={fmt(withSpend, "int")} info="adsWithSpend" vs={vs(withSpend, was?.withSpend, "int", { good: "neutral" })} />
+        <Stat label="Spend" v={fmt(tot.spend, "money")} info="spend" vs={vs(tot.spend, was?.tot.spend, "money", { good: "neutral" })} />
+        <Stat label="Credited ROAS" v={fmt(avgRoas, "ratio")} info="creditedRoas" vs={was?.tot.spend ? vs(avgRoas, was.avgRoas, "ratio") : undefined} />
+        <Stat label="CTR" v={fmt(rate(tot.clk, tot.imp), "pct")} info="ctr" vs={was?.tot.imp ? vs(rate(tot.clk, tot.imp), rate(was.tot.clk, was.tot.imp), "pct") : undefined} />
+        <Stat label="Winners" v={fmt(winners, "int")} info="winners" vs={vs(winners, was?.winners, "int")} />
+        <Stat label="Tiring or losing" v={fmt(losing, "int")} hint={`${fmt(rows.filter((_, i) => verdicts[i].tone === "bad").reduce((s, r) => s + r.spend, 0), "money")} spend`} info="tiring" vs={vs(losing, was?.losing, "int", { good: "down" })} />
       </section>
 
       <div className="flex flex-wrap items-center gap-2 text-sm">

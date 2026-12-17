@@ -4,6 +4,7 @@ import Link from "next/link";
 import { TrendChart } from "@/components/TrendChart";
 import { Crumbs, Tag } from "@/components/search/Bits";
 import { Tile } from "@/components/site/Bits";
+import { vs } from "@/components/Card";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { PriceSimulator, type SimItem } from "./PriceSimulator";
 import { fmt } from "@/lib/format";
@@ -22,6 +23,8 @@ export type ProductView = {
   range: { from: string; to: string };
   selected: string[];
   econ: { rows: EconRow[]; adSpend: number; adShared: number };
+  /** The same sales side for the comparison dates (header "vs"); null when there is no comparison. */
+  prevEcon?: { rows: EconRow[]; adSpend: number; adShared: number } | null;
   customers: Customers | null;
   mix: RangeMix;
   trend: { month: string; units: number; netSales: number; cogs: number }[];
@@ -68,6 +71,9 @@ export function ProductRecord({ d, tab, tabHref, productsHref, isOwner, actions,
   // Shipping and payment fee as the item's own cost; a channel or SKU with few orders of its own uses the product's.
   const own = itemRates(total, itemRates(sumEcon(d.econ.rows)));
   const u = perUnit(total, own);
+  // The headline figures for the comparison dates, worked out the same way (same per-item shipping and fee rates).
+  const pTotal = d.prevEcon ? sumEcon(d.prevEcon.rows.filter((r) => d.selected.includes(r.channelKey))) : null;
+  const pu = pTotal ? perUnit(pTotal, own) : null;
   // Every sales channel, for the channel table (and the quick read's channel comparison among the picked ones).
   const byCh = new Map<string, EconRow[]>();
   for (const r of d.econ.rows) byCh.set(r.channelKey, [...(byCh.get(r.channelKey) ?? []), r]);
@@ -92,10 +98,10 @@ export function ProductRecord({ d, tab, tabHref, productsHref, isOwner, actions,
       </div>
 
       <section className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        <Tile label="Units sold" info="productUnitsNet" value={fmt(total.sold - total.returned, "int")} sub={total.returned ? `after ${fmt(total.returned, "int")} returned` : "none returned"} />
-        <Tile label="Net sales" info="productNetSales" value={fmt(u.netSales, "money")} sub={total.discounts ? `after ${fmt(total.discounts, "money")} discounts` : undefined} />
-        <Tile label="Profit per unit" info="productProfitUnit" value={u.units ? usd(u.profit) : "–"} sub={!u.units ? undefined : u.missingCost > 0.05 ? "product cost missing, reads too high" : `${usd(u.profitBeforeAds)} before ads`} />
-        <Tile label="Margin after ads" info="productMarginUnit" value={pct0(u.margin)} sub={u.units ? `${fmt(u.profitTotal, "money")} profit in total` : undefined} />
+        <Tile label="Units sold" info="productUnitsNet" value={fmt(total.sold - total.returned, "int")} sub={total.returned ? `after ${fmt(total.returned, "int")} returned` : "none returned"} vs={pTotal ? vs(total.sold - total.returned, pTotal.sold - pTotal.returned, "int") : undefined} />
+        <Tile label="Net sales" info="productNetSales" value={fmt(u.netSales, "money")} sub={total.discounts ? `after ${fmt(total.discounts, "money")} discounts` : undefined} vs={vs(u.netSales, pu?.netSales, "money")} />
+        <Tile label="Profit per unit" info="productProfitUnit" value={u.units ? usd(u.profit) : "–"} sub={!u.units ? undefined : u.missingCost > 0.05 ? "product cost missing, reads too high" : `${usd(u.profitBeforeAds)} before ads`} vs={u.units && pu?.units ? vs(u.profit, pu.profit, usd) : undefined} />
+        <Tile label="Margin after ads" info="productMarginUnit" value={pct0(u.margin)} sub={u.units ? `${fmt(u.profitTotal, "money")} profit in total` : undefined} vs={u.units && pu?.units ? vs(u.margin, pu.margin, "pct") : undefined} />
         <Tile label="Buy it again" info="productRebuy" value={rebuy ? pct0(rebuy.rate) : "–"} sub={rebuy ? `${within(rebuy.days)}${d.customers?.medianDays && d.customers.reliable ? `, usually after ${Math.round(d.customers.medianDays)} days` : ""}` : "not enough history yet"} />
         <Tile label={d.stock == null ? "Product page views" : "In stock"} info={d.stock == null ? "productViews" : "stock"} value={d.stock == null ? fmt(d.web.views, "int") : fmt(d.stock, "int")}
           sub={d.web.views ? `${fmt(d.web.views, "int")} page views${d.web.atc ? `, ${fmt(div(d.web.atc, d.web.views), "pct")} added to cart` : ""}` : d.stock != null && total.sold ? `${Math.round(d.stock / Math.max((total.sold - total.returned) / Math.max(d.series.length, 1), 0.01)).toLocaleString()} days at this pace` : undefined} />
@@ -246,7 +252,7 @@ function Profit({ d, u, total, sel, channels }: { d: ProductView; u: PerUnit; to
             <tbody>
               {lines.map((l) => (
                 <tr key={l.label} className={l.strong ? "font-semibold" : undefined}>
-                  <td className="whitespace-nowrap"><span className="muted inline-block w-3 font-normal">{l.sign}</span>{l.label}<InfoTip term={l.term} />{l.note && <div className={`ml-3 text-xs font-normal ${l.bad ? "text-[var(--warn-text)]" : "muted"}`}>{l.note}</div>}</td>
+                  <td className="whitespace-nowrap"><span className="muted inline-block w-3 font-normal">{l.sign}</span>{l.label}<InfoTip term={l.term} />{l.note && <div className={`ml-3 max-w-[20rem] whitespace-normal text-xs font-normal ${l.bad ? "text-[var(--warn-text)]" : "muted"}`}>{l.note}</div>}</td>
                   <td className="align-middle">
                     <div className="h-2 rounded-sm" style={{ width: `${Math.max(0, Math.min(100, (Math.abs(l.v) / max) * 100))}%`, minWidth: l.v ? 2 : 0, background: l.strong ? (l.v < 0 ? "var(--st-critical)" : "var(--series-1)") : "color-mix(in srgb, var(--text-secondary) 45%, transparent)" }} />
                   </td>

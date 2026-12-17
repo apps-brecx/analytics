@@ -3,6 +3,7 @@ import { SelectAll, SelectBox } from "@/components/lists/SelectBox";
 import { productHref } from "@/lib/search";
 import { Shell } from "@/components/Shell";
 import { Stat } from "@/components/Stat";
+import { vs } from "@/components/Card";
 import { getFilters, qs } from "@/lib/filters";
 import { boughtTogether, firstProducts, productTable, type ProductRow } from "@/lib/products";
 import { fmt } from "@/lib/format";
@@ -22,10 +23,13 @@ const SORTS: Record<string, [string, (r: ProductRow) => number]> = {
 export default async function Products({ searchParams }: { searchParams: SP }) {
   const f = await getFilters(searchParams);
   const sort = one(searchParams.sort) ?? "revenue";
-  const [rows, pairs, firsts] = await Promise.all([productTable(f.range, f.channels), boughtTogether(f.range, f.channels), firstProducts(f.range, f.channels)]);
+  const [rows, prevRows, pairs, firsts] = await Promise.all([productTable(f.range, f.channels), f.compareRange ? productTable(f.compareRange, f.channels) : null, boughtTogether(f.range, f.channels), firstProducts(f.range, f.channels)]);
   const sorted = [...rows].sort((a, b) => (SORTS[sort] ?? SORTS.revenue)[1](b) - (SORTS[sort] ?? SORTS.revenue)[1](a));
-  const tot = rows.reduce((s, r) => ({ revenue: s.revenue + r.revenue, cogs: s.cogs + r.cogs, units: s.units + r.units, uncosted: s.uncosted + r.uncosted }), { revenue: 0, cogs: 0, units: 0, uncosted: 0 });
+  const total = (list: ProductRow[]) => list.reduce((s, r) => ({ revenue: s.revenue + r.revenue, cogs: s.cogs + r.cogs, units: s.units + r.units, uncosted: s.uncosted + r.uncosted }), { revenue: 0, cogs: 0, units: 0, uncosted: 0 });
+  const tot = total(rows);
   const top3 = rows.slice(0, 3).reduce((s, r) => s + r.revenue, 0);
+  // The same headline figures for the comparison dates.
+  const was = prevRows ? { ...total(prevRows), n: prevRows.length, top3: prevRows.slice(0, 3).reduce((s, r) => s + r.revenue, 0) } : null;
   // Several products can share a title (e.g. bundle sizes): tell them apart by SKU.
   const seen = new Map<string, number>();
   for (const r of rows) seen.set(r.title, (seen.get(r.title) ?? 0) + 1);
@@ -42,11 +46,11 @@ export default async function Products({ searchParams }: { searchParams: SP }) {
       </div>
 
       <section className="kpis grid-cols-2 md:grid-cols-5">
-        <Stat label="Products sold" v={fmt(rows.length, "int")} info="productsSold" />
-        <Stat label="Units" v={fmt(tot.units, "int")} info="units" />
-        <Stat label="Net sales" v={fmt(tot.revenue, "money")} hint="gross sales − discounts − returns" info="netSales" />
-        <Stat label="Gross margin" v={fmt(rate(tot.revenue - tot.cogs, tot.revenue), "pct")} hint={tot.uncosted ? `${tot.uncosted} lines have no cost yet` : undefined} info="productMargin" />
-        <Stat label="Top 3 products share" v={fmt(rate(top3, tot.revenue), "pct")} info="top3Share" />
+        <Stat label="Products sold" v={fmt(rows.length, "int")} info="productsSold" vs={vs(rows.length, was?.n, "int")} />
+        <Stat label="Units" v={fmt(tot.units, "int")} info="units" vs={vs(tot.units, was?.units, "int")} />
+        <Stat label="Net sales" v={fmt(tot.revenue, "money")} hint="gross sales − discounts − returns" info="netSales" vs={vs(tot.revenue, was?.revenue, "money")} />
+        <Stat label="Gross margin" v={fmt(rate(tot.revenue - tot.cogs, tot.revenue), "pct")} hint={tot.uncosted ? `${tot.uncosted} lines have no cost yet` : undefined} info="productMargin" vs={was?.revenue ? vs(rate(tot.revenue - tot.cogs, tot.revenue), rate(was.revenue - was.cogs, was.revenue), "pct") : undefined} />
+        <Stat label="Top 3 products share" v={fmt(rate(top3, tot.revenue), "pct")} info="top3Share" vs={was?.revenue ? vs(rate(top3, tot.revenue), rate(was.top3, was.revenue), "pct", { good: "neutral" }) : undefined} />
       </section>
 
       <section className="card overflow-x-auto p-4" data-ask="Products table">

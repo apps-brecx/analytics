@@ -7,6 +7,7 @@ import { fmt } from "@/lib/format";
 import { allChannels } from "@/lib/marketing";
 import { usd } from "@/lib/search";
 import { InfoTip } from "@/components/ui/InfoTip";
+import { Delta, type Good } from "@/components/Card";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -14,9 +15,19 @@ const rate = (a: number, b: number) => (b ? a / b : 0);
 
 export default async function Channels({ searchParams }: { searchParams: SP }) {
   const f = await getFilters(searchParams);
-  const rows = (await allChannels({ range: f.range, channels: f.channels, model: f.model, window: f.window })).sort((a, b) => b.spend - a.spend || b.revenue - a.revenue);
+  const [cur, prevRows] = await Promise.all([
+    allChannels({ range: f.range, channels: f.channels, model: f.model, window: f.window }),
+    f.compareRange ? allChannels({ range: f.compareRange, channels: f.channels, model: f.model, window: f.window }) : null,
+  ]);
+  const rows = cur.sort((a, b) => b.spend - a.spend || b.revenue - a.revenue);
   const keep = qs(f, {});
-  const tot = rows.reduce((s, r) => ({ spend: s.spend + r.spend, revenue: s.revenue + r.revenue, orders: s.orders + r.orders, newOrders: s.newOrders + r.newOrders, visits: s.visits + r.visits }), { spend: 0, revenue: 0, orders: 0, newOrders: 0, visits: 0 });
+  const total = (list: typeof rows) => list.reduce((s, r) => ({ spend: s.spend + r.spend, revenue: s.revenue + r.revenue, orders: s.orders + r.orders, newOrders: s.newOrders + r.newOrders, visits: s.visits + r.visits }), { spend: 0, revenue: 0, orders: 0, newOrders: 0, visits: 0 });
+  const tot = total(rows);
+  // The comparison dates, by channel and in total: each number shows its change underneath, as on Home.
+  const prevOf = new Map((prevRows ?? []).map((r) => [r.page.slug, r]));
+  const pt = prevRows ? total(prevRows) : null;
+  // Nothing to compare with (nothing in the comparison dates) shows no line rather than "n/a" in every cell.
+  const Chg = ({ v, p, good = "up" }: { v: number; p: number | null | undefined; good?: Good }) => (prevRows && p ? <div className="text-[11px] font-normal"><Delta value={v} prev={p} good={good} /></div> : null);
   return (
     <Shell path="/marketing" sp={searchParams}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -24,29 +35,32 @@ export default async function Channels({ searchParams }: { searchParams: SP }) {
         <span className="muted text-sm">{f.range.from} to {f.range.to} · {MODEL_LABELS[f.model]}, {f.window}-day window</span>
       </div>
       <Panel title="Every marketing channel" infoText="Each channel's spend, visits and the share of real orders the model picked at the top gives it. Orders and new customers can be fractions: an order shared by two channels counts half for each." right={<span>Click a channel to see its campaigns, partners, and every order it brought in.</span>}>
-        <table className="data">
+        <table className="data wide">
           <thead><tr>
             <th>Channel</th><th className="num">Spend<InfoTip term="spend" /></th><th className="num">Visits<InfoTip term="visits" /></th><th className="num">Orders<InfoTip term="creditedOrders" /></th><th className="num">New cust.<InfoTip term="newOrdersCredited" /></th><th className="num">Cost / new cust.<InfoTip term="costPerNewCustomer" /></th>
             <th className="num">Sales (ours)<InfoTip term="creditedRevenue" /></th><th className="num">ROAS (ours)<InfoTip term="roas" /></th><th className="num">Platform says<InfoTip term="platformClaim" /></th><th className="num">Profit after spend<InfoTip term="profitAfterAds" /></th>
           </tr></thead>
           <tbody>
-            {rows.map((r) => (
-              <tr key={r.page.slug}>
-                <td><Link className="rec-link" href={`/marketing/${r.page.slug}${keep}`}>{r.page.label}</Link></td>
-                <td className="num">{r.spend ? fmt(r.spend, "money") : <span className="muted">–</span>}</td>
-                <td className="num">{fmt(r.visits, "int")}</td>
-                <td className="num">{r.orders.toFixed(1)}</td>
-                <td className="num">{r.newOrders.toFixed(1)}</td>
-                <td className="num">{r.spend && r.newOrders >= 0.5 ? usd(r.spend / r.newOrders) : "–"}</td>
-                <td className="num">{fmt(r.revenue, "money")}</td>
-                <td className="num">{r.spend ? fmt(rate(r.revenue, r.spend), "ratio") : "–"}</td>
-                <td className="num">{r.platValue ? fmt(r.platValue, "money") : <span className="muted">–</span>}</td>
-                <td className="num">{fmt(r.profit - r.spend, "money")}</td>
-              </tr>
-            ))}
+            {rows.map((r) => {
+              const p = prevOf.get(r.page.slug);
+              return (
+                <tr key={r.page.slug}>
+                  <td><Link className="rec-link" href={`/marketing/${r.page.slug}${keep}`}>{r.page.label}</Link></td>
+                  <td className="num">{r.spend ? <>{fmt(r.spend, "money")}<Chg v={r.spend} p={p?.spend} good="neutral" /></> : <span className="muted">–</span>}</td>
+                  <td className="num">{fmt(r.visits, "int")}<Chg v={r.visits} p={p?.visits} /></td>
+                  <td className="num">{r.orders.toFixed(1)}<Chg v={r.orders} p={p?.orders} /></td>
+                  <td className="num">{r.newOrders.toFixed(1)}<Chg v={r.newOrders} p={p?.newOrders} /></td>
+                  <td className="num">{r.spend && r.newOrders >= 0.5 ? <>{usd(r.spend / r.newOrders)}{p?.spend && p.newOrders >= 0.5 ? <Chg v={r.spend / r.newOrders} p={p.spend / p.newOrders} good="down" /> : null}</> : "–"}</td>
+                  <td className="num">{fmt(r.revenue, "money")}<Chg v={r.revenue} p={p?.revenue} /></td>
+                  <td className="num">{r.spend ? <>{fmt(rate(r.revenue, r.spend), "ratio")}{p?.spend ? <Chg v={rate(r.revenue, r.spend)} p={rate(p.revenue, p.spend)} /> : null}</> : "–"}</td>
+                  <td className="num">{r.platValue ? fmt(r.platValue, "money") : <span className="muted">–</span>}</td>
+                  <td className="num">{fmt(r.profit - r.spend, "money")}<Chg v={r.profit - r.spend} p={p ? p.profit - p.spend : null} /></td>
+                </tr>
+              );
+            })}
             <tr className="font-medium">
-              <td>Total</td><td className="num">{fmt(tot.spend, "money")}</td><td className="num">{fmt(tot.visits, "int")}</td><td className="num">{tot.orders.toFixed(1)}</td><td className="num">{tot.newOrders.toFixed(1)}</td>
-              <td className="num">{tot.spend && tot.newOrders ? usd(tot.spend / tot.newOrders) : "–"}</td><td className="num">{fmt(tot.revenue, "money")}</td><td className="num">{tot.spend ? fmt(rate(tot.revenue, tot.spend), "ratio") : "–"}</td><td /><td />
+              <td>Total</td><td className="num">{fmt(tot.spend, "money")}<Chg v={tot.spend} p={pt?.spend} good="neutral" /></td><td className="num">{fmt(tot.visits, "int")}<Chg v={tot.visits} p={pt?.visits} /></td><td className="num">{tot.orders.toFixed(1)}<Chg v={tot.orders} p={pt?.orders} /></td><td className="num">{tot.newOrders.toFixed(1)}<Chg v={tot.newOrders} p={pt?.newOrders} /></td>
+              <td className="num">{tot.spend && tot.newOrders ? <>{usd(tot.spend / tot.newOrders)}{pt?.spend && pt.newOrders ? <Chg v={tot.spend / tot.newOrders} p={pt.spend / pt.newOrders} good="down" /> : null}</> : "–"}</td><td className="num">{fmt(tot.revenue, "money")}<Chg v={tot.revenue} p={pt?.revenue} /></td><td className="num">{tot.spend ? <>{fmt(rate(tot.revenue, tot.spend), "ratio")}{pt?.spend ? <Chg v={rate(tot.revenue, tot.spend)} p={rate(pt.revenue, pt.spend)} /> : null}</> : "–"}</td><td /><td />
             </tr>
           </tbody>
         </table>

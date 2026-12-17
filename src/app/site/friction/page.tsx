@@ -6,6 +6,7 @@ import { getFilters, qs } from "@/lib/filters";
 import { clock, deviceOf, elementLabel, rate } from "@/lib/site/common";
 import { errorGroups, frictionDaily, frictionGroups, overview } from "@/lib/site/queries";
 import { InfoTip } from "@/components/ui/InfoTip";
+import { vs } from "@/components/Card";
 import { SpeedSection } from "@/components/site/SpeedSection";
 
 export const dynamic = "force-dynamic";
@@ -18,10 +19,13 @@ export default async function Friction({ searchParams }: { searchParams: SP }) {
   const f = await getFilters(searchParams);
   const device = deviceOf(one(searchParams.dev));
   const dev = device === "all" ? null : device;
-  const [groups, errors, daily, o] = await Promise.all([frictionGroups(f.range, device), errorGroups(f.range, device), frictionDaily(f.range, device), overview(f.range, device)]);
+  const c = f.compareRange;
+  const [groups, errors, daily, o, pGroups, pErrors, po] = await Promise.all([frictionGroups(f.range, device), errorGroups(f.range, device), frictionDaily(f.range, device), overview(f.range, device),
+    c ? frictionGroups(c, device) : null, c ? errorGroups(c, device) : null, c ? overview(c, device) : null]);
   const cvr = rate(o.purchases, o.sessions);
   const rage = groups.filter((g) => g.type === "rage_click"), dead = groups.filter((g) => g.type === "dead_click");
   const sum = (a: Group[], k: "hits" | "sessions") => a.reduce((x, g) => x + g[k], 0);
+  const hits = (a: Group[] | null, t: string) => (a ? sum(a.filter((g) => g.type === t), "hits") : null);
 
   const card = (g: Group) => {
     const watch = `/site/sessions${qs(f, { dev, type: g.type, el: g.el, text: g.text, page: g.pages === 1 ? g.path : null })}`;
@@ -68,10 +72,10 @@ export default async function Friction({ searchParams }: { searchParams: SP }) {
       {!o.sessions ? <Empty title="No visits recorded for these dates" /> : (
         <>
           <section className="kpis grid-cols-2 lg:grid-cols-4">
-            <Tile label="Rage clicks" info="rageClicks" value={sum(rage, "hits").toLocaleString()} sub={`in ${pct(rate(o.rage, o.sessions))} of visits`} status={rate(o.rage, o.sessions) >= 0.06 ? "bad" : rate(o.rage, o.sessions) >= 0.02 ? "warn" : "good"} />
-            <Tile label="Dead clicks" info="deadClicks" value={sum(dead, "hits").toLocaleString()} sub={`in ${pct(rate(o.dead, o.sessions))} of visits`} status={rate(o.dead, o.sessions) >= 0.2 ? "bad" : rate(o.dead, o.sessions) >= 0.08 ? "warn" : "good"} />
-            <Tile label="Different script errors" info="scriptErrors" value={errors.length.toLocaleString()} sub={`${pct(rate(o.err, o.sessions))} of visits hit at least one`} status={rate(o.err, o.sessions) >= 0.25 ? "bad" : rate(o.err, o.sessions) >= 0.05 ? "warn" : "good"} />
-            <Tile label="Site average" info="siteAverage" value={pct(cvr)} sub="of visits buy, for comparison below" />
+            <Tile label="Rage clicks" info="rageClicks" value={sum(rage, "hits").toLocaleString()} sub={`in ${pct(rate(o.rage, o.sessions))} of visits`} status={rate(o.rage, o.sessions) >= 0.06 ? "bad" : rate(o.rage, o.sessions) >= 0.02 ? "warn" : "good"} vs={vs(sum(rage, "hits"), hits(pGroups, "rage_click"), "int", { good: "down" })} />
+            <Tile label="Dead clicks" info="deadClicks" value={sum(dead, "hits").toLocaleString()} sub={`in ${pct(rate(o.dead, o.sessions))} of visits`} status={rate(o.dead, o.sessions) >= 0.2 ? "bad" : rate(o.dead, o.sessions) >= 0.08 ? "warn" : "good"} vs={vs(sum(dead, "hits"), hits(pGroups, "dead_click"), "int", { good: "down" })} />
+            <Tile label="Different script errors" info="scriptErrors" value={errors.length.toLocaleString()} sub={`${pct(rate(o.err, o.sessions))} of visits hit at least one`} status={rate(o.err, o.sessions) >= 0.25 ? "bad" : rate(o.err, o.sessions) >= 0.05 ? "warn" : "good"} vs={vs(errors.length, pErrors?.length, "int", { good: "down" })} />
+            <Tile label="Site average" info="siteAverage" value={pct(cvr)} sub="of visits buy, for comparison below" vs={po?.sessions ? vs(cvr, rate(po.purchases, po.sessions), pct, { pts: true }) : undefined} />
           </section>
 
           {daily.length > 1 && (

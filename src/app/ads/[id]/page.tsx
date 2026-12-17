@@ -1,4 +1,5 @@
 import { safeDecode } from "@/lib/clean";
+import { vs } from "@/components/Card";
 import Link from "next/link";
 import { BackLink } from "@/components/back/BackLink";
 import { AddToList } from "@/components/lists/AddToList";
@@ -27,9 +28,11 @@ const statusWord = (s: string | null) => (s ? s.charAt(0).toUpperCase() + s.slic
 export default async function AdPage({ params, searchParams }: { params: { id: string }; searchParams: SP }) {
   const f = await getFilters(searchParams);
   const id = safeDecode(params.id);
-  const [d, { isOwner }] = await Promise.all([/^[a-z]+:(campaign|adset|ad):[A-Za-z0-9_.-]{1,80}$/.test(id) ? adDetail(id, f.range, f.channels, f.model, f.window) : null, ownerState()]);
+  const valid = /^[a-z]+:(campaign|adset|ad):[A-Za-z0-9_.-]{1,80}$/.test(id);
+  const [d, prev, { isOwner }] = await Promise.all([valid ? adDetail(id, f.range, f.channels, f.model, f.window) : null, valid && f.compareRange ? adDetail(id, f.compareRange, f.channels, f.model, f.window) : null, ownerState()]);
   if (!d) notFound();
   const { ent: e, totals: t } = d;
+  const p = prev?.totals; // the same totals for the comparison dates
   const keep = qs(f, {});
   const roas = rate(t.revenue, t.spend), platRoas = rate(t.platValue, t.spend);
   const st = statusWord(e.status);
@@ -53,12 +56,12 @@ export default async function AdPage({ params, searchParams }: { params: { id: s
       </div>
 
       <section className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        <Tile label="Spend" info="spend" value={fmt(t.spend, "money")} sub={t.clicks ? `${fmt(t.clicks, "int")} clicks, ${usd(rate(t.spend, t.clicks))} each` : undefined} />
-        <Tile label="Sales credited (our model)" info="creditedRevenue" value={fmt(t.revenue, "money")} sub={`${t.orders.toFixed(1)} orders, ${t.newOrders.toFixed(1)} from new customers`} />
-        <Tile label="ROAS (our model)" info="roas" value={t.spend ? fmt(roas, "ratio") : "–"} sub="sales credited ÷ spend" />
-        <Tile label="Profit after ads" info="profitAfterAds" value={fmt(t.profit - t.spend, "money")} sub={`${fmt(t.profit, "money")} credited profit − spend`} status={t.spend && t.profit - t.spend < 0 ? "bad" : null} statusLabel="Losing money" />
-        <Tile label="Cost per order" info="cpa" value={t.orders ? usd(t.spend / t.orders) : "–"} sub={t.newOrders ? `${usd(t.spend / t.newOrders)} per new customer` : undefined} />
-        <Tile label={`${PLATFORM[e.platform] ?? "Platform"} claims`} info="platformClaim" value={fmt(t.platValue, "money")} sub={t.spend ? `${fmt(platRoas, "ratio")} ROAS, ${t.platPurchases.toFixed(0)} purchases` : undefined} />
+        <Tile label="Spend" info="spend" value={fmt(t.spend, "money")} sub={t.clicks ? `${fmt(t.clicks, "int")} clicks, ${usd(rate(t.spend, t.clicks))} each` : undefined} vs={vs(t.spend, p?.spend, "money", { good: "neutral" })} />
+        <Tile label="Sales credited (our model)" info="creditedRevenue" value={fmt(t.revenue, "money")} sub={`${t.orders.toFixed(1)} orders, ${t.newOrders.toFixed(1)} from new customers`} vs={vs(t.revenue, p?.revenue, "money")} />
+        <Tile label="ROAS (our model)" info="roas" value={t.spend ? fmt(roas, "ratio") : "–"} sub="sales credited ÷ spend" vs={t.spend && p?.spend ? vs(roas, rate(p.revenue, p.spend), "ratio") : undefined} />
+        <Tile label="Profit after ads" info="profitAfterAds" value={fmt(t.profit - t.spend, "money")} sub={`${fmt(t.profit, "money")} credited profit − spend`} status={t.spend && t.profit - t.spend < 0 ? "bad" : null} statusLabel="Losing money" vs={p ? vs(t.profit - t.spend, p.profit - p.spend, "money") : undefined} />
+        <Tile label="Cost per order" info="cpa" value={t.orders ? usd(t.spend / t.orders) : "–"} sub={t.newOrders ? `${usd(t.spend / t.newOrders)} per new customer` : undefined} vs={t.orders && p?.orders ? vs(t.spend / t.orders, p.spend / p.orders, usd, { good: "down" }) : undefined} />
+        <Tile label={`${PLATFORM[e.platform] ?? "Platform"} claims`} info="platformClaim" value={fmt(t.platValue, "money")} sub={t.spend ? `${fmt(platRoas, "ratio")} ROAS, ${t.platPurchases.toFixed(0)} purchases` : undefined} vs={vs(t.platValue, p?.platValue, "money", { good: "neutral" })} />
       </section>
 
       <section className="card p-4">
