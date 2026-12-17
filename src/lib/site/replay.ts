@@ -71,9 +71,73 @@ export async function saveChunk(m: ChunkMeta, body: Buffer): Promise<boolean> {
 
 /** Text of a JSON array holding every recorded event of a session, in order. */
 export async function sessionEventsJson(sessionId: string): Promise<string | null> {
-  const chunks = await prisma.replayChunk.findMany({ where: { sessionId }, orderBy: [{ page: "asc" }, { seq: "asc" }], select: { data: true } });
+  const chunks = await prisma.replayChunk.findMany({ where: { sessionId }, orderBy: [{ page: "asc" }, { seq: "asc" }], select: { page: true, seq: true, ts: true, path: true, vw: true, vh: true, data: true } });
   if (!chunks.length) return null;
-  return joinChunks(chunks.map((c) => c.data));
+  return joinPages(chunks);
+}
+
+export type StoredChunk = { page: number; seq: number; ts: Date; path: string | null; vw: number | null; vh: number | null; data: Buffer | Uint8Array };
+
+/**
+ * Joins a session's chunks page by page. A page whose first chunk (the full copy of the page) never
+ * arrived can't be shown: its later chunks only describe changes to that copy, and played on top of
+ * the previous page they make the video show the wrong page while the steps say something else.
+ * Such a page is shown as a plain "not captured" card for as long as the visitor was on it.
+ * Returns null when no page at all was captured.
+ */
+export function joinPages(chunks: StoredChunk[]): string | null {
+  const parts: string[] = [];
+  let captured = 0;
+  for (let i = 0; i < chunks.length; ) {
+    let j = i;
+    while (j < chunks.length && chunks[j].page === chunks[i].page) j++;
+    const page = chunks.slice(i, j);
+    if (page[0].seq === 0) {
+      captured++;
+      const t = joinChunks(page.map((c) => c.data));
+      if (t.length > 2) parts.push(t.slice(1, -1));
+    } else {
+      const c = page[0];
+      const start = c.ts.getTime();
+      const end = Math.max(start, ...page.map((p) => lastTimestamp(p.data)));
+      const later = j < chunks.length;
+      parts.push(JSON.stringify(notCapturedPage({ start, end, path: c.path, vw: c.vw, vh: c.vh, later })).slice(1, -1));
+    }
+    i = j;
+  }
+  return captured ? `[${parts.join(",")}]` : null;
+}
+
+function lastTimestamp(d: Buffer | Uint8Array): number {
+  try {
+    const evs = JSON.parse(gunzipSync(d).toString("utf8")) as { timestamp?: unknown }[];
+    let max = 0;
+    for (const e of evs) if (typeof e?.timestamp === "number" && e.timestamp > max) max = e.timestamp;
+    return max;
+  } catch { return 0; }
+}
+
+/** rrweb events that draw a plain card saying this page has no video, from start until end. */
+export function notCapturedPage(o: { start: number; end: number; path: string | null; vw: number | null; vh: number | null; later: boolean }) {
+  let id = 1;
+  const el = (tagName: string, style: string, childNodes: unknown[] = []) => ({ type: 2, tagName, attributes: style ? { style } : {}, childNodes, id: id++ });
+  const text = (t: string) => ({ type: 3, textContent: t, id: id++ });
+  const line = (t: string, style: string) => el("div", style, [text(t)]);
+  const body = el("body", "margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:#f4f4f5;font:15px/1.45 -apple-system,system-ui,Segoe UI,Roboto,sans-serif;color:#3f3f46;text-align:center", [
+    el("div", "max-width:300px;padding:24px", [
+      line("No video for this page", "font-weight:600;font-size:17px;color:#18181b"),
+      line(o.path ?? "", "margin-top:6px;font-size:13px;color:#71717a;word-break:break-all"),
+      line(`The visitor was on this page, but its first picture never reached us, so the video can't show it. The steps on the right are still correct.${o.later ? " The video picks up again on the next page." : ""}`, "margin-top:12px"),
+    ]),
+  ]);
+  const node = { type: 0, id: id++, childNodes: [{ type: 1, name: "html", publicId: "", systemId: "", id: id++ }, el("html", "", [el("head", ""), body])] };
+  const events: { type: number; data: unknown; timestamp: number }[] = [
+    { type: 4, data: { href: `https://syruvia.com${o.path ?? "/"}`, width: o.vw ?? 390, height: o.vh ?? 844 }, timestamp: o.start },
+    { type: 2, data: { node, initialOffset: { top: 0, left: 0 } }, timestamp: o.start },
+  ];
+  // keeps the video running for as long as they stayed on the page
+  if (o.end > o.start) events.push({ type: 5, data: { tag: "sa-no-video", payload: { path: o.path } }, timestamp: o.end });
+  return events;
 }
 
 function joinChunks(datas: (Buffer | Uint8Array)[]): string {

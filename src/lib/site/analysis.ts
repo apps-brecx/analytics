@@ -204,11 +204,14 @@ export function pixelLine(e: Ev, start: number): string | null {
 /** Reads the stored recording a few chunks at a time and writes the account of it. */
 async function readRecording(sessionId: string, start: number, maxChars = 22_000): Promise<{ text: string; pages: number } | null> {
   const digest = new RecordingDigest(start);
-  let skip = 0, bytes = 0;
+  let skip = 0, bytes = 0, page = -1, keep = false;
   while (bytes < 25_000_000) {
-    const chunks = await prisma.replayChunk.findMany({ where: { sessionId }, orderBy: [{ page: "asc" }, { seq: "asc" }], select: { data: true }, skip, take: 25 });
+    const chunks = await prisma.replayChunk.findMany({ where: { sessionId }, orderBy: [{ page: "asc" }, { seq: "asc" }], select: { page: true, seq: true, data: true }, skip, take: 25 });
     if (!chunks.length) break;
     for (const c of chunks) {
+      // A page whose full copy (chunk 0) never arrived is left out: its changes would be read against the previous page.
+      if (c.page !== page) { page = c.page; keep = c.seq === 0; }
+      if (!keep) continue;
       bytes += c.data.length;
       try {
         const evs = JSON.parse(gunzipSync(c.data).toString("utf8")) as RrEvent[];
