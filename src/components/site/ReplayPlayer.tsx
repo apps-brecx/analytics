@@ -287,7 +287,7 @@ export function ReplayPlayer({ sessionId, items, sessionStart, why }: { sessionI
               <IconBtn label="Next page (Shift + →)" disabled={!ready || !info || page >= info.pages.length - 1} onClick={() => gotoPage(page + 1)}><Chevron dir="right" /></IconBtn>
               <span className="ml-1 shrink-0 font-medium">{info ? `Page ${page + 1} of ${info.pages.length}` : "Loading…"}</span>
               {cur && <span className="muted min-w-0 truncate" title={cur.path}>{cur.path}</span>}
-              {cur?.noVideo && <span className="rp-tag">No video</span>}
+              {cur?.noVideo && now <= (cur.noVideoTo ?? Infinity) + 1 && <span className="rp-tag">No video</span>}
             </div>
             {info && <span className="muted hidden shrink-0 items-center gap-1.5 sm:inline-flex">{phoneShape ? <PhoneIcon /> : <ScreenIcon />}{view.vw} × {view.vh}</span>}
           </div>
@@ -374,7 +374,7 @@ function Timeline({ info, bar, now, base, items, hoverStep, fill, thumb, draggin
         onPointerLeave={() => { if (!dragging.current) setHover(null); }}>
         <div className="rp-rail">
           {info?.idle.map((g, i) => <div key={i} className="rp-idle" style={{ left: pct(g.from), width: span(g.from, g.to) }} />)}
-          {info?.pages.map((p, i) => p.noVideo && <div key={`n${i}`} className="rp-novid" style={{ left: pct(p.at), width: span(p.at, info.pages[i + 1]?.at ?? total) }} />)}
+          {info?.pages.map((p, i) => p.noVideo && <div key={`n${i}`} className="rp-novid" style={{ left: pct(p.at), width: span(p.at, Math.min(p.noVideoTo ?? total, info.pages[i + 1]?.at ?? total)) }} />)}
           <div ref={fill} className="rp-fill" style={{ width: pct(now) }} />
           {info?.pages.slice(1).map((p, i) => <div key={`p${i}`} className="rp-break" style={{ left: pct(p.at) }} />)}
         </div>
@@ -385,7 +385,7 @@ function Timeline({ info, bar, now, base, items, hoverStep, fill, thumb, draggin
           <div className="rp-tip" style={{ left: `clamp(70px, ${pct(hover)}, calc(100% - 70px))` }}>
             <b>{clockText(base + hover)}</b> · Page {pageIndexAt(info.pages, hover) + 1}
             <div className="rp-tip-sub">{hoverPage?.path}</div>
-            {near ? <div className="rp-tip-sub" style={{ color: "inherit" }}>{near.label}</div> : hoverPage?.noVideo ? <div className="rp-tip-sub">No video for this page</div> : hoverIdle ? <div className="rp-tip-sub">No activity for {spanText(hoverIdle.to - hoverIdle.from)}</div> : null}
+            {near ? <div className="rp-tip-sub" style={{ color: "inherit" }}>{near.label}</div> : hoverPage?.noVideo && hover <= (hoverPage.noVideoTo ?? total) + 1 ? <div className="rp-tip-sub">No video for this page</div> : hoverIdle ? <div className="rp-tip-sub">No activity for {spanText(hoverIdle.to - hoverIdle.from)}</div> : null}
           </div>
         )}
       </div>
