@@ -12,11 +12,19 @@ describe("pagesOf", () => {
       meta(5000, "https://syruvia.com/products/b?variant=1", 1920, 911), full(5000), { type: 5, timestamp: 9000, data: { tag: "sa-no-video" } },
       meta(9500, "https://syruvia.com/"), full(9500)];
     const p = pagesOf(ev);
-    expect(p.map((x) => [x.at, x.path, x.vw, x.noVideo])).toEqual([[0, "/collections/a", 390, false], [4000, "/products/b?variant=1", 1920, true], [8500, "/", 390, false]]);
+    expect(p.map((x) => [x.at, x.path, x.vw, x.noVideo, x.noVideoTo])).toEqual([[0, "/collections/a", 390, false, null], [4000, "/products/b?variant=1", 1920, true, 8000], [8500, "/", 390, false, null]]);
     expect(pageIndexAt(p, 0)).toBe(0);
     expect(pageIndexAt(p, 3999)).toBe(1); // within a millisecond counts as the next page
     expect(pageIndexAt(p, 6000)).toBe(1);
     expect(pageIndexAt(p, 99999)).toBe(2);
+  });
+
+  it("keeps a page whose first picture was sent again as one page (card, then video)", () => {
+    const ev = [meta(0, "https://x/a"), full(0), move(1000),
+      meta(3000, "https://x/b"), full(3000), { type: 5, timestamp: 6999, data: { tag: "sa-no-video" } }, meta(7000, "https://x/b"), full(7000), move(8000),
+      meta(12000, "https://x/c"), full(12000)];
+    const p = pagesOf(ev);
+    expect(p.map((x) => [x.at, x.path, x.noVideo, x.noVideoTo])).toEqual([[0, "/a", false, null], [3000, "/b", true, 6999], [12000, "/c", false, null]]);
   });
 });
 

@@ -3,7 +3,8 @@
 // "Skip idle" is on). Times are milliseconds from the first recorded event.
 
 export type RecEvent = { type: number; timestamp: number; data?: unknown };
-export type PlayerPage = { at: number; path: string; vw: number; vh: number; noVideo: boolean };
+/** noVideo: the page (or its start, up to noVideoTo) shows the server's "No video for this page" card. */
+export type PlayerPage = { at: number; path: string; vw: number; vh: number; noVideo: boolean; noVideoTo: number | null };
 export type IdleStretch = { from: number; to: number };
 
 /** Nothing happened for at least this long: the stretch is drawn as idle and skipped. */
@@ -23,14 +24,19 @@ export function pagesOf(events: RecEvent[]): PlayerPage[] {
   const t0 = events[0].timestamp;
   const pages: PlayerPage[] = [];
   for (const e of events) {
+    const off = e.timestamp - t0, last = pages[pages.length - 1];
     if (e.type === 4) {
       const d = (e.data ?? {}) as { href?: string; width?: number; height?: number };
-      pages.push({ at: e.timestamp - t0, path: pathOf(d.href), vw: Number(d.width) || 1280, vh: Number(d.height) || 800, noVideo: false });
-    } else if (e.type === 5 && pages.length && (e.data as { tag?: string } | undefined)?.tag === "sa-no-video") {
-      pages[pages.length - 1].noVideo = true; // the server's "No video for this page" card (replay.ts joinPages)
+      const path = pathOf(d.href);
+      // The page's first picture was sent again: joinPages puts the card up to 1 ms before it. Same page, video from here.
+      if (last?.noVideo && last.noVideoTo != null && path === last.path && off - last.noVideoTo <= 5) continue;
+      pages.push({ at: off, path, vw: Number(d.width) || 1280, vh: Number(d.height) || 800, noVideo: false, noVideoTo: null });
+    } else if (e.type === 5 && last && (e.data as { tag?: string } | undefined)?.tag === "sa-no-video") {
+      last.noVideo = true; // the server's "No video for this page" card (replay.ts joinPages) ends here
+      last.noVideoTo = off;
     }
   }
-  if (!pages.length) pages.push({ at: 0, path: "/", vw: 1280, vh: 800, noVideo: false });
+  if (!pages.length) pages.push({ at: 0, path: "/", vw: 1280, vh: 800, noVideo: false, noVideoTo: null });
   return pages;
 }
 
