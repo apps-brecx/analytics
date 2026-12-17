@@ -93,19 +93,23 @@ async function identifyFrom(c, e) {
 analytics.subscribe("checkout_contact_info_submitted", (e) => identifyFrom(e.data.checkout, e));
 analytics.subscribe("alert_displayed", (e) => send("js_error", e, { msg: String((e.data && e.data.alert && e.data.alert.message) || "").slice(0, 200), src: "checkout_alert", target: e.data && e.data.alert && e.data.alert.target }));
 
-// ---- Every move at checkout (Shopify's DOM events inside checkout). Never card numbers or passwords:
-// card fields live in Shopify's payment frame and are not reported to pixels at all; anything that looks like
-// a card, security code or password is dropped here too.
+// ---- Every move at checkout (Shopify's DOM events inside checkout). Never card numbers, passwords,
+// emails or long numbers (phones): card fields live in Shopify's payment frame and are not reported to
+// pixels at all, and anything that looks like one of those is marked hidden here. The event still fires,
+// and a discount code is still sent.
 const where = (e) => (e.context && e.context.document && e.context.document.location && e.context.document.location.href) || "";
 const atCheckout = (e) => /\/checkouts?\//.test(where(e)) && !/\/thank[-_]?you/.test(where(e));
 const SECRET = /card|cc-?(num|csc|exp)|cvv|cvc|csc|expir|security.?code|verification|password|passcode|\bpin\b|otp|one.?time/i;
 const cardLike = (v) => { const d = String(v || "").replace(/[\s-]/g, ""); return /^\d{13,19}$/.test(d); };
 const label = (el) => (el ? [el.id, el.name].filter(Boolean).join(" ").slice(0, 80) : "");
+const emailLike = (v) => /[^\s@]+@[^\s@]+\.[^\s@]+/.test(String(v || ""));
+const longNum = (v) => /\d[\d\s().-]{6,}\d/.test(String(v || ""));
 function field(el) {
   if (!el) return {};
   const o = { id: (el.id || "").slice(0, 80) || undefined, name: (el.name || "").slice(0, 80) || undefined, tag: el.tagName ? String(el.tagName).toLowerCase() : undefined, type: el.type || undefined };
   const v = el.value == null ? "" : String(el.value);
-  if (SECRET.test(label(el)) || SECRET.test(el.type || "") || el.type === "password" || cardLike(v)) o.hidden = true;
+  // The event still fires. Emails, phones and card numbers are not copied; a discount code is.
+  if (SECRET.test(label(el)) || SECRET.test(el.type || "") || el.type === "password" || cardLike(v) || emailLike(v) || longNum(v)) o.hidden = true;
   else if (v) o.value = v.slice(0, 120);
   if (el.href) o.href = String(el.href).slice(0, 200);
   return o;

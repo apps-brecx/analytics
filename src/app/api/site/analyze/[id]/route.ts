@@ -27,8 +27,11 @@ async function state() {
 }
 
 export async function GET(_req: Request, { params }: { params: { id: string } }) {
+  // Same sign-in check as POST and the other /api/site/* reads (ownerState().isOwner, which is canView()).
+  const s = await state();
+  if (!s.canRun) return NextResponse.json({ error: "Sign in." }, { status: 403 });
   if (!ID.test(params.id)) return NextResponse.json({ error: "Bad id." }, { status: 400 });
-  const [analysis, s] = await Promise.all([getAnalysis(params.id), state()]);
+  const analysis = await getAnalysis(params.id);
   return NextResponse.json({ analysis, ...s }, { headers: { "cache-control": "no-store" } });
 }
 

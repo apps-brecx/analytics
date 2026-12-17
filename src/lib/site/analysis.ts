@@ -5,7 +5,7 @@
 // visits are worth it.
 //
 // What is sent: no names, emails, phone numbers or addresses. The shopper is "this shopper".
-// Typed text was already hidden in the browser, and all text is masked again here.
+// Typed text was already hidden in the browser (a search box keeps the query), and all text is masked again here.
 import { gunzipSync } from "node:zlib";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { Prisma } from "@prisma/client";
@@ -222,6 +222,13 @@ async function readRecording(sessionId: string, start: number, maxChars = 22_000
   }
   if (!digest.pageCount) return null;
   return { text: digest.text(maxChars), pages: digest.pageCount };
+}
+
+/** Play-by-play of one visit's recording. Null when the visit or its recording cannot be read. */
+export async function recordingDigest(sessionId: string, maxChars = 24_000): Promise<{ text: string; pages: number } | null> {
+  const s = await prisma.webSession.findUnique({ where: { id: sessionId }, select: { startedAt: true } });
+  if (!s) return null;
+  return readRecording(sessionId, s.startedAt.getTime(), maxChars);
 }
 
 /** Shopify's own record of this visit's checkout (codes, total), once the abandoned-checkout sync has it. */
