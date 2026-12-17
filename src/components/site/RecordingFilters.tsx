@@ -1,0 +1,58 @@
+"use client";
+import { useRouter } from "next/navigation";
+import { useState, useTransition } from "react";
+import { Select, type Option } from "@/components/ui/Select";
+
+export type FilterDef = { key: string; label: string; options: Option[] };
+
+/**
+ * Recordings filters: the most used ones in one row, every other fact about a visit under "More filters".
+ * Each is a dropdown whose first choice is "Any"; picking one changes the address (so a filtered view is a link)
+ * and goes back to page 1. Filters in use show as pills that remove themselves when clicked.
+ */
+export function RecordingFilters({ main, more, current }: { main: FilterDef[]; more: FilterDef[]; current: Record<string, string | null> }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const moreOn = more.filter((d) => current[d.key]).length;
+  const [open, setOpen] = useState(moreOn > 0);
+
+  function go(changes: Record<string, string | null>) {
+    const sp = new URLSearchParams(window.location.search);
+    for (const [k, v] of Object.entries(changes)) { if (v) sp.set(k, v); else sp.delete(k); }
+    sp.delete("p");
+    const q = sp.toString();
+    start(() => router.push(`/site/sessions${q ? `?${q}` : ""}`, { scroll: false }));
+  }
+  const all = [...main, ...more];
+  const active = all.filter((d) => current[d.key]);
+  const nameOf = (d: FilterDef) => d.options.find((o) => o.value === current[d.key])?.label ?? current[d.key];
+
+  const select = (d: FilterDef) => (
+    <Select key={d.key} ariaLabel={d.label} prefix={d.label} wide search={d.options.length > 10}
+      className={`max-w-[20rem] ${current[d.key] ? "!border-[var(--accent)] font-medium" : ""}`}
+      options={[{ value: "", label: "Any" }, ...d.options]} value={current[d.key] ?? ""} onChange={(v) => go({ [d.key]: v || null })} />
+  );
+
+  return (
+    <section className={`card space-y-2 p-3 ${pending ? "opacity-70" : ""}`} aria-label="Filter recordings">
+      <div className="flex flex-wrap items-center gap-2">
+        {main.map(select)}
+        <button type="button" className="btn" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? "Fewer filters" : `More filters${moreOn ? ` (${moreOn})` : ""}`}
+        </button>
+      </div>
+      {open && <div className="flex flex-wrap items-center gap-2 border-t border-[var(--border)] pt-2">{more.map(select)}</div>}
+      {active.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-[var(--border)] pt-2 text-[13px]">
+          <span className="muted">Showing visits with</span>
+          {active.map((d) => (
+            <button key={d.key} type="button" className="chip !py-0.5 hover:border-[var(--accent)]" title="Remove this filter" onClick={() => go({ [d.key]: null })}>
+              <span className="muted">{d.label}:</span> {nameOf(d)} <span aria-hidden>×</span>
+            </button>
+          ))}
+          <button type="button" className="muted ml-1 underline" onClick={() => go(Object.fromEntries(all.map((d) => [d.key, null])))}>Clear all</button>
+        </div>
+      )}
+    </section>
+  );
+}
