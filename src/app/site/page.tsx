@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { UrlActions } from "@/components/url/UrlText";
 import { Shell } from "@/components/Shell";
 import { Empty, MiniBar, Note, SiteTabs, Tile, type Status } from "@/components/site/Bits";
 import { FunnelViz } from "@/components/site/FunnelViz";
@@ -109,7 +110,7 @@ export default async function SiteHealth({ searchParams }: { searchParams: SP })
           <div className="space-y-2">
             {exits.map((e) => (
               <Link key={e.path} href={sess({ exit: e.path })} className="block text-sm hover:opacity-80" title="Watch visits that ended here">
-                <div className="flex justify-between gap-3"><span className="truncate">{e.path}</span><span className="tabular-nums">{e.exits.toLocaleString()} <span className="muted text-xs">left · {pct(rate(e.exits, e.views))} of its visitors</span></span></div>
+                <div className="flex justify-between gap-3"><span className="flex min-w-0 items-center"><span className="truncate">{e.path}</span><UrlActions url={e.path} /></span><span className="shrink-0 tabular-nums">{e.exits.toLocaleString()} <span className="muted text-xs">left · {pct(rate(e.exits, e.views))} of its visitors</span></span></div>
                 <div className="mt-1 h-2 rounded bg-[var(--grid)]"><div className="h-2 rounded" style={{ width: `${(e.exits / maxExit) * 100}%`, background: "var(--series-2)" }} /></div>
               </Link>
             ))}
@@ -125,7 +126,7 @@ export default async function SiteHealth({ searchParams }: { searchParams: SP })
               {pages.map((p) => (
                 <tr key={p.path}>
                   <td className="max-w-[14rem]">
-                    <div className="truncate" title={p.path}>{p.path}</div>
+                    <div className="flex min-w-0 items-center"><span className="url-sel truncate" title={p.path}>{p.path}</span><UrlActions url={p.path} /></div>
                     <div className="muted text-xs"><Link className="underline" href={`/site/heatmaps${qs(f, { page: p.path })}`}>Heat map</Link> · <Link className="underline" href={sess({ page: p.path })}>Watch visits</Link></div>
                   </td>
                   <td className="whitespace-nowrap"><MiniBar v={p.views / maxViews} w={48} /> <span className="ml-1">{p.views.toLocaleString()}</span></td>

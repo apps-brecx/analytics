@@ -1,4 +1,5 @@
 import { safeDecode } from "@/lib/clean";
+import { UrlText } from "@/components/url/UrlText";
 import Link from "next/link";
 import { BackLink } from "@/components/back/BackLink";
 import { AddToList } from "@/components/lists/AddToList";
@@ -175,8 +176,8 @@ export default async function OrderPage({ params, searchParams }: { params: { id
                 ["Discount codes", o.discountCodes.length ? o.discountCodes.map((c) => <Link key={c} className="rec-link ml-2" href={`/search?q=${encodeURIComponent(c)}&in=order`}>{c}</Link>) : null],
               ]} />
               <Facts rows={[
-                ["First page Shopify saw", o.landingSite ? <span className="rec-id block max-w-[15rem] truncate" title={o.landingSite}>{o.landingSite.replace(/^https?:\/\/[^/]+/, "").slice(0, 60) || "/"}</span> : null],
-                ["Came from site", o.referringSite ? <span className="rec-id">{o.referringSite.replace(/^https?:\/\//, "").slice(0, 50)}</span> : null],
+                ["First page Shopify saw", o.landingSite ? <span className="rec-id block"><UrlText url={o.landingSite} /></span> : null],
+                ["Came from site", o.referringSite ? <span className="rec-id block"><UrlText url={o.referringSite} full /></span> : null],
               ]} />
             </div>
           </section>

@@ -881,3 +881,17 @@ html.pn-open .ask-launch { display: none; }
   .rp-time { font-size: 12px; margin-left: 2px; }
   .rp-chip { padding: 0 7px; margin-left: 2px; }
 }
+
+/* selectable web addresses: text you can highlight, plus copy and open buttons */
+a { -webkit-user-drag: none; }
+a, .rowlink, [role="button"] { -webkit-user-select: text; user-select: text; }
+.url-text { display: inline; min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
+.url-sel { -webkit-user-select: text; user-select: text; cursor: text; }
+.url-acts { display: inline-flex; gap: 1px; margin-left: 4px; vertical-align: -2px; white-space: nowrap; }
+.url-btn { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 18px; border-radius: 4px; color: var(--text-secondary); opacity: .75; cursor: pointer; }
+.url-btn:hover, .url-btn:focus-visible { opacity: 1; color: var(--accent); background: var(--grid); }
+.rp .url-sel, .rp .rp-bar .url-text { -webkit-user-select: text; user-select: text; }
+.rp-step .rp-step-url { margin-left: 0; opacity: 0; transition: opacity .1s; }
+.rp-step:hover .rp-step-url, .rp-step.now .rp-step-url, .rp-step:focus-within .rp-step-url { opacity: 1; }
+.rp-step { -webkit-user-select: text; user-select: text; }
+@media (hover: none) { .rp-step .rp-step-url { opacity: 1; } }

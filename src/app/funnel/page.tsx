@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { UrlActions } from "@/components/url/UrlText";
 import { productHref } from "@/lib/search";
 import { ChannelLink } from "@/components/marketing/ChannelLink";
 import { Shell } from "@/components/Shell";
@@ -163,7 +164,7 @@ export default async function Funnel({ searchParams }: { searchParams: SP }) {
             <tbody>
               {landing.map((l) => (
                 <tr key={l.page}>
-                  <td className="max-w-[16rem] truncate" title={l.page}>{l.page}</td>
+                  <td className="max-w-[18rem]"><div className="flex min-w-0 items-center"><span className="url-sel truncate" title={l.page}>{l.page}</span><UrlActions url={l.page} /></div></td>
                   <td className="num">{fmt(l.sessions, "int")}</td>
                   <td className="num">{fmt(rate(l.bounces, l.sessions), "pct")}</td>
                   <td className="num">{fmt(rate(l.atc, l.sessions), "pct")}</td>
