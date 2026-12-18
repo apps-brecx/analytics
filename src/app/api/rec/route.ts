@@ -3,6 +3,7 @@ import { parseUa } from "@/lib/collector";
 import { clientIp, isInternalIp, markSession, sessionIsInternal } from "@/lib/internal-traffic";
 import { CHUNK_MAX, parseChunkMeta, pruneSometimes, replayConfig, saveChunk } from "@/lib/site/replay";
 import { isUnrecordedPath } from "@/lib/site/record-privacy";
+import { sessionIsBot } from "@/lib/bot-score";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +25,8 @@ export async function POST(req: Request) {
     return new NextResponse(null, { status: 204, headers });
   }
   if (await sessionIsInternal(meta.s).catch(() => false)) return new NextResponse(null, { status: 204, headers });
+  // A visit already scored as a likely bot (lib/bot-score.ts) keeps no recording: it would only fill the storage.
+  if (await sessionIsBot(meta.s).catch(() => false)) return new NextResponse(null, { status: 204, headers });
   // Account and checkout pages are not recorded. A recorder that still uploads one is dropped here.
   if (isUnrecordedPath(meta.path)) return new NextResponse(null, { status: 204, headers });
   const len = Number(req.headers.get("content-length") ?? 0);

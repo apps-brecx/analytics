@@ -21,6 +21,7 @@ export const EVENT_TYPES = new Set([
   "campaign_click", // a new ad/email click in the middle of a visit (the visit carries on)
   // Every move inside Shopify's checkout (checkout pixel): page loads, clicks, fields, form sends, app errors.
   "ck_page", "ck_click", "ck_field", "ck_submit", "ck_error",
+  "moved", // first real mouse move, touch, wheel or key of a page view (people do this, most bots never do; lib/bot-score.ts)
   "internal", // the page knows it is the team's own visit (p.why: browser, editor, preview, admin, ip)
 ]);
 

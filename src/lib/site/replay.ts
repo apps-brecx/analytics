@@ -182,14 +182,22 @@ export async function replayStorage() {
   return { bytes: Number(r.bytes), sessions: Number(r.sessions), oldest: r.oldest };
 }
 
-/** Delete recordings past the retention window, then the oldest ones until storage is under the cap. */
+/**
+ * Delete recordings past the retention window, then the oldest ones until storage is under the cap.
+ * Recordings of likely bots (lib/bot-score.ts) never push a person's recording out: they are the first
+ * to go when storage is full, and they are kept only 2 days (time to check one, then they go).
+ */
 export async function pruneReplays() {
   const cfg = await replayConfig();
   const cutoff = new Date(Date.now() - cfg.retentionDays * 86_400_000);
+  const botCutoff = new Date(Date.now() - 2 * 86_400_000);
   const cap = BigInt(Math.round(cfg.maxGb * 1e9));
   const over = await prisma.$queryRaw<{ sessionId: string }[]>`
-    SELECT "sessionId" FROM (SELECT "sessionId", "lastAt", SUM(bytes::bigint) OVER (ORDER BY "startedAt" DESC, "sessionId") run FROM "Replay") r
-     WHERE r."lastAt" < ${cutoff} OR r.run > ${cap}`;
+    SELECT "sessionId" FROM (
+      SELECT r."sessionId", r."lastAt", COALESCE(s."isBot" AND s.internal IS NULL, false) bot,
+             SUM(r.bytes::bigint) OVER (ORDER BY COALESCE(s."isBot" AND s.internal IS NULL, false), r."startedAt" DESC, r."sessionId") run
+        FROM "Replay" r LEFT JOIN "WebSession" s ON s.id = r."sessionId") r
+     WHERE r."lastAt" < ${cutoff} OR r.run > ${cap} OR (r.bot AND r."lastAt" < ${botCutoff})`;
   let removed = 0;
   for (let i = 0; i < over.length; i += 500) {
     const ids = over.slice(i, i + 500).map((o) => o.sessionId);

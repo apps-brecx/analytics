@@ -164,7 +164,14 @@
   }
 
   // ---- page and commerce events
-  if (isNewSession) track("session_start");
+  // A few facts that tell a real browser from a bot (lib/bot-score.ts): driven by software (webdriver),
+  // window and screen size, plugins, CPU count. Nothing that identifies the person.
+  var botFacts = function () {
+    var f = {};
+    try { f.wd = navigator.webdriver ? 1 : 0; f.ow = window.outerWidth || 0; f.sw = screen.width; f.sh = screen.height; f.pl = navigator.plugins ? navigator.plugins.length : -1; f.hc = navigator.hardwareConcurrency || 0; f.cr = window.chrome ? 1 : 0; } catch (e) {}
+    return f;
+  };
+  if (isNewSession) track("session_start", botFacts());
   else if (newClick) track("campaign_click");
   // signed-in shopper: their Shopify customer id ties this browser to them (once per visit)
   try {
@@ -265,6 +272,15 @@
   var engaged = false, visibleSince = document.visibilityState === "visible" ? Date.now() : 0, engagedMs = 0;
   function markEngaged() { if (!engaged) { engaged = true; track("engaged"); } }
   setTimeout(function () { if (document.visibilityState === "visible") markEngaged(); }, 10000);
+  // The first real mouse move, touch, wheel or key of the visit (only people do this; bots load the page and sit).
+  if (!sess.moved) {
+    var moved = function (ev) {
+      if (sess.moved || (ev && ev.isTrusted === false)) return;
+      sess.moved = true; saveSess(); track("moved", { by: ev ? ev.type : "" });
+      ["pointermove", "touchstart", "wheel", "keydown"].forEach(function (t) { window.removeEventListener(t, moved, true); });
+    };
+    ["pointermove", "touchstart", "wheel", "keydown"].forEach(function (t) { window.addEventListener(t, moved, { capture: true, passive: true }); });
+  }
   ["click", "keydown", "scroll", "touchstart"].forEach(function (ev) { window.addEventListener(ev, function () { if (ev !== "scroll" || window.scrollY > 300) markEngaged(); }, { passive: true, once: ev !== "scroll" }); });
   function docH() { return Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0); }
   var maxScroll = 0, maxY = innerHeight, lastScroll = 0;

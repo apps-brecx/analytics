@@ -18,6 +18,16 @@ import { runFbmInvoices } from "../integrations/fbmInvoices";
 import { attributeOrders } from "./attribution";
 import { addDayKey, todayKey } from "../tz";
 import { pruneReplays } from "../site/replay";
+import { rescoreVisits } from "../bot-score";
+
+async function rescoreAll() {
+  let scored = 0, changed = 0, bots = 0;
+  for (let d = Date.UTC(2026, 11, 9); d < Date.now(); d += 86_400_000) {
+    const r = await rescoreVisits({ from: new Date(d), to: new Date(d + 86_400_000), all: true });
+    scored += r.scored; changed += r.changed; bots += r.bots;
+  }
+  return { scored, changed, bots };
+}
 import { searchIndexPass } from "../search-index";
 import { syncContacts } from "../integrations/shopify-contacts";
 import { runChecks } from "../verify";
@@ -160,6 +170,9 @@ export const JOBS = {
   "shopify-contacts": { every: "every 5 min inside the web service", run: async () => syncContacts({ budgetMs: 30 * 60_000 }) },
   // Also runs by itself about once an hour inside the web service while recordings arrive.
   "replay-prune": { every: "hourly (automatic)", run: async () => pruneReplays() },
+  // Score visits for bots again. "all" re-scores every visit since tracking began (after a rule change).
+  "bot-score": { every: "every 5 min inside the web service; manual here", run: async (a: string[]) =>
+    a[0] === "all" ? rescoreAll() : rescoreVisits() },
   klaviyo: { every: "every 3 hours", run: async (a: string[]) => syncKlaviyo(a[0] || addDayKey(todayKey(), -30), todayKey()) },
   // Compares what is stored with each source's own totals; the result is on the Data health page.
   verify: { every: "hourly", run: async () => { const r = await runChecks(); return { checks: r.checks.length, off: r.checks.filter((c) => !c.ok).length, errors: r.errors }; } },

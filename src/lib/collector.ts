@@ -6,15 +6,14 @@ import { linkVisitor, sha256, type Key } from "./identity";
 import { trackingConfig } from "./tracking-config";
 import { moneyOrNull } from "./clean";
 import { isInternalIp, isReason, markSession, type Reason } from "./internal-traffic";
-
-const BOT = /(bot|crawl|spider|slurp|headless|lighthouse|pingdom|uptime|preview|facebookexternalhit|bingpreview|python|curl|wget|httpclient|phantom|selenium|puppeteer|playwright)/i;
+import { BOT_AT, BOT_UA, firstScore, rememberBot } from "./bot-score";
 const ID = /^[A-Za-z0-9_-]{8,64}$/;
 
 export function parseUa(ua = "") {
   const device = /ipad|tablet/i.test(ua) ? "tablet" : /mobi|iphone|android/i.test(ua) ? "mobile" : "desktop";
   const browser = /FBAN|FBAV/.test(ua) ? "Facebook" : /Instagram/.test(ua) ? "Instagram" : /TikTok|musical_ly/i.test(ua) ? "TikTok" : /Edg\//.test(ua) ? "Edge" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /FxiOS|Firefox\//.test(ua) ? "Firefox" : /Safari\//.test(ua) ? "Safari" : "Other";
   const os = /iPhone|iPad|iPod/.test(ua) ? "iOS" : /Android/.test(ua) ? "Android" : /Mac OS X/.test(ua) ? "macOS" : /Windows/.test(ua) ? "Windows" : /Linux/.test(ua) ? "Linux" : "Other";
-  return { device, browser, os, isBot: BOT.test(ua) };
+  return { device, browser, os, isBot: BOT_UA.test(ua) };
 }
 
 const clip = (s: unknown, n = 2000) => (typeof s === "string" ? s.slice(0, n) : null);
@@ -100,13 +99,20 @@ export async function ingest(b: IncomingBatch, meta: { ua: string; country?: str
     const q = (() => { try { return new URL(landing).searchParams; } catch { return new URLSearchParams(); } })();
     // Two batches of a brand-new session can arrive at the same moment (the page's first send
     // and a beacon). The second one finds the row the first just made instead of failing.
+    // First bot score from what is known now (browser, country, look-alike visitors); the live task
+    // "bot-score" works it out again with the whole visit once it has ended.
+    const uaText = clip(meta.ua || b.ua, 400);
+    const ref0 = clip(first.ref, 500);
+    const bot = firstScore({ ua: uaText, browser: ua.browser, os: ua.os, device: ua.device, country: meta.country ?? null, channel: c.channel, referrer: ref0, clickId: !!c.clickId });
+    if (bot.score >= BOT_AT) rememberBot(b.s, true);
     const made = await prisma.webSession.create({ data: {
       id: b.s, visitorId: b.v, startedAt: first.ts, endedAt: first.ts, landingPage: pathOf(landing), referrer: clip(first.ref, 500),
       channel: c.channel, source: c.source, medium: c.medium, campaign: clip(c.campaign, 200), content: clip(c.content, 200), term: clip(c.term, 200),
       clickIdType: c.clickIdType, clickId: clip(c.clickId, 300), adId: clip(q.get("ad_id") || (c.channel === "meta_paid" ? q.get("utm_id") : null), 64),
-      device: ua.device, browser: ua.browser, os: ua.os, country: meta.country ?? null, region: meta.region ?? null, isBot: ua.isBot || !!internal, internal,
+      device: ua.device, browser: ua.browser, os: ua.os, country: meta.country ?? null, region: meta.region ?? null, isBot: ua.isBot || !!internal || bot.score >= BOT_AT, internal,
+      botScore: bot.score, botWhy: bot.why, botAt: now,
       marketing: typeof b.mk === "boolean" ? b.mk : null,
-      userAgent: clip(meta.ua || b.ua, 400), // Meta's Conversions API needs the browser for a website purchase (lib/adsignals)
+      userAgent: uaText, // Meta's Conversions API needs the browser for a website purchase (lib/adsignals)
     } }).catch((err: { code?: string }) => {
       if (err?.code !== "P2002") throw err;
       return null;
@@ -115,7 +121,7 @@ export async function ingest(b: IncomingBatch, meta: { ua: string; country?: str
     // One ad click is one touchpoint: a tab reopened hours later still carries the same
     // gclid/fbclid in its address, which would otherwise count as a second click.
     const repeat = c.clickId ? await prisma.webSession.findFirst({ where: { visitorId: b.v, clickId: c.clickId.slice(0, 300), id: { not: b.s } }, select: { id: true } }) : null;
-    if (made && !ua.isBot && !internal && !repeat) {
+    if (made && !made.isBot && !repeat) {
       await prisma.touchpoint.create({ data: {
         personKey: b.v, visitorId: b.v, sessionId: b.s, ts: first.ts, channel: c.channel,
         platform: platformOf(c.channel),

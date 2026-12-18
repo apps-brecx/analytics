@@ -281,6 +281,8 @@ export type SessionRow = {
   id: string; visitorId: string; startedAt: Date; endedAt: Date; landingPage: string | null; exitPath: string | null; channel: string; campaign: string | null;
   device: string | null; browser: string | null; os: string | null; country: string | null; pageviews: number; engagedMs: number; maxStep: number; orderId: string | null;
   revenue: number | null; rageClicks: number; deadClicks: number; errors: number; recorded: boolean; replayBytes: number;
+  /** Chance the visit is a bot, 1-99, and why (lib/bot-score.ts). Null until scored. */
+  botScore?: number | null; botWhy?: string[] | null;
   /** Who it was, when we know: the customer on the visit's order, else the customer our tracking linked this browser to. */
   customerId?: string | null; who?: string | null; known?: boolean;
   /** What they searched on Google, when worked out (VisitSearch). */
@@ -317,7 +319,8 @@ export async function sessionWho(ids: string[]) {
 export const STRIP_TYPES = ["page_view", "click", "add_to_cart", "rage_click", "dead_click", "search_submitted", "checkout_started", "checkout_completed", "remove_from_cart"];
 
 function sessionWhere(f: SessionFilter) {
-  const parts: Prisma.Sql[] = [HUMAN];
+  // "Likely bots" shows the visits left out as bots (to check them); every other view shows people only.
+  const parts: Prisma.Sql[] = [f.show === "bots" ? Prisma.sql`s."isBot" AND s.internal IS NULL` : HUMAN];
   if (f.range) parts.push(inRange(f.range));
   if (f.device !== "all") parts.push(f.device === "mobile" ? Prisma.sql`s.device IN ('mobile','tablet')` : Prisma.sql`s.device = 'desktop'`);
   if (f.visitorId) parts.push(Prisma.sql`s."visitorId" = ${f.visitorId}`);

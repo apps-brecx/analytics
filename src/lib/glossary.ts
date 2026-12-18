@@ -273,7 +273,8 @@ const base = {
   // ------------------------------------------------------------ data health
   orderMatch: { label: "Orders matched to a tracked visitor", what: "How many Online Store orders our tracking can tie to a visit. Higher means better attribution.", how: "Online Store orders in the last 7 days with a tracked visitor ÷ all Online Store orders in the last 7 days. Target above 90%." },
   eventsReceived: { label: "Events received", what: "Everything our tracking received: page views, clicks, cart and checkout steps.", how: "Count of events in the window." },
-  botsRemoved: { label: "Bot and scraper sessions removed", what: "The share of visits left out because they look like bots.", how: "Bot visits ÷ all visits, last 7 days." },
+  botsRemoved: { label: "Bot and scraper sessions removed", what: "The share of visits left out because they look like bots (or are the team's own visits).", how: "Visits with a bot score of 70% or more, plus team visits, ÷ all visits, last 7 days." },
+  botScore: { label: "Bot score", what: "How likely a visit is a bot, from 1% to 99%. Visits at 70% or more are left out of every number and recording; 40-69% are still counted but flagged.", how: "Points for bot-like signs (calls itself a bot or scraping tool, never sent the signals every real browser sends when a page is left, one of many look-alike visitors that did nothing, an out-of-date Chrome, outside the US) and points off for what people do (moving the mouse, clicking, adding to cart, buying, coming from an email or an ad tap in the Facebook app, coming back). Worked out when the visit starts and again once it has ended." },
   lastEvent: { label: "Last event", what: "When our tracking last received anything, so you can tell it's working.", how: "The hour of the newest event (Eastern)." },
 
   // ------------------------------------------------------------ tracking page

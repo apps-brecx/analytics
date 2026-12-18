@@ -2,8 +2,8 @@
 import { Prisma } from "@prisma/client";
 import { STORE_TZ } from "../tz";
 
-/** Real people only: known bots out, plus one-page visits from unrecognised browsers that never interacted (scrapers). */
-export const HUMAN = Prisma.sql`NOT s."isBot" AND NOT (COALESCE(s.browser, 'Other') = 'Other' AND s."engagedMs" = 0 AND s.pageviews <= 1)`;
+/** Real people only: likely bots (bot score 70+, lib/bot-score.ts, which also catches scrapers posing as browsers) and the team's own visits are out. Same rule as every other page. */
+export const HUMAN = Prisma.sql`NOT s."isBot"`;
 
 /** Store-zone day of a UTC timestamp column. */
 export const dayOf = (col: Prisma.Sql) => Prisma.sql`to_char((${col} AT TIME ZONE 'UTC') AT TIME ZONE ${STORE_TZ}, 'YYYY-MM-DD')`;

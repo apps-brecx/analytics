@@ -5,6 +5,7 @@ import type { SessionRow as Row, StripEvent } from "@/lib/site/queries";
 import { flagLine, type SessionMarks } from "@/lib/site/flags";
 import { Chip, DeviceIcon, CountryTag } from "./Bits";
 import { SessionStrip } from "./SessionStrip";
+import { BotBadge } from "./BotBadge";
 import { SelectBox } from "@/components/lists/SelectBox";
 import { searchShort } from "@/lib/site/search-match";
 
@@ -34,6 +35,7 @@ function RowBody({ s, strip, href, showVisitor, marks }: { s: Row; strip: StripE
         <span className="ml-auto flex flex-wrap items-center gap-1.5">
           {marks?.analyzed ? <Chip color="var(--accent)" title="A visit breakdown is ready">Breakdown ready</Chip>
             : marks?.flags.length ? <span className="text-xs font-medium text-[var(--accent)]" title="Worth analyzing">Worth analyzing{flagLine(marks.flags) ? `: ${flagLine(marks.flags).toLowerCase()}` : ""}</span> : null}
+          <BotBadge score={s.botScore} why={s.botWhy} />
           {s.rageClicks > 0 && <Chip color="var(--st-critical)">{s.rageClicks} rage</Chip>}
           {s.deadClicks > 0 && <Chip color="var(--st-warn)">{s.deadClicks} dead</Chip>}
           <Chip color={OUTCOME[out].color}>{OUTCOME[out].label}{out === "purchased" && s.revenue ? ` $${Math.round(s.revenue)}` : ""}</Chip>

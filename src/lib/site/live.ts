@@ -25,6 +25,8 @@ export type LiveVisitor = {
   startedAt: number; lastAt: number; pages: number; engagedMs: number;
   returning: boolean; recorded: boolean; cartValue: number | null; cartItems: number | null;
   orderId: string | null; revenue: number | null; rage: number; errors: number;
+  /** Chance this visit is a bot (lib/bot-score.ts) and why; likely bots never show here. */
+  botScore: number | null; botWhy: string[];
   steps: LiveStep[];
 };
 export type LiveOrder = {
@@ -169,9 +171,9 @@ export async function liveData(channels: string[], now = new Date()): Promise<Li
     revenue: number | null; rageClicks: number; errors: number; exitPath: string | null; firstSeen: Date; customerId: string | null; firstName: string | null;
     lastName: string | null; ordersCount: number | null; recorded: boolean; term: string | null;
     searchTerms: { q: string; clicks: number }[] | null; searchExact: boolean | null; searchKeyword: string | null;
-    campaignKey: string | null; campaignName: string | null;
+    campaignKey: string | null; campaignName: string | null; botScore: number | null; botWhy: string[] | null;
   }[]>`
-    SELECT s.id, s."visitorId", s."startedAt", s."endedAt", s."landingPage", s.channel, s.source, s.campaign, s.device, s.browser, s.country,
+    SELECT s.id, s."visitorId", s."botScore", s."botWhy", s."startedAt", s."endedAt", s."landingPage", s.channel, s.source, s.campaign, s.device, s.browser, s.country,
            s.pageviews, s."engagedMs", s."maxStep", s."orderId", s.revenue::float8 AS revenue, s."rageClicks", s.errors, s."exitPath",
            v."firstSeen", c.id AS "customerId", c."firstName", c."lastName", c."ordersCount",
            EXISTS (SELECT 1 FROM "Replay" r WHERE r."sessionId" = s.id) AS recorded,
@@ -244,6 +246,7 @@ export async function liveData(channels: string[], now = new Date()): Promise<Li
       startedAt: s.startedAt.getTime(), lastAt: s.endedAt.getTime(), pages: s.pageviews, engagedMs: s.engagedMs,
       returning: s.firstSeen.getTime() < s.startedAt.getTime() - 30 * 60_000 || (s.ordersCount ?? 0) > 0, recorded: s.recorded,
       cartValue: cart?.value ?? null, cartItems: cart?.items ?? null, orderId: s.orderId, revenue: s.revenue, rage: s.rageClicks, errors: s.errors,
+      botScore: s.botScore ?? null, botWhy: s.botWhy ?? [],
       steps: stepsOf.get(s.id) ?? [],
     };
   });

@@ -5,6 +5,7 @@ import { ChannelLink } from "@/components/marketing/ChannelLink";
 import { notFound } from "next/navigation";
 import { Shell } from "@/components/Shell";
 import { Chip, DeviceIcon, CountryTag } from "@/components/site/Bits";
+import { BotBadge } from "@/components/site/BotBadge";
 import { ReplayPlayer, type TimelineItem } from "@/components/site/ReplayPlayer";
 import { getFilters, qs } from "@/lib/filters";
 import { OUTCOME, clock, dur, elementLabel, outcomeOf, visitorName } from "@/lib/site/common";
@@ -151,6 +152,9 @@ export default async function SessionPage({ params, searchParams }: { params: { 
           <BreakdownButton ready={initial?.status === "done"} />
         </span>
       </div>
+      {(s as { botScore?: number | null }).botScore != null && (
+        <p className="-mt-1 flex flex-wrap items-center gap-x-3 text-xs"><BotBadge score={(s as { botScore?: number | null }).botScore} why={(s as { botWhy?: string[] }).botWhy} full /></p>
+      )}
       <p className="muted -mt-1 flex flex-wrap items-center gap-x-3 text-xs">
         {d.order || ck || shopifyCustomer ? <>
           <span>Open in Shopify:</span>
