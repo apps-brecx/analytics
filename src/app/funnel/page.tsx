@@ -16,7 +16,6 @@ export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? null;
 const rate = (a: number, b: number) => (b ? a / b : 0);
-const BOTS_ONLY = "On this page only known bots are left out (one-page scraper visits stay in), so it can read a little higher than Home.";
 
 
 export default async function Funnel({ searchParams }: { searchParams: SP }) {
@@ -50,13 +49,13 @@ export default async function Funnel({ searchParams }: { searchParams: SP }) {
       <SiteTabs f={f} active="/funnel" device="all" showDevice={false} />
 
       <section className="kpis grid-cols-2 md:grid-cols-4">
-        <Stat label="Visitors" v={fmt(vb.visitors, "int")} info="visitors" infoExtra={BOTS_ONLY} vs={vs(vb.visitors, pvb?.visitors, "int")} />
-        <Stat label="Buyers" v={fmt(vb.buyers, "int")} info="buyers" infoExtra={BOTS_ONLY} vs={vs(vb.buyers, pvb?.buyers, "int")} />
+        <Stat label="Visitors" v={fmt(vb.visitors, "int")} info="visitors" vs={vs(vb.visitors, pvb?.visitors, "int")} />
+        <Stat label="Buyers" v={fmt(vb.buyers, "int")} info="buyers" vs={vs(vb.buyers, pvb?.buyers, "int")} />
         <Stat label="Visitor → buyer" v={fmt(rate(vb.buyers, vb.visitors), "pct")} info="visitorBuyerRate" vs={pvb ? vs(rate(vb.buyers, vb.visitors), rate(pvb.buyers, pvb.visitors), "pct") : undefined} />
         <Stat label="New visitors who bought" v={fmt(rate(vb.newBuyers, vb.newVisitors), "pct")} hint={`${fmt(vb.newVisitors, "int")} new visitors`} info="newVisitorsBought" vs={pvb ? vs(rate(vb.newBuyers, vb.newVisitors), rate(pvb.newBuyers, pvb.newVisitors), "pct") : undefined} />
-        <Stat label="Sessions" v={fmt(vb.sessions, "int")} info="sessions" infoExtra={BOTS_ONLY} vs={vs(vb.sessions, pvb?.sessions, "int")} />
-        <Stat label="Session conversion" v={fmt(cvr, "pct")} info="sessionCvr" infoExtra={BOTS_ONLY} vs={prev?.steps[0] ? vs(cvr, rate(prev.steps[9], prev.steps[0]), "pct") : undefined} />
-        <Stat label="Bounce rate" v={fmt(rate(vb.bounces, vb.sessions), "pct")} info="bounceRate" infoExtra={BOTS_ONLY} vs={pvb ? vs(rate(vb.bounces, vb.sessions), rate(pvb.bounces, pvb.sessions), "pct", { good: "down" }) : undefined} />
+        <Stat label="Sessions" v={fmt(vb.sessions, "int")} info="sessions" vs={vs(vb.sessions, pvb?.sessions, "int")} />
+        <Stat label="Session conversion" v={fmt(cvr, "pct")} info="sessionCvr" vs={prev?.steps[0] ? vs(cvr, rate(prev.steps[9], prev.steps[0]), "pct") : undefined} />
+        <Stat label="Bounce rate" v={fmt(rate(vb.bounces, vb.sessions), "pct")} info="bounceRate" vs={pvb ? vs(rate(vb.bounces, vb.sessions), rate(pvb.bounces, pvb.sessions), "pct", { good: "down" }) : undefined} />
         <Stat label="Carts that never checked out" v={fmt(rate(vb.carters - vb.checkouters, vb.carters), "pct")} info="cartsAbandoned" vs={pvb ? vs(rate(vb.carters - vb.checkouters, vb.carters), rate(pvb.carters - pvb.checkouters, pvb.carters), "pct", { good: "down" }) : undefined} />
       </section>
 

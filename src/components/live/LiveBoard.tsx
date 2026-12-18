@@ -12,6 +12,8 @@ import type { LiveData, LiveStatus, LiveVisitor, Pace } from "@/lib/site/live";
 import { Select } from "@/components/ui/Select";
 import { InfoTip } from "@/components/ui/InfoTip";
 import type { TermKey } from "@/lib/glossary";
+import { BotBadge } from "@/components/site/BotBadge";
+import { MAYBE_AT } from "@/lib/bot-levels";
 
 const POLL_MS = 10_000;
 type Who = "all" | "new" | "returning" | "customers";
@@ -396,7 +398,7 @@ function PeopleList({ vs, now, onPick, selected }: { vs: LiveVisitor[]; now: num
               <Dot color={idle < 60_000 ? "var(--st-good)" : "var(--border-strong)"} pulse={idle < 20_000} />
               <span className="min-w-0">
                 <span className="block truncate font-medium">{v.name}</span>
-                <span className="muted flex items-center gap-1.5 truncate text-xs"><span title={countryName(v.country)}>{flag(v.country)}</span><Device d={v.device} /><span className="truncate">{v.known ? `Customer · ${v.orders} order${v.orders === 1 ? "" : "s"}` : v.returning ? "Been here before" : "First visit"}</span></span>
+                <span className="muted flex items-center gap-1.5 truncate text-xs"><span title={countryName(v.country)}>{flag(v.country)}</span><Device d={v.device} /><span className="truncate">{v.known ? `Customer · ${v.orders} order${v.orders === 1 ? "" : "s"}` : v.returning ? "Been here before" : "First visit"}</span>{v.botScore != null && <BotPct v={v} />}</span>
               </span>
             </span>
             <span className="min-w-0"><span className="block truncate">{v.pageTitle}</span><span className="muted block truncate text-xs">{idle < 60_000 ? "active now" : `last move ${ago(idle)} ago`} · {v.pages} page{v.pages === 1 ? "" : "s"}</span></span>
@@ -481,6 +483,13 @@ function GeoPanel({ vs, active, onPick, device, onDevice }: { vs: LiveVisitor[];
   );
 }
 
+/** The bot chance in the person's row: muted when low, coloured from "maybe" up. Reasons on hover. */
+function BotPct({ v }: { v: LiveVisitor }) {
+  const s = v.botScore ?? 0;
+  const color = s >= MAYBE_AT ? "var(--st-warn)" : undefined;
+  return <span className="shrink-0 tabular-nums" style={{ color }} title={`${s}% chance this is a bot${v.botWhy.length ? `:\n• ${v.botWhy.join("\n• ")}` : ""}`}>· bot {s}%</span>;
+}
+
 const JOURNEY: [LiveStatus, string][] = [["browsing", "Arrived"], ["product", "Product"], ["cart", "Cart"], ["checkout", "Checkout"], ["bought", "Bought"]];
 
 function Drawer({ v, now, onClose }: { v: LiveVisitor; now: number; onClose: () => void }) {
@@ -495,6 +504,7 @@ function Drawer({ v, now, onClose }: { v: LiveVisitor; now: number; onClose: () 
           <div className="min-w-0">
             <div className="flex items-center gap-2"><Dot color={idle < 60_000 ? "var(--st-good)" : "var(--border-strong)"} pulse={idle < 20_000} /><h2 className="truncate text-base font-semibold">{v.name}</h2></div>
             <div className="muted mt-0.5 text-xs">{v.known ? `Past customer · ${v.orders} order${v.orders === 1 ? "" : "s"}` : v.returning ? "Has visited before" : "First visit"} · {flag(v.country)} {countryName(v.country)} · {deviceName(v.device)}{v.browser ? ` · ${v.browser}` : ""}</div>
+            {v.botScore != null && <div className="mt-1"><BotBadge score={v.botScore} why={v.botWhy} full /></div>}
           </div>
           <button className="lv-x" onClick={onClose} aria-label="Close">×</button>
         </div>

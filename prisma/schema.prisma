@@ -548,6 +548,9 @@ model WebSession {
   marketing    Boolean?  // Shopify's marketing consent for this browser at the time (null = not reported)
   klaviyoAt    DateTime? // when this visit was sent to the shopper's Klaviyo profile
   internal     String?   // the team's own visit and why (ip, browser, team, editor, preview, admin); isBot is set too
+  botScore     Int?      // 1-99 chance this visit is a bot (lib/bot-score.ts); 70+ also sets isBot
+  botWhy       String[]  @default([]) // the reasons, in plain words, most important first
+  botAt        DateTime? // when the score was last worked out
 
   @@index([startedAt])
   @@index([visitorId, startedAt])
