@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ChannelLink } from "@/components/marketing/ChannelLink";
+import { UrlText } from "@/components/url/UrlText";
 import { customerHref, dateShort, orderHref, usd } from "@/lib/search";
 import { OUTCOME, clock, dur, visitorName, type Outcome } from "@/lib/site/common";
 import type { WhoDetail } from "@/lib/site/queries";
@@ -84,11 +85,11 @@ export function VisitDetails({ s, facts, who, order, outcome, visitorHref }: {
           {from.ad && <Row k="Ad">{from.ad.name}{from.ad.campaign && <div className="muted text-xs">Campaign: {from.ad.campaign}</div>}</Row>}
           {from.click && <Row k="Arrived by">{from.click}</Row>}
           <Row k="Referrer">
-            {from.referrerHost ? <a href={from.referrer!} target="_blank" rel="noreferrer noopener" className="underline" title={from.referrer!}>{from.referrerHost}</a>
+            {from.referrerHost ? <UrlText url={from.referrer} full />
               : <span className="muted">None (typed the address, a bookmark, or an app that hides it)</span>}
           </Row>
-          <Row k="First page">{from.landing ?? "/"}</Row>
-          <Row k="Last page">{from.exit ?? from.landing ?? "/"}</Row>
+          <Row k="First page"><UrlText url={from.landing ?? "/"} /></Row>
+          <Row k="Last page"><UrlText url={from.exit ?? from.landing ?? "/"} /></Row>
           {from.utm.length > 0 && <Row k="Link tags">{from.utm.map(([k, v]) => {
             // Google's Shopping links carry ids: say whose they are
             const name = k === "Campaign" && s.campaignName && s.campaignKey?.endsWith(`:${v}`) ? s.campaignName : k === "Content" && s.adGroupName && s.adGroupKey?.endsWith(`:${v}`) ? s.adGroupName : null;

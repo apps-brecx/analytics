@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { UrlText } from "@/components/url/UrlText";
 import { ChannelLink } from "@/components/marketing/ChannelLink";
 import { qs, type Filters } from "@/lib/filters";
 import type { JourneyItem } from "@/lib/records";
@@ -108,7 +109,7 @@ function Body({ i, label, f, multiBrowser }: { i: JourneyItem; label: string; f:
             </span>
           </div>
           <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-[var(--text-secondary)]">
-            <span className="truncate">landed on {v.landingPage ?? "/"}</span>
+            <span className="min-w-0">landed on <UrlText url={v.landingPage ?? "/"} /></span>
             <span>{v.pageviews} page{v.pageviews === 1 ? "" : "s"} · {dur(Math.max(v.engagedMs, 0))} active</span>
             <span className="inline-flex items-center gap-1"><DeviceIcon device={v.device} />{v.browser}{v.os ? ` · ${v.os}` : ""}</span>
             {multiBrowser && <span>{visitorName(v.visitorId)}</span>}
@@ -125,16 +126,12 @@ function Body({ i, label, f, multiBrowser }: { i: JourneyItem; label: string; f:
             <span><ChannelLink channel={i.channel} /></span>
             {i.campaign && <span className="muted">campaign {i.campaign.href ? <Link className="rec-link" href={`${i.campaign.href}${qs(f, {})}`}>{i.campaign.name}</Link> : i.campaign.name}</span>}
           </div>
-          <div className="muted mt-0.5 truncate text-xs">
+          <div className="muted mt-0.5 text-xs">
             Recorded by Shopify as the {i.which} visit before <Link className="rec-link" href={`/orders/${i.orderId}${qs(f, {})}`}>{i.orderName}</Link>
             {i.exact ? "" : " (Shopify kept no time for it)"}
-            {i.landing ? ` · landed on ${shortUrl(i.landing)}` : ""}{i.referrer ? ` · from ${shortUrl(i.referrer)}` : ""}
+            {i.landing ? <> · landed on <UrlText url={i.landing} /></> : ""}{i.referrer ? <> · from <UrlText url={i.referrer} /></> : ""}
           </div>
         </div>
       );
   }
-}
-
-function shortUrl(u: string) {
-  try { const x = new URL(u, "https://syruvia.com"); return (x.hostname.replace(/^www\./, "") === "syruvia.com" ? "" : x.hostname.replace(/^www\./, "")) + x.pathname; } catch { return u.slice(0, 80); }
 }

@@ -4,6 +4,7 @@ import "./globals.css";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { ChatPanel } from "@/components/chat/ChatPanel";
+import { SelectGuard } from "@/components/url/SelectGuard";
 import { currentUser, safeNext, signinRequired } from "@/lib/users";
 
 export const metadata: Metadata = { title: "Syruvia Analytics", robots: { index: false, follow: false } };
@@ -25,6 +26,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body>
         {children}
         <ChatPanel />
+        <SelectGuard />
       </body>
     </html>
   );
