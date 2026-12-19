@@ -41,6 +41,12 @@ describe("bot score", () => {
   it("an ad tap inside the Facebook app counts for a person", () => {
     expect(scoreVisit({ ...base, hidden: false, clickId: true, browser: "Facebook", channel: "meta_paid" }, now).score).toBeLessThan(MAYBE_AT);
   });
+  it("a visit from today's pixel that never moved, touched or typed is a bot once it ends", () => {
+    const s = scoreVisit({ ...base, moved: false, webdriver: false }, now);
+    expect(s.score).toBeGreaterThanOrEqual(BOT_AT);
+    expect(s.why[0]).toMatch(/Never touched/);
+    expect(scoreVisit({ ...base, moved: true, webdriver: false }, now).score).toBeLessThan(MAYBE_AT);
+  });
   it("reasons are plain words, biggest first", () => {
     const s = scoreVisit({ ...base, hidden: false, country: "BR", browser: "Other", os: "Other", ua: "Mozilla/5.0" }, now);
     expect(s.score).toBeGreaterThanOrEqual(BOT_AT);

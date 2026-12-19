@@ -551,6 +551,7 @@ model WebSession {
   botScore     Int?      // 1-99 chance this visit is a bot (lib/bot-score.ts); 70+ also sets isBot
   botWhy       String[]  @default([]) // the reasons, in plain words, most important first
   botAt        DateTime? // when the score was last worked out
+  human        Boolean?  // did something only a person does (moved the mouse, touched, typed, added to cart...). false = not yet: not counted. null = pixel too old to tell
 
   @@index([startedAt])
   @@index([visitorId, startedAt])

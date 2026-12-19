@@ -24,6 +24,13 @@ const CLOSED_MS = 30 * 60_000;
 export const BOT_UA = /(bot\b|bot\/|bot;|crawl|spider|slurp|headless|lighthouse|pingdom|uptime|preview|facebookexternalhit|bingpreview|python|curl|wget|httpclient|phantom|selenium|puppeteer|playwright|lightpanda|googleother|google-inspectiontool|amzn-user|bytespider|gptbot|chatgpt|oai-searchbot|claude-|claudebot|anthropic|perplexity|ccbot|petalbot|semrush|ahrefs|mj12|dataforseo|yandex|baiduspider|sogou|duckassist|go-http-client|okhttp|axios|node-fetch|undici|scrapy|java\/|libwww|httpx|aiohttp|apache-http|postman|insomnia|cypress|zgrab|masscan|nuclei|censys|shodan|screaming frog|sitebulb|sitecheck|monitor|checkly|datadog|newrelic|statuscake|gtmetrix|pagespeed|webpagetest)/i;
 
 const SELLS_TO = new Set(["US", "CA"]);
+
+/**
+ * Proof of a person. A visit from today's pixel is counted only once one of these arrives: "moved" is the
+ * first real mouse move, touch, wheel or key press (only trusted browser input, not a script's), and a
+ * cart, checkout or email can't happen without one. Bots that load pages never send them.
+ */
+export const HUMAN_PROOF = new Set(["moved", "add_to_cart", "checkout_started", "checkout_completed", "identify"]);
 const IN_APP = new Set(["Facebook", "Instagram", "TikTok"]);
 
 /** Desktop Chrome updates itself every 4 weeks; Chrome 131 came out 2024-11-12. */
@@ -96,7 +103,7 @@ export function scoreVisit(s: BotSignals, now = new Date()): BotScore {
     add.push([15, `Chrome ${cv}, months out of date (computers update Chrome by themselves)`]);
   if (s.country && !SELLS_TO.has(s.country)) add.push([10, `From outside the US (${s.country})`]);
   if (s.channel === "direct" && !s.referrer && !s.returning && s.pageviews <= 1) add.push([5, "Typed-in address, first visit, one page"]);
-  if (s.moved === false && s.closed && s.device === "desktop") add.push([10, "Never moved the mouse"]);
+  if (s.moved === false && s.closed) add.push([60, s.device === "desktop" ? "Never moved the mouse, scrolled or typed (not counted)" : "Never touched the screen (not counted)"]);
 
   if (s.maxStep >= 4) sub.push([45, s.maxStep >= 6 ? "Started checkout" : "Added to cart"]);
   if (s.identified) sub.push([40, "Known shopper (gave an email or phone)"]);
@@ -151,7 +158,7 @@ type Row = {
   id: string; visitorId: string; userAgent: string | null; browser: string | null; os: string | null; device: string | null; country: string | null;
   channel: string; referrer: string | null; clickId: string | null; orderId: string | null; maxStep: number; engagedMs: number; pageviews: number;
   endedAt: Date; internal: string | null; botScore: number | null; botWhy: string[] | null; isBot: boolean;
-  hidden: boolean; clicks: number; scrolled: boolean; moved: boolean | null; webdriver: boolean | null; identified: boolean; cameBack: boolean;
+  human: boolean | null; hidden: boolean; clicks: number; scrolled: boolean; moved: boolean | null; webdriver: boolean | null; identified: boolean; cameBack: boolean;
 };
 
 /**
@@ -184,7 +191,7 @@ export async function rescoreVisits(opts: { from?: Date; to?: Date; all?: boolea
          AND e.type IN ('page_hidden', 'web_vitals', 'click', 'scroll', 'moved', 'session_start', 'identify')
        GROUP BY 1)
     SELECT s.id, s."visitorId", s."userAgent", s.browser, s.os, s.device, s.country, s.channel, s.referrer, s."clickId", s."orderId",
-           s."maxStep", s."engagedMs", s.pageviews, s."endedAt", s.internal, s."botScore", s."botWhy", s."isBot",
+           s."maxStep", s."engagedMs", s.pageviews, s."endedAt", s.internal, s."botScore", s."botWhy", s."isBot", s.human,
            COALESCE(e.hidden, false) hidden, COALESCE(e.clicks, 0) clicks, COALESCE(e.scrolled, false) scrolled,
            CASE WHEN e.has_wd THEN COALESCE(e.moved, false) END moved,
            CASE WHEN e.has_wd THEN e.webdriver END webdriver,
@@ -202,11 +209,12 @@ export async function rescoreVisits(opts: { from?: Date; to?: Date; all?: boolea
     const { score, why } = scoreVisit({
       ua: r.userAgent, browser: r.browser, os: r.os, device: r.device, country: r.country, channel: r.channel, referrer: r.referrer,
       clickId: !!r.clickId, bought: !!r.orderId || r.maxStep >= 10, maxStep: r.maxStep, engagedMs: r.engagedMs, pageviews: r.pageviews,
-      hidden: r.hidden, clicks: r.clicks, scrolled: r.scrolled, moved: r.moved, webdriver: r.webdriver, identified: r.identified,
+      hidden: r.hidden, clicks: r.clicks, scrolled: r.scrolled, moved: r.human === true ? true : r.moved, webdriver: r.webdriver, identified: r.identified,
       returning: r.cameBack, cluster: r.userAgent ? clusterOf(r.userAgent, r.country) : null, closed,
       knownBot: r.userAgent === null && r.isBot && (r.botScore == null || r.botWhy?.[0] === KNOWN_BOT),
     }, now);
-    const isBot = score >= BOT_AT;
+    // Today's pixel: no sign of a person = not counted, whatever the score. Older pixel: the score decides.
+    const isBot = r.human === false || score >= BOT_AT;
     if (isBot) bots++;
     if (r.botScore !== score || r.isBot !== isBot) updates.push({ id: r.id, score, why, isBot });
     else if (closed) touched.push(r.id);
@@ -248,9 +256,11 @@ export function rememberBot(sessionId: string, bot: boolean) {
 export async function sessionIsBot(sessionId: string): Promise<boolean> {
   const k = known.get(sessionId);
   if (k !== undefined) return k;
-  const r = await prisma.webSession.findUnique({ where: { id: sessionId }, select: { isBot: true, internal: true } });
+  // Only a clear bot is refused: a new visit is "not counted yet" until its first move, but its recording
+  // must start at once (the first page snapshot), so it is kept and removed later if no person showed up.
+  const r = await prisma.webSession.findUnique({ where: { id: sessionId }, select: { botScore: true, internal: true } });
   if (!r) return false;
-  const bot = r.isBot && !r.internal;
+  const bot = !r.internal && (r.botScore ?? 0) >= BOT_AT;
   rememberBot(sessionId, bot);
   return bot;
 }
