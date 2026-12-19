@@ -137,9 +137,9 @@ export async function markVisitors(ids: string[], why: Reason): Promise<number> 
 export async function unmarkVisitors(ids: string[]): Promise<number> {
   if (!ids.length) return 0;
   await prisma.visitor.updateMany({ where: { id: { in: ids } }, data: { internal: null } });
-  const rows = await prisma.webSession.findMany({ where: { visitorId: { in: ids }, internal: { in: ["team", "browser"] } }, select: { id: true, userAgent: true } });
+  const rows = await prisma.webSession.findMany({ where: { visitorId: { in: ids }, internal: { in: ["team", "browser"] } }, select: { id: true, userAgent: true, human: true } });
   // botAt cleared: the bot-score task scores these visits again on its next run.
-  for (const r of rows) await prisma.webSession.update({ where: { id: r.id }, data: { internal: null, isBot: parseUa(r.userAgent ?? "").isBot, botAt: null } });
+  for (const r of rows) await prisma.webSession.update({ where: { id: r.id }, data: { internal: null, isBot: parseUa(r.userAgent ?? "").isBot || r.human === false, botAt: null } });
   known.clear();
   return rows.length;
 }

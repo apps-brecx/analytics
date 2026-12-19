@@ -6,7 +6,7 @@ import { linkVisitor, sha256, type Key } from "./identity";
 import { trackingConfig } from "./tracking-config";
 import { moneyOrNull } from "./clean";
 import { isInternalIp, isReason, markSession, type Reason } from "./internal-traffic";
-import { BOT_AT, BOT_UA, firstScore, rememberBot } from "./bot-score";
+import { BOT_AT, BOT_UA, firstScore, rememberBot, HUMAN_PROOF } from "./bot-score";
 const ID = /^[A-Za-z0-9_-]{8,64}$/;
 
 export function parseUa(ua = "") {
@@ -85,6 +85,12 @@ export async function ingest(b: IncomingBatch, meta: { ua: string; country?: str
   });
   if (!events.length) return { accepted: 0 };
   const first = events[0];
+  // Counted only with proof of a person: the pixel sends "moved" on the first real mouse move, touch,
+  // wheel or key press (lib/bot-score.ts). Pages that bots load and leave never get it, so they are
+  // never counted, from the first moment, with no clean-up afterwards.
+  const proof = events.some((e) => HUMAN_PROOF.has(e.t));
+  const knowsMoves = events.some((e) => e.t === "session_start" && e.p && "wd" in e.p);
+  const driven = events.some((e) => e.t === "session_start" && e.p && (e.p as Record<string, unknown>).wd === 1);
 
   const visitor = await prisma.visitor.upsert({ where: { id: b.v }, create: { id: b.v, firstSeen: first.ts, lastSeen: now }, update: { lastSeen: now }, select: { internal: true } });
   // The team's own visit (lib/internal-traffic.ts): a team browser, the page said so (theme editor,
@@ -104,13 +110,15 @@ export async function ingest(b: IncomingBatch, meta: { ua: string; country?: str
     const uaText = clip(meta.ua || b.ua, 400);
     const ref0 = clip(first.ref, 500);
     const bot = firstScore({ ua: uaText, browser: ua.browser, os: ua.os, device: ua.device, country: meta.country ?? null, channel: c.channel, referrer: ref0, clickId: !!c.clickId });
-    if (bot.score >= BOT_AT) rememberBot(b.s, true);
+    if (bot.score >= BOT_AT || driven) rememberBot(b.s, true);
+    // null: an older pixel that can't tell (judged by the bot score instead)
+    const human = knowsMoves ? proof && !driven : null;
     const made = await prisma.webSession.create({ data: {
       id: b.s, visitorId: b.v, startedAt: first.ts, endedAt: first.ts, landingPage: pathOf(landing), referrer: clip(first.ref, 500),
       channel: c.channel, source: c.source, medium: c.medium, campaign: clip(c.campaign, 200), content: clip(c.content, 200), term: clip(c.term, 200),
       clickIdType: c.clickIdType, clickId: clip(c.clickId, 300), adId: clip(q.get("ad_id") || (c.channel === "meta_paid" ? q.get("utm_id") : null), 64),
-      device: ua.device, browser: ua.browser, os: ua.os, country: meta.country ?? null, region: meta.region ?? null, isBot: ua.isBot || !!internal || bot.score >= BOT_AT, internal,
-      botScore: bot.score, botWhy: bot.why, botAt: now,
+      device: ua.device, browser: ua.browser, os: ua.os, country: meta.country ?? null, region: meta.region ?? null, isBot: ua.isBot || !!internal || driven || bot.score >= BOT_AT || human === false, internal, human,
+      botScore: driven ? 99 : bot.score, botWhy: driven ? ["The browser was controlled by software (webdriver)"] : bot.why, botAt: now,
       marketing: typeof b.mk === "boolean" ? b.mk : null,
       userAgent: uaText, // Meta's Conversions API needs the browser for a website purchase (lib/adsignals)
     } }).catch((err: { code?: string }) => {
@@ -133,6 +141,13 @@ export async function ingest(b: IncomingBatch, meta: { ua: string; country?: str
   }
 
   if (internal && !session.internal) await markSession(b.s, internal);
+  // The first sign of a person: the visit is counted from now on (unless it is the team's or names itself a bot).
+  if (proof && session.human === false) {
+    await prisma.webSession.updateMany({ where: { id: b.s, human: false }, data: {
+      human: true, isBot: !!session.internal || ua.isBot || (session.botScore ?? 0) >= 95,
+    } });
+    session = { ...session, human: true };
+  }
 
   // A new ad or email click in the middle of a visit keeps the visit going (one recording) but is
   // still a touchpoint of its own, once per click id.
