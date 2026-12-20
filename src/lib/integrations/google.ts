@@ -7,6 +7,7 @@
 import { googleCreds } from "../connect/creds";
 import { prisma } from "../db";
 import { STORE_TZ } from "../tz";
+import { detailRows, splitTotals, adName, adFormat } from "./google-detail";
 import { accountDays, markSync, num, replaceHourly, replaceStats, toStoreHour, upsertEntity, type StatRow } from "./ads-common";
 
 const V = process.env.GOOGLE_ADS_API_VERSION || "v26";
@@ -54,6 +55,7 @@ export async function syncGoogle(from: string, to: string) {
   const token = await googleAccessToken(c);
   let total = 0;
   let purchaseNote: string | undefined;
+  let detailNote: string | undefined;
   // Each account on its own: one the platform refuses must not stop the others from updating.
   const failed: string[] = [];
   try {
@@ -102,7 +104,10 @@ export async function syncGoogle(from: string, to: string) {
         const value = { checkedAt: new Date().toISOString(), account: cid, error: String((e as Error).message ?? e).slice(0, 500) };
         await prisma.setting.upsert({ where: { key: `google_purchase_actions_${cid}` }, create: { key: `google_purchase_actions_${cid}`, value }, update: { value } }).catch(() => undefined);
       });
-      await replaceStats("google", cid, from, to, rows);
+      // Each ad and each Performance Max asset group under those totals (the totals themselves don't change).
+      const detail = await googleDetail(c, cid, token, from, to, !purchaseNote).catch((e) => { detailNote = `ad and asset group detail unavailable: ${(e as Error).message.slice(0, 200)}`; return null; });
+      const final = detail ? splitTotals(rows, detail.rows).rows : rows;
+      await replaceStats("google", cid, from, to, final);
       // Spend by hour for one-day charts. A failure here leaves those charts spreading the day evenly; it must not stop the daily figures.
       await googleHourlyAccount(c, cid, token, from, to).catch((e) => console.error("[google hourly]", (e as Error).message));
       const seen = new Set<string>();
@@ -111,12 +116,58 @@ export async function syncGoogle(from: string, to: string) {
         if (!seen.has(c)) { seen.add(c); await upsertEntity({ platform: "google", level: "campaign", externalId: c, accountId: cid, name: String(r.campaign.name), status: String(r.campaign.status), objective: String(r.campaign.advertisingChannelType) }); }
         if (r.adGroup && !seen.has(`ag${r.adGroup.id}`)) { seen.add(`ag${r.adGroup.id}`); await upsertEntity({ platform: "google", level: "adset", externalId: String(r.adGroup.id), accountId: cid, campaignId: c, name: String(r.adGroup.name), status: r.adGroup.status ? String(r.adGroup.status) : null }); }
       }
-      total += rows.length;
+      if (detail) {
+        for (const e of detail.entities) if (!seen.has(`${e.level}${e.externalId}`)) { seen.add(`${e.level}${e.externalId}`); await upsertEntity(e); }
+      }
+      total += final.length;
     } catch (e) { failed.push(`${cid}: ${(e as Error).message}`); }
     if (failed.length) throw new Error(failed.join("; "));
-    await markSync("google", true, total, purchaseNote);
+    await markSync("google", true, total, [purchaseNote, detailNote].filter(Boolean).join("; ") || undefined);
   } catch (e) { await markSync("google", false, total, String(e)); throw e; }
   return total;
+}
+
+/**
+ * Each ad (every campaign type that has ads: Search, Shopping, Display, Demand Gen...) and each Performance Max asset
+ * group, by day, with purchases by day of purchase when `byPurchaseDay` (as the totals use), plus their names.
+ * Purchases that can't be read at this level fall back to Google's default conversions for the detail rows only.
+ */
+async function googleDetail(c: G, cid: string, token: string, from: string, to: string, byPurchaseDay: boolean) {
+  const m = "metrics.cost_micros, metrics.impressions, metrics.clicks, metrics.conversions, metrics.conversions_value, metrics.view_through_conversions";
+  const pm = "metrics.conversions_by_conversion_date, metrics.conversions_value_by_conversion_date";
+  const range = `segments.date BETWEEN '${from}' AND '${to}'`;
+  const ads = await search(c, cid, token, `SELECT segments.date, campaign.id, ad_group.id, ad_group.name, ad_group_ad.ad.id, ad_group_ad.ad.name, ad_group_ad.ad.type,
+    ad_group_ad.ad.final_urls, ad_group_ad.ad.responsive_search_ad.headlines, ad_group_ad.status, ${m}
+    FROM ad_group_ad WHERE ${range} AND campaign.advertising_channel_type != 'PERFORMANCE_MAX' AND metrics.impressions > 0`);
+  // Asset groups: Google's own Performance Max example reads cost, clicks, impressions and conversions (no view-throughs).
+  const groups = await search(c, cid, token, `SELECT segments.date, campaign.id, asset_group.id, asset_group.name, asset_group.status,
+    metrics.cost_micros, metrics.impressions, metrics.clicks, metrics.conversions, metrics.conversions_value
+    FROM asset_group WHERE ${range} AND campaign.advertising_channel_type = 'PERFORMANCE_MAX' AND metrics.impressions > 0`).catch((e) => { console.error("[google asset groups]", (e as Error).message); return [] as Awaited<ReturnType<typeof search>>; });
+  const purchases = byPurchaseDay ? {
+    ads: await search(c, cid, token, `SELECT segments.date, segments.conversion_action_category, campaign.id, ad_group.id, ad_group_ad.ad.id, ${pm}
+      FROM ad_group_ad WHERE ${range} AND campaign.advertising_channel_type != 'PERFORMANCE_MAX' AND segments.conversion_action_category = 'PURCHASE'`).catch(() => null),
+    groups: await search(c, cid, token, `SELECT segments.date, segments.conversion_action_category, campaign.id, asset_group.id, ${pm}
+      FROM asset_group WHERE ${range} AND campaign.advertising_channel_type = 'PERFORMANCE_MAX' AND segments.conversion_action_category = 'PURCHASE'`).catch(() => null),
+  } : { ads: null, groups: null };
+  const entities: Parameters<typeof upsertEntity>[0][] = [];
+  const seen = new Set<string>();
+  for (const r of ads) {
+    const ad = (r.adGroupAd?.ad ?? {}) as Record<string, unknown>;
+    const id = String(ad.id ?? "");
+    if (!id || seen.has(`ad${id}`)) continue;
+    seen.add(`ad${id}`);
+    const urls = (ad.finalUrls as string[] | undefined) ?? [];
+    entities.push({ platform: "google", level: "ad", externalId: id, accountId: cid, campaignId: String(r.campaign.id), adsetId: String(r.adGroup.id),
+      name: adName(ad, String(r.adGroup.name ?? "")), status: r.adGroupAd?.status ? String(r.adGroupAd.status) : null, landingUrl: urls[0] ?? null, format: adFormat(String(ad.type ?? "")) });
+  }
+  for (const r of groups) {
+    const id = String(r.assetGroup?.id ?? "");
+    if (!id || seen.has(`ag${id}`)) continue;
+    seen.add(`ag${id}`);
+    entities.push({ platform: "google", level: "adset", externalId: id, accountId: cid, campaignId: String(r.campaign.id),
+      name: String(r.assetGroup.name ?? `Asset group ${id}`), status: r.assetGroup.status ? String(r.assetGroup.status) : null, objective: "ASSET_GROUP" });
+  }
+  return { rows: detailRows(cid, ads, groups, purchases), entities };
 }
 
 /**

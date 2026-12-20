@@ -902,3 +902,9 @@ html[data-busy] .app-main { animation: route-dim-in .2s ease-out .1s both, route
   .route-bar[data-on] > span { animation: none; width: 100%; transform: none; opacity: .7; }
   html[data-busy] .app-main { animation: none; opacity: .5; }
 }
+
+/* home ad sections: the "Best 5 by ..." / "Worst 5 by ..." rows that split the table */
+table.data tr.ads-group td { padding-top: 7px; padding-bottom: 5px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; background: var(--surface-2); }
+table.data tr.ads-group:hover td { background: var(--surface-2); }
+/* the totals strip sits edge to edge under the section's title bar */
+.ads-kpis { border: 0; border-radius: 0; border-bottom: 1px solid var(--border); }
