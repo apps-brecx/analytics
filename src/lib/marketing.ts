@@ -202,6 +202,25 @@ async function pixelJourneys(orderIds: string[]) {
   return out;
 }
 
+/** The one ad with this name, narrowed by ad set or campaign when known; null when no single ad fits. */
+function adByName(cands: { externalId: string; adsetId: string | null; campaignId: string | null }[], adsetId: string | null, campaignId: string | null): string | null {
+  const pick = (xs: typeof cands) => (new Set(xs.map((x) => x.externalId)).size === 1 ? xs[0].externalId : null);
+  if (adsetId) { const xs = cands.filter((x) => x.adsetId === adsetId); if (xs.length) return pick(xs); }
+  // A known campaign with no ad of that name: don't borrow one from another campaign.
+  if (campaignId) { const xs = cands.filter((x) => x.campaignId === campaignId); return xs.length ? pick(xs) : null; }
+  return pick(cands);
+}
+
+/** Google's click report for these click ids: the ad group and ad each click came from. */
+async function googleClicks(gclids: string[]) {
+  const out = new Map<string, { adGroupId: string | null; adId: string | null }>();
+  for (const part of chunks([...new Set(gclids)], 1000)) {
+    const rows = await prisma.googleAdClick.findMany({ where: { gclid: { in: part } }, select: { gclid: true, adGroupId: true, adId: true } });
+    for (const r of rows) out.set(r.gclid, { adGroupId: r.adGroupId, adId: r.adId });
+  }
+  return out;
+}
+
 /** Every credit for this channel in the dates, with its order and the visit that explains it. */
 export async function channelCredits(page: ChannelPage, o: Opts) {
   const b = utcBounds(o.range);
@@ -241,6 +260,11 @@ export async function channelCredits(page: ChannelPage, o: Opts) {
   const byExt = new Map(ents.map((e) => [`${e.level}:${e.externalId}`, e]));
   const campByName = new Map<string, (typeof ents)[number]>();
   for (const e of ents) if (e.level === "campaign") { const k = nameKey(e.name); const had = campByName.get(k); if (!had || (ACTIVE.test(e.status ?? "") && !ACTIVE.test(had.status ?? ""))) campByName.set(k, e); }
+  const adsByName = new Map<string, (typeof ents)[number][]>();
+  for (const e of ents) if (e.level === "ad") { const k = nameKey(e.name); adsByName.set(k, [...(adsByName.get(k) ?? []), e]); }
+  // Google: the ad group and ad behind each click id (gclid) our tracking saw, from Google's click report.
+  const gclidOf = (url: string | null | undefined) => { try { return url ? new URL(url).searchParams.get("gclid") : null; } catch { return null; } };
+  const clicks = page.platform === "google" ? await googleClicks([...orders.values()].map((o) => gclidOf(o.visit?.url)).filter((g): g is string => !!g)) : new Map<string, { adGroupId: string | null; adId: string | null }>();
 
   const credits: CreditRow[] = raw.slice(0, ROW_CAP).map((r) => {
     const orderId = String(r.orderId), info = orders.get(orderId);
@@ -254,8 +278,20 @@ export async function channelCredits(page: ChannelPage, o: Opts) {
       const fromUrl = adIdsFromUrl(page.platform, info?.visit?.url ?? null);
       if (!adsetId && fromUrl.adsetId && byExt.has(`adset:${fromUrl.adsetId}`)) adsetId = fromUrl.adsetId;
       if (!adId && fromUrl.adId) adId = fromUrl.adId;
-      const ad = adId ? byExt.get(`ad:${adId}`) : undefined, set = adsetId ? byExt.get(`adset:${adsetId}`) : undefined;
+      // Meta's link names the ad set (utm_term) and the ad (utm_content: its id, or its name in older links).
+      if (page.platform === "meta" && info?.visit) {
+        const term = info.visit.term?.trim(), content = info.visit.content?.trim();
+        if (!adsetId && term && byExt.has(`adset:${term}`)) adsetId = term;
+        if (!adId && content) adId = byExt.has(`ad:${content}`) ? content : adByName(adsByName.get(nameKey(content)) ?? [], adsetId, campaignId);
+      }
+      if (page.platform === "google") {
+        const ck = clicks.get(gclidOf(info?.visit?.url) ?? "");
+        if (ck && !adsetId && ck.adGroupId) adsetId = ck.adGroupId;
+        if (ck && !adId && ck.adId) adId = ck.adId;
+      }
+      const ad = adId ? byExt.get(`ad:${adId}`) : undefined;
       if (!adsetId && ad?.adsetId) adsetId = ad.adsetId;
+      const set = adsetId ? byExt.get(`adset:${adsetId}`) : undefined;
       if (!campaignId && !campaignText) campaignId = ad?.campaignId ?? set?.campaignId ?? null;
     }
     let source = sourceOf(page.channel, info?.visit ?? null, names);

@@ -162,12 +162,14 @@ async function googleSearches() {
   const to = todayKey(), recent = addDayKey(to, -2);
   const row = await prisma.setting.findUnique({ where: { key: "google_searches_backfill" } });
   const done = ((row?.value ?? {}) as Record<string, string>);
-  const range = (k: string) => ({ from: done[k] ? recent : TRACKING_BEGAN, to });
+  // "ads_v2": clicks also keep the ad clicked (Dec 20), so the clicks since Dec 9 are read once more.
+  const mark = { ads: "ads_v2", analytics: "analytics", console: "console" } as const;
+  const range = (k: keyof typeof mark) => ({ from: done[mark[k]] ? recent : TRACKING_BEGAN, to });
   const sync = await syncGoogleSearches({ ads: range("ads"), analytics: range("analytics"), console: range("console") });
-  const firstTime = (["ads", "analytics", "console"] as const).filter((k) => sync[k].ok && !done[k]);
+  const firstTime = (["ads", "analytics", "console"] as const).filter((k) => sync[k].ok && !done[mark[k]]);
   const match = await computeVisitSearches(firstTime.length ? TRACKING_BEGAN : addDayKey(to, -4), to);
   if (firstTime.length) {
-    const value = { ...done, ...Object.fromEntries(firstTime.map((k) => [k, new Date().toISOString()])) };
+    const value = { ...done, ...Object.fromEntries(firstTime.map((k) => [mark[k], new Date().toISOString()])) };
     await prisma.setting.upsert({ where: { key: "google_searches_backfill" }, create: { key: "google_searches_backfill", value }, update: { value } });
   }
   const say = (p: { ok: boolean; rows?: number; note?: string }) => (p.ok ? p.rows : p.note?.slice(0, 100));

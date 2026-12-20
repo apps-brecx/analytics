@@ -98,7 +98,8 @@ export async function AdsPanel({ platform, choice, o }: { platform: AdsPlatform;
             {s.ranked.ranked} {plural.toLowerCase()} ranked{s.ranked.ranked > 2 * PER_SIDE ? `, showing the top and bottom ${PER_SIDE}` : ""}.
             {s.ranked.small > 0 && <> {s.ranked.small} with less than {usd(s.ranked.min)} spend each ({fmt(s.ranked.smallSpend, "money")} together) are left out: too little spend to judge.</>}
             {s.untied >= 1 && <> {fmt(s.untied, "money")} of {name} sales ({fmt(rate(s.untied, t.revenue), "pct")}) can&apos;t be tied to one {single.toLowerCase()} because the ad link didn&apos;t name it; it is in the totals above, not in the rows.</>}
-            {platform === "google" && <> Google reports spend per campaign and ad group, not per ad.</>}
+            {s.spendOutside >= 1 && <> {fmt(s.spendOutside, "money")} of spend ({fmt(rate(s.spendOutside, t.spend), "pct")}) isn&apos;t reported per {single.toLowerCase()}{platform === "google" && level === "ad" ? <>: Performance Max has asset groups, not single ads (see Ad groups)</> : ""}.</>}
+            {platform === "google" && level === "adset" && <> Performance Max asset groups are listed with the ad groups.</>}
             {" "}<Link className="rec-link" href={pageHref}>See all {name} {plural.toLowerCase()}</Link>
           </p>
         </>

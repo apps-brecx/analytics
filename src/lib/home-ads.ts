@@ -14,8 +14,11 @@ export type Rank = (typeof RANKS)[number];
 /** How many rows each of "Best" and "Worst" shows. */
 export const PER_SIDE = 5;
 
-/** The levels each platform can rank: Google reports spend per campaign and ad group only, never per ad. */
-export const LEVELS: Record<AdsPlatform, AdLevel[]> = { meta: ["ad", "adset", "campaign"], google: ["campaign", "adset"] };
+/**
+ * The levels each platform can rank. Google: ads (Search, Shopping...), ad groups (with Performance Max asset groups,
+ * which have no single ads) and campaigns.
+ */
+export const LEVELS: Record<AdsPlatform, AdLevel[]> = { meta: ["ad", "adset", "campaign"], google: ["ad", "adset", "campaign"] };
 export const levelWords = (p: AdsPlatform, l: AdLevel): [plural: string, one: string] =>
   l === "ad" ? ["Ads", "Ad"] : l === "adset" ? (p === "google" ? ["Ad groups", "Ad group"] : ["Ad sets", "Ad set"]) : ["Campaigns", "Campaign"];
 export const PLATFORM_NAME: Record<AdsPlatform, string> = { meta: "Meta", google: "Google" };
@@ -82,7 +85,10 @@ export function rankRows(rows: AdRow[], rank: Rank, totalSpend: number): Ranked 
 export type AdsSection = {
   page: ChannelPage; choice: AdsChoice; totals: Totals; prev: Totals | null; ranked: Ranked;
   /** Credited sales the ad links did not tie to any one row at this level (in the totals, not in the rows). */
-  untied: number; levels: AdLevel[];
+  untied: number;
+  /** Spend the platform doesn't report per row at this level (Google: Performance Max has no single ads). */
+  spendOutside: number;
+  levels: AdLevel[];
 };
 
 export async function adsSection(p: AdsPlatform, choice: AdsChoice, o: { range: Range; compareRange: Range | null; channels: string[]; window: number }): Promise<AdsSection> {
@@ -100,5 +106,6 @@ export async function adsSection(p: AdsPlatform, choice: AdsChoice, o: { range: 
   // A row without an id ("not in the link") or only named in the link can't be ranked: it has no spend of its own.
   const real = rows.filter((r) => r.id);
   const untied = rows.filter((r) => !r.id).reduce((s, r) => s + r.revenue, 0);
-  return { page, choice: { ...choice, level }, totals, prev, ranked: rankRows(real, choice.rank, totals.spend), untied, levels };
+  const spendOutside = Math.max(0, totals.spend - totals.manualSpend - real.reduce((s, r) => s + r.spend, 0));
+  return { page, choice: { ...choice, level }, totals, prev, ranked: rankRows(real, choice.rank, totals.spend), untied, spendOutside, levels };
 }
