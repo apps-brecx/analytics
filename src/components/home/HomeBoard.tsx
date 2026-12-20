@@ -15,6 +15,7 @@ import { resetHomeLayout, saveChartLines, saveHomeLayout } from "@/app/actions/h
 import { ChartLines } from "./ChartLines";
 import { HomeChart, SERIES_COLORS } from "./HomeChart";
 import type { Daily } from "@/lib/home-data";
+import { markNav } from "@/components/shell/RouteBusy";
 
 type Props = {
   layout: Layout;              // with the lines this person ticked on its charts already applied
@@ -146,7 +147,7 @@ export function HomeBoard(p: Props) {
   const openDay = (day: string) => {
     const q = new URLSearchParams(p.keep.replace(/^\?/, ""));
     q.set("range", "custom"); q.set("from", day); q.set("to", day);
-    router.push(`/?${q}`);
+    markNav(); router.push(`/?${q}`);
   };
 
   const selected = pane.kind === "block" ? blocks.find((b) => b.id === pane.id) ?? null : null;

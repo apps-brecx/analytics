@@ -11,20 +11,37 @@ import { MENU_COOKIE, myMenu, parseMenuCookie, visible } from "@/lib/side-menu";
 export function PageLoading() {
   const initial = readSideMenu(cookies().get(SB_COOKIE)?.value);
   const mine = myMenu(NAV_MAIN, NAV_SETUP, parseMenuCookie(cookies().get(MENU_COOKIE)?.value));
-  const box = "rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface-1)] animate-pulse";
+  const panel = "rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface-1)]";
   return (
     <div className="flex min-h-screen">
       <LoadingMenu main={visible(mine.main)} setup={visible(mine.setup)} hrefs={NAV.map(([h]) => h)} initial={initial} />
       <div className="min-w-0 flex-1" aria-busy="true" aria-live="polite">
-        <div className="sticky top-0 z-30 h-[49px] border-b border-[var(--border)] bg-[var(--surface-1)]" />
+        <div className="route-bar" data-on="" aria-hidden><span /></div>
+        {/* The header row: search and filter buttons, as grey shapes. */}
+        <div className="sticky top-0 z-30 flex h-[49px] items-center gap-2 border-b border-[var(--border)] bg-[var(--surface-1)] px-4 sm:px-6">
+          <span className="sk h-[30px] w-44" /><span className="sk h-[30px] w-36" /><span className="sk hidden h-[30px] w-40 sm:block" /><span className="sk hidden h-[30px] w-24 md:block" />
+          <span className="ml-auto flex items-center gap-2 text-xs text-[var(--text-secondary)]"><span className="sk-spin" aria-hidden />Loading…</span>
+        </div>
         <main className="space-y-4 px-4 py-4 sm:px-6">
           <span className="sr-only">Loading</span>
-          <div className="h-7 w-48 rounded bg-[var(--surface-2)] animate-pulse" />
+          <div className="flex items-center gap-3"><span className="sk h-6 w-40" /><span className="sk h-3.5 w-64" /></div>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            {Array.from({ length: 8 }, (_, i) => <div key={i} className={`${box} h-[92px]`} />)}
+            {Array.from({ length: 8 }, (_, i) => (
+              <div key={i} className={`${panel} space-y-3 p-4`}><span className="sk block h-3 w-20" /><span className="sk block h-6 w-28" /><span className="sk block h-3 w-16" /></div>
+            ))}
           </div>
-          <div className={`${box} h-64`} />
-          <div className={`${box} h-48`} />
+          <div className={`${panel} p-4`}>
+            <span className="sk block h-3.5 w-36" />
+            <div className="mt-6 flex h-44 items-end gap-2">
+              {[38, 55, 47, 70, 62, 80, 58, 74, 66, 88, 72, 60, 78, 92, 68, 84].map((h, i) => <span key={i} className="sk flex-1" style={{ height: `${h}%` }} />)}
+            </div>
+          </div>
+          <div className={`${panel} divide-y divide-[var(--border)]`}>
+            <div className="p-4"><span className="sk block h-3.5 w-44" /></div>
+            {Array.from({ length: 5 }, (_, i) => (
+              <div key={i} className="flex items-center gap-6 px-4 py-3"><span className="sk h-3 w-40" /><span className="sk ml-auto h-3 w-16" /><span className="sk h-3 w-16" /><span className="sk hidden h-3 w-16 sm:block" /></div>
+            ))}
+          </div>
         </main>
       </div>
     </div>

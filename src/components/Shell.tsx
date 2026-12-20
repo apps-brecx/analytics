@@ -96,7 +96,7 @@ export async function Shell({ path, sp, children }: { path: string; sp: SP; chil
         <TeamBrowser signedIn={!!me} />
         <BackTrail labels={PAGE_LABELS} />
         {AUTO_REFRESH.has(path) && <AutoRefresh seconds={60} />}
-        <main className="space-y-4 px-4 py-4 sm:px-6"><PhoneSubs main={main} setup={setup} on={on} />{children}</main>
+        <main className="app-main space-y-4 px-4 py-4 sm:px-6"><PhoneSubs main={main} setup={setup} on={on} />{children}</main>
         <PhoneNav main={main} setup={setup} on={on} />
         <SelectionBar />
       </div>

@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { NavIcon } from "@/components/shell/NavIcon";
+import { markNav } from "@/components/shell/RouteBusy";
 
 export const GROUP_MAX = 20; // same as lib/site/group-analysis (kept here so the browser bundle needs no server code)
 
@@ -20,7 +21,7 @@ export function AnalyzeTogether({ ids, listId, onStarted, className = "btn" }: {
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j.id) { setErr(j.message ?? "Something went wrong. Try again."); setBusy(false); return; }
       onStarted?.();
-      router.push(`/site/analyses/${j.id}`);
+      markNav(); router.push(`/site/analyses/${j.id}`);
     } catch { setErr("Could not reach the dashboard. Try again."); setBusy(false); }
   }
   return (

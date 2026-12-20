@@ -881,3 +881,24 @@ html.pn-open .ask-launch { display: none; }
   .rp-time { font-size: 12px; margin-left: 2px; }
   .rp-chip { padding: 0 7px; margin-left: 2px; }
 }
+
+/* loading: RouteBusy (components/shell/RouteBusy.tsx) sets html[data-busy] while a page or filter change loads.
+   A bar moves across the top of the window, and the page's current numbers fade and pulse until the new ones arrive. */
+.route-bar { position: fixed; inset: 0 0 auto 0; height: 3px; z-index: 1000; pointer-events: none; overflow: hidden; opacity: 0; transition: opacity .2s; }
+.route-bar[data-on] { opacity: 1; transition: none; }
+.route-bar > span { position: absolute; top: 0; bottom: 0; left: 0; width: 40%; background: var(--accent); border-radius: 0 2px 2px 0; transform: translateX(-100%); }
+.route-bar[data-on] > span { animation: route-bar 1.1s ease-in-out infinite; }
+@keyframes route-bar { 0% { transform: translateX(-100%); } 100% { transform: translateX(260%); } }
+html[data-busy] { cursor: progress; }
+html[data-busy] .app-main { animation: route-dim-in .2s ease-out .1s both, route-dim 1.4s ease-in-out .3s infinite; }
+@keyframes route-dim-in { from { opacity: 1; } to { opacity: .5; } }
+@keyframes route-dim { 0%, 100% { opacity: .5; } 50% { opacity: .3; } }
+.sk { border-radius: 4px; background: var(--border); animation: sk-pulse 1.4s ease-in-out infinite; }
+@keyframes sk-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
+.sk-spin { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--border); border-top-color: var(--accent); animation: sk-spin .8s linear infinite; }
+@keyframes sk-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .sk { animation: none; }
+  .route-bar[data-on] > span { animation: none; width: 100%; transform: none; opacity: .7; }
+  html[data-busy] .app-main { animation: none; opacity: .5; }
+}

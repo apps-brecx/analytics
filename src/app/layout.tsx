@@ -3,7 +3,9 @@ import "@fontsource-variable/inter";
 import "./globals.css";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { Suspense } from "react";
 import { ChatPanel } from "@/components/chat/ChatPanel";
+import { RouteBusy } from "@/components/shell/RouteBusy";
 import { currentUser, safeNext, signinRequired } from "@/lib/users";
 
 export const metadata: Metadata = { title: "Syruvia Analytics", robots: { index: false, follow: false } };
@@ -23,6 +25,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang="en">
       <body>
+        <Suspense fallback={null}><RouteBusy /></Suspense>
         {children}
         <ChatPanel />
       </body>
