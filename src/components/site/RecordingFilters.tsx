@@ -3,6 +3,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Select, type Option } from "@/components/ui/Select";
 import { RangeFilter, rangeText, type RangeDef } from "./RangeFilter";
+import { useBusy } from "@/components/shell/RouteBusy";
 export type { RangeDef } from "./RangeFilter";
 
 export type FilterDef = { key: string; label: string; options: Option[] };
@@ -15,6 +16,7 @@ export type FilterDef = { key: string; label: string; options: Option[] };
 export function RecordingFilters({ main, more, current, mainRanges = [], moreRanges = [] }: { main: FilterDef[]; more: FilterDef[]; current: Record<string, string | null>; mainRanges?: RangeDef[]; moreRanges?: RangeDef[] }) {
   const router = useRouter();
   const [pending, start] = useTransition();
+  useBusy(pending);
   const isOn = (r: RangeDef) => r.min != null || r.max != null;
   const moreOn = more.filter((d) => current[d.key]).length + moreRanges.filter(isOn).length;
   const [open, setOpen] = useState(moreOn > 0);

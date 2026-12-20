@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from
 import { createPortal } from "react-dom";
 import type { Group, Hit, SearchResult } from "@/lib/search";
 import { KindIcon, Tag } from "./Bits";
+import { useBusy } from "@/components/shell/RouteBusy";
 
 /** Counts stop at 10,000 per group (see COUNT_CAP in lib/search). */
 const many = (n: number) => (n >= 10_000 ? `${n.toLocaleString()}+` : n.toLocaleString());
@@ -36,6 +37,7 @@ export function GlobalSearch({ pages, fetcher = defaultFetch, go, compact = fals
   const [past, setPast] = useState<string[]>([]);
   const [going, setGoing] = useState<string | null>(null); // the page being opened; the panel stays up with a spinner until it has loaded
   const [pending, startNav] = useTransition();
+  useBusy(pending);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);

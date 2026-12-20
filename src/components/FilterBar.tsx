@@ -9,6 +9,7 @@ import { Select } from "./ui/Select";
 import { MODEL_HELP, type Model } from "@/lib/attribution";
 
 import { datesFromAddress, rememberDatesInBrowser } from "@/lib/remembered-dates";
+import { useBusy } from "@/components/shell/RouteBusy";
 
 const DATE_KEYS = ["range", "from", "to", "compare", "cfrom", "cto"];
 
@@ -37,6 +38,7 @@ export function FilterBar(props: { preset: Preset; range: Range; compare: "previ
   const path = usePathname();
   const sp = useSearchParams();
   const [pending, start] = useTransition();
+  useBusy(pending); // the top loading bar and faded page while new dates or filters load
   const [open, setOpen] = useState(false);
   const chBtn = useRef<HTMLButtonElement>(null);
   const bar = useRef<HTMLDivElement>(null);

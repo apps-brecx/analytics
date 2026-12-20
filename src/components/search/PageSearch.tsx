@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Hit, Kind, SearchResult } from "@/lib/search";
 import { Popover } from "@/components/ui/Popover";
 import { Tag } from "./Bits";
+import { markNav } from "@/components/shell/RouteBusy";
 
 const many = (n: number) => (n >= 10_000 ? `${n.toLocaleString()}+` : n.toLocaleString());
 
@@ -45,7 +46,7 @@ export function PageSearch({ kind, placeholder, label, value, onChange, classNam
   const all = kind ? `/search?q=${encodeURIComponent(term)}&in=${kind}` : "";
   const rows = hits.length + (hits.length ? 1 : 0); // matches, then "see all"
   const set = (v: string) => { if (value === undefined) setOwn(v); onChange?.(v); if (kind) setOpen(true); };
-  const go = (i: number) => { const h = hits[i]; router.push(h ? h.href : all); setOpen(false); };
+  const go = (i: number) => { const h = hits[i]; markNav(); router.push(h ? h.href : all); setOpen(false); };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Escape") { if (open) { e.preventDefault(); setOpen(false); } else if (q) { e.preventDefault(); set(""); } }
