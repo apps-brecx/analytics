@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db";
-import { getFilters } from "@/lib/filters";
+import { getFilters, qs } from "@/lib/filters";
 import { FilterBar } from "./FilterBar";
 import { AutoRefresh } from "./AutoRefresh";
 import { cookies } from "next/headers";
@@ -40,6 +40,10 @@ export const NAV_SETUP: NavSection[] = [
   { href: "/settings", label: "Settings", icon: "settings" },
 ];
 const ALL_SECTIONS = [...NAV_MAIN, ...NAV_SETUP];
+/** Pages in the menu whose own filters are remembered for the next visit from the menu. */
+const MENU_PAGES = ALL_SECTIONS.flatMap((s) => [s.href, ...(s.subs ?? []).map(([h]) => h)]).filter((h, i, a) => a.indexOf(h) === i);
+/** The header filters every menu link carries: dates and comparison always, model and lookback as picked. */
+const headerQs = (f: Awaited<ReturnType<typeof getFilters>>) => qs(f, { model: f.model, window: String(f.window) });
 /** Every page in the menu, flat, for the search box: "Marketing: Ads" and so on. */
 export const NAV: [string, string][] = ALL_SECTIONS.flatMap((s) => s.subs ? s.subs.map(([h, l]) => [h, l === "Overview" || l === "Checks" ? s.label : `${s.label}: ${l}`] as [string, string]) : [[s.href, s.label] as [string, string]]);
 /** What a back button calls each menu page: "Live now", "Recordings", and the section's name for its first page ("Marketing"). */
@@ -92,7 +96,7 @@ export async function Shell({ path, sp, children }: { path: string; sp: SP; chil
             channels={f.allChannels} sets={sets} showAttribution={ATTR_PAGES.has(path)}
             lead={<div className="hdr-search"><GlobalSearch pages={NAV} compact /></div>} trail={<><span className="hidden sm:inline-flex">{synced}</span><UserMenu me={me} /></>} userId={me?.id ?? null} />
         </div>
-        <RememberDates userId={me?.id ?? null} />
+        <RememberDates userId={me?.id ?? null} headerQs={headerQs(f)} menuPages={MENU_PAGES} />
         <TeamBrowser signedIn={!!me} />
         <BackTrail labels={PAGE_LABELS} />
         {AUTO_REFRESH.has(path) && <AutoRefresh seconds={60} />}

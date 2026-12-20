@@ -57,10 +57,11 @@ export function FilterBar(props: { preset: Preset; range: Range; compare: "previ
   const go = (over: Record<string, string | null>) => {
     const p = new URLSearchParams(sp.toString());
     for (const [k, v] of Object.entries(over)) { if (v == null || v === "") p.delete(k); else p.set(k, v); }
-    if (DATE_KEYS.some((k) => k in over)) {
+    if (DATE_KEYS.some((k) => k in over) || "model" in over || "window" in over) {
       // Spell out both the range and the comparison so the remembered dates never mix with the address.
       if (!p.has("range")) { p.set("range", props.preset); if (props.preset === "custom") { p.set("from", props.range.from); p.set("to", props.range.to); } }
       if (!p.has("compare")) p.set("compare", "previous_period");
+      // Model and lookback are spelled out too (even the defaults), so a remembered one never overrides a fresh pick.
       // Kept for this person on this browser before the page changes (RememberDates in the Shell also catches every other way dates change).
       rememberDatesInBrowser(props.userId ?? null, datesFromAddress(p));
     }
@@ -145,8 +146,8 @@ export function FilterBar(props: { preset: Preset; range: Range; compare: "previ
 
       {props.showAttribution && (
         <>
-          <Select ariaLabel="Attribution model" prefix="Model" options={MODELS} value={props.model} onChange={(v) => go({ model: v === "house" ? null : v })} />
-          <Select ariaLabel="Lookback" prefix="Lookback" options={WINDOWS} value={String(props.window)} onChange={(v) => go({ window: v === "30" ? null : v })} />
+          <Select ariaLabel="Attribution model" prefix="Model" options={MODELS} value={props.model} onChange={(v) => go({ model: v })} />
+          <Select ariaLabel="Lookback" prefix="Lookback" options={WINDOWS} value={String(props.window)} onChange={(v) => go({ window: v })} />
         </>
       )}
       </div>

@@ -1,6 +1,7 @@
 "use client";
 import { useEffect } from "react";
-import { useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
+import { notePage } from "@/lib/nav-memory";
 import { datesFromAddress, rememberDatesInBrowser, setTabDates, tabDates } from "@/lib/remembered-dates";
 
 /**
@@ -13,8 +14,13 @@ import { datesFromAddress, rememberDatesInBrowser, setTabDates, tabDates } from 
  * being looked at. Otherwise an older tab left open on "Today" put Today back over dates just picked in
  * another tab each time it refreshed.
  */
-export function RememberDates({ userId }: { userId: string | null }) {
+export function RememberDates({ userId, headerQs, menuPages }: { userId: string | null; /** The header filters this page shows, for the menu links. */ headerQs: string; menuPages: string[] }) {
   const sp = useSearchParams();
+  const path = usePathname() ?? "/";
+  // Menu links carry this page's header filters and remember this page's own filters (lib/nav-memory.ts).
+  useEffect(() => {
+    notePage({ userId, headerQs, path, sp: new URLSearchParams(sp.toString()), menuPages });
+  }, [sp, path, userId, headerQs, menuPages]);
   useEffect(() => {
     const dates = datesFromAddress(new URLSearchParams(sp.toString()));
     if (!dates) { setTabDates(""); return; } // a page with no dates in its address: the back button to dated one counts as a change
