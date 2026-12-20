@@ -8,7 +8,7 @@ import { Select } from "@/components/ui/Select";
 import { fmt } from "@/lib/format";
 import type { CardDef } from "@/lib/metrics";
 import {
-  BLOCK_NAMES, CHART_HEIGHT, COLS, DAY_ONLY, MAX_LINES, MIN_W, WIDTHS, isDaily, metricHref, metricPageName, newId,
+  BLOCK_NAMES, CHART_HEIGHT, COLS, DAY_ONLY, MAX_LINES, MIN_W, NEW_BLOCKS, WIDTHS, isDaily, metricHref, metricPageName, newId,
   type Block, type BlockType, type Layout,
 } from "@/lib/home-layout";
 import { resetHomeLayout, saveChartLines, saveHomeLayout } from "@/app/actions/home";
@@ -30,10 +30,11 @@ type Props = {
   daily: Daily;                // by day, or by hour when the dates are a single day
   targets: Record<string, number>;
   keep: string;                // "?range=..." so links keep the dates
-  fixed: Record<"platforms" | "attribution" | "worth", React.ReactNode>;
+  fixed: Record<FixedType, React.ReactNode>;
   head: React.ReactNode;       // the page title and date line
 };
 
+type FixedType = "platforms" | "attribution" | "worth" | "metaAds" | "googleAds";
 type Pane = { kind: "add" } | { kind: "block"; id: string };
 
 const spanM = (w: number) => (w <= 2 ? 4 : w <= 6 ? 6 : 12);
@@ -88,7 +89,7 @@ export function HomeBoard(p: Props) {
   async function save(scope: "me" | "everyone" = "me") {
     setBusy(true); setMsg(null);
     try {
-      const r = scope === "me" && same(blocks, p.standard.blocks) ? await resetHomeLayout() : await saveHomeLayout({ v: 1, blocks }, scope);
+      const r = scope === "me" && same(blocks, p.standard.blocks) ? await resetHomeLayout() : await saveHomeLayout({ v: 1, blocks, added: [...NEW_BLOCKS] }, scope);
       if (!r.ok) { setMsg(r.error); return; }
       setBase(blocks); setEditing(false); setDrawer(false); setPane({ kind: "add" });
       router.refresh();
@@ -336,11 +337,13 @@ type NoId<T> = T extends unknown ? Omit<T, "id"> : never;
 type Cand = { block: NoId<Block>; label: string; open?: boolean };
 type Peek = Cand & { top: number };
 
-const FIXED_TEXT: Record<"platforms" | "attribution" | "worth" | "heading", string> = {
+const FIXED_TEXT: Record<FixedType | "heading", string> = {
   platforms: "Spend, revenue, ROAS, CPM, CTR and CPC for Meta, Google Ads and TikTok, by our model and as each platform reports it. Each platform name opens its channel page.",
   attribution: "Revenue the selected attribution model credits to each marketing channel, with spend, ROAS and how much each platform over-reports. Each channel name opens its page.",
   worth: "Up to five things to look at first: days a number moved far from normal (last 14 days) and the biggest website leaks of the last 7 days. Each one links to where to dig in.",
   heading: "A title that splits the page into sections, like Sales or Ads.",
+  metaAds: "Meta's spend, sales, ROAS (pick the model) and what Meta reports, then its best and worst ads, ad sets or campaigns for the dates. Each name opens that ad.",
+  googleAds: "Google Ads' spend, sales, ROAS (pick the model) and what Google reports, then its best and worst campaigns or ad groups for the dates. Each name opens it.",
 };
 
 /** One or two lines on what a block shows, for the preview beside the "Add blocks" list. */
@@ -413,7 +416,7 @@ function AddPanel({ p, blocks, byKey, add, restore }: { p: Props; blocks: Block[
               item(s, { label: `${p.sectionTitles[s] ?? s} table`, block: { type: "table", w: 4, title: p.sectionTitles[s] ?? s, metrics: p.cards.filter((c) => c.section === s).map((c) => c.key) } })
             ))}
             {item("own-table", { label: "Build your own table", open: true, block: { type: "table", w: 4, title: "My metrics", metrics: ["netSales"] } })}
-            {(["worth", "platforms", "attribution"] as const).map((t) => (
+            {(["worth", "platforms", "metaAds", "googleAds", "attribution"] as const).map((t) => (
               item(t, { label: BLOCK_NAMES[t], block: { type: t, w: t === "worth" ? 4 : 12 } }, has(t) ? <span className="muted text-xs">On the page</span> : undefined, has(t))
             ))}
             {item("heading", { label: "Section title", open: true, block: { type: "heading", w: 12, title: "New section" } })}
@@ -448,7 +451,7 @@ function AddPanel({ p, blocks, byKey, add, restore }: { p: Props; blocks: Block[
   );
 }
 
-const PEEK_W: Record<BlockType, number> = { metric: 280, chart: 560, table: 440, platforms: 640, attribution: 640, worth: 360, heading: 320 };
+const PEEK_W: Record<BlockType, number> = { metric: 280, chart: 560, table: 440, platforms: 640, attribution: 640, worth: 360, heading: 320, metaAds: 640, googleAds: 640 };
 
 /** What a block will look like with the current numbers, shown before it is added. */
 function PeekCard({ c, p, byKey, inline = false, onAdd, onClose }: { c: Peek; p: Props; byKey: Map<string, CardDef>; inline?: boolean; onAdd?: () => void; onClose?: () => void }) {
