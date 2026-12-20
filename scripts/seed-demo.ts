@@ -130,12 +130,44 @@ async function main() {
       // pixel events, so product, search and friction reports have something to show
       const evs: { ts: Date; visitorId: string; sessionId: string; type: string; path: string; url?: string; props?: object }[] = [];
       const at = (k: number) => new Date(ts.getTime() + k * 30_000);
-      evs.push({ ts: at(0), visitorId, sessionId: sid, type: "page_view", path: new URL(url).pathname, url });
-      if (step >= 3) {
-        const pi = Math.floor(rnd() * PRODUCTS.length), sticky = pi === 8 ? 0.35 : 1; // the gift set converts badly
-        evs.push({ ts: at(1), visitorId, sessionId: sid, type: "product_viewed", path: `/products/${PRODUCTS[pi][0].toLowerCase()}`, props: { productId: `p${pi}` } });
-        if (step >= 4 && rnd() < sticky) evs.push({ ts: at(2), visitorId, sessionId: sid, type: "add_to_cart", path: `/products/${PRODUCTS[pi][0].toLowerCase()}`, props: { productId: `p${pi}` } });
-      }
+      // The pages of the visit in order, each with time on it, how far down it was scrolled and a few clicks (Website > Pages).
+      const landing = new URL(url).pathname;
+      const pi = Math.floor(rnd() * PRODUCTS.length), sticky = pi === 8 ? 0.35 : 1; // the gift set converts badly
+      const prodPath = `/products/${PRODUCTS[pi][0].toLowerCase()}`;
+      const trail: string[] = [landing];
+      const browse = ["/collections/all", "/collections/sugar-free", "/", "/search", "/pages/build-your-bundle", "/blogs/recipes/iced-caramel-latte"];
+      while (trail.length < Math.min(pv, 3) - (step >= 3 ? 1 : 0)) trail.push(pick(browse, [5, 4, 2, 1, 2, 1]));
+      if (step >= 3 && !trail.includes(prodPath)) trail.push(prodPath);
+      if (step >= 3 && rnd() < 0.3) trail.push(`/products/${PRODUCTS[(pi + 1) % PRODUCTS.length][0].toLowerCase()}`);
+      if (step >= 5) trail.push("/cart");
+      if (step >= 6) trail.push(`/checkouts/cn/${sid}/en-us`);
+      if (step >= 10) trail.push(`/checkouts/cn/${sid}/en-us/thank-you`);
+      const CLICKS: Record<string, [string, string][]> = {
+        product: [["button.add-to-cart", "Add to cart"], ["button.qty-plus", "+"], ["img.product-media", ""], ["a.review-link", "Reviews"], ["button.variant", "Sugar free"]],
+        collection: [["a.card", "Salted Caramel Syrup"], ["button.quick-add", "+ Add"], ["button.filter", "Filter"], ["a.card", "Vanilla Syrup"]],
+        home: [["a.hero-cta", "Shop now"], ["a.nav", "Sugar free"], ["button.menu", ""]],
+        other: [["a.nav", "Shop"], ["button.menu", ""]],
+      };
+      let k = 0;
+      trail.forEach((path, i) => {
+        const ck = path.startsWith("/checkouts/");
+        const t0 = at(k);
+        evs.push(ck ? { ts: t0, visitorId, sessionId: sid, type: "ck_page", path } : { ts: t0, visitorId, sessionId: sid, type: "page_view", path, url: i === 0 ? url : `https://syruvia.com${path}` });
+        if (ck) { k += 2; return; }
+        const kind = path.startsWith("/products/") ? "product" : path.startsWith("/collections") ? "collection" : path === "/" ? "home" : "other";
+        const engaged = Math.round((kind === "product" ? 32_000 : kind === "collection" ? 41_000 : 15_000) * (0.15 + rnd() * rnd() * 4));
+        const scroll = Math.min(100, Math.round((kind === "collection" ? 60 : 30) * (0.3 + rnd() * 1.6)));
+        for (let c = 0, nc = Math.floor(rnd() * 3); c < nc; c++) { const [el, text] = pick(CLICKS[kind]); evs.push({ ts: new Date(t0.getTime() + 2000 + c * 1500), visitorId, sessionId: sid, type: "click", path, props: { el, text } }); }
+        if (path === prodPath) {
+          evs.push({ ts: new Date(t0.getTime() + 500), visitorId, sessionId: sid, type: "product_viewed", path, props: { productId: `p${pi}` } });
+          if (step >= 4 && rnd() < sticky) evs.push({ ts: new Date(t0.getTime() + 9000), visitorId, sessionId: sid, type: "add_to_cart", path, props: { productId: `p${pi}` } });
+        }
+        if (kind === "collection" && step >= 4 && rnd() < 0.15) evs.push({ ts: new Date(t0.getTime() + 7000), visitorId, sessionId: sid, type: "add_to_cart", path, props: { via: "fetch" } });
+        for (const m of [25, 50, 75, 100]) if (scroll >= m) evs.push({ ts: new Date(t0.getTime() + 3000), visitorId, sessionId: sid, type: "scroll", path, props: { depth: m } });
+        evs.push({ ts: new Date(t0.getTime() + engaged + 500), visitorId, sessionId: sid, type: "page_hidden", path, props: { engagedMs: engaged, scroll } });
+        if (rnd() < 0.5) evs.push({ ts: new Date(t0.getTime() + 300), visitorId, sessionId: sid, type: "web_vitals", path, props: { lcp: Math.round((device === "desktop" ? 1100 : 1700) * (0.6 + rnd())), inp: Math.round(120 + rnd() * 250) } });
+        k += Math.max(1, Math.ceil(engaged / 30_000));
+      });
       if (rnd() < 0.08) evs.push({ ts: at(1), visitorId, sessionId: sid, type: "search_submitted", path: "/search", props: { q: pick(["sugar free", "vanilla", "pump", "caramel", "keto", "gift card", "hazelnut"]), results: pick([0, 3, 8, 12], [2, 3, 3, 2]) } });
       if (step === 7 && device === "mobile" && rnd() < 0.3) evs.push({ ts: at(3), visitorId, sessionId: sid, type: "rage_click", path: "/checkouts/cn", props: { el: "button#continue_button", text: "Continue to shipping" } });
       if (rnd() < 0.04) evs.push({ ts: at(1), visitorId, sessionId: sid, type: "dead_click", path: "/pages/custom-pack", props: { el: "img.bundle-hero" } });

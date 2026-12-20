@@ -10,6 +10,7 @@ import { StripLegend } from "@/components/site/SessionStrip";
 import { getFilters, qs } from "@/lib/filters";
 import { deviceOf, elementLabel } from "@/lib/site/common";
 import { FIXED, FUNNEL_STAGES, RANGES, VALUED, recFilterOptions, recFilters, recParams, sessionList, type FixedKey, type RangeKey, type ValuedKey } from "@/lib/site/queries";
+import { seenPageLabel } from "@/lib/site/pages";
 import { RecordingFilters, type FilterDef, type RangeDef } from "@/components/site/RecordingFilters";
 import { channelLabel } from "@/lib/channels";
 
@@ -33,14 +34,14 @@ const SORT: [string | null, string][] = [[null, "Newest"], ["frustrated", "Most 
 export default async function Sessions({ searchParams }: { searchParams: SP }) {
   const f = await getFilters(searchParams);
   const device = deviceOf(one(searchParams.dev));
-  const show = one(searchParams.show), sort = one(searchParams.sort), page = one(searchParams.page), type = one(searchParams.type), el = one(searchParams.el), text = one(searchParams.text), msg = one(searchParams.msg), exit = one(searchParams.exit);
+  const show = one(searchParams.show), sort = one(searchParams.sort), page = one(searchParams.page), type = one(searchParams.type), el = one(searchParams.el), text = one(searchParams.text), msg = one(searchParams.msg), exit = one(searchParams.exit), seen = one(searchParams.seen);
   const stage = one(searchParams.stage) != null && /^\d$/.test(one(searchParams.stage)!) ? Number(one(searchParams.stage)) : null;
   const p = Math.max(0, (Number(one(searchParams.p)) || 1) - 1);
   const rf = recFilters((k) => one(searchParams[k]));
   const rp = recParams(rf);
-  const keep = { dev: device === "all" ? null : device, show, sort, page, type, el, text, msg, exit, stage: stage == null ? null : String(stage), ...rp };
+  const keep = { dev: device === "all" ? null : device, show, sort, page, type, el, text, msg, exit, seen, stage: stage == null ? null : String(stage), ...rp };
   const [{ sessions, strips, marks, total, recorded }, opts] = await Promise.all([
-    sessionList({ range: f.range, device, show: show ?? undefined, sort, page, type, el, text, msg, exit, stage, limit: PER, offset: p * PER, ...rf }),
+    sessionList({ range: f.range, device, show: show ?? undefined, sort, page, type, el, text, msg, exit, seen, stage, limit: PER, offset: p * PER, ...rf }),
     recFilterOptions(f.range, device, rf),
   ]);
   const def = (k: FixedKey | ValuedKey): FilterDef => k in FIXED
@@ -59,6 +60,7 @@ export default async function Sessions({ searchParams }: { searchParams: SP }) {
   if (stage != null && stage < FUNNEL_STAGES.length - 1) narrowed.push(`stopped after “${FUNNEL_STAGES[stage]}”`);
   if (stage === FUNNEL_STAGES.length - 1) narrowed.push("purchased");
   if (exit) narrowed.push(`last seen on ${exit}`);
+  if (seen) narrowed.push(`opened ${seenPageLabel(seen)}`);
 
   return (
     <Shell path="/site/sessions" sp={searchParams}>
