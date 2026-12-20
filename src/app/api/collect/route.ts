@@ -42,6 +42,9 @@ export async function POST(req: Request) {
       ip: clientIp(req.headers),
     });
     const res = NextResponse.json(r, { headers });
+    // Sent straight here from a page on the store's own site: the cookie is renewed only by the
+    // send that goes through the store's route (Safari would cap one set from here at 7 days).
+    if (body.nc === 1) return res;
     // Server-set first-party cookie, renewed on every visit (browsers cap any cookie at 400 days).
     // Served from t.syruvia.com, Safari caps it at 7 days between visits (different network than
     // the store). Served through syruvia.com/sv/ (our Cloudflare worker) it is the store's own
