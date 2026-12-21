@@ -6,6 +6,7 @@ import { prisma } from "./db";
 import { applyCosts } from "./costs";
 import { shopifyGql, syncOrderById } from "./integrations/shopify";
 import { syncMeta } from "./integrations/meta";
+import { syncGoogle } from "./integrations/google";
 import { attributeOrders } from "./jobs/attribution";
 import { costBook, finishOrder, removeOrder } from "./live/order";
 import { STORE_TZ } from "./tz";
@@ -73,6 +74,11 @@ export async function creditMissingOrders(days = 8): Promise<number> {
 /** Ad figures that differ from Meta: pull those days from Meta again. */
 export async function rePullMeta(from: string, to: string) {
   return syncMeta(from, to);
+}
+
+/** Google keeps restating a few impressions or clicks on older days; pull those days from Google again. */
+export async function rePullGoogle(from: string, to: string) {
+  return syncGoogle(from, to);
 }
 
 /** Order costs that differ from Inventory Hub: work the costs out again from the hub's current costs. */

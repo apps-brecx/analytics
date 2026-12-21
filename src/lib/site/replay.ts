@@ -207,10 +207,34 @@ export async function pruneReplays() {
   return { removed, ...(await replayStorage()) };
 }
 
+/**
+ * Tracking events of visits marked as bots, once they are 3 days old (their recordings go after 2 days, see above).
+ * Bots sent 80% of all events in Dec 2026 (~200k a day, ~200 MB), and the database disk is fixed at 15 GB, so
+ * keeping them would fill it within weeks and stop the whole dashboard and its tracking. The visit row itself
+ * stays (bot counts by day keep working); a visit that placed an order, or a team member's visit, keeps everything.
+ * Goes through time in 6-hour steps from where it stopped last time, so each run only reads new rows.
+ */
+export async function pruneBotEvents(budgetMs = 60_000) {
+  const KEY_AT = "bot_events_pruned_to", started = Date.now();
+  const cut = new Date(Date.now() - 3 * 86_400_000);
+  const saved = (await prisma.setting.findUnique({ where: { key: KEY_AT } }))?.value as string | undefined;
+  let from = saved ? new Date(saved) : (await prisma.event.findFirst({ orderBy: { ts: "asc" }, select: { ts: true } }))?.ts;
+  let removed = 0;
+  while (from && from < cut && Date.now() - started < budgetMs) {
+    const to = new Date(Math.min(from.getTime() + 6 * 3_600_000, cut.getTime()));
+    removed += await prisma.$executeRaw`DELETE FROM "Event" e USING "WebSession" s
+      WHERE e."sessionId" = s.id AND e.ts >= ${from} AND e.ts < ${to}
+        AND s."isBot" AND s.internal IS NULL AND s."orderId" IS NULL`;
+    from = to;
+    await prisma.setting.upsert({ where: { key: KEY_AT }, create: { key: KEY_AT, value: from.toISOString() }, update: { value: from.toISOString() } });
+  }
+  return { removed, upTo: from?.toISOString() ?? null };
+}
+
 let lastPrune = 0;
 /** Called from the ingest path: prunes at most once an hour per server process, in the background. */
 export function pruneSometimes() {
   if (Date.now() - lastPrune < 3_600_000) return;
   lastPrune = Date.now();
-  pruneReplays().catch((e) => console.error("replay prune", e));
+  pruneReplays().then(() => pruneBotEvents()).catch((e) => console.error("replay prune", e));
 }

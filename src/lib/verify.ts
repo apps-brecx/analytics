@@ -34,7 +34,7 @@ import { ltvCustomers } from "./ltv";
 import { trackingDropped, trackingVolume, type SiteTagCheck } from "./site-tag";
 import { HUMAN } from "./site/common";
 import { MARKETPLACES } from "./product-insights";
-import { creditMissingOrders, fixOrderPositions, ordersDifferingFromShopify, reCostOrders, reReadOrders, rePullMeta } from "./repair";
+import { creditMissingOrders, fixOrderPositions, ordersDifferingFromShopify, reCostOrders, reReadOrders, rePullGoogle, rePullMeta } from "./repair";
 import { addDayKey, STORE_TZ, todayKey } from "./tz";
 
 /** unit "pct": a share in percent checked against a limit (theirs = the limit; ok says which side it must be on). */
@@ -644,14 +644,17 @@ export async function checkTracking(): Promise<{ checks: Check[]; note: string }
     out.push({ area, label: `Recorded pages with their video complete (${pg.whole} of ${pg.pages}); must be at least 97%`, period: "last 3 hours", unit: "pct", ours: pg.whole / pg.pages, theirs: 0.97, ok: pg.whole / pg.pages >= 0.97 });
   }
 
-  // Yesterday: our visits against Shopify's sessions, and website orders matched to a visit.
+  // Yesterday: visits that bought against Shopify's sessions that completed checkout. (Our visit count is
+  // not compared with Shopify's sessions any more: Shopify counts the bot waves as sessions, e.g. 14,691 on
+  // 12-20 with a 0.34% conversion rate, against ~2,400 a day before them, so that check failed every day
+  // while our count was right.) A drop in our tracking shows up here and in the hourly volume check above.
   const y = addDayKey(todayKey(), -1);
   const [ours] = await prisma.$queryRaw<{ n: number }[]>`SELECT COUNT(*)::int n FROM "WebSession" s
-    WHERE ((s."startedAt" AT TIME ZONE 'UTC') AT TIME ZONE ${STORE_TZ})::date = ${y}::date AND ${HUMAN}`;
-  const theirs = Number((await shopifyql(`FROM sessions SHOW sessions SINCE ${y} UNTIL ${y}`))[0]?.sessions ?? 0);
-  if (theirs > 0) {
+    WHERE ((s."startedAt" AT TIME ZONE 'UTC') AT TIME ZONE ${STORE_TZ})::date = ${y}::date AND s."orderId" IS NOT NULL AND s.id NOT LIKE 'ck%' AND ${HUMAN}`;
+  const theirs = Number((await shopifyql(`FROM sessions SHOW sessions_that_completed_checkout SINCE ${y} UNTIL ${y}`))[0]?.sessions_that_completed_checkout ?? 0);
+  if (theirs >= 20) {
     const r = (ours?.n ?? 0) / theirs;
-    out.push({ area, label: `Our visits vs Shopify's sessions (${ours?.n ?? 0} vs ${theirs}); must be within 70% to 130%`, period: y, unit: "pct", ours: r, theirs: 1, ok: r >= 0.7 && r <= 1.3 });
+    out.push({ area, label: `Our visits that bought vs Shopify's sessions that completed checkout (${ours?.n ?? 0} vs ${theirs}); must be within 80% to 120%`, period: y, unit: "pct", ours: r, theirs: 1, ok: r >= 0.8 && r <= 1.2 });
   }
   const [m] = await prisma.$queryRaw<{ total: number; matched: number }[]>`SELECT COUNT(*)::int total, COUNT(*) FILTER (WHERE "visitorId" IS NOT NULL)::int matched FROM "Order"
     WHERE "channelKey" = 'online_store' AND NOT test AND (("processedAt" AT TIME ZONE 'UTC') AT TIME ZONE ${STORE_TZ})::date = ${y}::date`;
@@ -847,6 +850,7 @@ export async function repairFrom(failed: Check[]): Promise<string[]> {
     return `Meta ${m.slice(0, 7)}: pulled again from Meta`;
   });
   if (at("Meta: ").length) await tryIt("Meta ads", async () => { await rePullMeta(addDayKey(y, -29), y); return "Meta ads, last 30 days: pulled again from Meta"; });
+  if (at("Google Ads: ").length) await tryIt("Google ads", async () => { await rePullGoogle(addDayKey(y, -29), y); return "Google ads, last 30 days: pulled again from Google"; });
   if (at("Background updates").some((c) => c.label === "Reading meta succeeded") && !at("Meta").length) await tryIt("Meta", async () => { await rePullMeta(addDayKey(y, -6), y); return "Meta, last 7 days: read again after a failed read"; });
   if (at("Background updates").some((c) => c.label.startsWith("Orders from Shopify that could not be saved"))) await tryIt("Set-aside orders", async () => {
     const aside = ((await prisma.setting.findUnique({ where: { key: "orders_set_aside" } }))?.value ?? {}) as Record<string, unknown>;
