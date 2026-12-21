@@ -68,6 +68,7 @@ describe("cost", () => {
     const u = { input_tokens: 20_000, output_tokens: 5_000 };
     expect(costOf("claude-opus-5-5", "standard", u)).toBeCloseTo(0.18, 5);
     expect(costOf("claude-opus-5-5", "fast", u)).toBeCloseTo(0.36, 5);
+    expect(costOf("claude-opus-5-6", "standard", u)).toBeCloseTo(0.18, 5);
   });
 });
 

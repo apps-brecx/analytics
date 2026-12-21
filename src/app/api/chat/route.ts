@@ -13,7 +13,7 @@ import { saveConn } from "@/lib/connect/store";
 import { getFilters } from "@/lib/filters";
 import { pageContext } from "@/lib/chat/prompt";
 import { prefetchNumbers } from "@/lib/chat/prefetch";
-import { chatClient, EFFORTS, MODELS, runChat, SPEEDS, type ChatEvent } from "@/lib/chat/run";
+import { chatClient, EFFORTS, FAST_MODEL, MODELS, runChat, SPEEDS, type ChatEvent } from "@/lib/chat/run";
 import { addUsage, DAILY_LIMIT, usageToday } from "@/lib/chat/usage";
 
 export const dynamic = "force-dynamic";
@@ -103,7 +103,7 @@ export async function POST(req: Request) {
       emit({ type: "status", text: page.picked?.length ? "Looking at what you picked" : "Reading the page" });
       const at = Date.now(), numbers = await prefetchNumbers(filters), prefetchMs = Date.now() - at;
       await runChat({ client, history, question: question.text.slice(0, 4000), context: [pageContext(page, filters), numbers].filter(Boolean).join("\n"), ctx: { filters }, emit, signal: req.signal,
-        model: parsed.data.model ? MODELS[parsed.data.model] : undefined, effort: parsed.data.effort, speed: parsed.data.speed });
+        model: parsed.data.speed === "fast" ? FAST_MODEL : parsed.data.model ? MODELS[parsed.data.model] : undefined, effort: parsed.data.effort, speed: parsed.data.speed });
       open = false;
       try { controller.close(); } catch { /* the browser went away */ }
     },
