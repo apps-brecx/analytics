@@ -6,10 +6,12 @@ import { utcBounds, type Range } from "./tz";
 import { status } from "./connect/status";
 import type { ProviderId } from "./connect/providers";
 import { ALL_MODELS } from "./attribution";
+import { channelCredits } from "./marketing";
+import { CHANNEL_PAGES } from "./marketing-links";
 
 export type Level = "channel" | "campaign" | "adset" | "ad";
 export const LEVELS: Level[] = ["channel", "campaign", "adset", "ad"];
-const COL: Record<Exclude<Level, "channel">, string> = { campaign: "campaignId", adset: "adsetId", ad: "adId" };
+const COL: Record<Exclude<Level, "channel">, "campaignId" | "adsetId" | "adId"> = { campaign: "campaignId", adset: "adsetId", ad: "adId" };
 
 export type AttrRow = {
   key: string; name: string; channel: string; platform: string | null; status?: string | null; thumbnail?: string | null;
@@ -60,12 +62,11 @@ export async function attributionTable(opts: { range: Range; channels: string[];
   const platform = opts.channel ? channelPlatform(opts.channel) : null;
   if (!platform) return [];
   const col = COL[level];
-  const credit = await prisma.$queryRaw<{ id: string | null; orders: unknown; newOrders: unknown; revenue: unknown; newRevenue: unknown; profit: unknown }[]>`
-    SELECT c.${Prisma.raw(`"${col}"`)} id, SUM(c.weight) orders, COALESCE(SUM(c.weight) FILTER (WHERE c."isNewCustomer"),0) "newOrders",
-           SUM(c.revenue) revenue, COALESCE(SUM(c.revenue) FILTER (WHERE c."isNewCustomer"),0) "newRevenue", COALESCE(SUM(c.profit),0) profit
-      FROM "AttributionCredit" c JOIN "Order" o ON o.id = c."orderId"
-     WHERE c.model = ${model} AND c.window = ${window} AND c.channel = ${opts.channel} AND o."processedAt" >= ${b.gte} AND o."processedAt" < ${b.lt} AND o."cancelledAt" IS NULL ${chFilter(channels)}
-     GROUP BY 1`;
+  // Credit is tied to campaigns / ad sets / ads exactly as the channel pages do it (channelCredits):
+  // the stored click ids, plus what the visit's link and Google's click report say. The stored
+  // credit alone has no Google ad group or ad at all, which made every Google ad show 0 orders.
+  const page = CHANNEL_PAGES.find((p) => p.channel === opts.channel);
+  const { credits } = page ? await channelCredits(page, { range, channels, model, window }) : { credits: [] };
   const ads = await prisma.adStatDaily.groupBy({
     by: [col as "campaignId"], where: { platform, date: dateWhere },
     _sum: { spend: true, impressions: true, clicks: true, platPurchases: true, platValue: true },
@@ -81,7 +82,11 @@ export async function attributionTable(opts: { range: Range; channels: string[];
     }
     return rows.get(k)!;
   };
-  for (const c of credit) Object.assign(get(c.id), { orders: n(c.orders), newOrders: n(c.newOrders), revenue: n(c.revenue), newRevenue: n(c.newRevenue), profit: n(c.profit) });
+  for (const c of credits) {
+    const r = get(c[col]);
+    r.orders += c.weight; r.revenue += c.revenue; r.profit += c.profit;
+    if (c.isNew) { r.newOrders += c.weight; r.newRevenue += c.revenue; }
+  }
   for (const a of ads) {
     const id = (a as unknown as Record<string, string | null>)[col];
     const r = get(id);
