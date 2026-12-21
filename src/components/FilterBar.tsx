@@ -60,6 +60,9 @@ export function FilterBar(props: { preset: Preset; range: Range; compare: "previ
   const go = (over: Record<string, string | null>) => {
     const p = new URLSearchParams(sp.toString());
     for (const [k, v] of Object.entries(over)) { if (v == null || v === "") p.delete(k); else p.set(k, v); }
+    // Custom comparison dates were picked for the old dates: new dates go back to the previous period,
+    // so a 14-day range is never compared with 4 days that sit inside it.
+    if ("range" in over && !("compare" in over) && p.get("compare") === "custom") { p.set("compare", "previous_period"); p.delete("cfrom"); p.delete("cto"); }
     if (DATE_KEYS.some((k) => k in over) || "model" in over || "window" in over) {
       // Spell out both the range and the comparison so the remembered dates never mix with the address.
       if (!p.has("range")) { p.set("range", props.preset); if (props.preset === "custom") { p.set("from", props.range.from); p.set("to", props.range.to); } }
