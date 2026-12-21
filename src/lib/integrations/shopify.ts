@@ -7,6 +7,20 @@ import { shopifyCreds } from "../connect/creds";
 import { prisma } from "../db";
 import { salesChannelKey } from "../channels";
 
+
+/**
+ * The items inside a Build a Bundle line: the bundle app writes each picked item's SKU as a hidden line property
+ * "_item_sku_1".."_item_sku_N" (one per unit in the bundle). Empty for any other line.
+ */
+export function bundleParts(attrs: { key: string; value: string | null }[] | null | undefined): string[] {
+  return (attrs ?? [])
+    .map((a) => ({ n: Number(/^_item_sku_(\d+)$/.exec(a.key)?.[1]), v: (a.value ?? "").trim() }))
+    .filter((a) => Number.isFinite(a.n) && a.v)
+    .sort((a, b) => a.n - b.n)
+    .map((a) => a.v.slice(0, 64))
+    .slice(0, 50);
+}
+
 export const API_VERSION = process.env.SHOPIFY_API_VERSION || "2026-10";
 
 let cached: { token: string; exp: number } | null = null;
@@ -101,7 +115,7 @@ export const ORDER_FIELDS = `
   refunds(first: 20) { id createdAt totalRefundedSet { shopMoney { amount } }
     refundLineItems(first: 50) { nodes { quantity restockType lineItem { id } subtotalSet { shopMoney { amount } } } } }
   discountApplications(first: 20) { nodes { ${DISCOUNT_APP_FIELDS} } }
-  lineItems(first: 100) { nodes { id sku title variantTitle quantity currentQuantity isGiftCard
+  lineItems(first: 100) { nodes { id sku title variantTitle quantity currentQuantity isGiftCard customAttributes { key value }
     originalUnitPriceSet { shopMoney { amount } } totalDiscountSet { shopMoney { amount } }
     discountAllocations { allocatedAmountSet { shopMoney { amount } } discountApplication { index } }
     product { legacyResourceId } variant { legacyResourceId compareAtPrice } } }
@@ -127,7 +141,7 @@ export type ShopifyOrder = {
   totalReceivedSet?: MoneySet; totalRefundedSet?: MoneySet; currentTotalPriceSet?: MoneySet;
   transactions: { gateway: string; kind: string; status: string; amountSet?: MoneySet; fees: { amount: { amount: string } }[] }[];
   refunds: { id: string; createdAt: string; totalRefundedSet: MoneySet; refundLineItems: { nodes: { quantity: number; restockType: string; lineItem?: { id: string } | null; subtotalSet: MoneySet }[] } }[];
-  lineItems: { nodes: { id: string; sku: string | null; title: string; variantTitle: string | null; quantity: number; currentQuantity?: number | null; isGiftCard?: boolean; originalUnitPriceSet: MoneySet; totalDiscountSet: MoneySet; discountAllocations?: { allocatedAmountSet: MoneySet; discountApplication?: { index: number } | null }[]; product?: { legacyResourceId: string } | null; variant?: { legacyResourceId: string; compareAtPrice?: string | null } | null }[] };
+  lineItems: { nodes: { id: string; sku: string | null; title: string; variantTitle: string | null; quantity: number; currentQuantity?: number | null; isGiftCard?: boolean; customAttributes?: { key: string; value: string | null }[]; originalUnitPriceSet: MoneySet; totalDiscountSet: MoneySet; discountAllocations?: { allocatedAmountSet: MoneySet; discountApplication?: { index: number } | null }[]; product?: { legacyResourceId: string } | null; variant?: { legacyResourceId: string; compareAtPrice?: string | null } | null }[] };
   discountApplications?: { nodes: DiscountApp[] } | null;
 };
 
@@ -245,6 +259,7 @@ export function mapOrder(o: ShopifyOrder) {
     discount: l.discountAllocations?.length ? r2(l.discountAllocations.reduce((a, d) => a + money(d.allocatedAmountSet), 0)) : money(l.totalDiscountSet),
     productId: l.product?.legacyResourceId ?? null, variantId: l.variant?.legacyResourceId ?? null,
     promos: linePromoNames(l, apps),
+    parts: bundleParts(l.customAttributes),
     // Shopify keeps no "compare at" price on the order, only on the product now: it tells what the price was when the
     // order was placed only if read soon after. Older orders get none (the first read's value is kept, see writeOrder).
     compareAt: freshRead && l.variant?.compareAtPrice != null && Number(l.variant.compareAtPrice) > 0 ? r2(Number(l.variant.compareAtPrice)) : null,

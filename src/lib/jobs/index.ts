@@ -31,6 +31,7 @@ async function rescoreAll() {
 import { searchIndexPass } from "../search-index";
 import { syncContacts } from "../integrations/shopify-contacts";
 import { runChecks } from "../verify";
+import { fillBundleParts } from "../repair";
 import { runAdSignals } from "../adsignals/run";
 import { refreshLift } from "../lift/platforms";
 
@@ -117,7 +118,9 @@ export const JOBS = {
     const costQty = await refreshCostQuantities({ budgetMs: 10 * 60_000 }).catch((e) => ({ failed: (e as Error).message }));
     // Once: read the discount names of orders stored before they were kept (Orders page), newest first (then a quick no-op).
     const promos = await fillOrderPromos({ budgetMs: 10 * 60_000 }).catch((e) => ({ orderPromos: `failed: ${(e as Error).message}` }));
-    return { ...faire, ...promos, costQuantities: costQty, orders: await applyCosts() };
+    // Bundle lines stored before their items were kept (or by a sync that missed them): read those orders again.
+    const bundles = await fillBundleParts().catch((e) => ({ failed: (e as Error).message }));
+    return { ...faire, ...promos, costQuantities: costQty, bundles, orders: await applyCosts() };
   } },
   insights: { every: "nightly 05:00 ET", run: async (a: string[]) => runInsights({ day: a[0] || undefined, ai: a[1] !== "no-ai" }) },
   attribution: { every: "nightly 04:00 ET", run: async (a: string[]) => runAttribution({ days: Number(a[0]) || 120 }) },
