@@ -20,11 +20,18 @@ type SP = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 export async function getFilters(input: SP): Promise<Filters> {
-  // Dates in the address win. Without them, use the dates this person picked last (remembered per person and browser).
+  // What the address says wins. Anything it leaves out (dates, model, lookback, each on its own) is what this
+  // person picked last (remembered per person and browser), so changing pages never forgets a choice.
   let sp = input;
-  if (one(input.range) === undefined && one(input.compare) === undefined) {
+  const noDates = one(input.range) === undefined && one(input.compare) === undefined;
+  if (noDates || one(input.model) === undefined || one(input.window) === undefined) {
     const saved = await savedDates();
-    if (saved) sp = { ...input, ...saved };
+    if (saved) {
+      sp = { ...input };
+      if (noDates) for (const k of ["range", "from", "to", "compare", "cfrom", "cto"]) { if (saved[k]) sp[k] = saved[k]; }
+      if (one(input.model) === undefined && saved.model) sp.model = saved.model;
+      if (one(input.window) === undefined && saved.window) sp.window = saved.window;
+    }
   }
   const p = one(sp.range) as Preset | undefined;
   const preset: Preset = p && (PRESETS as readonly string[]).includes(p) ? p : "30d";

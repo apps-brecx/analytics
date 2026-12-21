@@ -1,5 +1,5 @@
 "use client";
-import Link from "next/link";
+import { NavLink as Link } from "./NavLink";
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { NavIcon } from "./NavIcon";

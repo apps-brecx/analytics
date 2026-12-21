@@ -1,5 +1,5 @@
 "use client";
-import Link from "next/link";
+import { NavLink as Link } from "./NavLink";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { NavIcon } from "./NavIcon";
 import { MenuEditor } from "./MenuEditor";

@@ -23,7 +23,7 @@ describe("remembered dates", () => {
   it("drops anything that isn't a valid date setting", () => {
     expect(cleanDates({ range: "forever" })).toBe("");
     expect(cleanDates({ range: "custom", from: "x", to: "y" })).toBe("");
-    expect(cleanDates({ range: "30d", compare: "custom", cfrom: "bad" })).toBe("range=30d");
+    expect(cleanDates({ range: "30d", compare: "custom", cfrom: "bad" })).toBe("range=30d&compare=previous_period");
   });
 });
 
@@ -46,5 +46,20 @@ describe("dates from the address", () => {
     expect(datesFromAddress(new URLSearchParams("range=today"))).toBe("range=today&compare=previous_period");
     expect(datesFromAddress(new URLSearchParams("range=custom&from=2026-12-15&to=2026-12-15&find=x"))).toBe("range=custom&from=2026-12-15&to=2026-12-15&compare=previous_period");
     expect(datesFromAddress(new URLSearchParams("sku=abc"))).toBe("");
+    expect(datesFromAddress(new URLSearchParams("model=markov&window=7"))).toBe("model=markov&window=7");
+    expect(datesFromAddress(new URLSearchParams("range=7d&model=nope&window=5"))).toBe("range=7d&compare=previous_period");
+  });
+  it("keeps earlier picks for whatever a page doesn't name", async () => {
+    const { mergeDates } = await import("./remembered-dates");
+    const kept = "range=7d&compare=previous_year&model=markov&window=7";
+    expect(mergeDates(kept, "range=today&compare=previous_period")).toBe("range=today&compare=previous_period&model=markov&window=7");
+    expect(mergeDates(kept, "model=house")).toBe("range=7d&compare=previous_year&model=house&window=7");
+    expect(mergeDates("", "window=90")).toBe("window=90");
+  });
+  it("menu links keep each page's own filters but not page numbers or header filters", async () => {
+    const { pageFilters } = await import("./nav-memory");
+    expect(pageFilters("/site/sessions", new URLSearchParams("range=7d&dev=mobile&p=3&model=house&sort=long"))).toBe("dev=mobile&sort=long");
+    expect(pageFilters("/journeys", new URLSearchParams("page=4&path=a"))).toBe("path=a");
+    expect(pageFilters("/site/heatmaps", new URLSearchParams("page=%2Fcart"))).toBe("page=%2Fcart");
   });
 });
