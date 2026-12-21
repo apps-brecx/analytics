@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ModelHeadRow } from "@/components/ui/ModelPick";
 import { SelectAll, SelectBox } from "@/components/lists/SelectBox";
 import { ChannelLink } from "@/components/marketing/ChannelLink";
 import { adHref } from "@/lib/search";
@@ -74,7 +75,7 @@ export default async function Creative({ searchParams }: { searchParams: SP }) {
         {[null, "meta", "google", "tiktok"].map((p) => (
           <Link key={p ?? "all"} href={`/creative${qs(f, { platform: p, sort })}`} className={`btn btn-sm ${p === platform ? "!border-[var(--text-primary)] !bg-[var(--surface-2)] font-semibold" : "font-normal"}`}>{p ? PLATFORM[p] : "All"}</Link>
         ))}
-        <span className="section ml-4 mr-1">Sort</span>
+        <span className="section ml-4 mr-1">Top 12 cards by</span>
         {Object.entries(SORTS).map(([k, [label]]) => (
           <Link key={k} href={`/creative${qs(f, { platform, sort: k })}`} className={`btn btn-sm ${k === sort ? "!border-[var(--text-primary)] !bg-[var(--surface-2)] font-semibold" : "font-normal"}`}>{label}</Link>
         ))}
@@ -101,6 +102,7 @@ export default async function Creative({ searchParams }: { searchParams: SP }) {
         <h2 className="section mb-2">All ads</h2>
         <table className="data">
           <thead>
+            <ModelHeadRow before={8} span={4} after={2} value={f.model} />
             <tr><th className="sel-cell"><SelectAll kind="ad" ids={rows.filter((r) => r.platform && r.key !== "(unknown)").map((r) => `${r.platform}:ad:${r.key}`)} label="Tick every ad in the table" /></th><th>Ad</th><th>Platform</th><th className="num">Spend<InfoTip term="spend" /></th><th className="num">CPM<InfoTip term="cpm" /></th><th className="num">CTR<InfoTip term="ctr" /></th><th className="num">Hook rate<InfoTip term="hookRate" /></th><th className="num">Watched to end<InfoTip term="watchedToEnd" /></th>
               <th className="num">Orders<InfoTip term="creditedOrders" /></th><th className="num">Revenue<InfoTip term="creditedRevenue" /></th><th className="num">ROAS<InfoTip term="roas" /></th><th className="num">NC ROAS<InfoTip term="ncRoas" /></th><th className="num">Platform ROAS<InfoTip term="platformRoas" /></th><th>Verdict<InfoTip term="verdict" /></th></tr>
           </thead>

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ModelHeadRow } from "@/components/ui/ModelPick";
 import { Shell } from "@/components/Shell";
 import { Panel } from "@/components/Panel";
 import { MODEL_LABELS } from "@/lib/attribution";
@@ -36,9 +37,9 @@ export default async function Channels({ searchParams }: { searchParams: SP }) {
       </div>
       <Panel title="Every marketing channel" infoText="Each channel's spend, visits and the share of real orders the model picked at the top gives it. Orders and new customers can be fractions: an order shared by two channels counts half for each." right={<span>Click a channel to see its campaigns, partners, and every order it brought in.</span>}>
         <table className="data wide">
-          <thead><tr>
+          <thead><ModelHeadRow before={3} span={5} after={2} value={f.model} /><tr>
             <th>Channel</th><th className="num">Spend<InfoTip term="spend" /></th><th className="num">Visits<InfoTip term="visits" /></th><th className="num">Orders<InfoTip term="creditedOrders" /></th><th className="num">New cust.<InfoTip term="newOrdersCredited" /></th><th className="num">Cost / new cust.<InfoTip term="costPerNewCustomer" /></th>
-            <th className="num">Sales (ours)<InfoTip term="creditedRevenue" /></th><th className="num">ROAS (ours)<InfoTip term="roas" /></th><th className="num">Platform says<InfoTip term="platformClaim" /></th><th className="num">Profit after spend<InfoTip term="profitAfterAds" /></th>
+            <th className="num">Sales<InfoTip term="creditedRevenue" /></th><th className="num">ROAS<InfoTip term="roas" /></th><th className="num">Platform says<InfoTip term="platformClaim" /></th><th className="num">Profit after spend<InfoTip term="profitAfterAds" /></th>
           </tr></thead>
           <tbody>
             {rows.map((r) => {

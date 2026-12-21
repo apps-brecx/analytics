@@ -4,12 +4,12 @@ import { Select, type Option } from "@/components/ui/Select";
 import { markNav } from "@/components/shell/RouteBusy";
 
 /**
- * The controls in a Home ad section's title bar: level (Ads / Ad sets / Campaigns), the model its ROAS uses, and what
- * best/worst are ranked by. Each choice is kept in the address (`meta_level`, `meta_model`, `meta_rank`...), so it
+ * The controls in a Home ad section's title bar: level (Ads / Ad sets / Campaigns), and what best/worst are ranked by
+ * (the model its sales and ROAS use is picked in the table's heading, components/ui/ModelPick.tsx). Each choice is kept in the address (`meta_level`, `meta_model`, `meta_rank`...), so it
  * survives a reload and only redraws this page. A choice equal to its default is left out of the address.
  */
-export function AdsControls({ platform, levels, level, models, model, headerModel, ranks, rank }: {
-  platform: string; levels: [string, string][]; level: string; models: Option[]; model: string; headerModel: string; ranks: Option[]; rank: string;
+export function AdsControls({ platform, levels, level, ranks, rank }: {
+  platform: string; levels: [string, string][]; level: string; ranks: Option[]; rank: string;
 }) {
   const router = useRouter(), path = usePathname(), sp = useSearchParams();
   const set = (key: string, value: string, dflt: string) => {
@@ -28,7 +28,6 @@ export function AdsControls({ platform, levels, level, models, model, headerMode
           ))}
         </div>
       )}
-      <Select ariaLabel="Model used for our ROAS" prefix="ROAS model" options={models} value={model} onChange={(v) => set("model", v, headerModel)} wide />
       <Select ariaLabel="Rank best and worst by" prefix="Rank by" options={ranks} value={rank} onChange={(v) => set("rank", v, "roas")} wide />
     </div>
   );
