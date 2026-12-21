@@ -6,6 +6,7 @@ import { HOURS, dailyExpenses, dailySpend, dailyStore } from "./metrics";
 import { HUMAN, dayOf } from "./site/common";
 import { DAY_ONLY } from "./home-layout";
 import { STORE_TZ, eachDay, todayKey, utcBounds, type Range } from "./tz";
+import { adWeight, dayCut, dayWeight } from "./day-cut";
 
 const n = (v: unknown) => (v == null ? 0 : Number(v));
 const div = (a: number, b: number) => (b ? a / b : 0);
@@ -21,8 +22,9 @@ export type Daily = { days: string[]; series: Record<string, number[]>; by?: "da
 /** The Home charts' numbers: by hour when the dates are a single day, else by day. */
 export async function homeSeries(r: Range, channels: string[]): Promise<Daily> {
   if (r.from !== r.to) return { ...(await dailyHome(r, channels)), by: "day" };
+  // Hour by hour, a comparison day is drawn whole: each hour is set against the same hour, so no cut is needed.
   const until = r.from === todayKey() ? currentHour() : r.from > todayKey() ? -1 : 23;
-  const out = await dailyHome(r, channels, "hour", until);
+  const out = await dailyHome({ from: r.from, to: r.to }, channels, "hour", until);
   return { ...out, by: "hour", until };
 }
 
@@ -38,12 +40,13 @@ export async function dailyHome(r: Range, channels: string[], by: "day" | "hour"
   const pattern = hourly ? "HH24" : "YYYY-MM-DD";
   const bucket = (col: Prisma.Sql) => (hourly ? Prisma.sql`to_char((${col} AT TIME ZONE 'UTC') AT TIME ZONE ${STORE_TZ}, ${pattern})` : dayOf(col));
   const ch = channels.length ? Prisma.sql`AND o."channelKey" IN (${Prisma.join(channels)})` : Prisma.sql`AND false`;
+  const cut = hourly ? null : await dayCut(r);
   const [store, spend, plat, web, mail, credit] = await Promise.all([
     dailyStore(r, channels, by),
     hourly ? hourlySpend(r.from, until) : dailySpend(r),
     hourly ? none<{ day: string; platform: string; spend: unknown; value: unknown }>() : prisma.$queryRaw<{ day: string; platform: string; spend: unknown; value: unknown }[]>`
-      SELECT to_char(date, 'YYYY-MM-DD') AS day, platform, SUM(spend) spend, SUM("platValue") value
-        FROM "AdStatDaily" WHERE date >= ${new Date(r.from)} AND date <= ${new Date(r.to)} GROUP BY 1, 2`,
+      SELECT to_char(s.date, 'YYYY-MM-DD') AS day, s.platform, SUM(s.spend * ${adWeight(cut, "s")}) spend, SUM(s."platValue" * ${adWeight(cut, "s")}) value
+        FROM "AdStatDaily" s WHERE s.date >= ${new Date(r.from)} AND s.date <= ${new Date(r.to)} GROUP BY 1, 2`,
     // Same rules as webAgg: a new visitor is one first seen on that day.
     prisma.$queryRaw<{ day: string; visitors: number; newVisitors: number; sessions: number; bought: number; atc: number; checkout: number }[]>`
       SELECT ${bucket(Prisma.sql`s."startedAt"`)} AS day, COUNT(DISTINCT s."visitorId")::int visitors,
@@ -53,8 +56,8 @@ export async function dailyHome(r: Range, channels: string[], by: "day" | "hour"
         FROM "WebSession" s JOIN "Visitor" v ON v.id = s."visitorId"
        WHERE ${HUMAN} AND s."startedAt" >= ${b.gte} AND s."startedAt" < ${b.lt} GROUP BY 1`,
     hourly ? none<{ day: string; channel: string; revenue: unknown }>() : prisma.$queryRaw<{ day: string; channel: string; revenue: unknown }[]>`
-      SELECT to_char(date, 'YYYY-MM-DD') AS day, channel, SUM("platRevenue") revenue
-        FROM "EmailStatDaily" WHERE date >= ${new Date(r.from)} AND date <= ${new Date(r.to)} GROUP BY 1, 2`,
+      SELECT to_char(e.date, 'YYYY-MM-DD') AS day, e.channel, SUM(e."platRevenue" * ${dayWeight(cut, "e")}) revenue
+        FROM "EmailStatDaily" e WHERE e.date >= ${new Date(r.from)} AND e.date <= ${new Date(r.to)} GROUP BY 1, 2`,
     // Ad platform revenue by our model: the same rule as the Home tile (House model, 30-day window, order date).
     prisma.$queryRaw<{ day: string; channel: string; revenue: unknown }[]>`
       SELECT ${bucket(Prisma.sql`o."processedAt"`)} AS day, c.channel, SUM(c.revenue) revenue

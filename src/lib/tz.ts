@@ -27,7 +27,27 @@ export function presetRange(preset: Preset, now = new Date()): Range {
   return rangeForPreset(preset, todayKey(now));
 }
 
-/** [startUtc, endUtcExclusive) for a day-key range. */
+/** [startUtc, endUtcExclusive) for a day-key range; a range with `until` ends there. */
 export function utcBounds(r: Range): { gte: Date; lt: Date } {
-  return { gte: startOfDayUtc(r.from), lt: startOfDayUtc(addDayKey(r.to, 1)) };
+  const lt = startOfDayUtc(addDayKey(r.to, 1));
+  const cut = r.until ? new Date(r.until) : null;
+  return { gte: startOfDayUtc(r.from), lt: cut && cut < lt ? cut : lt };
+}
+
+/**
+ * When the selected dates run through today, today is only partly over, so the comparison's last day is cut at the
+ * same time of day (a Monday at 4:10 PM is set against last Monday up to 4:10 PM, not all of last Monday).
+ */
+export function sameTimeOfDay(compare: Range, range: Range, now = new Date()): Range {
+  const today = todayKey(now);
+  if (range.to !== today || compare.to >= today) return { from: compare.from, to: compare.to };
+  const into = now.getTime() - startOfDayUtc(today).getTime();
+  const start = startOfDayUtc(compare.to).getTime(), end = startOfDayUtc(addDayKey(compare.to, 1)).getTime();
+  const until = Math.min(start + into, end);
+  return until >= end ? { from: compare.from, to: compare.to } : { from: compare.from, to: compare.to, until: new Date(until).toISOString() };
+}
+
+/** "from:to" plus the cut, for keys of shared results. */
+export function rangeKey(r: Range): string {
+  return `${r.from}:${r.to}${r.until ? `@${r.until}` : ""}`;
 }

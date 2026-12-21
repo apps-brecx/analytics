@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lineUnitCost, CostBook, channelFeeFor } from "./costs";
+import { lineUnitCost, CostBook, channelFeeFor, sameAs } from "./costs";
 
 describe("CostBook", () => {
   const d = (s: string) => new Date(s + "T00:00:00Z");
@@ -47,5 +47,26 @@ describe("channelFeeFor", () => {
   });
   it("charges nothing on a $0 order", () => {
     expect(channelFeeFor({ channelKey: "target", processedAt: d("2026-12-01"), netSales: 0, shippingCharged: 0 }, rules)).toBe(0);
+  });
+});
+
+describe("SKUs costed from what they are made of", () => {
+  it("names the parts", () => {
+    expect(sameAs("F-SY-Mix-5536-HOL")).toEqual([["F-SY-Mix-5536"], ["SY-5536"]]);
+    expect(sameAs("PW-SY-5505/92/676/641")).toEqual([["PW-SY-5505", "PW-SY-5592", "PW-SY-5676", "PW-SY-5641"], ["SY-5505", "SY-5592", "SY-5676", "SY-5641"]]);
+    expect(sameAs("F-SY-5511/19/14")[1]).toEqual(["SY-5511", "SY-5519", "SY-5514"]);
+    expect(sameAs("SY-2201-P")).toEqual([]);
+  });
+  it("costs them", () => {
+    const at = new Date("2026-12-01");
+    const book = new CostBook([
+      { sku: "F-SY-Mix-5536", effectiveFrom: new Date("2026-01-01"), cost: 1.39, source: "inventory-hub" },
+      { sku: "SY-5505", effectiveFrom: new Date("2026-01-01"), cost: 1.71, source: "inventory-hub" },
+      { sku: "SY-5592", effectiveFrom: new Date("2026-01-01"), cost: 1.61, source: "inventory-hub" },
+    ]);
+    expect(book.costOn("F-SY-Mix-5536-HOL", at)).toBe(1.39);
+    expect(book.costOn("PW-SY-5505/92", at)).toBe(3.32);
+    expect(book.costOn("PW-SY-5505/92/676", at)).toBeNull(); // one bottle has no cost: the pack stays uncosted
+    expect(book.costOn("SY-2051-HOL", at)).toBeNull();
   });
 });

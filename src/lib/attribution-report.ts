@@ -3,6 +3,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "./db";
 import { utcBounds, type Range } from "./tz";
+import { adPart, dayCut, groupCut } from "./day-cut";
 import { status } from "./connect/status";
 import type { ProviderId } from "./connect/providers";
 import { ALL_MODELS } from "./attribution";
@@ -42,7 +43,7 @@ function chFilter(channels: string[]) {
 export async function attributionTable(opts: { range: Range; channels: string[]; model: string; window: number; level: Level; channel?: string | null }): Promise<AttrRow[]> {
   const { range, channels, model, window, level } = opts;
   const b = utcBounds(range);
-  const dateWhere = { gte: new Date(range.from), lte: new Date(range.to) };
+  const cut = await dayCut(range);
 
   if (level === "channel") {
     const credit = await prisma.$queryRaw<{ channel: string; orders: unknown; newOrders: unknown; revenue: unknown; newRevenue: unknown; profit: unknown }[]>`
@@ -51,9 +52,9 @@ export async function attributionTable(opts: { range: Range; channels: string[];
         FROM "AttributionCredit" c JOIN "Order" o ON o.id = c."orderId"
        WHERE c.model = ${model} AND c.window = ${window} AND o."processedAt" >= ${b.gte} AND o."processedAt" < ${b.lt} AND o."cancelledAt" IS NULL ${chFilter(channels)}
        GROUP BY 1`;
-    const ads = await prisma.adStatDaily.groupBy({ by: ["platform"], where: { date: dateWhere }, _sum: { spend: true, impressions: true, clicks: true, platPurchases: true, platValue: true } });
-    const manual = await prisma.manualSpend.groupBy({ by: ["channel"], where: { date: dateWhere }, _sum: { amount: true } });
-    const email = await prisma.emailStatDaily.groupBy({ by: ["channel"], where: { date: dateWhere }, _sum: { platRevenue: true, platOrders: true, clicks: true } });
+    const ads = await groupCut(range, cut, (date) => prisma.adStatDaily.groupBy({ by: ["platform"], where: { date }, _sum: { spend: true, impressions: true, clicks: true, platPurchases: true, platValue: true } }), (x) => x.platform, (x, c) => adPart(c, x.platform));
+    const manual = await groupCut(range, cut, (date) => prisma.manualSpend.groupBy({ by: ["channel"], where: { date }, _sum: { amount: true } }), (x) => x.channel, (_, c) => c.share);
+    const email = await groupCut(range, cut, (date) => prisma.emailStatDaily.groupBy({ by: ["channel"], where: { date }, _sum: { platRevenue: true, platOrders: true, clicks: true } }), (x) => x.channel, (_, c) => c.share);
     const rows = new Map<string, AttrRow>();
     const get = (ch: string) => {
       if (!rows.has(ch)) rows.set(ch, { key: ch, name: ch, channel: ch, platform: channelPlatform(ch), spend: 0, impressions: 0, clicks: 0, platPurchases: 0, platValue: 0, orders: 0, newOrders: 0, revenue: 0, newRevenue: 0, profit: 0 });
@@ -79,10 +80,10 @@ export async function attributionTable(opts: { range: Range; channels: string[];
   // credit alone has no Google ad group or ad at all, which made every Google ad show 0 orders.
   const page = CHANNEL_PAGES.find((p) => p.channel === opts.channel);
   const { credits } = page ? await channelCredits(page, { range, channels, model, window }) : { credits: [] };
-  const ads = await prisma.adStatDaily.groupBy({
-    by: [col as "campaignId"], where: { platform, date: dateWhere },
+  const ads = await groupCut(range, cut, (date) => prisma.adStatDaily.groupBy({
+    by: [col as "campaignId"], where: { platform, date },
     _sum: { spend: true, impressions: true, clicks: true, platPurchases: true, platValue: true },
-  });
+  }), (x) => String((x as unknown as Record<string, string | null>)[col]), (_, c) => adPart(c, platform));
   const ents = await prisma.adEntity.findMany({ where: { platform, level } });
   const ent = new Map(ents.map((e) => [e.externalId, e]));
   const rows = new Map<string, AttrRow>();

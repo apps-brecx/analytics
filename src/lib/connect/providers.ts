@@ -12,7 +12,7 @@ const GOOGLE_SCOPES = ["https://www.googleapis.com/auth/adwords", "https://www.g
 
 export type ProviderId = "shopify" | "meta" | "google" | "tiktok" | "klaviyo" | "veeqo" | "impact" | "anthropic" | "inventory_hub";
 
-export const SHOPIFY_SCOPES = "read_orders,read_all_orders,read_products,read_customers,read_reports,read_analytics";
+export const SHOPIFY_SCOPES = "read_orders,read_all_orders,read_products,read_customers,read_reports,read_analytics,read_shopify_payments_accounts";
 const META_V = process.env.META_API_VERSION || "v26.0";
 const TT = "https://business-api.tiktok.com/open_api/v1.3";
 

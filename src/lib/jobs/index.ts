@@ -4,6 +4,7 @@ import { runAttribution } from "./attribution";
 import { runInsights } from "./insights";
 import { applyCosts } from "../costs";
 import { fillFaireFees, fillOrderPromos, rebuildCustomers, refreshCostQuantities, shopifyGql, shopifySessionsByDay, syncOrders, syncProducts, syncTemplates } from "../integrations/shopify";
+import { syncPayoutFees } from "../integrations/shopify-payouts";
 import { syncMeta, syncMetaHourly } from "../integrations/meta";
 import { syncGoogle, syncGoogleHourly } from "../integrations/google";
 import { syncTikTok } from "../integrations/tiktok";
@@ -120,7 +121,9 @@ export const JOBS = {
     const promos = await fillOrderPromos({ budgetMs: 10 * 60_000 }).catch((e) => ({ orderPromos: `failed: ${(e as Error).message}` }));
     // Bundle lines stored before their items were kept (or by a sync that missed them): read those orders again.
     const bundles = await fillBundleParts().catch((e) => ({ failed: (e as Error).message }));
-    return { ...faire, ...promos, costQuantities: costQty, bundles, orders: await applyCosts() };
+    // What Shopify Payments kept per order, from its payout ledger (the only place Shop Pay Installments fees are).
+    const payouts = await syncPayoutFees({ budgetMs: 5 * 60_000 }).catch((e) => ({ payoutFees: `failed: ${(e as Error).message}` }));
+    return { ...faire, ...promos, ...payouts, costQuantities: costQty, bundles, orders: await applyCosts() };
   } },
   insights: { every: "nightly 05:00 ET", run: async (a: string[]) => runInsights({ day: a[0] || undefined, ai: a[1] !== "no-ai" }) },
   attribution: { every: "nightly 04:00 ET", run: async (a: string[]) => runAttribution({ days: Number(a[0]) || 120 }) },

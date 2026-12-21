@@ -4,6 +4,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "./db";
 import { eachDay, utcBounds, type Range } from "./tz";
+import { adPart, adWeight, dayCut, groupCut } from "./day-cut";
 import { HUMAN, dayOf } from "./site/common";
 import { classifyLanding } from "./channels";
 import { impactPartnerByOrder, impactPartnerNames } from "./integrations/impact";
@@ -32,6 +33,8 @@ export type Totals = {
 export async function channelOverview(page: ChannelPage, o: Opts) {
   const b = utcBounds(o.range);
   const from = new Date(o.range.from), to = new Date(o.range.to);
+  const cut = await dayCut(o.range);
+  const w = adWeight(cut, "s");
   const [credit, ads, manual, email, visits] = await Promise.all([
     prisma.$queryRaw<Row[]>`
       SELECT ${dayOf(Prisma.sql`o."processedAt"`)} AS day, SUM(c.weight)::float8 orders, COALESCE(SUM(c.weight) FILTER (WHERE c."isNewCustomer"), 0)::float8 "newOrders",
@@ -41,11 +44,11 @@ export async function channelOverview(page: ChannelPage, o: Opts) {
          AND o."processedAt" >= ${b.gte} AND o."processedAt" < ${b.lt} AND o."cancelledAt" IS NULL ${salesCh(o.channels)}
        GROUP BY 1`,
     (page.platform || page.kind === "affiliate") ? prisma.$queryRaw<Row[]>`
-      SELECT to_char(s.date, 'YYYY-MM-DD') AS day, SUM(s.spend)::float8 spend, SUM(s.impressions)::float8 impressions, SUM(s.clicks)::float8 clicks,
-             SUM(s."platPurchases")::float8 purchases, SUM(s."platValue")::float8 value, SUM(s."platValueView")::float8 "viewValue", COUNT(s."platValueView")::int "viewRows"
+      SELECT to_char(s.date, 'YYYY-MM-DD') AS day, SUM(s.spend * ${w})::float8 spend, SUM(s.impressions * ${w})::float8 impressions, SUM(s.clicks * ${w})::float8 clicks,
+             SUM(s."platPurchases" * ${w})::float8 purchases, SUM(s."platValue" * ${w})::float8 value, SUM(s."platValueView" * ${w})::float8 "viewValue", COUNT(s."platValueView")::int "viewRows"
         FROM "AdStatDaily" s WHERE s.platform = ${page.platform ?? "impact"} AND s.date >= ${from} AND s.date <= ${to} GROUP BY 1` : Promise.resolve([] as Row[]),
-    prisma.manualSpend.groupBy({ by: ["date"], where: { channel: page.channel, date: { gte: from, lte: to } }, _sum: { amount: true } }),
-    page.kind === "email" ? prisma.emailStatDaily.groupBy({ by: ["date"], where: { channel: page.channel, date: { gte: from, lte: to } }, _sum: { platRevenue: true, platOrders: true, recipients: true, clicks: true } }) : Promise.resolve([]),
+    groupCut(o.range, cut, (date) => prisma.manualSpend.groupBy({ by: ["date"], where: { channel: page.channel, date }, _sum: { amount: true } }), (x) => x.date.toISOString(), (_, c) => c.share),
+    page.kind === "email" ? groupCut(o.range, cut, (date) => prisma.emailStatDaily.groupBy({ by: ["date"], where: { channel: page.channel, date }, _sum: { platRevenue: true, platOrders: true, recipients: true, clicks: true } }), (x) => x.date.toISOString(), (_, c) => c.share) : Promise.resolve([]),
     prisma.$queryRaw<Row[]>`
       SELECT ${dayOf(Prisma.sql`s."startedAt"`)} AS day, COUNT(*)::int visits FROM "WebSession" s
        WHERE s.channel = ${page.channel} AND s."startedAt" >= ${b.gte} AND s."startedAt" < ${b.lt} AND ${HUMAN} GROUP BY 1`,
@@ -73,15 +76,15 @@ export async function channelOverview(page: ChannelPage, o: Opts) {
 /** Every channel at once, for the channel list page. */
 export async function allChannels(o: Opts) {
   const b = utcBounds(o.range);
-  const from = new Date(o.range.from), to = new Date(o.range.to);
+  const cut = await dayCut(o.range);
   const [credit, ads, manual, visits] = await Promise.all([
     prisma.$queryRaw<Row[]>`
       SELECT c.channel, SUM(c.weight)::float8 orders, COALESCE(SUM(c.weight) FILTER (WHERE c."isNewCustomer"), 0)::float8 "newOrders", SUM(c.revenue)::float8 revenue, COALESCE(SUM(c.profit), 0)::float8 profit
         FROM "AttributionCredit" c JOIN "Order" o ON o.id = c."orderId"
        WHERE c.model = ${o.model} AND c.window = ${o.window} AND o."processedAt" >= ${b.gte} AND o."processedAt" < ${b.lt} AND o."cancelledAt" IS NULL ${salesCh(o.channels)}
        GROUP BY 1`,
-    prisma.adStatDaily.groupBy({ by: ["platform"], where: { date: { gte: from, lte: to } }, _sum: { spend: true, platValue: true } }),
-    prisma.manualSpend.groupBy({ by: ["channel"], where: { date: { gte: from, lte: to } }, _sum: { amount: true } }),
+    groupCut(o.range, cut, (date) => prisma.adStatDaily.groupBy({ by: ["platform"], where: { date }, _sum: { spend: true, platValue: true } }), (x) => x.platform, (x, c) => adPart(c, x.platform)),
+    groupCut(o.range, cut, (date) => prisma.manualSpend.groupBy({ by: ["channel"], where: { date }, _sum: { amount: true } }), (x) => x.channel, (_, c) => c.share),
     prisma.$queryRaw<Row[]>`SELECT s.channel, COUNT(*)::int visits FROM "WebSession" s WHERE s."startedAt" >= ${b.gte} AND s."startedAt" < ${b.lt} AND ${HUMAN} GROUP BY 1`,
   ]);
   return CHANNEL_PAGES.map((p) => {

@@ -9,6 +9,7 @@ import { getFilters, qs } from "@/lib/filters";
 import { attributedByChannel, storeAgg } from "@/lib/metrics";
 import { byModel } from "@/lib/attribution";
 import { prisma } from "@/lib/db";
+import { dayCut, groupCut } from "@/lib/day-cut";
 import { eachDay, utcBounds, STORE_TZ } from "@/lib/tz";
 import { fmt } from "@/lib/format";
 import { InfoTip } from "@/components/ui/InfoTip";
@@ -37,7 +38,7 @@ export default async function Email({ searchParams }: { searchParams: SP }) {
   // The same headline figures for the comparison dates.
   const cr = f.compareRange;
   const [pByCh, pAttr, pStore] = cr ? await Promise.all([
-    prisma.emailStatDaily.groupBy({ by: ["channel"], where: { date: { gte: new Date(cr.from), lte: new Date(cr.to) } }, _sum: { recipients: true, opens: true, clicks: true, unsubscribes: true, platRevenue: true } }),
+    dayCut(cr).then((cut) => groupCut(cr, cut, (date) => prisma.emailStatDaily.groupBy({ by: ["channel"], where: { date }, _sum: { recipients: true, opens: true, clicks: true, unsubscribes: true, platRevenue: true } }), (x) => x.channel, (_, c) => c.share)),
     attributedByChannel(cr, f.channels, f.model, f.window),
     storeAgg(cr, f.channels),
   ]) : [null, null, null];
