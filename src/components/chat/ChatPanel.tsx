@@ -16,16 +16,16 @@ type Info = { owner: boolean; enabled: boolean; left: number; limit: number };
 type Ev = { type: "text" | "status"; text: string } | { type: "done" } | { type: "error"; message: string };
 type Prefs = { model: string; effort: string };
 
-// Choices saved before the Fast option existed are under the old key; only a picked Fable carries over from there.
-const STORE = "sa_chat_v1", OPEN = "sa_chat_open", PREFS = "sa_chat_prefs2", OLD_PREFS = "sa_chat_prefs";
+// Choices saved before Opus 5.6 are under the old keys; only the effort and a picked Fable carry over from there, so everyone starts on Opus 5.6.
+const STORE = "sa_chat_v1", OPEN = "sa_chat_open", PREFS = "sa_chat_prefs3", OLD_PREFS = ["sa_chat_prefs2", "sa_chat_prefs"];
 const WIDTH = 400; // the chat window floats over the page from the bottom-right corner; nothing on the page moves
 const STARTERS = ["Explain this page to me", "What changed compared with the previous period, and why?", "What here should I look into first?", "Can I rely on these numbers?"];
 const KIND_NAME: Record<Pick["kind"], string> = { card: "Card", chart: "Chart", table: "Table", row: "Row", section: "Section", text: "Text" };
 
-// Kept in step with MODELS, EFFORTS and SPEEDS in lib/chat/run.ts. "fast" is Opus 5.5 in fast mode.
+// Kept in step with MODELS, FAST_MODEL, EFFORTS and SPEEDS in lib/chat/run.ts. "fast" is Opus 5.5 in fast mode (Opus 5.6 has no fast mode on the Claude API).
 const MODEL_OPTIONS: Option[] = [
+  { value: "opus", label: "Opus 5.6" },
   { value: "fast", label: "Opus 5.5 Fast" },
-  { value: "opus", label: "Opus 5.5" },
   { value: "fable", label: "Fable 5.2" },
 ];
 const asSent = (model: string) => (model === "fast" ? { model: "opus", speed: "fast" } : { model, speed: "standard" });
@@ -36,7 +36,7 @@ const EFFORT_OPTIONS: Option[] = [
   { value: "xhigh", label: "Extra high" },
   { value: "max", label: "Max" },
 ];
-const DEFAULT_PREFS: Prefs = { model: "fast", effort: "medium" };
+const DEFAULT_PREFS: Prefs = { model: "opus", effort: "medium" };
 
 function pageSnapshot() {
   const main = document.querySelector("main") as HTMLElement | null;
@@ -71,7 +71,7 @@ export function ChatPanel() {
     try {
       const saved = JSON.parse(localStorage.getItem(STORE) ?? "[]");
       if (Array.isArray(saved)) setMsgs(saved.filter((m) => m && typeof m.text === "string").slice(-60));
-      const now = localStorage.getItem(PREFS), old = JSON.parse(localStorage.getItem(OLD_PREFS) ?? "{}");
+      const now = localStorage.getItem(PREFS), old = JSON.parse(OLD_PREFS.map((k) => localStorage.getItem(k)).find(Boolean) ?? "{}");
       const p = now ? JSON.parse(now) : { effort: old.effort, model: old.model === "fable" ? "fable" : undefined };
       setPrefs({
         model: MODEL_OPTIONS.some((o) => o.value === p.model) ? p.model : DEFAULT_PREFS.model,

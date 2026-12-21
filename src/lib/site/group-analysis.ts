@@ -6,6 +6,7 @@ import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { channelLabel } from "../channels";
+import { unusable, withSchemaRetry } from "../structured";
 import { chatClient, friendlyError } from "../chat/run";
 import { prisma } from "../db";
 import { FUNNEL } from "../events";
@@ -104,7 +105,7 @@ async function runGroup(id: string, ids: string[]) {
     }
     if (blocks.length < GROUP_MIN) throw new Error("Not enough of these visits could be read.");
     const client = await chatClient();
-    const msg = await client.beta.messages.parse({
+    const msg = await withSchemaRetry(() => client.beta.messages.parse({
       model: ANALYSIS_MODEL,
       max_tokens: 16000,
       betas: ["server-side-fallback-2026-07-01"],
@@ -112,10 +113,10 @@ async function runGroup(id: string, ids: string[]) {
       output_config: { effort: "medium", format: betaZodOutputFormat(GroupReport) },
       system: SYSTEM,
       messages: [{ role: "user", content: `Here are ${blocks.length} visits. Write the breakdown across all of them.\n\n${blocks.join("\n\n")}` }],
-    });
+    }));
     const cost = costOf(ANALYSIS_MODEL, "standard", msg.usage);
     console.log(`[visit-group-analysis] ${JSON.stringify({ id, visits: blocks.length, ms: Date.now() - t0, stop: msg.stop_reason, input: msg.usage.input_tokens, output: msg.usage.output_tokens, cost: Number(cost.toFixed(4)) })}`);
-    const ok = msg.stop_reason !== "refusal" && msg.parsed_output;
+    const ok = !unusable(msg) && msg.parsed_output;
     await prisma.visitGroupAnalysis.update({ where: { id }, data: ok
       ? { status: "done", report: msg.parsed_output as unknown as Prisma.InputJsonValue, inputTokens: msg.usage.input_tokens, outputTokens: msg.usage.output_tokens, costUsd: cost, error: null }
       : { status: "failed", error: msg.stop_reason === "max_tokens" ? "The breakdown got too long and was cut off. Try fewer visits." : "Claude could not write a breakdown for these visits.", inputTokens: msg.usage.input_tokens, outputTokens: msg.usage.output_tokens, costUsd: cost } });

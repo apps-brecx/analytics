@@ -22,6 +22,7 @@ import { FLAG_BY_KEY, sessionMarks } from "./flags";
 import { RecordingDigest, maskText, mmss, safePath, type RrEvent } from "./recording-digest";
 import { sessionDetail } from "./queries";
 import { visitSearches } from "./visit-search";
+import { unusable, withSchemaRetry } from "../structured";
 
 // ------------------------------------------------------------------ the report
 // Meilech, 2026-12-15: a short story of the visit and a few key points, told the way a person
@@ -64,9 +65,9 @@ export async function getAnalysis(sessionId: string): Promise<AnalysisRow | null
 
 // ------------------------------------------------------------------ cost
 /** $ per million tokens: input, output. Cache writes cost 1.25x input; cache reads 0.05x. Fast mode doubles everything. */
-const PRICE: Record<string, [number, number]> = { "claude-opus-5-5": [4, 20], "claude-fable-5-2": [8, 40] };
+const PRICE: Record<string, [number, number]> = { "claude-opus-5-6": [4, 20], "claude-opus-5-5": [4, 20], "claude-fable-5-2": [8, 40] };
 export function costOf(model: string, speed: string, u: { input_tokens: number; output_tokens: number; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null }) {
-  const [i, o] = PRICE[model] ?? PRICE["claude-opus-5-5"];
+  const [i, o] = PRICE[model] ?? PRICE["claude-opus-5-6"];
   const m = speed === "fast" ? 2 : 1;
   return (m * (u.input_tokens * i + (u.cache_creation_input_tokens ?? 0) * i * 1.25 + (u.cache_read_input_tokens ?? 0) * i * 0.05 + u.output_tokens * o)) / 1e6;
 }
@@ -455,7 +456,7 @@ export async function analyzeVisit(sessionId: string, opts: { requestedBy?: stri
     let msg;
     for (;;) {
       try {
-        msg = await client.beta.messages.parse({
+        msg = await withSchemaRetry(() => client.beta.messages.parse({
           model: ANALYSIS_MODEL,
           ...(speed === "fast" ? { speed: "fast" as const } : {}),
           max_tokens: 16000,
@@ -464,7 +465,7 @@ export async function analyzeVisit(sessionId: string, opts: { requestedBy?: stri
           output_config: { effort: "medium", format: betaZodOutputFormat(VisitReport) },
           system: SYSTEM,
           messages: [{ role: "user", content: `Here is one visit. Write the breakdown.\n\n${dossier.text}` }],
-        }, speed === "fast" ? { maxRetries: 0 } : undefined);
+        }, speed === "fast" ? { maxRetries: 0 } : undefined));
         break;
       } catch (e) {
         if (speed === "fast" && fastUnavailable(e)) { speed = "standard"; continue; }
@@ -473,7 +474,7 @@ export async function analyzeVisit(sessionId: string, opts: { requestedBy?: stri
     }
     const cost = costOf(ANALYSIS_MODEL, speed, msg.usage);
     console.log(`[visit-analysis] ${JSON.stringify({ sessionId, ms: Date.now() - t0, speed, stop: msg.stop_reason, input: msg.usage.input_tokens, output: msg.usage.output_tokens, cost: Number(cost.toFixed(4)), sizes: dossier.sizes })}`);
-    if (msg.stop_reason === "refusal" || !msg.parsed_output) {
+    if (unusable(msg)) {
       await prisma.sessionAnalysis.update({ where: { sessionId }, data: { status: "failed", speed, error: msg.stop_reason === "max_tokens" ? "The breakdown got too long and was cut off. Try again." : "Claude could not write a breakdown for this visit.", inputTokens: msg.usage.input_tokens, outputTokens: msg.usage.output_tokens, costUsd: cost } });
     } else {
       await prisma.sessionAnalysis.update({ where: { sessionId }, data: { status: "done", speed, report: msg.parsed_output as unknown as Prisma.InputJsonValue, inputTokens: msg.usage.input_tokens, outputTokens: msg.usage.output_tokens, costUsd: cost, error: null } });

@@ -5,8 +5,9 @@ import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { anthropicKey } from "./connect/creds";
+import { unusable, withSchemaRetry } from "./structured";
 
-const MODEL = process.env.AI_MODEL || "claude-opus-5-5";
+const MODEL = process.env.AI_MODEL || "claude-opus-5-6";
 let client: { key: string; c: Anthropic } | null = null;
 async function ai() {
   const key = await anthropicKey();
@@ -39,7 +40,8 @@ const Digest = z.object({
 export type DigestT = z.infer<typeof Digest>;
 
 export async function explainDay(context: Record<string, unknown>): Promise<DigestT> {
-  const msg = await (await ai()).beta.messages.parse({
+  const client = await ai();
+  const msg = await withSchemaRetry(() => client.beta.messages.parse({
     model: MODEL,
     max_tokens: 16000,
     betas: ["server-side-fallback-2026-07-01"],
@@ -50,8 +52,8 @@ export async function explainDay(context: Record<string, unknown>): Promise<Dige
       role: "user",
       content: `Here is yesterday (${context.day}) for the store. "findings" are statistically unusual moves versus the previous 28 days (z = how unusual; |z| above 2.5 is rare). The other fields are the last 7 days for context.\n\nWrite the daily digest: explain the findings that matter, and also call out the biggest ongoing leaks even if nothing moved.\n\n${JSON.stringify(context)}`,
     }],
-  });
-  if (msg.stop_reason === "refusal" || !msg.parsed_output) {
+  }));
+  if (unusable(msg) || !msg.parsed_output) {
     return { headline: "No AI summary today", summary: "The analyst could not produce a summary for this day. The anomalies below are still listed.", items: [] };
   }
   return msg.parsed_output;
