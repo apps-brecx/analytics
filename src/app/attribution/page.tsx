@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ModelHeadRow } from "@/components/ui/ModelPick";
+import { ModelPick } from "@/components/ui/ModelPick";
 import { ServerColumns } from "@/components/charts/ServerColumns";
 import { ChannelLink } from "@/components/marketing/ChannelLink";
 import { Shell } from "@/components/Shell";
@@ -84,8 +84,8 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
       </section>
 
       <section className="card overflow-x-auto p-4">
-        <h2 className="section mb-2">{level === "channel" ? "By channel" : `${channelLabel(channel!)} by ${level === "adset" ? "ad set" : level}`}</h2>
-        <AttrTable rows={rows} level={level} keep={qs(f)} model={f.model} drill={(r) => (level === "channel" && r.platform ? link({ channel: r.channel, level: "campaign" }) : null)} />
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h2 className="section">{level === "channel" ? "By channel" : `${channelLabel(channel!)} by ${level === "adset" ? "ad set" : level}`}</h2><ModelPick value={f.model} /></div>
+        <AttrTable rows={rows} level={level} keep={qs(f)} drill={(r) => (level === "channel" && r.platform ? link({ channel: r.channel, level: "campaign" }) : null)} />
         <p className="muted mt-2 text-xs">
           {OVERLAPPING_MODELS.includes(f.model)
             ? <><b>{MODEL_LABELS[f.model]}</b> gives the whole order to every channel the customer clicked, like the ad platforms do, so one order can count for several channels and the totals are more than real sales. Pick another model for numbers that add up to real sales. </>
@@ -209,12 +209,11 @@ function Claim({ cell }: { cell: ClaimCell }) {
   );
 }
 
-function AttrTable({ rows, level, drill, keep, model }: { rows: AttrRow[]; level: Level; drill: (r: AttrRow) => string | null; keep: string; model: string }) {
+function AttrTable({ rows, level, drill, keep }: { rows: AttrRow[]; level: Level; drill: (r: AttrRow) => string | null; keep: string }) {
   if (!rows.length) return <p className="muted text-sm">Nothing yet for these dates. Attribution runs nightly once orders, pixel and ad data exist.</p>;
   return (
     <table className="data wide">
       <thead>
-        <ModelHeadRow before={2} span={8} after={3} value={model} />
         <tr>
           <th>{level === "channel" ? "Channel" : "Name"}</th>
           <th className="num">Spend<InfoTip term="spend" /></th><th className="num">Orders<InfoTip term="creditedOrders" /></th><th className="num">NC orders<InfoTip term="newOrdersCredited" /></th><th className="num">Revenue<InfoTip term="creditedRevenue" /></th>

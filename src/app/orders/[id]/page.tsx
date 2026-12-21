@@ -1,5 +1,5 @@
 import { safeDecode } from "@/lib/clean";
-import { ModelHeadRow } from "@/components/ui/ModelPick";
+import { ModelPick } from "@/components/ui/ModelPick";
 import Link from "next/link";
 import { BackLink } from "@/components/back/BackLink";
 import { AddToList } from "@/components/lists/AddToList";
@@ -10,7 +10,6 @@ import { Facts, Ledger, Locked, ShareBar, Tag } from "@/components/search/Bits";
 import { Tile } from "@/components/site/Bits";
 import { SessionRow } from "@/components/site/SessionRow";
 import { StripLegend } from "@/components/site/SessionStrip";
-import { modelTitle } from "@/lib/attribution";
 import { channelLabel, classifyLanding } from "@/lib/channels";
 import { ownerState } from "@/lib/connect/owner";
 import { getFilters, qs } from "@/lib/filters";
@@ -151,11 +150,11 @@ export default async function OrderPage({ params, searchParams }: { params: { id
           <section className="card overflow-x-auto p-4">
             <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="section">Where this order came from<InfoTip label="Where this order came from" text="How the model picked at the top shares this order between the channels, campaigns and ads clicked before it. Sales credited = the order's net sales × its share." /></h2>
-              <span className="muted text-xs">{modelTitle(f.model)}, {f.window}-day window</span>
+              <span className="flex items-center gap-2"><span className="muted text-xs">{f.window}-day window</span><ModelPick value={f.model} /></span>
             </div>
             {credits.length ? (
               <table className="data">
-                <thead><ModelHeadRow before={3} span={2} value={f.model} /><tr><th>Channel</th><th>Campaign</th><th>Ad</th><th>Share of credit</th><th className="num">Sales credited</th></tr></thead>
+                <thead><tr><th>Channel</th><th>Campaign</th><th>Ad</th><th>Share of credit</th><th className="num">Sales credited</th></tr></thead>
                 <tbody>
                   {credits.map((c, i) => (
                     <tr key={i}>

@@ -1,5 +1,5 @@
 import { safeDecode } from "@/lib/clean";
-import { ModelHeadRow } from "@/components/ui/ModelPick";
+import { ModelPick } from "@/components/ui/ModelPick";
 import { vs } from "@/components/Card";
 import Link from "next/link";
 import { BackLink } from "@/components/back/BackLink";
@@ -74,9 +74,9 @@ export default async function AdPage({ params, searchParams }: { params: { id: s
         <div className="space-y-6 xl:col-span-2">
           {d.childLevel && (
             <section className="card overflow-x-auto p-4">
-              <h2 className="section mb-2">{CHILD[d.childLevel]} in this {LEVEL[e.level].toLowerCase()}</h2>
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h2 className="section">{CHILD[d.childLevel]} in this {LEVEL[e.level].toLowerCase()}</h2><ModelPick value={f.model} /></div>
               <table className="data">
-                <thead><ModelHeadRow before={3} span={3} after={1} value={f.model} /><tr><th>Name</th><th className="num">Spend<InfoTip term="spend" /></th><th className="num">Clicks<InfoTip term="clicks" /></th><th className="num">Orders credited<InfoTip term="creditedOrders" /></th><th className="num">Sales credited<InfoTip term="creditedRevenue" /></th><th className="num">ROAS<InfoTip term="roas" /></th><th className="num">Platform ROAS<InfoTip term="platformRoas" /></th></tr></thead>
+                <thead><tr><th>Name</th><th className="num">Spend<InfoTip term="spend" /></th><th className="num">Clicks<InfoTip term="clicks" /></th><th className="num">Orders credited<InfoTip term="creditedOrders" /></th><th className="num">Sales credited<InfoTip term="creditedRevenue" /></th><th className="num">ROAS<InfoTip term="roas" /></th><th className="num">Platform ROAS<InfoTip term="platformRoas" /></th></tr></thead>
                 <tbody>
                   {d.children.map((c) => (
                     <tr key={c.name + (c.id ?? "")}>
@@ -96,10 +96,10 @@ export default async function AdPage({ params, searchParams }: { params: { id: s
           )}
 
           <section className="card overflow-x-auto p-4">
-            <h2 className="section mb-2">Orders credited to it</h2>
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h2 className="section">Orders credited to it</h2><ModelPick value={f.model} /></div>
             {isOwner ? (
               <table className="data">
-                <thead><ModelHeadRow before={5} span={2} value={f.model} /><tr><th>Order</th><th>Date</th><th>Sales channel</th><th>Customer</th><th className="num">Order net sales</th><th className="num">Share</th><th className="num">Credited</th></tr></thead>
+                <thead><tr><th>Order</th><th>Date</th><th>Sales channel</th><th>Customer</th><th className="num">Order net sales</th><th className="num">Share</th><th className="num">Credited</th></tr></thead>
                 <tbody>
                   {d.orders.map((o) => (
                     <tr key={o.id}><td><Link className="rec-link" href={orderHref(o.id)}>{o.name}</Link></td><td>{dateShort(o.processedAt)}</td><td>{o.channelName}</td><td>{o.isFirstOrder ? "New" : "Returning"}</td><td className="num">{usd(o.net)}</td><td className="num">{fmt(o.weight, "pct")}</td><td className="num">{usd(o.revenue)}</td></tr>
