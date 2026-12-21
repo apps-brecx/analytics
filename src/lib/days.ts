@@ -53,9 +53,14 @@ export function rangeForPreset(preset: Preset, today: string): Range {
   }
 }
 
+/**
+ * The same weekdays, as many whole weeks back as it takes not to overlap the range:
+ * Fri-Mon compares with last week's Fri-Mon, 10 days back 14, 30 days back 35.
+ * Same length as the range, so totals stay comparable.
+ */
 export function previousPeriod(r: Range): Range {
-  const n = daysBetween(r.from, r.to);
-  return { from: addDayKey(r.from, -n), to: addDayKey(r.from, -1) };
+  const back = Math.ceil(daysBetween(r.from, r.to) / 7) * 7;
+  return { from: addDayKey(r.from, -back), to: addDayKey(r.to, -back) };
 }
 
 export function previousYear(r: Range): Range {
