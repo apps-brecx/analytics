@@ -9,6 +9,7 @@ import { getFilters, qs } from "@/lib/filters";
 import { deviceOf, dur } from "@/lib/site/common";
 import { pagesList, share, type PageRow } from "@/lib/site/pages";
 import type { TermKey } from "@/lib/glossary";
+import { fmtRange } from "@/lib/days";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -66,7 +67,7 @@ export default async function Pages({ searchParams }: { searchParams: SP }) {
     <Shell path="/site/pages" sp={searchParams}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h1 className="page">Pages</h1>
-        <span className="muted text-sm">What visitors do on every kind of page · {f.range.from} to {f.range.to}</span>
+        <span className="muted text-sm">What visitors do on every kind of page · {fmtRange(f.range)}</span>
       </div>
       <SiteTabs f={f} active="/site/pages" device={device} keep={{ view: keep.view, sort: keep.sort, q: keep.q }} />
       {!list.types.length ? <Empty title="No page views recorded for these dates">Pick a wider date range. Tracking started when the store script was installed on Dec 9, 2026.</Empty> : (

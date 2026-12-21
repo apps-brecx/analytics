@@ -67,14 +67,14 @@ const base = {
   // ------------------------------------------------------------ website (Summary cards)
   visitors: { label: "Visitors", what: "Different people who visited the site.", how: "Unique visitors (one per browser) with at least one counted visit. Bots are never counted: a visit counts only once the visitor moves the mouse, touches the screen or types.", from: PIXEL },
   newVisitors: { label: "New visitors", what: "Visitors seen for the first time in these dates.", how: "Visitors whose first visit is in these dates.", from: PIXEL },
-  sessions: { label: "Sessions (visits)", what: "Visits to the site.", how: "A new visit starts after 30 minutes without activity, or when someone comes back from a new ad or link. Counted only once the visitor moves the mouse, touches the screen or types (bots never do).", from: PIXEL },
+  sessions: { label: "Visits", what: "Visits to the site.", how: "A new visit starts after 30 minutes without activity, or when someone comes back from a new ad or link. Counted only once the visitor moves the mouse, touches the screen or types (bots never do).", from: PIXEL },
   buyers: { label: "Buyers", what: "Visitors who placed an order.", how: "Visitors with a visit that ended in a purchase.", from: PIXEL },
   visitorToBuyer: { label: "Visitor to buyer", what: "The share of visitors who bought.", how: "Buyers ÷ visitors.", from: PIXEL },
-  sessionCvr: { label: "Session conversion", what: "The share of visits that ended in a purchase.", how: "Visits with a purchase ÷ visits.", from: PIXEL },
+  sessionCvr: { label: "Visits that bought", what: "The share of visits that ended in a purchase.", how: "Visits with a purchase ÷ visits.", from: PIXEL },
   atcRate: { label: "Add-to-cart rate", what: "The share of visits where something went in the cart.", how: "Visits with an add to cart ÷ visits.", from: PIXEL },
   checkoutRate: { label: "Checkout start rate", what: "The share of visits that reached checkout.", how: "Visits that started checkout ÷ visits.", from: PIXEL },
   checkoutCompletion: { label: "Checkout completion", what: "How many started checkouts turned into orders.", how: "Visits with a purchase ÷ visits that started checkout.", from: PIXEL },
-  bounceRate: { label: "Bounce rate", what: "Visits that left almost straight away.", how: "Visits with one page and under 10 seconds of activity ÷ visits.", from: PIXEL },
+  bounceRate: { label: "Left after one page", what: "Visits that left almost straight away.", how: "Visits with one page and under 10 seconds of activity ÷ visits.", from: PIXEL },
   pagesPerSession: { label: "Pages per session", what: "How many pages an average visit sees.", how: "Page views ÷ visits.", from: PIXEL },
   avgEngagedSec: { label: "Avg engaged time", what: "Time an average visit actually spent looking at the site.", how: "Time the tab was open and in front ÷ visits (a hidden tab doesn't count).", from: PIXEL },
 
@@ -86,19 +86,19 @@ const base = {
 
   // ------------------------------------------------------------ attribution and ads (used on many pages)
   spend: { label: "Spend", what: "What was spent on ads.", how: "Spend from the ad platforms, plus spend typed in on the Costs page for channels with no connection.", from: ADS },
-  creditedRevenue: { label: "Sales credited (our model)", what: "The part of real sales our attribution gives to this channel, campaign or ad.", how: "Each order's net sales × the share of credit it gets. Every order counts once in total, so these add up to real sales (except Triple Attribution).", from: CREDIT },
+  creditedRevenue: { label: "Sales (credited)", what: "The part of real sales our attribution gives to this channel, campaign or ad.", how: "Each order's net sales × the share of credit it gets. Every order counts once in total, so these add up to real sales (except Triple Attribution).", from: CREDIT },
   creditedOrders: { label: "Orders credited", what: "Orders credited by our model. Can be a fraction: an order shared by two channels counts 0.5 for each.", how: "Sum of each order's share of credit.", from: CREDIT },
-  newOrdersCredited: { label: "New-customer orders (NC)", what: "Credited orders that were the customer's first order.", how: "Sum of credit on first orders. Can be a fraction.", from: CREDIT },
+  newOrdersCredited: { label: "New customers", what: "Credited orders that were the customer's first order.", how: "Sum of credit on first orders. Can be a fraction.", from: CREDIT },
   roas: { label: "ROAS (our model)", what: "Sales credited for every $1 spent on ads.", how: "Sales credited by our model ÷ spend.", from: CREDIT },
-  ncRoas: { label: "New-customer ROAS (NC ROAS)", what: "First-order sales credited for every $1 spent.", how: "Credited sales from first orders ÷ spend.", from: CREDIT },
-  cpa: { label: "CPA (cost per order)", what: "Spend for every credited order.", how: "Spend ÷ orders credited.", from: CREDIT },
-  ncCpa: { label: "NC CPA (cost per new customer)", what: "Spend for every credited new customer.", how: "Spend ÷ new-customer orders credited.", from: CREDIT },
+  ncRoas: { label: "New-customer ROAS", what: "First-order sales credited for every $1 spent.", how: "Credited sales from first orders ÷ spend.", from: CREDIT },
+  cpa: { label: "Cost per order", what: "Spend for every credited order.", how: "Spend ÷ orders credited.", from: CREDIT },
+  ncCpa: { label: "Cost per new customer", what: "Spend for every credited new customer.", how: "Spend ÷ new-customer orders credited.", from: CREDIT },
   profitAfterAds: { label: "Profit after ads", what: "Profit from the credited orders, after paying for the ads.", how: "Credited profit − spend. Credited profit = each order's (net sales + shipping charged − product cost − shipping label − payment fee) × its share of credit.", from: CREDIT },
   creditedProfit: { label: "Profit credited", what: "Profit from the orders credited to this channel, before any ad spend.", how: "Each order's (net sales + shipping charged − product cost − shipping label − payment fee) × its share of credit.", from: CREDIT },
-  platformClaim: { label: "Platform claim", what: "The sales Meta, Google Ads, TikTok or Klaviyo say they drove.", how: "Purchase value from the platform's own reports. Meta: 7-day click + 1-day view. Google: purchase conversions by conversion date. Klaviyo: its own attribution window.", from: PLAT_CLAIM },
-  platformRoas: { label: "Platform ROAS", what: "ROAS as the ad platform reports it.", how: "The platform's own purchase value ÷ spend.", from: PLAT_CLAIM },
-  overClaim: { label: "Over-claim", what: "How many times more the platform claims than our model credits it.", how: "Platform claim ÷ sales credited by our model. 1.0x = they agree." },
-  overReported: { label: "Over-reported", what: "How much more a platform reports for itself than our model credits it.", how: "(Platform claim ÷ sales credited − 1), as a percentage." },
+  platformClaim: { label: "Platform says", what: "The sales Meta, Google Ads, TikTok or Klaviyo say they drove.", how: "Purchase value from the platform's own reports. Meta: 7-day click + 1-day view. Google: purchase conversions by conversion date. Klaviyo: its own attribution window.", from: PLAT_CLAIM },
+  platformRoas: { label: "ROAS (platform says)", what: "ROAS as the ad platform reports it.", how: "The platform's own purchase value ÷ spend.", from: PLAT_CLAIM },
+  overClaim: { label: "Over-claim", what: "How many times more the platform claims than our model credits it.", how: "Platform says ÷ sales credited by our model. 1.0x = they agree." },
+  overReported: { label: "Over-claim", what: "How much more a platform reports for itself than our model credits it.", how: "(Platform says ÷ sales credited − 1), as a percentage." },
   ctr: { label: "CTR (click-through rate)", what: "The share of ad views that led to a click.", how: "Clicks ÷ impressions. Meta counts link clicks only; Google and TikTok use their own click count.", from: ADS },
   cpm: { label: "CPM", what: "The cost of 1,000 ad views.", how: "Spend ÷ impressions × 1,000.", from: ADS },
   cpc: { label: "CPC (cost per click)", what: "The cost of one click on an ad.", how: "Spend ÷ clicks.", from: ADS },
@@ -111,9 +111,9 @@ const base = {
 
   // ------------------------------------------------------------ attribution page headline
   attrSpend: { label: "Spend", what: "Total ad spend on every channel shown below.", how: "Sum of spend across channels (or campaigns/ads when you drill in).", from: ADS },
-  attrRevenue: { label: "Revenue credited", what: "Real sales shared out by the model picked at the top.", how: "Sum of credited sales in the table below. Adds up to net sales of orders placed in these dates, except under Triple Attribution.", from: CREDIT },
+  attrRevenue: { label: "Sales credited", what: "Real sales shared out by the model picked at the top.", how: "Sum of credited sales in the table below. Adds up to net sales of orders placed in these dates, except under Triple Attribution.", from: CREDIT },
   blendedRoas: { label: "Blended ROAS", what: "All credited sales for every $1 of all ad spend.", how: "Revenue credited ÷ spend, over every row in the table.", from: CREDIT },
-  platformsClaim: { label: "Ad platforms claim", what: "What the ad platforms (Meta, Google, TikTok) say they drove, added together, next to what our model credits those same channels.", how: "Sum of each ad platform's own purchase value. The ratio under it = that sum ÷ our credited sales for the same channels. Klaviyo is left out: it only counts Klaviyo-sent emails.", from: PLAT_CLAIM },
+  platformsClaim: { label: "Platforms say", what: "What the ad platforms (Meta, Google, TikTok) say they drove, added together, next to what our model credits those same channels.", how: "Sum of each ad platform's own purchase value. The ratio under it = that sum ÷ our credited sales for the same channels. Klaviyo is left out: it only counts Klaviyo-sent emails.", from: PLAT_CLAIM },
 
   // ------------------------------------------------------------ journeys
   ordersWithJourney: { label: "Orders with a journey", what: "Orders where our tracking saw at least one visit before the order.", how: "Orders placed in these dates (not cancelled) with a tracked visit in the click window before the order, on any of the shopper's linked browsers.", from: "From our tracking (started Dec 9, 2026). Orders our tracking did not see are shown separately." },

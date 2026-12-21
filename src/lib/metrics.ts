@@ -318,12 +318,12 @@ const CARD_LIST: Omit<CardDef, "formula">[] = [
   { section: "Profit", key: "profitPerOrder", label: "Net profit per order", fmt: "money", good: "up" },
   { section: "Profit", key: "costCoverage", label: "Product cost coverage", fmt: "pct", good: "up" },
   // Marketing
-  { section: "Marketing", key: "mer", label: "Sales per ad dollar (MER)", fmt: "ratio", good: "up" },
+  { section: "Marketing", key: "mer", label: "Sales per ad dollar", fmt: "ratio", good: "up" },
   { section: "Marketing", key: "ncroas", label: "New-customer ROAS", fmt: "ratio", good: "up" },
   { section: "Marketing", key: "affiliateRevenue", label: "Affiliate revenue (our model)", fmt: "money", good: "up" },
   { section: "Marketing", key: "cac", label: "Ad cost per customer (CAC)", fmt: "money", good: "down" },
   { section: "Marketing", key: "ncac", label: "Ad cost per new customer", fmt: "money", good: "down" },
-  { section: "Marketing", key: "poas", label: "Profit per ad dollar (POAS)", fmt: "ratio", good: "up" },
+  { section: "Marketing", key: "poas", label: "Profit per ad dollar", fmt: "ratio", good: "up" },
   { section: "Marketing", key: "breakEvenRoas", label: "Break-even ROAS", fmt: "ratio", good: "down" },
   // Platforms
   ...(["meta", "google", "tiktok"] as const).flatMap((p) => {
@@ -342,14 +342,14 @@ const CARD_LIST: Omit<CardDef, "formula">[] = [
   // Website
   { section: "Website", key: "visitors", label: "Visitors", fmt: "int", good: "up" },
   { section: "Website", key: "newVisitors", label: "New visitors", fmt: "int", good: "up" },
-  { section: "Website", key: "sessions", label: "Sessions", fmt: "int", good: "up" },
+  { section: "Website", key: "sessions", label: "Visits", fmt: "int", good: "up" },
   { section: "Website", key: "buyers", label: "Buyers", fmt: "int", good: "up" },
   { section: "Website", key: "visitorToBuyer", label: "Visitor to buyer", fmt: "pct", good: "up" },
-  { section: "Website", key: "sessionCvr", label: "Session conversion", fmt: "pct", good: "up" },
+  { section: "Website", key: "sessionCvr", label: "Visits that bought", fmt: "pct", good: "up" },
   { section: "Website", key: "atcRate", label: "Add-to-cart rate", fmt: "pct", good: "up" },
   { section: "Website", key: "checkoutRate", label: "Checkout start rate", fmt: "pct", good: "up" },
   { section: "Website", key: "checkoutCompletion", label: "Checkout completion", fmt: "pct", good: "up" },
-  { section: "Website", key: "bounceRate", label: "Bounce rate", fmt: "pct", good: "down" },
+  { section: "Website", key: "bounceRate", label: "Left after one page", fmt: "pct", good: "down" },
   { section: "Website", key: "pagesPerSession", label: "Pages per session", fmt: "num", good: "up" },
   { section: "Website", key: "avgEngagedSec", label: "Avg engaged time", fmt: "duration", good: "up" },
   // Email & SMS

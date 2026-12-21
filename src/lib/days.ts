@@ -116,6 +116,17 @@ export function pointLabel(key: string, by: "day" | "hour" = "day", long = false
 export function fmtDayLong(day: string): string {
   return `${WEEKDAYS_LONG[weekday(day)]}, ${MONTHS_LONG[Number(day.slice(5, 7)) - 1]} ${Number(day.slice(8))}, ${day.slice(0, 4)}`;
 }
+/** A month key "2026-08" -> "Aug 2026". */
+export function fmtMonth(month: string): string {
+  return /^\d{4}-\d{2}$/.test(month) ? `${MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}` : month;
+}
+/** "12-21 23:00" (month-day hour) -> "Dec 21, 11pm". */
+export function fmtMonthDayHour(key: string): string {
+  const m = /^(\d{2})-(\d{2}) (\d{2})/.exec(key);
+  if (!m) return key;
+  const h = Number(m[3]);
+  return `${MONTHS[Number(m[1]) - 1]} ${Number(m[2])}, ${h % 12 === 0 ? 12 : h % 12}${h < 12 ? "am" : "pm"}`;
+}
 /** "Nov 15 – Dec 14, 2026", "Dec 28, 2025 – Jan 3, 2026", or one day as "Dec 14, 2026". */
 export function fmtRange(r: Range): string {
   if (r.from === r.to) return fmtDay(r.from);
