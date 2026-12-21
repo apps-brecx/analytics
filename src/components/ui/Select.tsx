@@ -11,12 +11,14 @@ export type Option = { value: string; label: string; hint?: string; tip?: string
  * (arrows, Home/End, type to jump, Enter to choose, Escape to close). Give it `name` to send its value with a form, or
  * `value` + `onChange` to control it. `search` adds a filter box for long lists.
  */
-export function Select({ options, value, defaultValue, onChange, name, id, ariaLabel, prefix, className = "", search = false, placeholder = "Choose…", disabled = false, wide = false }: {
+export function Select({ options, value, defaultValue, onChange, name, id, ariaLabel, prefix, className = "", search = false, placeholder = "Choose…", disabled = false, wide = false, display }: {
   options: Option[]; value?: string; defaultValue?: string; onChange?: (v: string) => void; name?: string; id?: string; ariaLabel: string;
   /** Small grey text before the chosen value, e.g. "Model". */
   prefix?: string; className?: string; search?: boolean; placeholder?: string; disabled?: boolean;
   /** Let long option text use a wider list instead of being cut off. */
   wide?: boolean;
+  /** Text shown on the button instead of the chosen option's label (e.g. a shorter name). */
+  display?: string;
 }) {
   const uid = useId();
   const listId = `${uid}-list`;
@@ -121,7 +123,7 @@ export function Select({ options, value, defaultValue, onChange, name, id, ariaL
         aria-describedby={tip && tipAt ? `${uid}-tip` : undefined}
         className={`input ui-trigger ${open ? "open" : ""} ${className}`} onClick={() => (open ? hide() : show())} onKeyDown={onKey}>
         {prefix && <span className="muted ui-prefix">{prefix}</span>}
-        <span className={`truncate ${selected ? "" : "muted"}`}>{selected?.label ?? placeholder}</span>
+        <span className={`truncate ${selected ? "" : "muted"}`}>{display ?? selected?.label ?? placeholder}</span>
         <Chevron open={open} />
       </button>
       <Popover open={open} onClose={() => setOpen(false)} anchor={btn} label={ariaLabel} role="presentation" trapFocus={false} matchWidth className={`ui-list-pop ${wide ? "wide" : ""}`}>

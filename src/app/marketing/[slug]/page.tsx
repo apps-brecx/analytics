@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ModelHeadRow } from "@/components/ui/ModelPick";
 import { ServerColumns } from "@/components/charts/ServerColumns";
 import { BackLink } from "@/components/back/BackLink";
 import { notFound } from "next/navigation";
@@ -116,11 +117,11 @@ export default async function ChannelPageView({ params, searchParams }: { params
           <div className="seg" role="tablist">{(["campaign", "adset", ...(hasAdLevel ? ["ad"] : [])] as AdLevel[]).map((l) => <Link key={l} href={here({ level: l === "campaign" ? null : l, page: null })} className={l === level ? "on" : ""}>{words[l][0]}</Link>)}</div>
           <div className="seg">{(["ran", "active"] as const).map((s) => <Link key={s} href={here({ show: s === "ran" ? null : s, page: null })} className={s === show ? "on" : ""}>{s === "ran" ? "Ran in these dates" : "Active now"}</Link>)}</div>
         </>}>
-          <AdTableView rows={ads} level={level} words={words} keep={keep} rowHref={(r) => here({ rl: level, row: r.key, src: null, page: null }) + "#orders"} showParent={level !== "campaign"} platform={page.label.replace(/ Ads$/, "")} />
+          <AdTableView rows={ads} level={level} words={words} keep={keep} rowHref={(r) => here({ rl: level, row: r.key, src: null, page: null }) + "#orders"} showParent={level !== "campaign"} platform={page.label.replace(/ Ads$/, "")} model={f.model} />
         </Panel>
       ) : (
         <Panel title={SOURCE_WORDS[page.kind]?.[0] ?? "Sources"} right={page.kind === "affiliate" ? <span>Impact only puts a partner number in its links. Name a partner once and it shows everywhere.</span> : undefined}>
-          <SourceTableView rows={sources} kind={page.kind} channel={page.channel} keep={keep} on={src} isOwner={isOwner} />
+          <SourceTableView rows={sources} kind={page.kind} channel={page.channel} keep={keep} on={src} isOwner={isOwner} model={f.model} />
         </Panel>
       )}
 
@@ -141,7 +142,7 @@ export default async function ChannelPageView({ params, searchParams }: { params
               items={jList.buckets.map((b) => ({ key: b.label, label: b.label, value: b.n, tip: [`${fmt(b.n, "int")} orders · ${Math.round((b.n / jList.known) * 100)}%`] }))} />
           </div>
         )}
-        {isOwner ? <OrdersView rows={shown} page={page} keep={keep} entName={entName} /> : <p className="panel-body muted text-sm"><Link href="/signin" className="rec-link">Sign in</Link> to see single orders and customers.</p>}
+        {isOwner ? <OrdersView rows={shown} page={page} keep={keep} entName={entName} model={f.model} /> : <p className="panel-body muted text-sm"><Link href="/signin" className="rec-link">Sign in</Link> to see single orders and customers.</p>}
         {isOwner && orders.length > PER && (
           <div className="panel-body flex items-center gap-3 text-sm">
             {pg > 1 && <Link className="rec-link" href={here({ page: String(pg - 1) }) + "#orders"}>Newer</Link>}
@@ -160,16 +161,16 @@ export default async function ChannelPageView({ params, searchParams }: { params
   );
 }
 
-function AdTableView({ rows, level, words, keep, rowHref, showParent, platform }: { rows: AdRow[]; level: AdLevel; words: Record<AdLevel, [string, string]>; keep: string; rowHref: (r: AdRow) => string; showParent: boolean; platform: string }) {
+function AdTableView({ rows, level, words, keep, rowHref, showParent, platform, model }: { rows: AdRow[]; level: AdLevel; words: Record<AdLevel, [string, string]>; keep: string; rowHref: (r: AdRow) => string; showParent: boolean; platform: string; model: string }) {
   if (!rows.length) return <p className="panel-body muted text-sm">Nothing for these dates.</p>;
   const tot = rows.reduce((s, r) => ({ spend: s.spend + r.spend, revenue: s.revenue + r.revenue, orders: s.orders + r.orders, newOrders: s.newOrders + r.newOrders, platValue: s.platValue + r.platValue, clicks: s.clicks + r.clicks, impressions: s.impressions + r.impressions }), { spend: 0, revenue: 0, orders: 0, newOrders: 0, platValue: 0, clicks: 0, impressions: 0 });
   return (
     <table className="data wide">
-      <thead><tr>
+      <thead><ModelHeadRow before={(showParent ? 3 : 2) + 5} span={5} after={2} value={model} /><tr>
         <th>{words[level][1]}</th>{showParent && <th>Campaign</th>}<th>Status</th>
         <th className="num">Spend<InfoTip term="spend" /></th><th className="num">Impressions<InfoTip label="Impressions" text="How many times the ads were shown, as the platform reports it." /></th><th className="num">Clicks<InfoTip term="clicks" /></th><th className="num">CTR<InfoTip term="ctr" /></th><th className="num">CPC<InfoTip term="cpc" /></th>
         <th className="num">Orders<InfoTip term="creditedOrders" /></th><th className="num">New cust.<InfoTip term="newOrdersCredited" /></th><th className="num">Cost / new cust.<InfoTip term="costPerNewCustomer" /></th>
-        <th className="num">Sales (ours)<InfoTip term="creditedRevenue" /></th><th className="num">ROAS (ours)<InfoTip term="roas" /></th><th className="num">{platform} says<InfoTip term="platformClaim" /></th><th className="num">{platform} ROAS<InfoTip term="platformRoas" /></th>
+        <th className="num">Sales<InfoTip term="creditedRevenue" /></th><th className="num">ROAS<InfoTip term="roas" /></th><th className="num">{platform} says<InfoTip term="platformClaim" /></th><th className="num">{platform} ROAS<InfoTip term="platformRoas" /></th>
       </tr></thead>
       <tbody>
         {rows.map((r) => (
@@ -210,14 +211,14 @@ function AdTableView({ rows, level, words, keep, rowHref, showParent, platform }
   );
 }
 
-function SourceTableView({ rows, kind, channel, keep, on, isOwner }: { rows: SourceRow[]; kind: string; channel: string; keep: string; on: string | null; isOwner: boolean }) {
+function SourceTableView({ rows, kind, channel, keep, on, isOwner, model }: { rows: SourceRow[]; kind: string; channel: string; keep: string; on: string | null; isOwner: boolean; model: string }) {
   if (!rows.length) return <p className="panel-body muted text-sm">Nothing for these dates.</p>;
   const grouped = rows.some((r) => r.group);
   return (
     <table className="data wide">
-      <thead><tr>
+      <thead><ModelHeadRow before={1 + (grouped ? 1 : 0) + (kind !== "direct" ? 1 : 0)} span={3} after={(kind !== "direct" ? 1 : 0) + 3} value={model} /><tr>
         <th>{SOURCE_WORDS[kind]?.[1] ?? "Source"}</th>{grouped && <th>{kind === "email" ? "Sent with" : "Network"}</th>}
-        {kind !== "direct" && <th className="num">Visits<InfoTip term="visits" /></th>}<th className="num">Orders<InfoTip term="creditedOrders" /></th><th className="num">New cust.<InfoTip term="newOrdersCredited" /></th><th className="num">Sales (ours)<InfoTip term="creditedRevenue" /></th>
+        {kind !== "direct" && <th className="num">Visits<InfoTip term="visits" /></th>}<th className="num">Orders<InfoTip term="creditedOrders" /></th><th className="num">New cust.<InfoTip term="newOrdersCredited" /></th><th className="num">Sales<InfoTip term="creditedRevenue" /></th>
         {kind !== "direct" && <th className="num">Orders per visit<InfoTip term="ordersPerVisit" /></th>}<th className="num">Time to order<InfoTip term="timeToOrder" /></th><th className="num">Profit credited<InfoTip term="creditedProfit" /></th><th>Discount codes used</th>
       </tr></thead>
       <tbody>
@@ -246,12 +247,12 @@ function SourceTableView({ rows, kind, channel, keep, on, isOwner }: { rows: Sou
   );
 }
 
-function OrdersView({ rows, page, keep, entName }: { rows: OrderRow[]; page: ChannelPage; keep: string; entName: Map<string, { id: string; name: string; thumbnail: string | null }> }) {
+function OrdersView({ rows, page, keep, entName, model }: { rows: OrderRow[]; page: ChannelPage; keep: string; entName: Map<string, { id: string; name: string; thumbnail: string | null }>; model: string }) {
   if (!rows.length) return <p className="panel-body muted text-sm">No orders credited for these dates.</p>;
   const ent = (level: string, id: string | null) => (id ? entName.get(`${level}:${id}`) : undefined);
   return (
     <table className="data wide">
-      <thead><tr>
+      <thead><ModelHeadRow before={4} span={1} after={3} value={model} label="Credit by" /><tr>
         <th>Order</th><th>Date</th><th>Customer</th><th className="num">Order net sales</th><th className="num">Credit<InfoTip label="Credit" text="The share of this order the model picked at the top gives this channel." /></th>
         <th>{page.kind === "ads" ? "Campaign › ad set › ad" : "Came from"}</th><th>Visits before the order</th><th>Codes</th>
       </tr></thead>

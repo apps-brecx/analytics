@@ -7,6 +7,7 @@ import { ComparePicker, DateRangePicker } from "./ui/DatePickers";
 import { Chevron, Popover } from "./ui/Popover";
 import { Select } from "./ui/Select";
 import { MODEL_HELP, type Model } from "@/lib/attribution";
+import { FILTERS_EVENT } from "./ui/ModelPick";
 
 import { datesFromAddress, rememberDatesInBrowser } from "@/lib/remembered-dates";
 import { useBusy } from "@/components/shell/RouteBusy";
@@ -69,6 +70,14 @@ export function FilterBar(props: { preset: Preset; range: Range; compare: "previ
     }
     start(() => router.push(`${path}?${p.toString()}`));
   };
+  // A model (or other header filter) picked inside a table's column heading changes the page the same way.
+  const goRef = useRef(go);
+  goRef.current = go;
+  useEffect(() => {
+    const on = (e: Event) => goRef.current((e as CustomEvent<Record<string, string | null>>).detail ?? {});
+    window.addEventListener(FILTERS_EVENT, on);
+    return () => window.removeEventListener(FILTERS_EVENT, on);
+  }, []);
   const included = props.channels.filter((c) => c.included);
   const label = included.length === props.channels.length ? "All channels" : included.length === 0 ? "No channels" : included.length <= 2 ? included.map((c) => c.name).join(", ") : `${included.length} of ${props.channels.length}`;
 

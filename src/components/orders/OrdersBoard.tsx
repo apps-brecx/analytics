@@ -25,13 +25,15 @@ const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : "�
 const ord = (n: number) => { const s = ["th", "st", "nd", "rd"], v = n % 100; return `${n}${s[(v - 20) % 10] || s[v] || s[0]}`; };
 const TZ = STORE_TZ;
 
-type Sort = "new" | "old" | "total" | "items";
-const SORTS: { value: Sort; label: string }[] = [
-  { value: "new", label: "Newest first" },
-  { value: "old", label: "Oldest first" },
-  { value: "total", label: "Biggest total" },
-  { value: "items", label: "Most items" },
-];
+/** What the orders list can be sorted by: click a column heading (a second click flips it). Newest first to start. */
+type SortCol = "order" | "time" | "customer" | "source" | "items" | "discounts" | "total";
+type Sort = { col: SortCol; dir: "asc" | "desc" };
+const SORT_VALUE: Record<SortCol, (o: OrderRow) => number | string> = {
+  order: (o) => Date.parse(o.at), time: (o) => Date.parse(o.at), customer: (o) => (o.customerName ?? "~").toLowerCase(), source: (o) => (o.sourceLabel ?? "~").toLowerCase(),
+  items: (o) => o.units, discounts: (o) => orderPromos(o).join(", ").toLowerCase() || "~", total: (o) => o.total,
+};
+/** Words sort A to Z first; numbers and times biggest / newest first. */
+const FIRST_DIR: Record<SortCol, "asc" | "desc"> = { order: "desc", time: "desc", customer: "asc", source: "asc", items: "desc", discounts: "asc", total: "desc" };
 
 export type StoreFigures = { orders: number; total: number; aov: number; unitsPerOrder: number; newCustomers: number; units: number };
 
@@ -50,7 +52,13 @@ export function OrdersBoard({ rows, codes, keep = "", multiDay = false, initial 
   initial?: OrderFilter;
 }) {
   const [f, setF] = useState<OrderFilter>(initial);
-  const [sort, setSort] = useState<Sort>("new");
+  const [sort, setSort] = useState<Sort>({ col: "time", dir: "desc" });
+  const sortBy = (col: SortCol) => setSort((s) => (s.col === col ? { col, dir: s.dir === "asc" ? "desc" : "asc" } : { col, dir: FIRST_DIR[col] }));
+  const head = (col: SortCol) => ({
+    "data-sortable": "", "data-sort-dir": sort.col === col ? sort.dir : undefined, "aria-sort": sort.col === col ? (sort.dir === "asc" ? "ascending" as const : "descending" as const) : undefined,
+    tabIndex: 0, title: "Click to sort", onClick: (e: React.MouseEvent) => { if (!(e.target as Element).closest("a,button,input")) sortBy(col); },
+    onKeyDown: (e: React.KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); sortBy(col); } },
+  });
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [show, setShow] = useState<"all" | "other" | "only">("all");
   const [allOthers, setAllOthers] = useState(false);
@@ -74,8 +82,12 @@ export function OrdersBoard({ rows, codes, keep = "", multiDay = false, initial 
   const shown = useMemo(() => {
     let r = matched;
     if (bw && show !== "all") r = r.filter((o) => { const other = o.lines.some((l) => !inFocus(l, f)); return show === "other" ? other : !other; });
-    const t = (o: OrderRow) => Date.parse(o.at);
-    return [...r].sort((a, b) => sort === "old" ? t(a) - t(b) : sort === "total" ? b.total - a.total : sort === "items" ? b.units - a.units : t(b) - t(a));
+    const v = SORT_VALUE[sort.col], t = (o: OrderRow) => Date.parse(o.at);
+    return [...r].sort((a, b) => {
+      const x = v(a), y = v(b);
+      const c = typeof x === "number" ? x - (y as number) : String(x).localeCompare(String(y), undefined, { numeric: true });
+      return (sort.dir === "asc" ? c : -c) || t(b) - t(a);
+    });
   }, [matched, bw, show, f, sort]);
   const filtered = isFiltered(f);
   const mine = useMemo(() => totals(matched), [matched]);
@@ -85,7 +97,6 @@ export function OrdersBoard({ rows, codes, keep = "", multiDay = false, initial 
   const unitsEarlier = soldAll - ownUnits;
   const soldNow = useMemo(() => (filtered ? unitsSold(matched) : soldAll), [filtered, matched, soldAll]);
   const [view, setView] = useState<"orders" | "products">("orders");
-  const [psort, setPsort] = useState<PSort>("units");
   const listRef = useRef<HTMLElement>(null);
   const sum = filtered ? mine : all;
 
@@ -225,18 +236,18 @@ export function OrdersBoard({ rows, codes, keep = "", multiDay = false, initial 
             <button type="button" role="tab" aria-selected={view === "orders"} className={view === "orders" ? "on" : ""} onClick={() => setView("orders")}>Orders · {int(shown.length)}</button>
             <button type="button" role="tab" aria-selected={view === "products"} className={view === "products" ? "on" : ""} onClick={() => setView("products")}>Products · {int(bd.product.rows.length)}</button>
           </div>
-          {view === "products" ? <Select ariaLabel="Sort products" prefix="Sort" options={PSORTS} value={psort} onChange={(v) => setPsort(v as PSort)} /> :
+          {view === "orders" &&
           <div className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
             <button type="button" className="ui-link hidden sm:inline" onClick={() => setOpen(open.size ? new Set() : new Set(shown.map((o) => o.id)))}>{open.size ? "Close all" : "Open all"}</button>
-            <Select ariaLabel="Sort orders" prefix="Sort" options={SORTS} value={sort} onChange={(v) => setSort(v as Sort)} />
           </div>}
         </div>
-        {view === "products" ? <ProductsTable bd={bd.product} sort={psort} keep={keep} unitsEarlier={filtered ? 0 : unitsEarlier} onOrders={(k) => { set({ products: [k] }); setView("orders"); }} /> :
+        {view === "products" ? <ProductsTable bd={bd.product} keep={keep} unitsEarlier={filtered ? 0 : unitsEarlier} onOrders={(k) => { set({ products: [k] }); setView("orders"); }} /> :
         <div className="overflow-x-auto">
-          <table className="data ord-table">
+          {/* Sorted here, not by the page-wide table sorter, because opened orders add rows under them. */}
+          <table className="data ord-table" data-nosort="">
             <thead><tr>
               <th className="w-8"><SelectAll kind="order" ids={shown.map((o) => o.id)} /></th>
-              <th>Order</th><th>Time</th><th>Customer</th><th className="hidden lg:table-cell">Source</th><th>Items</th><th className="hidden md:table-cell">Discounts</th><th className="num">Total</th>
+              <th {...head("order")}>Order</th><th {...head("time")}>Time</th><th {...head("customer")}>Customer</th><th className="hidden lg:table-cell" {...head("source")}>Source</th><th {...head("items")}>Items</th><th className="hidden md:table-cell" {...head("discounts")}>Discounts</th><th className="num" {...head("total")}>Total</th>
             </tr></thead>
             <tbody>
               {shown.map((o) => {
@@ -341,14 +352,11 @@ function Kpi({ label, v, vs, of, info, wide = false }: { label: string; v: strin
   );
 }
 
-type PSort = "units" | "sales" | "orders" | "name";
-const PSORTS: { value: PSort; label: string }[] = [
-  { value: "units", label: "Most units" }, { value: "sales", label: "Most sales" }, { value: "orders", label: "Most orders" }, { value: "name", label: "Name" },
-];
 
 /** Every product sold in these orders: units (net items sold), orders, share of orders, sales and average price paid. */
-function ProductsTable({ bd, sort, keep, unitsEarlier, onOrders }: { bd: Breakdown; sort: PSort; keep: string; unitsEarlier: number; onOrders: (key: string) => void }) {
-  const rows = [...bd.rows].sort((a, b) => sort === "sales" ? b.sales - a.sales : sort === "orders" ? b.orders - a.orders || b.units - a.units : sort === "name" ? a.label.localeCompare(b.label) : b.units - a.units || b.sales - a.sales);
+/** Sorted by units to start; click any column heading to sort by it (components/ui/TableSort.tsx). */
+function ProductsTable({ bd, keep, unitsEarlier, onOrders }: { bd: Breakdown; keep: string; unitsEarlier: number; onOrders: (key: string) => void }) {
+  const rows = [...bd.rows].sort((a, b) => b.units - a.units || b.sales - a.sales);
   const units = rows.reduce((a, r) => a + r.units, 0), sales = Math.round(rows.reduce((a, r) => a + r.sales, 0) * 100) / 100;
   return (
     <div className="overflow-x-auto">
