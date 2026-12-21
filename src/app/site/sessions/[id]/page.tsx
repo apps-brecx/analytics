@@ -9,7 +9,7 @@ import { BotBadge } from "@/components/site/BotBadge";
 import { MAYBE_AT } from "@/lib/bot-levels";
 import { ReplayPlayer, type TimelineItem } from "@/components/site/ReplayPlayer";
 import { getFilters, qs } from "@/lib/filters";
-import { OUTCOME, clock, dur, elementLabel, outcomeOf, visitorName } from "@/lib/site/common";
+import { OUTCOME, clock, dur, elementLabel, outcomeLabel, outcomeOf, visitorName } from "@/lib/site/common";
 import { noVideoWhy, sessionDetail } from "@/lib/site/queries";
 import { BreakdownButton, VisitBreakdown, type BreakdownData } from "@/components/site/VisitBreakdown";
 import { aiEnabled } from "@/lib/ai";
@@ -23,6 +23,7 @@ import { VisitNotes } from "@/components/site/VisitNotes";
 import { prisma } from "@/lib/db";
 import { customerHref } from "@/lib/search";
 import { checkoutForVisit, shopifyAdminUrl } from "@/lib/shopify-checkouts";
+import { ckInfo } from "@/lib/site/checkout-screen";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -80,9 +81,10 @@ function toItems(events: { ts: Date; type: string; path: string | null; props: u
     if (isCheckout(e.type, p)) ckFrom ??= t;
     if (e.type === "checkout_completed") ckFrom = null;
     if (e.type === "page_view" && ckFrom != null) {
-      out.push({ t: t - 1, kind: "checkout", label: "Left checkout, back on the store", sub: `${dur(t - ckFrom)} at checkout without buying` });
+      out.push({ t: t - 1, kind: "checkout", label: "Left checkout, back on the store", sub: `${dur(t - ckFrom)} at checkout without buying`, ck: { left: true } });
       ckFrom = null;
     }
+    const before = out.length;
     switch (e.type) {
       case "ck_page": case "ck_click": case "ck_field": case "ck_submit": case "ck_error": { const it = checkoutItem(e.type, p, e.path); if (it) out.push({ t, ...it }); break; }
       case "identify": if (str(p.form) === "login") out.push({ t, kind: "other", label: "Logged in to their account" }); break;
@@ -109,6 +111,9 @@ function toItems(events: { ts: Date; type: string; path: string | null; props: u
         out.push({ t, kind: "checkout", label: CHECKOUT[e.type], sub: [typeof p.value === "number" ? `$${p.value.toFixed(2)}` : "", codes ? `discount ${codes}` : "", typeof p.off === "number" ? `$${p.off.toFixed(2)} off` : ""].filter(Boolean).join(" · ") || undefined });
       }
     }
+    // what this step changes on the checkout screen the player draws after the video ends
+    const c = ckInfo(e.type, p);
+    if (c && out.length > before) out[out.length - 1].ck = c;
     // What Shopify's own checkout record says, next to the first checkout step.
     if (ck && !ckNoted && e === firstCk) { ckNoted = true; out.push(ckItem(t + 1, ck)); }
   }
@@ -148,7 +153,7 @@ export default async function SessionPage({ params, searchParams }: { params: { 
           {searched && <Chip>{searched}</Chip>}
           {s.rageClicks > 0 && <Chip color="var(--st-critical)">{s.rageClicks} rage</Chip>}
           {s.deadClicks > 0 && <Chip color="var(--st-warn)">{s.deadClicks} dead</Chip>}
-          <Chip color={OUTCOME[out].color}>{OUTCOME[out].label}{d.order ? ` · order ${d.order.name}` : ""}</Chip>
+          <Chip color={OUTCOME[out].color}>{outcomeLabel(s)}{d.order ? ` · order ${d.order.name}` : ""}</Chip>
           <AddToList kind="session" id={s.id} small />
           <BreakdownButton ready={initial?.status === "done"} />
         </span>
@@ -167,8 +172,9 @@ export default async function SessionPage({ params, searchParams }: { params: { 
       <VisitBreakdown sessionId={s.id} sessionStart={new Date(s.startedAt).getTime()} initial={initial} reasons={reasons} recorded={s.recorded} canRun={owner.isOwner} enabled={enabled} />
       {/* the AI breakdown on top (as before), then the video sized to fit what is left of the window */}
       {/* the video comes first, sized to fit the window with its timeline bar visible */}
-      <ReplayPlayer sessionId={s.id} items={items} sessionStart={new Date(s.startedAt).getTime()} why={why} />
-      <p className="muted text-xs">Only card numbers and passwords are hidden. Checkout is Shopify&apos;s own page and can&apos;t be recorded, so a visit that goes to checkout pauses there and shows the checkout steps in the list only.</p>
+      <ReplayPlayer sessionId={s.id} items={items} sessionStart={new Date(s.startedAt).getTime()} why={why}
+        ckLink={d.order ? { href: shopifyAdminUrl("orders", d.order.id), label: `Open order ${d.order.name} in Shopify` } : ck ? { href: shopifyAdminUrl("checkouts", ck.id), label: "Open this checkout in Shopify" } : null} />
+      <p className="muted text-xs">Only card numbers and passwords are hidden. Shopify doesn&apos;t allow video inside its checkout on our plan, so when a visit goes to checkout the player carries on with a checkout screen drawn from every step, field and message we capture there.</p>
       <VisitDetails s={{ ...s, region: raw.region }} facts={facts} who={d.who} order={d.order} outcome={out} visitorHref={`/site/visitors/${s.visitorId}${qs(f, {})}`} />
       <VisitNotes sessionId={s.id} initial={notes.map((n) => ({ id: n.id, text: n.text, at: n.at ? n.at.toISOString() : null, author: n.author, createdAt: n.createdAt.toISOString() }))} sessionStart={new Date(s.startedAt).getTime()} />
     </Shell>

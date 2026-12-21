@@ -1,0 +1,69 @@
+import { describe, expect, it } from "vitest";
+import { checkoutEnding, checkoutScreen, ckInfo } from "./checkout-screen";
+
+// A real visit (2026-12-20, shopper's details changed): left at payment after the card was declined.
+const ev: [number, string, Record<string, unknown>][] = [
+  [0, "checkout_started", { codes: [], items: 1, shipping: 0, subtotal: 9.99, value: 9.99 }],
+  [4600, "ck_field", { act: "change", id: "delivery_first_name", tag: "input", type: "text", value: "Ann" }],
+  [11100, "ck_field", { act: "change", id: "delivery_address1", value: "Main Street" }],
+  [11600, "ck_field", { act: "change", id: "delivery_city", value: "Radford" }],
+  [11700, "checkout_address_info_submitted", { country: "US", province: "VA", items: 1, shipping: 0, value: 9.99 }],
+  [12700, "checkout_shipping_info_submitted", { items: 1, shipping: 4.95, value: 14.94 }],
+  [35200, "ck_field", { act: "change", id: "payment_basic", tag: "input", type: "radio", value: "apple_pay" }],
+  [38000, "ck_click", { id: "summary_pay_button", tag: "button", type: "submit" }],
+  [38001, "js_error", { msg: "Enter an email", src: "checkout_alert", target: "cart.buyerIdentity.email" }],
+  [67400, "ck_field", { act: "change", id: "contact_email", type: "email", value: "a@example.com" }],
+  [67401, "checkout_contact_info_submitted", { items: 1, shipping: 4.95, value: 14.94 }],
+  [6332700, "ck_click", { id: "summary_pay_button", type: "submit" }],
+  [6332701, "js_error", { msg: "Enter a card number", src: "checkout_alert", target: "cart.paymentLines[0].card.number" }],
+  [6332702, "js_error", { msg: "Enter the CVV or security code on your card", src: "checkout_alert", target: "cart.paymentLines[0].card.verificationValue" }],
+  [6624300, "js_error", { msg: "Your card was declined. Try again or use a different payment method.", src: "checkout_alert", target: "cart" }],
+];
+const items = ev.map(([t, type, p]) => ({ t, label: type, ck: ckInfo(type, p) ?? undefined }));
+
+describe("checkout screen", () => {
+  it("fills sections in as the shopper did", () => {
+    const s = checkoutScreen(items, 13000);
+    const by = Object.fromEntries(s.sections.map((x) => [x.id, x]));
+    expect(by.delivery.state).toBe("done");
+    expect(by.delivery.lines).toEqual(["Ann", "Main Street", "Radford", "VA, US"]);
+    expect(by.shipping.state).toBe("done");
+    expect(by.contact.state).toBe("todo");
+    expect(s.total).toBe(14.94);
+    expect(s.errors).toEqual([]);
+  });
+  it("shows Shopify's message on the section it is about, and clears it when that is fixed", () => {
+    const s = checkoutScreen(items, 40000);
+    expect(s.errors).toEqual(["Enter an email"]);
+    expect(s.sections.find((x) => x.id === "contact")!.state).toBe("error");
+    expect(s.sections.find((x) => x.id === "payment")!.lines).toEqual(["Apple Pay selected"]);
+    const later = checkoutScreen(items, 68000);
+    expect(later.errors).toEqual([]);
+    expect(later.sections.find((x) => x.id === "contact")!.state).toBe("done");
+  });
+  it("keeps messages shown together, and a later one replaces them", () => {
+    expect(checkoutScreen(items, 6332800).errors).toHaveLength(2);
+    expect(checkoutScreen(items, Infinity).errors).toEqual(["Your card was declined. Try again or use a different payment method."]);
+  });
+  it("says how it ended", () => {
+    const e = checkoutEnding(items)!;
+    expect(e.tone).toBe("bad");
+    expect(e.tag).toBe("Didn't buy · left at Payment");
+    expect(e.title).toBe("Payment failed. They didn't buy the $14.94 order.");
+    expect(e.lines[0]).toBe("Tried to pay 2 times over 1 h 50 min.");
+  });
+  it("a purchase ends as bought", () => {
+    const bought = [
+      { t: 0, label: "start", ck: ckInfo("checkout_started", { value: 43.93, items: 2 })! },
+      { t: 1300, label: "apple", ck: ckInfo("ck_click", { id: "expressCheckout_apple_pay", type: "button" })! },
+      { t: 15600, label: "done", ck: ckInfo("checkout_completed", { value: 43.93, codes: ["Custom Pack Free Shipping"] })! },
+    ];
+    const e = checkoutEnding(bought)!;
+    expect(e.tone).toBe("good");
+    expect(e.title).toBe("Bought $43.93 with Apple Pay");
+    expect(e.lines[0]).toBe("16 seconds from opening checkout to paying.");
+  });
+  it("card fields never show a value", () => {
+    expect(ckInfo("ck_field", { act: "change", id: "number", hidden: true })!.val).toBe("Card details typed (never recorded)");
+  });
+});

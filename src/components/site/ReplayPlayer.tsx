@@ -1,9 +1,13 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import "@rrweb/replay/dist/style.css";
-import { barScale, clockText, idleStretches, pageIndexAt, pagesOf, spanText, type BarScale, type IdleStretch, type PlayerPage, type RecEvent } from "@/lib/site/player-timeline";
+import { IDLE_MS, barScale, clockText, idleStretches, pageIndexAt, pagesOf, spanText, type BarScale, type IdleStretch, type PlayerPage, type RecEvent } from "@/lib/site/player-timeline";
+import type { CkInfo } from "@/lib/site/checkout-screen";
+import { CheckoutEnd, CheckoutStage } from "./CheckoutStage";
 
-export type TimelineItem = { t: number; kind: "page" | "click" | "cart" | "checkout" | "buy" | "rage" | "dead" | "error" | "search" | "note" | "other"; label: string; sub?: string };
+export type TimelineItem = { t: number; kind: "page" | "click" | "cart" | "checkout" | "buy" | "rage" | "dead" | "error" | "search" | "note" | "other"; label: string; sub?: string; ck?: CkInfo };
+/** Where the end-of-visit card links to in Shopify (the order, or the abandoned checkout). */
+export type CheckoutLink = { href: string; label: string };
 const DOT: Record<TimelineItem["kind"], string> = {
   page: "var(--series-1)", click: "var(--text-secondary)", cart: "var(--series-4)", checkout: "var(--series-3)", buy: "var(--st-good)",
   rage: "var(--st-critical)", dead: "var(--st-warn)", error: "var(--series-5)", search: "var(--series-7)", note: "var(--accent)", other: "var(--border-strong)",
@@ -18,13 +22,15 @@ type Rep = {
   getMetaData: () => { startTime: number; endTime: number; totalTime: number };
   setConfig: (c: Record<string, unknown>) => void; on: (ev: string, fn: (p: unknown) => void) => void;
 };
-type Info = { start: number; total: number; pages: PlayerPage[]; idle: IdleStretch[] };
+// video: length of the recorded video. total: video plus the drawn checkout part after it (Shopify's checkout
+// can't be video-recorded, so the player keeps going on a checkout screen drawn from the checkout steps).
+type Info = { start: number; total: number; video: number; drawn: boolean; pages: PlayerPage[]; idle: IdleStretch[] };
 type Status = "loading" | "ready" | "none" | "locked" | "error";
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 const inField = (t: EventTarget | null) => { const el = t as HTMLElement | null; return !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)); };
 
 /** Plays a recorded visit next to a step-by-step list of what the visitor did. Click a step to jump there. */
-export function ReplayPlayer({ sessionId, items, sessionStart, why }: { sessionId: string; items: TimelineItem[]; sessionStart: number; why?: string | null }) {
+export function ReplayPlayer({ sessionId, items, sessionStart, why, ckLink }: { sessionId: string; items: TimelineItem[]; sessionStart: number; why?: string | null; ckLink?: CheckoutLink | null }) {
   const shell = useRef<HTMLDivElement>(null), col = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null), root = useRef<HTMLDivElement>(null);
   const fill = useRef<HTMLDivElement>(null), thumb = useRef<HTMLDivElement>(null), clock = useRef<HTMLSpanElement>(null);
   const rep = useRef<Rep | null>(null);
@@ -52,6 +58,10 @@ export function ReplayPlayer({ sessionId, items, sessionStart, why }: { sessionI
   const barRef = useRef(bar); barRef.current = bar;
   const list = useRef<HTMLOListElement>(null);
   const hoverList = useRef(false);
+  // In the drawn checkout part the player runs its own clock: t at wall time `wall` (null = playing the video).
+  const drawn = useRef<{ t: number; wall: number } | null>(null);
+  const speedRef = useRef(1); speedRef.current = speed;
+  const ckItems = useMemo(() => items.filter((i) => i.ck), [items]);
 
   // speed and skip-idle are remembered on this browser
   useEffect(() => {
@@ -85,12 +95,23 @@ export function ReplayPlayer({ sessionId, items, sessionStart, why }: { sessionI
           pauseAnimation: false, speed: 1,
         } as never) as unknown as Rep;
         rep.current = r;
-        const total = Math.max(1, r.getMetaData().totalTime);
-        const steps = items.map((i) => i.t - start).filter((x) => x >= 0 && x <= total);
-        setInfo({ start, total, pages, idle: idleStretches(events, steps) });
+        const video = Math.max(1, r.getMetaData().totalTime);
+        // checkout steps after the video ends: the player plays on through them on a drawn checkout screen
+        const tail = items.map((i) => ({ off: i.t - start, ck: !!i.ck })).filter((i) => i.off > video + 300);
+        const isDrawn = tail.some((i) => i.ck);
+        const total = isDrawn ? Math.max(video, tail[tail.length - 1].off + 3000) : video;
+        const steps = items.map((i) => i.t - start).filter((x) => x >= 0 && x <= video);
+        const idle = idleStretches(events, steps);
+        if (isDrawn) {
+          let prev = video;
+          for (const x of [...tail.map((i) => i.off), total]) { if (x - prev >= IDLE_MS) idle.push({ from: prev, to: x }); prev = Math.max(prev, x); }
+        }
+        drawnTail.current = isDrawn;
+        setInfo({ start, total, video, drawn: isDrawn, pages, idle });
         setView({ vw: pages[0].vw, vh: pages[0].vh });
         r.on("resize", (p) => { const d = p as { width: number; height: number }; if (d?.width && d?.height) setView({ vw: d.width, vh: d.height }); });
-        r.on("finish", () => { playingRef.current = false; setPlaying(false); setEnded(true); });
+        // with a drawn checkout part, the clock carries on past the video's end (see the frame loop)
+        r.on("finish", () => { if (drawnTail.current) return; playingRef.current = false; setPlaying(false); setEnded(true); });
         setStatus("ready");
       } catch (e) { console.error("replay", e); if (!dead) setStatus("error"); }
     })();
@@ -98,6 +119,8 @@ export function ReplayPlayer({ sessionId, items, sessionStart, why }: { sessionI
     // items only feed the idle calculation; reloading the video when a note is added would be worse
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId]);
+
+  const drawnTail = useRef(false);
 
   // Is this browser tab in view? A recording opened in a background tab waits until you look at it.
   const [tabShown, setTabShown] = useState(() => typeof document === "undefined" || document.visibilityState === "visible");
@@ -122,24 +145,36 @@ export function ReplayPlayer({ sessionId, items, sessionStart, why }: { sessionI
   const pausedByTab = useRef(false);
   useEffect(() => {
     const r = rep.current; if (!r || !started.current) return;
-    if (!tabShown && playingRef.current) { r.pause(); playingRef.current = false; setPlaying(false); pausedByTab.current = true; }
-    else if (tabShown && pausedByTab.current) { pausedByTab.current = false; r.play(nowRef.current); playingRef.current = true; setPlaying(true); }
+    if (!tabShown && playingRef.current) { pauseNow(); pausedByTab.current = true; }
+    else if (tabShown && pausedByTab.current) { pausedByTab.current = false; seek(nowRef.current, true); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tabShown]);
 
   const seek = useCallback((t: number, play?: boolean) => {
     const r = rep.current; if (!r || !info) return;
     const at = clamp(t, 0, info.total);
-    const go = play ?? playingRef.current;
-    if (go && at < info.total) { r.play(at); playingRef.current = true; setPlaying(true); } else { r.pause(at); playingRef.current = false; setPlaying(false); }
+    const go = (play ?? playingRef.current) && at < info.total;
+    if (info.drawn && at >= info.video) {
+      // the drawn checkout part: the video holds its last frame underneath, our own clock runs
+      r.pause(info.video); drawn.current = { t: at, wall: performance.now() };
+    } else {
+      drawn.current = null;
+      if (go) r.play(at); else r.pause(at);
+    }
+    playingRef.current = go; setPlaying(go);
     nowRef.current = at; setNow(at); setEnded(at >= info.total);
   }, [info]);
+  const pauseNow = useCallback(() => {
+    if (drawn.current) drawn.current = { t: nowRef.current, wall: performance.now() }; else rep.current?.pause();
+    playingRef.current = false; setPlaying(false);
+  }, []);
 
   const toggle = useCallback(() => {
     const r = rep.current; if (!r || !info) return;
-    if (playingRef.current) { r.pause(); playingRef.current = false; setPlaying(false); setFlash({ k: Date.now(), icon: "pause" }); return; }
+    if (playingRef.current) { pauseNow(); setFlash({ k: Date.now(), icon: "pause" }); return; }
     const from = ended || nowRef.current >= info.total - 50 ? 0 : nowRef.current;
-    r.play(from); playingRef.current = true; setPlaying(true); setEnded(false); setFlash({ k: Date.now(), icon: "play" });
-  }, [info, ended]);
+    seek(from, true); setEnded(false); setFlash({ k: Date.now(), icon: "play" });
+  }, [info, ended, seek, pauseNow]);
 
   const jump = useCallback((ms: number) => seek(nowRef.current + ms), [seek]);
   const page = info ? pageIndexAt(info.pages, now) : 0;
@@ -151,14 +186,22 @@ export function ReplayPlayer({ sessionId, items, sessionStart, why }: { sessionI
     let raf = 0, lastSet = 0;
     const tick = () => {
       const r = rep.current; if (!r) return;
-      let t = clamp(r.getCurrentTime(), 0, info.total);
+      const d = drawn.current;
+      let t = clamp(d ? (playingRef.current ? d.t + (performance.now() - d.wall) * speedRef.current : d.t) : r.getCurrentTime(), 0, info.total);
+      // the video has reached its end: carry on into the drawn checkout part
+      if (!d && info.drawn && playingRef.current && !dragging.current && t >= info.video - 40) { r.pause(info.video); drawn.current = { t: info.video, wall: performance.now() }; t = info.video; }
       if (playingRef.current && skipRef.current && !dragging.current) {
         const gap = info.idle.find((g) => t >= g.from + 1500 && t < g.to - 1500);
         if (gap) {
-          t = Math.max(t, gap.to - 1000); r.play(t);
+          t = Math.max(t, gap.to - 1000);
+          if (drawn.current) drawn.current = { t, wall: performance.now() }; else r.play(t);
+          const inCk = !!drawn.current;
           const ck = items.some((i) => i.kind === "checkout" && i.t - info.start > gap.from && i.t - info.start < gap.to);
-          say(`Skipped ${spanText(gap.to - gap.from)} ${ck ? "at Shopify checkout (can't be recorded)" : "with no activity"}`);
+          say(`Skipped ${spanText(gap.to - gap.from)} ${inCk ? "in checkout with no activity" : ck ? "at Shopify checkout (can't be recorded)" : "with no activity"}`);
         }
+      }
+      if (drawn.current && playingRef.current && t >= info.total) {
+        drawn.current = { t: info.total, wall: performance.now() }; playingRef.current = false; setPlaying(false); setEnded(true);
       }
       if (!dragging.current) {
         nowRef.current = t;
@@ -274,13 +317,14 @@ export function ReplayPlayer({ sessionId, items, sessionStart, why }: { sessionI
   const playStep = (it: TimelineItem) => {
     if (!info) return;
     const at = it.t - info.start;
-    if (at > info.total + 500) { seek(info.total, false); say(it.kind === "checkout" ? "The video ends here: checkout is Shopify's page and can't be recorded" : "This happened after the video ended"); return; }
+    if (at > info.total + 500) { seek(info.total, false); say("This happened after the recording ended"); return; }
     seek(at - 1200, true);
   };
 
   const scale = box.w ? Math.min(box.w / view.vw, box.h / view.vh, 1.5) : 0;
   const phoneShape = view.vw < 600;
   const cur = info?.pages[page];
+  const inCk = !!info?.drawn && now >= info.video - 40;
   const after = info ? items.filter((i) => i.t - info.start > info.total + 500) : [];
   const ready = status === "ready";
 
@@ -304,8 +348,9 @@ export function ReplayPlayer({ sessionId, items, sessionStart, why }: { sessionI
               <IconBtn label="Previous page (Shift + ←)" disabled={!ready || page <= 0} onClick={() => gotoPage(page - 1)}><Chevron dir="left" /></IconBtn>
               <IconBtn label="Next page (Shift + →)" disabled={!ready || !info || page >= info.pages.length - 1} onClick={() => gotoPage(page + 1)}><Chevron dir="right" /></IconBtn>
               <span className="ml-1 shrink-0 font-medium">{info ? `Page ${page + 1} of ${info.pages.length}` : "Loading…"}</span>
-              {cur && <span className="muted min-w-0 truncate" title={cur.path}>{cur.path}</span>}
-              {cur?.noVideo && now <= (cur.noVideoTo ?? Infinity) + 1 && <span className="rp-tag">No video</span>}
+              {inCk ? <span className="muted min-w-0 truncate">Shopify checkout, drawn from the checkout steps</span>
+                : cur && <span className="muted min-w-0 truncate" title={cur.path}>{cur.path}</span>}
+              {!inCk && cur?.noVideo && now <= (cur.noVideoTo ?? Infinity) + 1 && <span className="rp-tag">No video</span>}
             </div>
             {info && <span className="muted hidden shrink-0 items-center gap-1.5 sm:inline-flex">{phoneShape ? <PhoneIcon /> : <ScreenIcon />}{view.vw} × {view.vh}</span>}
           </div>
@@ -313,10 +358,12 @@ export function ReplayPlayer({ sessionId, items, sessionStart, why }: { sessionI
           <div ref={stage} className="rp-stage" style={{ height: full ? undefined : box.h }} onClick={() => ready && toggle()}>
             <div ref={root} className={`rp-root ${phoneShape ? "rp-phone" : ""}`}
               style={{ width: view.vw, height: view.vh, transform: `scale(${scale})`, ["--rp-inv" as string]: Math.min(2.5, Math.max(1, 1 / (scale || 1))), left: Math.round((box.w - view.vw * scale) / 2), top: Math.round((box.h - view.vh * scale) / 2), visibility: ready && scale ? "visible" : "hidden" }} />
+            {inCk && info && <CheckoutStage items={ckItems} at={info.start + now} />}
             {status === "loading" && <div className="rp-center"><span className="rp-spin" /><span>Loading recording…</span></div>}
             {flash && <div key={flash.k} className="rp-flash">{flash.icon === "play" ? <PlayIcon /> : <PauseIcon />}</div>}
             {toast && <div className="rp-toast" role="status">{toast}</div>}
-            {ended && ready && (
+            {ended && ready && info?.drawn && <CheckoutEnd items={ckItems} link={ckLink ?? null} onReplay={() => seek(0, true)} />}
+            {ended && ready && !info?.drawn && (
               <div className="rp-end" onClick={(e) => e.stopPropagation()}>
                 <div className="font-medium">End of recording</div>
                 {after.some((i) => i.kind === "checkout") && <div className="muted mt-1 max-w-[300px] text-xs">They went on to Shopify checkout, which can&apos;t be recorded. The steps list shows what they did there.</div>}
@@ -328,7 +375,7 @@ export function ReplayPlayer({ sessionId, items, sessionStart, why }: { sessionI
           <Timeline info={info} bar={bar} now={now} base={base} items={items} hoverStep={hoverStep != null ? shown[hoverStep] : null} fill={fill} thumb={thumb} dragging={dragging}
             onSeek={(t, done) => {
               const r = rep.current; if (!r || !info) return;
-              if (!done) { r.pause(t); nowRef.current = t; const x = `${bar.toBar(t) * 100}%`; if (fill.current) fill.current.style.width = x; if (thumb.current) thumb.current.style.left = x; if (clock.current) clock.current.textContent = clockText(base + t); }
+              if (!done) { r.pause(Math.min(t, info.video)); nowRef.current = t; setNow(t); const x = `${bar.toBar(t) * 100}%`; if (fill.current) fill.current.style.width = x; if (thumb.current) thumb.current.style.left = x; if (clock.current) clock.current.textContent = clockText(base + t); }
               else seek(t, done === "play");
             }} wasPlaying={() => playingRef.current} />
 
@@ -343,7 +390,7 @@ export function ReplayPlayer({ sessionId, items, sessionStart, why }: { sessionI
               onClick={() => { const v = !skipIdle; setSkipIdle(v); skipRef.current = v; savePrefs({ skip: v }); }}>
               <FastIcon /><span className="hidden sm:inline">Skip idle</span>
             </button>
-            <SpeedMenu speed={speed} disabled={!ready} onPick={(s) => { setSpeed(s); rep.current?.setConfig({ speed: s }); savePrefs({ speed: s }); }} />
+            <SpeedMenu speed={speed} disabled={!ready} onPick={(s) => { if (drawn.current) drawn.current = { t: nowRef.current, wall: performance.now() }; setSpeed(s); rep.current?.setConfig({ speed: s }); savePrefs({ speed: s }); }} />
             <IconBtn label={full ? "Exit full screen (F)" : "Full screen (F)"} disabled={!ready} onClick={toggleFull}>{full ? <ShrinkIcon /> : <ExpandIcon />}</IconBtn>
           </div>
         </div>
@@ -391,6 +438,7 @@ function Timeline({ info, bar, now, base, items, hoverStep, fill, thumb, draggin
         onPointerMove={(e) => { if (info && !dragging.current && e.pointerType === "mouse") setHover(at(e.clientX)); }}
         onPointerLeave={() => { if (!dragging.current) setHover(null); }}>
         <div className="rp-rail">
+          {info?.drawn && <div className="rp-ckseg" style={{ left: pct(info.video), width: span(info.video, info.total) }} />}
           {info?.idle.map((g, i) => <div key={i} className="rp-idle" style={{ left: pct(g.from), width: span(g.from, g.to) }} />)}
           {info?.pages.map((p, i) => p.noVideo && <div key={`n${i}`} className="rp-novid" style={{ left: pct(p.at), width: span(p.at, Math.min(p.noVideoTo ?? total, info.pages[i + 1]?.at ?? total)) }} />)}
           <div ref={fill} className="rp-fill" style={{ width: pct(now) }} />
@@ -401,8 +449,8 @@ function Timeline({ info, bar, now, base, items, hoverStep, fill, thumb, draggin
         <div ref={thumb} className="rp-thumb" style={{ left: pct(now) }} />
         {hover != null && info && (
           <div className="rp-tip" style={{ left: `clamp(70px, ${pct(hover)}, calc(100% - 70px))` }}>
-            <b>{clockText(base + hover)}</b> · Page {pageIndexAt(info.pages, hover) + 1}
-            <div className="rp-tip-sub">{hoverPage?.path}</div>
+            <b>{clockText(base + hover)}</b> · {info.drawn && hover >= info.video ? "Checkout" : `Page ${pageIndexAt(info.pages, hover) + 1}`}
+            <div className="rp-tip-sub">{info.drawn && hover >= info.video ? "Shopify checkout, drawn from the checkout steps" : hoverPage?.path}</div>
             {near ? <div className="rp-tip-sub" style={{ color: "inherit" }}>{near.label}</div> : hoverPage?.noVideo && hover <= (hoverPage.noVideoTo ?? total) + 1 ? <div className="rp-tip-sub">No video for this page</div> : hoverIdle ? <div className="rp-tip-sub">No activity for {spanText(hoverIdle.to - hoverIdle.from)}</div> : null}
           </div>
         )}
