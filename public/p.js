@@ -20,7 +20,12 @@
   // renews the long-lived ID cookie, and only once the visitor has shown they are a person. Every
   // other send goes straight to our server ("nc": don't touch the cookie, so Safari's 7-day cap
   // for other addresses never lands on it).
-  var DIRECT = SAME_SITE ? SUB + "/sv/e" : ENDPOINT, DIRECT2 = SAME_SITE ? RENDER + "/sv/e" : FALLBACK;
+  // The script itself may come from t.syruvia.com (the store's Cloudflare rule sends /sv/l.js there
+  // so script loads don't use the allowance either); on syruvia.com the cookie send still goes
+  // through the store's own /sv/e.
+  var STORE = PLAIN && (SAME_SITE || /^(www\.)?syruvia\.com$/.test(location.hostname));
+  var STORE_E = SAME_SITE ? ENDPOINT : location.origin + "/sv/e";
+  var DIRECT = STORE ? SUB + "/sv/e" : ENDPOINT, DIRECT2 = STORE ? RENDER + "/sv/e" : FALLBACK;
   // Recordings go straight to our server, not through the store's Cloudflare route, so they never
   // use up its free daily request allowance (the visitor ID depends on that route).
   var REC_BASE = PLAIN && SAME_SITE ? SUB + "/sv" : BASE;
@@ -53,8 +58,8 @@
   function keep(v, skipDb) {
     // A cookie written by script is capped at 7 days in Safari, so on our own site we never
     // overwrite the server's cookie from script; the server renews it on every visit.
-    if (!SAME_SITE || !getCookie(VID)) setCookie(SAME_SITE ? VBAK : VID, v);
-    if (!SAME_SITE) setCookie(VBAK, v);
+    if (!STORE || !getCookie(VID)) setCookie(STORE ? VBAK : VID, v);
+    if (!STORE) setCookie(VBAK, v);
     store(VID, v); sstore(VID, v);
     if (!skipDb) idb(function (kv) { kv.put(v, "vid"); });
   }
@@ -124,16 +129,16 @@
   // again if the cookie lost our ID (e.g. the browser database brought back an older one); never
   // more than 3 sends a visit, so a browser that refuses cookies or a route that is down costs little.
   function viaStore() {
-    return SAME_SITE && sess.hp && (sess.ct || 0) < 3 && (!sess.ck || getCookie(VID) !== vid);
+    return STORE && sess.hp && (sess.ct || 0) < 3 && (!sess.ck || getCookie(VID) !== vid);
   }
   function send(batch, useBeacon) {
     delete batch.nc;
     if (viaStore()) {
       sess.ct = (sess.ct || 0) + 1; saveSess();
-      post(ENDPOINT, JSON.stringify(batch)).then(function () { sess.ck = 1; saveSess(); }, function () { direct(batch, false, true); });
+      post(STORE_E, JSON.stringify(batch)).then(function () { sess.ck = 1; saveSess(); }, function () { direct(batch, false, true); });
       return;
     }
-    direct(batch, useBeacon, SAME_SITE);
+    direct(batch, useBeacon, STORE);
   }
   function direct(batch, useBeacon, nc) {
     if (nc) batch.nc = 1;
