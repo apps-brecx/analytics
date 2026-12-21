@@ -73,13 +73,17 @@ export default async function Creative({ searchParams }: { searchParams: SP }) {
 
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <span className="section mr-1">Platform</span>
+        <span className="seg" role="group" aria-label="Platform">
         {[null, "meta", "google", "tiktok"].map((p) => (
-          <Link key={p ?? "all"} href={`/creative${qs(f, { platform: p, sort })}`} className={`btn btn-sm ${p === platform ? "!border-[var(--text-primary)] !bg-[var(--surface-2)] font-semibold" : "font-normal"}`}>{p ? PLATFORM[p] : "All"}</Link>
+          <Link key={p ?? "all"} href={`/creative${qs(f, { platform: p, sort })}`} className={p === platform ? "on" : ""} aria-current={p === platform ? "true" : undefined}>{p ? PLATFORM[p] : "All"}</Link>
         ))}
+        </span>
         <span className="section ml-4 mr-1">Top 12 cards by</span>
+        <span className="seg" role="group" aria-label="Top 12 cards by">
         {Object.entries(SORTS).map(([k, [label]]) => (
-          <Link key={k} href={`/creative${qs(f, { platform, sort: k })}`} className={`btn btn-sm ${k === sort ? "!border-[var(--text-primary)] !bg-[var(--surface-2)] font-semibold" : "font-normal"}`}>{label}</Link>
+          <Link key={k} href={`/creative${qs(f, { platform, sort: k })}`} className={k === sort ? "on" : ""} aria-current={k === sort ? "true" : undefined}>{label}</Link>
         ))}
+        </span>
       </div>
 
       <section className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
@@ -87,7 +91,7 @@ export default async function Creative({ searchParams }: { searchParams: SP }) {
           <div key={r.platform + r.key} className="card overflow-hidden">
             <div className="flex aspect-square items-center justify-center bg-[var(--grid)]">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              {r.thumbnail ? <img src={r.thumbnail} alt="" className="h-full w-full object-cover" /> : <span className="muted text-xs">{r.format ?? "No preview"}</span>}
+              {r.thumbnail ? <img src={r.thumbnail} alt="" className="h-full w-full object-cover" /> : <span className="muted flex flex-col items-center gap-1 text-xs"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 16l5-5 4 4 3-3 6 6" /></svg>{r.format === "video" ? "Video ad · no preview" : r.format === "image" ? "Image ad · no preview" : "No preview"}</span>}
             </div>
             <div className="space-y-0.5 p-2 text-xs">
               <div className="truncate font-medium" title={r.name}>{r.name}</div>

@@ -69,10 +69,12 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
       </div>
 
       <nav className="flex flex-wrap items-center gap-2 text-sm" aria-label="Level">
-        <Link href={link({ channel: null, level: null })} className={`btn btn-sm ${level === "channel" ? "!border-[var(--text-primary)] !bg-[var(--surface-2)] font-semibold" : "font-normal"}`}>All channels</Link>
+        <span className="seg">
+        <Link href={link({ channel: null, level: null })} className={level === "channel" ? "on" : ""} aria-current={level === "channel" ? "true" : undefined}>All channels</Link>
         {platform && (["campaign", "adset", "ad"] as Level[]).map((l) => (
-          <Link key={l} href={link({ level: l })} className={`btn btn-sm ${level === l ? "!border-[var(--text-primary)] !bg-[var(--surface-2)] font-semibold" : "font-normal"}`}>{channelLabel(channel!)}: {LEVEL_LABEL[l]}</Link>
+          <Link key={l} href={link({ level: l })} className={level === l ? "on" : ""} aria-current={level === l ? "true" : undefined}>{channelLabel(channel!)}: {LEVEL_LABEL[l]}</Link>
         ))}
+        </span>
         {!platform && <span className="muted text-xs">Click a paid channel to see its campaigns, ad sets and ads.</span>}
       </nav>
 

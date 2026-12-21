@@ -72,9 +72,9 @@ export default async function Sessions({ searchParams }: { searchParams: SP }) {
       <SiteTabs f={f} active="/site/sessions" device={device} keep={keep} />
 
       <div className="flex flex-wrap items-center gap-1.5">
-        {SHOW.map(([k, label]) => <Link key={label} href={`/site/sessions${qs(f, { ...keep, show: k, p: null })}`} className={`chip !px-3 !py-1 !text-[13px] ${show === k ? "!border-[var(--accent)] bg-[var(--surface-1)] font-semibold" : "bg-[var(--surface-1)]"}`}>{label}</Link>)}
+        <span className="seg seg-wrap" role="group" aria-label="Show">{SHOW.map(([k, label]) => <Link key={label} href={`/site/sessions${qs(f, { ...keep, show: k, p: null })}`} className={show === k ? "on" : ""} aria-current={show === k ? "true" : undefined}>{label}</Link>)}</span>
         <span className="muted ml-auto text-xs">Sort</span>
-        {SORT.map(([k, label]) => <Link key={label} href={`/site/sessions${qs(f, { ...keep, sort: k, p: null })}`} className={`text-xs ${sort === k ? "font-semibold underline" : "muted hover:underline"}`}>{label}</Link>)}
+        <span className="seg" role="group" aria-label="Sort">{SORT.map(([k, label]) => <Link key={label} href={`/site/sessions${qs(f, { ...keep, sort: k, p: null })}`} className={sort === k ? "on" : ""} aria-current={sort === k ? "true" : undefined}>{label}</Link>)}</span>
       </div>
 
       <RecordingFilters main={MAIN.map(def)} more={MORE.map(def)} current={rp}

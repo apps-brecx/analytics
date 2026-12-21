@@ -39,14 +39,11 @@ export default async function Customers({ searchParams }: { searchParams: SP }) 
 
   return (
     <Shell path="/customers" sp={searchParams}>
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <div className="flex flex-wrap items-baseline gap-x-3">
-          <h1 className="page">Customers</h1>
-          <span className="muted text-sm">Selected sales channels · {fmtRange(f.range)}</span>
-        </div>
-        <PageSearch kind="customer" placeholder="Search customers by name, email or phone" label="Search customers" className="sm:w-80" />
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h1 className="page">Customers</h1>
+        <span className="muted text-sm">Selected sales channels · {fmtRange(f.range)}</span>
       </div>
-      <CustomerTabs f={f} active="/customers" />
+      <CustomerTabs f={f} active="/customers" right={<PageSearch kind="customer" placeholder="Search customers by name, email or phone" label="Search customers" className="sm:w-80" />} />
 
       <section className="kpis grid-cols-2 md:grid-cols-4">
         <Stat label="Customers who ordered" v={fmt(s.customers, "int")} info="customersOrdered" vs={vs(s.customers, ps?.customers, "int")} />
@@ -63,14 +60,16 @@ export default async function Customers({ searchParams }: { searchParams: SP }) 
         <h2 className="section mb-2">Average sales per customer since their first order<InfoTip term="salesCurve" /></h2>
         <ServerColumns ariaLabel="Average sales per customer since their first order" height={180} format="money" items={([["First order", curve.d0], ["30 days", curve.d30], ["60 days", curve.d60], ["90 days", curve.d90], ["180 days", curve.d180], ["1 year", curve.d365]] as [string, number][])
           .map(([at, v]) => ({ key: at, label: at, value: Math.round(v), tip: [`${fmt(Math.round(v), "money")} net sales per customer`] }))} />
-        <p className="muted mt-1 text-xs">Each point only counts customers whose first order is at least that long ago. Gross profit per customer at 90 days: {fmt(gpCurve.d90, "money")}.</p>
+        <p className="muted mt-1 text-xs">Each point only counts customers whose first order is at least that long ago{!curve.d180 || !curve.d365 ? `; ${!curve.d180 ? "180 days and 1 year are" : "1 year is"} blank until customers are old enough` : ""}. Gross profit per customer at 90 days: {fmt(gpCurve.d90, "money")}.</p>
       </section>
 
       <section className="card overflow-x-auto p-4">
         <div className="mb-2 flex flex-wrap items-center gap-2">
           <h2 className="section mr-2">Monthly cohorts<InfoTip term="cohorts" /></h2>
-          <Link href={`/customers${qs(f, { cohort: null })}`} className={`btn btn-sm ${view === "value" ? "!border-[var(--text-primary)] !bg-[var(--surface-2)] font-semibold" : "font-normal"}`}>Sales per customer (running total)</Link>
-          <Link href={`/customers${qs(f, { cohort: "retention" })}`} className={`btn btn-sm ${view === "retention" ? "!border-[var(--text-primary)] !bg-[var(--surface-2)] font-semibold" : "font-normal"}`}>% who bought that month</Link>
+          <span className="seg" role="group" aria-label="Show">
+          <Link href={`/customers${qs(f, { cohort: null })}`} className={view === "value" ? "on" : ""} aria-current={view === "value" ? "true" : undefined}>Sales per customer (running total)</Link>
+          <Link href={`/customers${qs(f, { cohort: "retention" })}`} className={view === "retention" ? "on" : ""} aria-current={view === "retention" ? "true" : undefined}>% who bought that month</Link>
+          </span>
         </div>
         <table className="data">
           <thead><tr><th>First order</th><th className="num">Customers</th>{Array.from({ length: maxM + 1 }, (_, m) => <th key={m} className="num">M{m}</th>)}</tr></thead>

@@ -82,8 +82,11 @@ export function Chip({ color, children, title }: { color?: string; children: Rea
 }
 
 /** What this page can and cannot show yet, in one calm line. */
-export function Note({ children }: { children: React.ReactNode }) {
-  return <div className="rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface-1)] px-3 py-2 text-xs text-[var(--text-secondary)]">{children}</div>;
+/** A small grey note. With `fold`, only that one line shows until it is opened (long explanations of how a number is worked out). */
+export function Note({ children, fold }: { children: React.ReactNode; fold?: string }) {
+  const cls = "rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface-1)] px-3 py-2 text-xs text-[var(--text-secondary)]";
+  if (fold) return <details className={`note-fold ${cls}`}><summary>{fold}</summary><div className="mt-1.5">{children}</div></details>;
+  return <div className={cls}>{children}</div>;
 }
 
 export function Empty({ title, children }: { title: string; children?: React.ReactNode }) {

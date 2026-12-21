@@ -98,6 +98,16 @@ table.data tfoot td { font-weight: 600; border-top: 1px solid var(--border); bor
 .card > table.data:first-child th:first-child, .card > div > table.data th:first-child { border-top-left-radius: var(--radius-lg); }
 /* a panel whose table runs edge to edge */
 .card.flush { padding: 0; overflow: hidden; }
+/* One table style: a table in a padded card runs edge to edge, like the tables in flush panels, instead of sitting in a
+   grey box inset from the card's sides. */
+.card.p-4 > table.data, .card.p-4 > div.overflow-x-auto > table.data { width: calc(100% + 32px); margin-left: -16px; margin-right: -16px; }
+.card.p-4 > div.overflow-x-auto:has(> table.data) { margin-left: -16px; margin-right: -16px; }
+.card.p-4 > div.overflow-x-auto > table.data { width: 100%; margin: 0; }
+.card.p-4 > table.data :is(th, td):first-child, .card.p-4 > div.overflow-x-auto > table.data :is(th, td):first-child { padding-left: 16px; }
+.card.p-4 > table.data :is(th, td):last-child, .card.p-4 > div.overflow-x-auto > table.data :is(th, td):last-child { padding-right: 16px; }
+.card.p-3 > table.data { width: calc(100% + 24px); margin-left: -12px; margin-right: -12px; }
+.card.p-3 > table.data :is(th, td):first-child { padding-left: 12px; }
+.card.p-3 > table.data :is(th, td):last-child { padding-right: 12px; }
 .card.flush > .panel-head + * table.data th, .card.flush > .panel-head + table.data th { border-top: 0; }
 
 /* buttons and text boxes */
@@ -129,6 +139,11 @@ a.link:hover, .link:hover { text-decoration: underline; }
 .seg > *:hover { color: var(--text-primary); background: var(--surface-2); }
 .seg > .on { background: var(--text-primary); color: var(--surface-1); }
 .seg > .on:hover { background: var(--text-primary); color: var(--surface-1); }
+.seg.seg-wrap { flex-wrap: wrap; }
+.note-fold > summary { cursor: pointer; font-weight: 500; color: var(--text-primary); list-style: none; }
+.note-fold > summary::-webkit-details-marker { display: none; }
+.note-fold > summary::before { content: "▸"; display: inline-block; width: 1em; color: var(--text-secondary); transition: transform .12s; }
+.note-fold[open] > summary::before { transform: rotate(90deg); }
 
 /* side menu */
 .sb { background: var(--sb-bg); color: var(--sb-text); }

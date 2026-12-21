@@ -3,6 +3,7 @@
 // and (when a product or promotion is picked) what else was in those orders.
 import Link from "next/link";
 import React, { Fragment, useMemo, useRef, useState } from "react";
+import { MoreButton, PAGE_ROWS } from "@/components/ui/MoreRows";
 import { Chevron, Popover } from "@/components/ui/Popover";
 import { Select } from "@/components/ui/Select";
 import { InfoTip } from "@/components/ui/InfoTip";
@@ -53,6 +54,7 @@ export function OrdersBoard({ rows, codes, keep = "", multiDay = false, initial 
 }) {
   const [f, setF] = useState<OrderFilter>(initial);
   const [sort, setSort] = useState<Sort>({ col: "time", dir: "desc" });
+  const [limit, setLimit] = useState(PAGE_ROWS); // orders listed so far; "Show more" adds another page
   const sortBy = (col: SortCol) => setSort((s) => (s.col === col ? { col, dir: s.dir === "asc" ? "desc" : "asc" } : { col, dir: FIRST_DIR[col] }));
   const head = (col: SortCol) => ({
     "data-sortable": "", "data-sort-dir": sort.col === col ? sort.dir : undefined, "aria-sort": sort.col === col ? (sort.dir === "asc" ? "ascending" as const : "descending" as const) : undefined,
@@ -250,7 +252,7 @@ export function OrdersBoard({ rows, codes, keep = "", multiDay = false, initial 
               <th {...head("order")}>Order</th><th {...head("time")}>Time</th><th {...head("customer")}>Customer</th><th className="hidden lg:table-cell" {...head("source")}>Source</th><th {...head("items")}>Items</th><th className="hidden md:table-cell" {...head("discounts")}>Discounts</th><th className="num" {...head("total")}>Total</th>
             </tr></thead>
             <tbody>
-              {shown.map((o) => {
+              {shown.slice(0, limit).map((o) => {
                 const isOpen = open.has(o.id);
                 const tags = orderPromos(o);
                 const lead = [...o.lines].sort((a, b) => Number(inFocus(b, f)) - Number(inFocus(a, f)) || b.paid - a.paid);
@@ -293,6 +295,7 @@ export function OrdersBoard({ rows, codes, keep = "", multiDay = false, initial 
               {!shown.length && <tr><td colSpan={8} className="muted">{rows.length ? "No orders match these filters." : "No orders in these dates and sales channels."}</td></tr>}
             </tbody>
           </table>
+          <MoreButton shown={Math.min(limit, shown.length)} total={shown.length} onMore={() => setLimit(limit + PAGE_ROWS)} />
         </div>}
       </section>
     </div>

@@ -148,15 +148,17 @@ export default async function SessionPage({ params, searchParams }: { params: { 
         <CountryTag c={s.country} />
         <span className="muted inline-flex items-center gap-1 text-sm"><DeviceIcon device={s.device} />{s.browser}{s.os ? ` · ${s.os}` : ""}</span>
         <span className="muted text-sm">{clock(new Date(s.startedAt))} · {dur(s.engagedMs)} active · {s.pageviews} pages</span>
-        <span className="visit-actions ml-auto flex flex-wrap items-center gap-1.5">
+        <span className="visit-actions ml-auto flex items-center gap-1.5">
+          <AddToList kind="session" id={s.id} small />
+          <BreakdownButton ready={initial?.status === "done"} />
+        </span>
+      </div>
+      <div className="-mt-1 flex flex-wrap items-center gap-1.5">
           <Chip><ChannelLink channel={s.channel} className="hover:underline" />{s.campaignName && s.campaignKey ? <> · <Link href={`/ads/${encodeURIComponent(s.campaignKey)}`} className="hover:underline">{s.campaignName}</Link></> : s.campaign && !searched ? ` · ${s.campaign}` : ""}</Chip>
           {searched && <Chip>{searched}</Chip>}
           {s.rageClicks > 0 && <Chip color="var(--st-critical)">{s.rageClicks} rage</Chip>}
           {s.deadClicks > 0 && <Chip color="var(--st-warn)">{s.deadClicks} dead</Chip>}
           <Chip color={OUTCOME[out].color}>{outcomeLabel(s)}{d.order ? ` · order ${d.order.name}` : ""}</Chip>
-          <AddToList kind="session" id={s.id} small />
-          <BreakdownButton ready={initial?.status === "done"} />
-        </span>
       </div>
       {((s as { botScore?: number | null }).botScore ?? 0) >= MAYBE_AT && (
         <p className="-mt-1 flex flex-wrap items-center gap-x-3 text-xs"><BotBadge score={(s as { botScore?: number | null }).botScore} why={(s as { botWhy?: string[] }).botWhy} full /></p>

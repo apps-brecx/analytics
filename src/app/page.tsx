@@ -74,7 +74,7 @@ export default async function Summary({ searchParams }: { searchParams: SP }) {
     : <AdsSkeleton label={label} />;
 
   const platformsPanel = (
-    <Panel title="Ad platforms" right={<span>Sales and ROAS use our model. "Platform says" comes from each platform's own reports, which overlap.</span>}>
+    <Panel title="Ad platforms" right={<span>Sales and ROAS use our model. &quot;Platform says&quot; comes from each platform&apos;s own reports, which overlap.</span>}>
       <table className="data min-w-[860px]">
         <thead><tr><th>Platform</th><th className="num">Spend</th><th className="num">Sales (our model)</th><th className="num">ROAS (our model)</th><th className="num">Sales (platform says)</th><th className="num">ROAS (platform says)</th><th className="num">CPM</th><th className="num">CTR</th><th className="num">CPC</th></tr></thead>
         <tbody>

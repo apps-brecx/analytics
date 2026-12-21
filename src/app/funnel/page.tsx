@@ -101,9 +101,11 @@ export default async function Funnel({ searchParams }: { searchParams: SP }) {
       <section className="card overflow-x-auto p-4">
         <div className="mb-2 flex flex-wrap items-center gap-2">
           <h2 className="section mr-2">Funnel by<InfoTip term="funnelBy" /></h2>
+          <span className="seg" role="group" aria-label="Funnel by">
           {(Object.keys(SEGMENTS) as Segment[]).map((s) => (
-            <Link key={s} href={`/funnel${qs(f, { by: s })}`} className={`btn btn-sm ${s === by ? "!border-[var(--text-primary)] !bg-[var(--surface-2)] font-semibold" : "font-normal"}`}>{SEGMENTS[s]}</Link>
+            <Link key={s} href={`/funnel${qs(f, { by: s })}`} className={s === by ? "on" : ""} aria-current={s === by ? "true" : undefined}>{SEGMENTS[s]}</Link>
           ))}
+          </span>
         </div>
         <table className="data">
           <thead><tr><th>{SEGMENTS[by]}</th><th className="num">Visits</th>{HOPS.map(([, , l]) => <th key={l} className="num">{l}</th>)}<th className="num">Conversion</th><th className="num">Sales</th><th>Worst step</th></tr></thead>

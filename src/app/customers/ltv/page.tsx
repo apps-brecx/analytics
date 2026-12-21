@@ -46,6 +46,12 @@ export default async function LtvPage({ searchParams }: { searchParams: SP }) {
         <div className="banner warn">Still loading Shopify&apos;s visit records with ad tags for {fmt(r.noTags, "int")} of {fmt(r.web, "int")} first orders ({fmt(rate(r.noTags, r.web), "pct")}). Until then those are read from the landing page and referrer only, so a click on a Facebook or Instagram ad can show as organic social. This fills in on its own within a few hours.</div>
       )}
 
+      {t.customers === 0 ? (
+        <section className="card p-6 text-center">
+          <div className="text-[15px] font-semibold">Not enough history yet</div>
+          <p className="muted mx-auto mt-1 max-w-xl text-sm">Lifetime value by day {win} needs customers whose first order was at least {win} days ago in the selected sales channels. Try a shorter window ({LTV_WINDOWS.filter((d) => d < win).map((d) => `${d} days`).join(" or ") || "none shorter"}) or pick more sales channels at the top.</p>
+        </section>
+      ) : <>
       <section className="kpis grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
         <Stat label="New customers counted" v={fmt(t.customers, "int")} hint={`first order at least ${win} days ago`} info="ltvCustomers" />
         <Stat label="First order" v={fmt(rate(t.firstNet, t.customers), "money")} hint="net sales, average" info="ltvFirstOrder" />
@@ -84,9 +90,9 @@ export default async function LtvPage({ searchParams }: { searchParams: SP }) {
           </tbody>
         </table>
       </Panel>
+      </>}
 
-      <Note>
-        <b>How this is worked out.</b> A customer&apos;s first order is their earliest order that was not cancelled, on any sales channel; they count here when that order is on a selected sales channel and at least {win} days old.
+      <Note fold="How this is worked out"> A customer&apos;s first order is their earliest order that was not cancelled, on any sales channel; they count here when that order is on a selected sales channel and at least {win} days old.
         Sales by day {win} adds net sales (after discounts and refunds, before shipping and tax) of all their orders on the selected channels in the {win} days from the first order, the first order included.
         Profit takes off product cost, shipping labels and payment fees and adds shipping charged, the same as the customer page; products with no cost in Inventory Hub count as $0 cost, so profit is too high where the table says a cost is missing.
         {by === "source" || by === "campaign" ? <> Where they came from is the earliest visit we know of before the first order. Our own tracking&apos;s earliest visit, on any of the customer&apos;s browsers or devices, is used when it is more than 30 minutes older than Shopify&apos;s record of their first visit; otherwise it is Shopify&apos;s record (its landing page, referrer and UTM tags), read with the same rules as the attribution page.
