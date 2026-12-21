@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ModelHeadRow } from "@/components/ui/ModelPick";
+import { ModelPick } from "@/components/ui/ModelPick";
 import { ChannelLink } from "@/components/marketing/ChannelLink";
 import { Shell } from "@/components/Shell";
 import { Change } from "@/components/Card";
@@ -87,17 +87,16 @@ export default async function Summary({ searchParams }: { searchParams: SP }) {
               })}
             </tr>
           ))}
-          {!platforms.length && <tr><td colSpan={9} className="muted">No ad spend or ad revenue in this period.</td></tr>}
+          {!platforms.length && <tr><td colSpan={9} className="muted">No ad spend or ad sales in this period.</td></tr>}
         </tbody>
       </table>
     </Panel>
   );
 
   const attributionPanel = (
-    <Panel title={`Attributed revenue by channel (${MODEL_LABELS[f.model]}, ${f.window}-day window)`} right={<Link className="link font-medium" href={`/attribution${qs(f)}`}>See attribution</Link>}>
+    <Panel title={`Sales by channel (${f.window}-day window)`} right={<><ModelPick value={f.model} /><Link className="link font-medium" href={`/attribution${qs(f)}`}>See attribution</Link></>}>
       <table className="data min-w-[760px]">
         <thead>
-          <ModelHeadRow before={2} span={4} after={2} value={f.model} />
           <tr><th>Channel</th><th className="num">Spend</th><th className="num">Orders</th><th className="num">Sales</th><th>Share of sales</th><th className="num">ROAS</th><th className="num">Platform says</th><th className="num">Over-claim</th></tr>
         </thead>
         <tbody>
@@ -123,7 +122,7 @@ export default async function Summary({ searchParams }: { searchParams: SP }) {
       <p className="muted border-t border-[var(--grid)] px-3.5 py-2 text-xs">
         {OVERLAPPING_MODELS.includes(f.model)
           ? <>{MODEL_LABELS[f.model]} gives the whole order to every channel the customer clicked, like the ad platforms do, so attributed revenue adds up to more than real sales. </>
-          : <>Attributed revenue adds up to the net sales of the selected channels. </>}
+          : <>Credited sales add up to the net sales of the selected channels. </>}
         Over-claim is how much more revenue a platform reports for itself than our model credits it.
       </p>
     </Panel>

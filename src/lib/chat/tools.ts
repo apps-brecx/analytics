@@ -10,7 +10,7 @@ import type { Filters } from "../filters";
 import { freshness } from "../live/freshness";
 import { computeTotals, dailySpend, dailyStore } from "../metrics";
 import { snapshot } from "../snapshot";
-import { dayKey, daysBetween, previousPeriod, previousYear, type Range } from "../tz";
+import { dayKey, daysBetween, previousPeriod, previousYear, sameTimeOfDay, type Range } from "../tz";
 import { runReadOnly, sqlErrorMessage } from "./sql";
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "use YYYY-MM-DD");
@@ -40,7 +40,8 @@ export const TOOLS = [
       const r = { from: i.from, to: i.to };
       checkRange(r);
       const ch = i.channels ?? ctx.filters.channels;
-      const cmp = i.compare === "none" ? null : i.compare === "previous_year" ? previousYear(r) : previousPeriod(r);
+      const whole = i.compare === "none" ? null : i.compare === "previous_year" ? previousYear(r) : previousPeriod(r);
+      const cmp = whole && sameTimeOfDay(whole, r);
       const [cur, prev] = await Promise.all([computeTotals(r, ch), cmp ? computeTotals(cmp, ch) : null]);
       return { range: r, salesChannels: ch, metrics: roundAll(cur), compareRange: cmp, compareMetrics: prev ? roundAll(prev) : null };
     },
@@ -93,7 +94,7 @@ export const TOOLS = [
     run: async (i, ctx) => {
       const r = { from: i.from, to: i.to };
       checkRange(r);
-      return snapshot({ ...ctx.filters, preset: "custom", range: r, compare: "previous_period", compareRange: previousPeriod(r), channels: i.channels ?? ctx.filters.channels });
+      return snapshot({ ...ctx.filters, preset: "custom", range: r, compare: "previous_period", compareRange: sameTimeOfDay(previousPeriod(r), r), channels: i.channels ?? ctx.filters.channels });
     },
   }),
   def({

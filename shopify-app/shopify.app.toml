@@ -6,7 +6,7 @@ embedded = false
 
 [access_scopes]
 # Must match the dashboard's needs, or deploying this app removes its read access.
-scopes = "read_orders,read_all_orders,read_products,read_customers,read_reports,read_analytics"
+scopes = "read_orders,read_all_orders,read_products,read_customers,read_reports,read_analytics,read_shopify_payments_accounts"
 
 [auth]
 redirect_urls = ["https://analytics.syruvia.com/api/connect/shopify/callback"]

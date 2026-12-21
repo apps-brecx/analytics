@@ -148,6 +148,7 @@ model Order {
   shippingSource     String?   // veeqo_api (read from Veeqo directly) | veeqo, fbm... (as Inventory Hub reports it) | rule
   hubShippingCost    Decimal?  @db.Decimal(12, 2) // what Inventory Hub reports, kept beside the Veeqo figure as a cross-check
   paymentFees        Decimal?  @db.Decimal(12, 2)
+  payoutFees         Decimal?  @db.Decimal(12, 2) // what Shopify Payments kept for the order, from its payout ledger (sum of PayoutTxn fees)
   channelFees        Decimal?  @db.Decimal(12, 2) // marketplace commission: Faire's own figure on the order, else the channel's fee rule
   channelFeesSource  String?   // faire (read from the order) | rule
   gateway            String?
@@ -965,4 +966,18 @@ model VisitSearch {
   matchType String?
   hidden    Int      @default(0) // clicks in the same spot on searches Google doesn't name
   updatedAt DateTime @updatedAt
+}
+
+// One Shopify Payments balance transaction (payout ledger line) tied to an order: charges, refunds, adjustments.
+// Its fee is what Shopify kept, also for Shop Pay Installments, whose order transactions carry no fee.
+model PayoutTxn {
+  id        String   @id
+  orderId   String
+  type      String
+  amount    Decimal  @db.Decimal(12, 2)
+  fee       Decimal  @db.Decimal(12, 2)
+  at        DateTime
+
+  @@index([orderId])
+  @@index([at])
 }

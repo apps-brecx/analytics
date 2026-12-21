@@ -1,5 +1,5 @@
 import { prisma } from "./db";
-import { PRESETS, presetRange, previousPeriod, previousYear, todayKey, type Preset, type Range } from "./tz";
+import { PRESETS, presetRange, previousPeriod, previousYear, sameTimeOfDay, todayKey, type Preset, type Range } from "./tz";
 import { daysBetween, isDayKey } from "./days";
 import { ALL_MODELS, WINDOWS, type Model } from "./attribution";
 import { savedDates } from "./users";
@@ -48,7 +48,8 @@ export async function getFilters(input: SP): Promise<Filters> {
   const fromAddress = one(input.compare) !== undefined;
   const customCompare = picked && !overlaps(picked, range) && (fromAddress || dayCount(picked) === dayCount(range)) ? picked : null;
   const compare = customCompare ? "custom" : c === "previous_year" || c === "none" ? c : "previous_period";
-  const compareRange = customCompare ?? (compare === "none" ? null : compare === "previous_year" ? previousYear(range) : previousPeriod(range));
+  const whole = customCompare ?? (compare === "none" ? null : compare === "previous_year" ? previousYear(range) : previousPeriod(range));
+  const compareRange = whole && sameTimeOfDay(whole, range);
   const allChannels = await prisma.salesChannel.findMany({ orderBy: { orderCount: "desc" } });
   const ch = one(sp.ch);
   const channels = ch ? ch.split(",").filter(Boolean) : allChannels.filter((x) => x.included).map((x) => x.key);

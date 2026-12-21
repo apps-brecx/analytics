@@ -18,9 +18,11 @@ export type Turn = { role: "user" | "assistant"; text: string };
 export type StepTiming = { start: number; firstToken: number | null; firstText: number | null; end: number; speed: Speed; output: number; input: number; cacheRead: number; cacheWrite: number; stop: string; tools: { name: string; ms: number; ok: boolean }[] };
 export type Timing = { totalMs: number; firstTextMs: number | null; steps: StepTiming[] };
 
-export const CHAT_MODEL = process.env.AI_CHAT_MODEL || process.env.AI_MODEL || "claude-opus-5-5";
+export const CHAT_MODEL = process.env.AI_CHAT_MODEL || process.env.AI_MODEL || "claude-opus-5-6";
 /** The models and effort levels the owner can choose in the panel. Effort sets how long Claude thinks and how many lookups it makes before answering. */
-export const MODELS = { opus: "claude-opus-5-5", fable: "claude-fable-5-2" } as const;
+export const MODELS = { opus: "claude-opus-5-6", fable: "claude-fable-5-2" } as const;
+/** Fast mode runs on Opus 5.5: the Claude API doesn't offer fast mode for Opus 5.6 (checked 2026-12-21). */
+export const FAST_MODEL = "claude-opus-5-5";
 export const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
 export type Effort = (typeof EFFORTS)[number];
 /** fast = the same model writing up to 2.5x faster, at twice the price per token. Falls back to standard when fast capacity is busy. */

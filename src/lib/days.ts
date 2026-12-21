@@ -1,7 +1,12 @@
 // Day-key (YYYY-MM-DD) math with no time zone and no server dependency, so the
 // browser (calendars, date pickers) and the server share one set of rules.
 
-export type Range = { from: string; to: string }; // inclusive day keys
+/**
+ * Inclusive day keys. `until` (an ISO instant, set only on a comparison period) cuts the last day short: when the
+ * selected dates run through today, the comparison stops at the same time of day, so part of today is never set
+ * against a whole day.
+ */
+export type Range = { from: string; to: string; until?: string };
 
 export const PRESETS = ["today", "yesterday", "7d", "14d", "30d", "90d", "mtd", "qtd", "ytd", "custom"] as const;
 export type Preset = (typeof PRESETS)[number];
