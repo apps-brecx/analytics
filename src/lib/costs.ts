@@ -77,7 +77,10 @@ export async function applyCosts(where: Prisma.OrderWhereInput = {}, opts: { boo
     for (const o of orders) {
       let cogs = 0, uncosted = 0;
       for (const l of o.lines) {
-        const raw = book.costOn(l.sku, o.processedAt);
+        // A bundle line with no cost of its own costs what the items picked inside it cost (all of them, or it stays uncosted).
+        const own = book.costOn(l.sku, o.processedAt);
+        const partCosts = own == null && l.parts?.length ? l.parts.map((p) => book.costOn(p, o.processedAt)) : [];
+        const raw = own ?? (partCosts.length && partCosts.every((c) => c != null) ? partCosts.reduce((a: number, c) => a + c!, 0) : null);
         if (raw == null) { if (Number(l.price) > 0) uncosted++; continue; }
         const c = lineUnitCost(l.sku, Number(l.price), raw);
         cogs += c * (l.costQuantity ?? l.quantity);

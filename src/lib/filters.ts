@@ -1,6 +1,6 @@
 import { prisma } from "./db";
 import { PRESETS, presetRange, previousPeriod, previousYear, todayKey, type Preset, type Range } from "./tz";
-import { isDayKey } from "./days";
+import { daysBetween, isDayKey } from "./days";
 import { ALL_MODELS, WINDOWS, type Model } from "./attribution";
 import { savedDates } from "./users";
 
@@ -17,6 +17,8 @@ export type Filters = {
 };
 
 type SP = Record<string, string | string[] | undefined>;
+const overlaps = (a: Range, b: Range) => a.from <= b.to && b.from <= a.to;
+const dayCount = (r: Range) => daysBetween(r.from, r.to);
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 export async function getFilters(input: SP): Promise<Filters> {
@@ -39,7 +41,12 @@ export async function getFilters(input: SP): Promise<Filters> {
   const from = one(sp.from), to = one(sp.to);
   const range: Range = preset === "custom" && isDayKey(from) && isDayKey(to) ? ordered(from, to) : presetRange(preset === "custom" ? "30d" : preset);
   const c = one(sp.compare), cfrom = one(sp.cfrom), cto = one(sp.cto);
-  const customCompare = c === "custom" && isDayKey(cfrom) && isDayKey(cto) ? ordered(cfrom, cto) : null;
+  const picked = c === "custom" && isDayKey(cfrom) && isDayKey(cto) ? ordered(cfrom, cto) : null;
+  // Comparison dates that overlap the dates being viewed compare sales with themselves (e.g. Dec 8-21 vs Dec 11-14
+  // gave +330% orders), and remembered custom dates of a different length were picked for other dates. Both fall
+  // back to the previous period. Custom dates the address spells out keep their length, whatever it is.
+  const fromAddress = one(input.compare) !== undefined;
+  const customCompare = picked && !overlaps(picked, range) && (fromAddress || dayCount(picked) === dayCount(range)) ? picked : null;
   const compare = customCompare ? "custom" : c === "previous_year" || c === "none" ? c : "previous_period";
   const compareRange = customCompare ?? (compare === "none" ? null : compare === "previous_year" ? previousYear(range) : previousPeriod(range));
   const allChannels = await prisma.salesChannel.findMany({ orderBy: { orderCount: "desc" } });

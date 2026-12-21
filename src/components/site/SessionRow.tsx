@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { channelLabel } from "@/lib/channels";
-import { OUTCOME, clock, dur, outcomeOf, visitorName } from "@/lib/site/common";
+import { OUTCOME, clock, dur, outcomeLabel, outcomeOf, visitorName } from "@/lib/site/common";
 import type { SessionRow as Row, StripEvent } from "@/lib/site/queries";
 import { flagLine, type SessionMarks } from "@/lib/site/flags";
 import { Chip, DeviceIcon, CountryTag } from "./Bits";
@@ -38,7 +38,7 @@ function RowBody({ s, strip, href, showVisitor, marks }: { s: Row; strip: StripE
           <BotBadge score={s.botScore} why={s.botWhy} />
           {s.rageClicks > 0 && <Chip color="var(--st-critical)">{s.rageClicks} rage</Chip>}
           {s.deadClicks > 0 && <Chip color="var(--st-warn)">{s.deadClicks} dead</Chip>}
-          <Chip color={OUTCOME[out].color}>{OUTCOME[out].label}{out === "purchased" && s.revenue ? ` $${Math.round(s.revenue)}` : ""}</Chip>
+          <Chip color={OUTCOME[out].color}>{outcomeLabel(s)}{out === "purchased" && s.revenue ? ` $${Math.round(s.revenue)}` : ""}</Chip>
         </span>
       </div>
       <div className="mt-1.5 pl-10">

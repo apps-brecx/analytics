@@ -1,11 +1,12 @@
 import Link from "next/link";
+import { ModelHeadRow } from "@/components/ui/ModelPick";
 import { ServerColumns } from "@/components/charts/ServerColumns";
 import { ChannelLink } from "@/components/marketing/ChannelLink";
 import { Shell } from "@/components/Shell";
 import { Stat } from "@/components/Stat";
 import { vs } from "@/components/Card";
 import { getFilters, qs } from "@/lib/filters";
-import { attributionTable, channelPlatform, claimCell, connectionStates, modelComparison, pendingModels, platformClaims, surveyComparison, timeToConvert, LEVELS, type ClaimCell, type Level, type AttrRow, type PlatformClaim } from "@/lib/attribution-report";
+import { attributionTable, channelPlatform, claimCell, PARTIAL_CLAIM, connectionStates, modelComparison, pendingModels, platformClaims, surveyComparison, timeToConvert, LEVELS, type ClaimCell, type Level, type AttrRow, type PlatformClaim } from "@/lib/attribution-report";
 import { ALL_MODELS, MODEL_HELP, MODEL_LABELS, OVERLAPPING_MODELS, modelTitle } from "@/lib/attribution";
 import { Tip } from "@/components/ui/Tip";
 import { channelLabel } from "@/lib/channels";
@@ -37,6 +38,9 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
   // Model grid rows: every channel with credit, plus any channel a platform claims sales for.
   const gridRows = grid ? [...new Set([...Object.keys(grid), ...Object.keys(claims)])].map((ch) => ({ ch, by: grid[ch] ?? {} })).sort((a, b) => (b.by.house ?? 0) - (a.by.house ?? 0)) : [];
   const conn = await connectionStates(gridRows.map((r) => r.ch).filter((ch) => !(ch in claims)));
+  // Our model only differs from Data-driven once survey answers or a lift test exist. Say so when they match,
+  // so two identical columns don't look like a bug.
+  const sameAsMarkov = gridRows.length > 0 && !pending.includes("house") && !pending.includes("markov") && gridRows.every((r) => Math.abs((r.by.house ?? 0) - (r.by.markov ?? 0)) < 1);
   const claimTotal = Object.values(claims).reduce((s, c) => s + c.value, 0);
   const answered = survey ? survey.answers.reduce((s, a) => s + a.n, 0) : 0;
   const sv = new Map<string, { said: number; answers: string[]; last: number; house: number }>();
@@ -46,6 +50,14 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
   const total = (list: typeof rows) => list.reduce((s, r) => ({ spend: s.spend + r.spend, revenue: s.revenue + r.revenue, orders: s.orders + r.orders, newOrders: s.newOrders + r.newOrders, profit: s.profit + r.profit, platValue: s.platValue + r.platValue }), { spend: 0, revenue: 0, orders: 0, newOrders: 0, profit: 0, platValue: 0 });
   const tot = total(rows);
   const was = prevRows ? total(prevRows) : null; // the same totals for the comparison dates
+  // "Platforms claim" adds up the ad platforms' own numbers and sets them against what we credit to
+  // the SAME channels (not every channel's sales, which made Meta + Google look like they under-claim).
+  // Klaviyo's email number is left out: it covers only Klaviyo-sent emails (see PARTIAL_CLAIM).
+  const adClaim = (list: typeof rows) => {
+    const r = list.filter((x) => x.platValue && !PARTIAL_CLAIM[x.channel]);
+    return { value: r.reduce((s, x) => s + x.platValue, 0), credited: r.reduce((s, x) => s + x.revenue, 0), names: r.map((x) => channelLabel(x.channel)) };
+  };
+  const claim = adClaim(rows), wasClaim = prevRows ? adClaim(prevRows) : null;
   const link = (over: Record<string, string | null>) => `/attribution${qs(f, { channel, level: level === "channel" ? null : level, ...over })}`;
 
   return (
@@ -68,17 +80,17 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
         <Stat label="Revenue credited" v={fmt(tot.revenue, "money")} info="attrRevenue" vs={vs(tot.revenue, was?.revenue, "money")} />
         <Stat label="Blended ROAS" v={tot.spend ? fmt(tot.revenue / tot.spend, "ratio") : "–"} info="blendedRoas" vs={tot.spend && was?.spend ? vs(tot.revenue / tot.spend, was.revenue / was.spend, "ratio") : undefined} />
         <Stat label="Orders credited" v={fmt(tot.orders, "int")} info="creditedOrders" vs={vs(tot.orders, was?.orders, "int")} />
-        <Stat label="Platforms claim" v={tot.platValue ? fmt(tot.platValue, "money") : "–"} hint={tot.platValue && tot.revenue ? `${fmt(tot.platValue / tot.revenue, "ratio")} what we credit` : undefined} info="platformsClaim" vs={tot.platValue ? vs(tot.platValue, was?.platValue, "money", { good: "neutral" }) : undefined} />
+        <Stat label="Ad platforms claim" v={claim.value ? fmt(claim.value, "money") : "–"} hint={claim.value && claim.credited ? `${fmt(claim.value / claim.credited, "ratio")} our ${fmt(claim.credited, "money")} for ${claim.names.join(" + ")}` : undefined} info="platformsClaim" vs={claim.value ? vs(claim.value, wasClaim?.value, "money", { good: "neutral" }) : undefined} />
       </section>
 
       <section className="card overflow-x-auto p-4">
         <h2 className="section mb-2">{level === "channel" ? "By channel" : `${channelLabel(channel!)} by ${level === "adset" ? "ad set" : level}`}</h2>
-        <AttrTable rows={rows} level={level} keep={qs(f)} drill={(r) => (level === "channel" && r.platform ? link({ channel: r.channel, level: "campaign" }) : null)} />
+        <AttrTable rows={rows} level={level} keep={qs(f)} model={f.model} drill={(r) => (level === "channel" && r.platform ? link({ channel: r.channel, level: "campaign" }) : null)} />
         <p className="muted mt-2 text-xs">
           {OVERLAPPING_MODELS.includes(f.model)
             ? <><b>{MODEL_LABELS[f.model]}</b> gives the whole order to every channel the customer clicked, like the ad platforms do, so one order can count for several channels and the totals are more than real sales. Pick another model for numbers that add up to real sales. </>
             : <>Credited revenue is split so every order counts once: the columns add up to real net sales. </>}
-          &quot;Platform claim&quot; is what Meta, Google, TikTok or Klaviyo say they drove.
+          &quot;Platform claim&quot; is what Meta, Google or TikTok say they drove; Over-claim = their claim ÷ what we credit them. Email shows Klaviyo&apos;s number, which only counts Klaviyo emails (most email sales come from Shopify Email, which reports nothing), so it gets no over-claim.
           NC = new customers. CPA = spend per credited order. Profit after ads = credited revenue minus COGS, shipping, fees and the spend.
         </p>
       </section>
@@ -91,7 +103,7 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
               <tr>
                 <th>Channel</th>
                 <th className="num" style={CLAIM_COL} >Platform reports<InfoTip term="platformClaim" /></th>
-                {ALL_MODELS.map((m) => <th key={m} className="num" style={OVERLAPPING_MODELS.includes(m) ? OVERLAP_COL : undefined}><Tip text={<><b>{MODEL_LABELS[m]}</b>{MODEL_HELP[m]}</>}><Link href={`/attribution${qs(f, { model: m })}`} className={m === f.model ? "font-semibold underline" : "underline"}>{MODEL_LABELS[m]}</Link></Tip></th>)}
+                {ALL_MODELS.map((m) => <th key={m} className="num" style={OVERLAPPING_MODELS.includes(m) ? OVERLAP_COL : undefined}><Tip text={<><b>{MODEL_LABELS[m]}</b>{MODEL_HELP[m]}</>}><span className={m === f.model ? "font-semibold text-[var(--text-primary)]" : ""}>{MODEL_LABELS[m]}</span></Tip></th>)}
               </tr>
             </thead>
             <tbody>
@@ -121,6 +133,7 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
             Platform reports = the sales each platform says it drove on these dates, by its own count (Meta, Google Ads and TikTok include people who only saw an ad; Klaviyo counts opens).
             Platforms don&apos;t know about each other, so one order can be claimed more than once and their total can be higher than real sales. Their numbers cover every sales channel. Our model columns each add up to real net sales, except Triple Attribution (last column), which counts the way the platforms do.
             &quot;–&quot; = no platform reports on that channel.
+            {sameAsMarkov && <><b>Our model</b> and <b>Data-driven</b> show the same numbers for now: our model only adjusts Data-driven with post-purchase survey answers and lift tests, and there are none yet. </>}
             Bold = the model that gives this channel the most credit. A channel that only looks good under first click starts journeys; one that only looks good under last click closes them.
           </p>
         </section>
@@ -162,6 +175,7 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
 
       <section className="card p-4 text-sm">
         <h2 className="section mb-2">How our model works</h2>
+        {sameAsMarkov && <p className="muted mb-2 text-xs">Right now there are no survey answers and no lift test, so steps 2 and 3 change nothing and our model gives the same numbers as Data-driven.</p>}
         <ol className="list-decimal space-y-1 pl-5">
           <li>Starts from the data-driven (Markov) model: a channel earns credit by how much buying drops when it is removed from real customer paths.</li>
           <li>Corrects with the post-purchase survey (&quot;How did you hear about us?&quot;), which catches views and word of mouth that clicks miss. The correction is capped at half to double and grows in trust up to 400 answers.</li>
@@ -187,19 +201,20 @@ function Claim({ cell }: { cell: ClaimCell }) {
   const view = cell.viewValue ? `, of which ${fmt(cell.viewValue, "money")} from people who saw an ad without clicking` : "";
   const partial = cell.loadedFrom ? ` Only days from ${cell.loadedFrom} are loaded so far (the rest of ${cell.platform}'s history is still loading), so this covers part of the range.` : "";
   return (
-    <span title={`${cell.platform} reports ${fmt(cell.value, "money")} from ${fmt(cell.purchases, "int")} purchases${view}.${partial}`}>
+    <span title={`${cell.platform} reports ${fmt(cell.value, "money")} from ${fmt(cell.purchases, "int")} purchases${view}.${partial}${cell.partial ? ` ${cell.partial}` : ""}`}>
       {fmt(cell.value, "money")}
-      <span className="muted block text-xs font-normal">{fmt(cell.purchases, "int")} purchases</span>
+      <span className="muted block text-xs font-normal">{fmt(cell.purchases, "int")} purchases{cell.partial ? ` · ${cell.platform} only` : ""}</span>
       {cell.loadedFrom && <span className="block text-xs font-normal" style={{ color: "var(--warn-text)" }}>only from {cell.loadedFrom}</span>}
     </span>
   );
 }
 
-function AttrTable({ rows, level, drill, keep }: { rows: AttrRow[]; level: Level; drill: (r: AttrRow) => string | null; keep: string }) {
+function AttrTable({ rows, level, drill, keep, model }: { rows: AttrRow[]; level: Level; drill: (r: AttrRow) => string | null; keep: string; model: string }) {
   if (!rows.length) return <p className="muted text-sm">Nothing yet for these dates. Attribution runs nightly once orders, pixel and ad data exist.</p>;
   return (
     <table className="data wide">
       <thead>
+        <ModelHeadRow before={2} span={8} after={3} value={model} />
         <tr>
           <th>{level === "channel" ? "Channel" : "Name"}</th>
           <th className="num">Spend<InfoTip term="spend" /></th><th className="num">Orders<InfoTip term="creditedOrders" /></th><th className="num">NC orders<InfoTip term="newOrdersCredited" /></th><th className="num">Revenue<InfoTip term="creditedRevenue" /></th>
@@ -227,8 +242,8 @@ function AttrTable({ rows, level, drill, keep }: { rows: AttrRow[]; level: Level
               <td className="num">{r.spend && r.orders ? fmt(r.spend / r.orders, "money") : "–"}</td>
               <td className="num">{r.spend && r.newOrders ? fmt(r.spend / r.newOrders, "money") : "–"}</td>
               <td className="num">{fmt(r.profit - r.spend, "money")}</td>
-              <td className="num">{r.platValue ? fmt(r.platValue, "money") : "–"}</td>
-              <td className="num">{r.platValue && r.revenue ? fmt(r.platValue / r.revenue, "ratio") : "–"}</td>
+              <td className="num">{r.platValue ? (PARTIAL_CLAIM[r.channel] ? <span title={PARTIAL_CLAIM[r.channel]}>{fmt(r.platValue, "money")}<span className="muted block text-xs">Klaviyo only</span></span> : fmt(r.platValue, "money")) : "–"}</td>
+              <td className="num">{r.platValue && r.revenue && !PARTIAL_CLAIM[r.channel] ? fmt(r.platValue / r.revenue, "ratio") : "–"}</td>
               <td className="num">{r.impressions ? fmt(r.clicks / r.impressions, "pct") : "–"}</td>
             </tr>
           );

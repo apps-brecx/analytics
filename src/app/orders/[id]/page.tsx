@@ -1,4 +1,5 @@
 import { safeDecode } from "@/lib/clean";
+import { ModelHeadRow } from "@/components/ui/ModelPick";
 import Link from "next/link";
 import { BackLink } from "@/components/back/BackLink";
 import { AddToList } from "@/components/lists/AddToList";
@@ -154,7 +155,7 @@ export default async function OrderPage({ params, searchParams }: { params: { id
             </div>
             {credits.length ? (
               <table className="data">
-                <thead><tr><th>Channel</th><th>Campaign</th><th>Ad</th><th>Share of credit</th><th className="num">Sales credited</th></tr></thead>
+                <thead><ModelHeadRow before={3} span={2} value={f.model} /><tr><th>Channel</th><th>Campaign</th><th>Ad</th><th>Share of credit</th><th className="num">Sales credited</th></tr></thead>
                 <tbody>
                   {credits.map((c, i) => (
                     <tr key={i}>

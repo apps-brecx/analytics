@@ -4,7 +4,7 @@ import { productHref } from "@/lib/search";
 import { Shell } from "@/components/Shell";
 import { Stat } from "@/components/Stat";
 import { vs } from "@/components/Card";
-import { getFilters, qs } from "@/lib/filters";
+import { getFilters } from "@/lib/filters";
 import { boughtTogether, firstProducts, productTable, type ProductRow } from "@/lib/products";
 import { fmt } from "@/lib/format";
 import { InfoTip } from "@/components/ui/InfoTip";
@@ -56,12 +56,7 @@ export default async function Products({ searchParams }: { searchParams: SP }) {
       <section className="card overflow-x-auto p-4" data-ask="Products table">
         <FilterTable placeholder="Search products or SKUs" label="Search products in this table" noun={["product", "products"]} allHref="/search?in=product&q=" colSpan={16}
           empty="No product sales for these dates."
-          toolbar={<>
-            <h2 className="section mr-1">Sort by</h2>
-            {Object.entries(SORTS).map(([k, [label]]) => (
-              <Link key={k} href={`/products${qs(f, { sort: k })}`} className={`btn btn-sm ${k === sort ? "!border-[var(--text-primary)] !bg-[var(--surface-2)] font-semibold" : "font-normal"}`}>{label}</Link>
-            ))}
-          </>}
+          toolbar={<span className="muted text-xs">Click any column heading to sort by it.</span>}
           head={<tr><th className="sel-cell"><SelectAll kind="product" ids={pids} label="Tick every product in the table" /></th><th>Product</th><th className="num">Orders<InfoTip term="productOrders" /></th><th className="num">Units<InfoTip term="units" /></th><th className="num">Gross sales<InfoTip term="grossSales" /></th><th className="num">Discounts<InfoTip term="discounts" /></th><th className="num">Returns<InfoTip term="returns" /></th><th className="num">Net sales<InfoTip term="netSales" /></th><th className="num">COGS<InfoTip term="cogs" /></th><th className="num">Gross profit<InfoTip label="Gross profit" text="Net sales − COGS for this product (shipping is not included here)." /></th><th className="num">Margin<InfoTip term="productMargin" /></th>
               <th className="num">New-customer orders<InfoTip term="productNewOrders" /></th><th className="num">Buyers who reordered<InfoTip term="productReorder" /></th><th className="num">Views<InfoTip term="productViews" /></th><th className="num">Add to cart<InfoTip term="productAtc" /></th><th className="num">Stock<InfoTip term="stock" /></th></tr>}
           rows={sorted.map((r) => {

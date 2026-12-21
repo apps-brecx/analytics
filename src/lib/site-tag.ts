@@ -41,8 +41,12 @@ export async function checkSiteTag(): Promise<SiteTagCheck> {
 export async function trackingVolume(now = new Date()): Promise<{ lastHour: number; last20: number; usual: number }> {
   const t = now.getTime(), H = 3600_000, D = 86_400_000;
   const windows = Array.from({ length: 8 }, (_, i) => [new Date(t - i * D - H), new Date(t - i * D)] as const);
-  const counts = await Promise.all(windows.map(([a, b]) => prisma.event.count({ where: { ts: { gte: a, lt: b } } })));
-  const last20 = await prisma.event.count({ where: { ts: { gte: new Date(t - 20 * 60_000), lt: now } } });
+  // Only events of visits not marked as bots: bots are most of the traffic (85% on 12-20) and come in
+  // waves, so counting them could hide a drop in real shoppers' tracking or raise a false alarm.
+  const human = (a: Date, b: Date) => prisma.$queryRaw<{ n: number }[]>`SELECT COUNT(*)::int n FROM "Event" e JOIN "WebSession" s ON s.id = e."sessionId"
+    WHERE e.ts >= ${a} AND e.ts < ${b} AND NOT s."isBot"`.then((r) => r[0]?.n ?? 0);
+  const counts = await Promise.all(windows.map(([a, b]) => human(a, b)));
+  const last20 = await human(new Date(t - 20 * 60_000), now);
   const prior = counts.slice(1).sort((a, b) => a - b);
   return { lastHour: counts[0], last20, usual: prior[Math.floor(prior.length / 2)] ?? 0 };
 }

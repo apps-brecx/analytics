@@ -7,6 +7,7 @@ import { ComparePicker, DateRangePicker } from "./ui/DatePickers";
 import { Chevron, Popover } from "./ui/Popover";
 import { Select } from "./ui/Select";
 import { MODEL_HELP, type Model } from "@/lib/attribution";
+import { FILTERS_EVENT } from "./ui/ModelPick";
 
 import { datesFromAddress, rememberDatesInBrowser } from "@/lib/remembered-dates";
 import { useBusy } from "@/components/shell/RouteBusy";
@@ -59,6 +60,9 @@ export function FilterBar(props: { preset: Preset; range: Range; compare: "previ
   const go = (over: Record<string, string | null>) => {
     const p = new URLSearchParams(sp.toString());
     for (const [k, v] of Object.entries(over)) { if (v == null || v === "") p.delete(k); else p.set(k, v); }
+    // Custom comparison dates were picked for the old dates: new dates go back to the previous period,
+    // so a 14-day range is never compared with 4 days that sit inside it.
+    if ("range" in over && !("compare" in over) && p.get("compare") === "custom") { p.set("compare", "previous_period"); p.delete("cfrom"); p.delete("cto"); }
     if (DATE_KEYS.some((k) => k in over) || "model" in over || "window" in over) {
       // Spell out both the range and the comparison so the remembered dates never mix with the address.
       if (!p.has("range")) { p.set("range", props.preset); if (props.preset === "custom") { p.set("from", props.range.from); p.set("to", props.range.to); } }
@@ -69,6 +73,14 @@ export function FilterBar(props: { preset: Preset; range: Range; compare: "previ
     }
     start(() => router.push(`${path}?${p.toString()}`));
   };
+  // A model (or other header filter) picked inside a table's column heading changes the page the same way.
+  const goRef = useRef(go);
+  goRef.current = go;
+  useEffect(() => {
+    const on = (e: Event) => goRef.current((e as CustomEvent<Record<string, string | null>>).detail ?? {});
+    window.addEventListener(FILTERS_EVENT, on);
+    return () => window.removeEventListener(FILTERS_EVENT, on);
+  }, []);
   const included = props.channels.filter((c) => c.included);
   const label = included.length === props.channels.length ? "All channels" : included.length === 0 ? "No channels" : included.length <= 2 ? included.map((c) => c.name).join(", ") : `${included.length} of ${props.channels.length}`;
 
