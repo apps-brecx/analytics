@@ -15,8 +15,8 @@ const OPTIONS = ALL_MODELS.map((m) => ({ value: m, label: MODEL_LABELS[m], tip: 
 export const FILTERS_EVENT = "filters:go";
 
 /**
- * The attribution model, chosen right in a table's column heading: shows the model the column's numbers use
- * ("Our model ▾") and opens the model list on click. Picking one redraws the page with it.
+ * The attribution model for one table, as a "Model: Our model ▾" dropdown at the right of the table's title bar (the way
+ * Triple Whale places it: one control in the table's toolbar, plain column names). Picking one redraws the page with it.
  *
  * With no `param` it changes the page's model (the same one as the header's "Model" filter, so every table and card on
  * the page follows). With `param` it changes only that address key (e.g. a Home ad section's own `meta_model`), and a
@@ -36,22 +36,7 @@ export function ModelPick({ value, param, dflt }: { value: string; param?: strin
     router.push(`${path}${q ? `?${q}` : ""}`, { scroll: false });
   };
   return (
-    <span className="th-model" data-nosort="">
-      <Select ariaLabel="Attribution model for this column" options={OPTIONS} value={value} onChange={pick} wide className="th-model-btn" display={SHORT[value as Model] ?? value} />
-    </span>
+    <Select ariaLabel="Attribution model for this table" prefix="Model" options={OPTIONS} value={value} onChange={pick} wide display={SHORT[value as Model] ?? value} />
   );
 }
 
-/**
- * A heading row above a table's column headings that spans the columns worked out by the attribution model:
- * "Credited by [Our model ▾]". `before` and `after` are how many columns sit to its left and right.
- */
-export function ModelHeadRow({ before, span, after = 0, value, param, dflt, label = "Credited by" }: { before: number; span: number; after?: number; value: string; param?: string; dflt?: string; label?: string }) {
-  return (
-    <tr className="th-group-row">
-      {before > 0 && <th colSpan={before} aria-hidden />}
-      <th colSpan={span} className="th-group"><span className="th-group-label">{label}</span><ModelPick value={value} param={param} dflt={dflt} /></th>
-      {after > 0 && <th colSpan={after} aria-hidden />}
-    </tr>
-  );
-}

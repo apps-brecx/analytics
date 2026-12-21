@@ -4,7 +4,6 @@ import { Stat } from "@/components/Stat";
 import { vs } from "@/components/Card";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { AdsControls } from "@/components/home/AdsControls";
-import { ModelHeadRow } from "@/components/ui/ModelPick";
 import { MODEL_LABELS, type Model } from "@/lib/attribution";
 import { ACTIVE } from "@/lib/marketing";
 import type { AdRow } from "@/lib/marketing";
@@ -49,7 +48,7 @@ export async function AdsPanel({ platform, choice, o }: { platform: AdsPlatform;
 
   const controls = (
     <AdsControls
-      platform={platform}
+      platform={platform} model={m} headerModel={o.headerModel}
       levels={s.levels.map((l) => [l, levelWords(platform, l)[0]])} level={level}
       ranks={(Object.keys(labels) as Rank[]).map((r) => ({ value: r, label: labels[r] }))} rank={s.choice.rank}
     />
@@ -73,7 +72,6 @@ export async function AdsPanel({ platform, choice, o }: { platform: AdsPlatform;
           </section>
           <table className="data min-w-[1040px]">
             <thead>
-              <ModelHeadRow before={5} span={4} after={1} value={m} param={`${platform}_model`} dflt={o.headerModel} />
               <tr>
                 <th>{single}</th>
                 <th className="num">Spend<InfoTip term="spend" /></th>

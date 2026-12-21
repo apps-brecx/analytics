@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ModelHeadRow } from "@/components/ui/ModelPick";
+import { ModelPick } from "@/components/ui/ModelPick";
 import { SelectAll, SelectBox } from "@/components/lists/SelectBox";
 import { ChannelLink } from "@/components/marketing/ChannelLink";
 import { adHref } from "@/lib/search";
@@ -104,10 +104,9 @@ export default async function Creative({ searchParams }: { searchParams: SP }) {
       </section>
 
       <section className="card overflow-x-auto p-4">
-        <h2 className="section mb-2">All ads</h2>
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h2 className="section">All ads</h2><ModelPick value={f.model} /></div>
         <table className="data">
           <thead>
-            <ModelHeadRow before={8} span={4} after={2} value={f.model} />
             <tr><th className="sel-cell"><SelectAll kind="ad" ids={rows.filter((r) => r.platform && r.key !== "(unknown)").map((r) => `${r.platform}:ad:${r.key}`)} label="Tick every ad in the table" /></th><th>Ad</th><th>Platform</th><th className="num">Spend<InfoTip term="spend" /></th><th className="num">CPM<InfoTip term="cpm" /></th><th className="num">CTR<InfoTip term="ctr" /></th><th className="num">Hook rate<InfoTip term="hookRate" /></th><th className="num">Watched to end<InfoTip term="watchedToEnd" /></th>
               <th className="num">Orders<InfoTip term="creditedOrders" /></th><th className="num">Sales<InfoTip term="creditedRevenue" /></th><th className="num">ROAS<InfoTip term="roas" /></th><th className="num">New-customer ROAS<InfoTip term="ncRoas" /></th><th className="num">ROAS (platform says)<InfoTip term="platformRoas" /></th><th>Verdict<InfoTip term="verdict" /></th></tr>
           </thead>

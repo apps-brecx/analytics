@@ -1016,7 +1016,7 @@ table.data tr.ads-group:hover td { background: var(--surface-2); }
 .rp-ck-endtitle { font-size: 16px; font-weight: 600; margin-top: 8px; }
 .rp-ck-endline { margin-top: 4px; color: var(--text-primary); }
 
-/* sortable tables (components/ui/TableSort.tsx) and the model picker inside a column heading (components/ui/ModelPick.tsx) */
+/* sortable tables (components/ui/TableSort.tsx) */
 table th[data-sortable] { cursor: pointer; }
 table th[data-sortable]:hover { color: var(--text-primary); }
 table th[data-sortable]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -1025,12 +1025,3 @@ table th[data-sortable]:hover::after { opacity: .55; }
 table th[data-sortable][data-sort-dir="desc"]::after { content: "↓"; opacity: 1; color: var(--accent); font-weight: 600; }
 table th[data-sortable][data-sort-dir="asc"]::after { content: "↑"; opacity: 1; color: var(--accent); font-weight: 600; }
 table th[data-sortable][data-sort-dir] { color: var(--text-primary); }
-.th-model { display: flex; margin-top: 3px; font-weight: 500; }
-table th.num .th-model { justify-content: flex-end; }
-.th-model .ui-trigger.th-model-btn { height: auto; min-height: 0; padding: 1px 4px 1px 6px; gap: 3px; font-size: 11px; line-height: 16px; font-weight: 500; color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--surface-1)); border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--border)); border-radius: 5px; box-shadow: none; }
-.th-model .ui-trigger.th-model-btn:hover { background: color-mix(in srgb, var(--accent) 13%, var(--surface-1)); }
-.th-model .ui-trigger.th-model-btn .ui-chevron { width: 10px; height: 10px; }
-th.th-group { text-align: center !important; }
-th.th-group .th-model { display: inline-flex; margin: 0 0 0 6px; vertical-align: middle; }
-table tr.th-group-row th { position: static; border-bottom: 0; padding-bottom: 2px; }
-table tr.th-group-row th.th-group { border-bottom: 2px solid color-mix(in srgb, var(--accent) 35%, var(--border)); padding-bottom: 4px; font-weight: 600; white-space: nowrap; }
