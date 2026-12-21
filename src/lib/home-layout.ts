@@ -25,18 +25,25 @@ export const BlockSchema = z.discriminatedUnion("type", [
   z.object({ id, type: z.literal("platforms"), w: width }),
   z.object({ id, type: z.literal("attribution"), w: width }),
   z.object({ id, type: z.literal("worth"), w: width }),
+  z.object({ id, type: z.literal("metaAds"), w: width }),
+  z.object({ id, type: z.literal("googleAds"), w: width }),
   z.object({ id, type: z.literal("heading"), w: width, title }),
 ]);
-export const LayoutSchema = z.object({ v: z.literal(1), blocks: z.array(BlockSchema).max(80) });
+/**
+ * `added`: blocks that came out after a layout was saved and were put into it once (see withNewBlocks), so a block the
+ * person then takes off stays off.
+ */
+export const LayoutSchema = z.object({ v: z.literal(1), blocks: z.array(BlockSchema).max(80), added: z.array(z.string().max(40)).max(40).optional() });
 
 export type Block = z.infer<typeof BlockSchema>;
 export type BlockType = Block["type"];
 export type Layout = z.infer<typeof LayoutSchema>;
 
 /** Narrowest each kind of block may get (in twelfths of the page width). */
-export const MIN_W: Record<BlockType, number> = { metric: 2, chart: 3, table: 3, platforms: 6, attribution: 6, worth: 3, heading: 2 };
+export const MIN_W: Record<BlockType, number> = { metric: 2, chart: 3, table: 3, platforms: 6, attribution: 6, worth: 3, heading: 2, metaAds: 8, googleAds: 8 };
 export const BLOCK_NAMES: Record<BlockType, string> = {
   metric: "Number tile", chart: "Chart", table: "Metric table", platforms: "Ad platforms table", attribution: "Attributed revenue by channel", worth: "Worth a look", heading: "Section title",
+  metaAds: "Meta ads: best and worst", googleAds: "Google Ads: best and worst",
 };
 export const WIDTHS: { w: number; label: string }[] = [
   { w: 2, label: "1/6" }, { w: 3, label: "1/4" }, { w: 4, label: "1/3" }, { w: 6, label: "1/2" }, { w: 8, label: "2/3" }, { w: 9, label: "3/4" }, { w: 12, label: "Full" },
@@ -109,9 +116,40 @@ export function defaultLayout(strip: string[], withPlatforms = true): Layout {
       { id: "chart-0", type: "chart", w: 8, title: "Performance by day", metrics: ["netSales", "adSpend", "contribution"], style: "line", h: "m" },
       { id: "worth-0", type: "worth", w: 4 },
       ...(withPlatforms ? [{ id: "platforms-0", type: "platforms" as const, w: 12 }] : []),
+      { id: "metaAds-0", type: "metaAds", w: 12 },
+      { id: "googleAds-0", type: "googleAds", w: 12 },
       { id: "attribution-0", type: "attribution", w: 12 },
     ],
+    added: [...NEW_BLOCKS],
   };
+}
+
+/** Blocks added to Home after people had saved their own layouts. Each is put into a saved layout once. */
+export const NEW_BLOCKS = ["metaAds", "googleAds"] as const;
+
+/**
+ * Put blocks that came out after this layout was saved into it, once: the ad sections go right after the
+ * "Ad platforms" table (or after the first chart, else at the end). Marked in `added` so a block the person removes
+ * with Customize doesn't come back.
+ */
+export function withNewBlocks(layout: Layout): Layout {
+  const done = new Set(layout.added ?? []);
+  const missing = NEW_BLOCKS.filter((t) => !done.has(t) && !layout.blocks.some((b) => b.type === t));
+  const added = [...new Set([...(layout.added ?? []), ...NEW_BLOCKS])];
+  if (!missing.length) return { ...layout, added };
+  const blocks = [...layout.blocks];
+  const after = (t: BlockType) => blocks.findIndex((b) => b.type === t);
+  let at = after("platforms") >= 0 ? after("platforms") + 1 : after("chart") >= 0 ? after("chart") + 1 : blocks.length;
+  // Past the "Worth a look" box that sits beside the chart, so the new full-width sections start on their own row.
+  while (at < blocks.length && blocks[at].type === "worth") at++;
+  const ids = new Set(blocks.map((b) => b.id));
+  for (const t of missing) {
+    let id = `${t}-0`, k = 0;
+    while (ids.has(id)) id = `${t}-${++k}`;
+    ids.add(id);
+    blocks.splice(at++, 0, { id, type: t, w: 12 });
+  }
+  return { ...layout, blocks, added };
 }
 
 /** Put a person's ticked chart lines onto a layout's charts (unknown metrics dropped; a chart left empty keeps its own). */
@@ -144,5 +182,5 @@ export function cleanLayout(raw: unknown, known: Set<string>): Layout | null {
     if (b.type === "table") { const metrics = b.metrics.filter((m) => known.has(m)); if (metrics.length) blocks.push({ ...b, w, metrics }); continue; }
     blocks.push({ ...b, w });
   }
-  return { v: 1, blocks };
+  return { v: 1, blocks, ...(p.data.added ? { added: p.data.added } : {}) };
 }

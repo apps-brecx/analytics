@@ -6,10 +6,12 @@ import { Panel } from "@/components/Panel";
 import { Suspense } from "react";
 import { HomeBoard } from "@/components/home/HomeBoard";
 import { WorthPanel, WorthSkeleton } from "@/components/home/WorthPanel";
+import { AdsPanel, AdsSkeleton } from "@/components/home/AdsPanel";
+import { adsChoice, type AdsPlatform } from "@/lib/home-ads";
 import { getFilters, qs } from "@/lib/filters";
 import { CARDS, SECTIONS, adAgg, attributedByChannel, computeTotals } from "@/lib/metrics";
 import { homeSeries } from "@/lib/home-data";
-import { LAYOUT_KEY, chartLinesKey, cleanLayout, defaultLayout, personalLayoutKey, withChartLines } from "@/lib/home-layout";
+import { LAYOUT_KEY, chartLinesKey, cleanLayout, defaultLayout, personalLayoutKey, withChartLines, withNewBlocks } from "@/lib/home-layout";
 import { viewerId } from "@/lib/viewer";
 import { fmtRange } from "@/lib/days";
 import { MODEL_LABELS, OVERLAPPING_MODELS } from "@/lib/attribution";
@@ -54,12 +56,21 @@ export default async function Summary({ searchParams }: { searchParams: SP }) {
   const strip = board.length ? board : DEFAULT_STRIP;
   const standard = defaultLayout(strip, platforms.length > 0);
   // What this person sees: their own layout, else the default for everyone, else the standard one.
-  const teamDefault = cleanLayout(get(LAYOUT_KEY), known);
-  const own = mine ? cleanLayout(get(mine), known) : null;
+  // Saved layouts get blocks that came out after they were saved (the ad sections), once.
+  const clean = (v: unknown) => { const l = cleanLayout(v, known); return l && withNewBlocks(l); };
+  const teamDefault = clean(get(LAYOUT_KEY));
+  const own = mine ? clean(get(mine)) : null;
   // Lines this person ticked on a chart with its "Lines" button sit on top of whichever layout they see.
   const layout = own ?? teamDefault ?? standard;
   const shown = lines ? withChartLines(layout, get(lines), known) : layout;
   const chartBase = Object.fromEntries(layout.blocks.flatMap((b) => (b.type === "chart" ? [[b.id, b.metrics]] : [])));
+
+  // The Meta and Google ad sections stream in on their own; they are only worked out when they are on this person's page.
+  const onPage = new Set(shown.blocks.map((b) => b.type));
+  const adsOpts = { range: f.range, compareRange: f.compareRange, channels: f.channels, window: f.window, headerModel: f.model, keep: qs(f) };
+  const adsPanel = (pl: AdsPlatform, label: string) => onPage.has(pl === "meta" ? "metaAds" : "googleAds")
+    ? <Suspense key={JSON.stringify([pl, adsChoice(pl, searchParams, f.model), qs(f)])} fallback={<AdsSkeleton label={label} />}><AdsPanel platform={pl} choice={adsChoice(pl, searchParams, f.model)} o={adsOpts} /></Suspense>
+    : <AdsSkeleton label={label} />;
 
   const platformsPanel = (
     <Panel title="Ad platforms" right={<span>Revenue and ROAS use our model. Platform-reported figures come from each platform and overlap.</span>}>
@@ -122,7 +133,7 @@ export default async function Summary({ searchParams }: { searchParams: SP }) {
         layout={shown} chartBase={chartBase} standard={teamDefault ?? standard} personal={Boolean(own)}
         cards={CARDS} sections={SECTIONS} sectionTitles={SECTION_TITLES}
         cur={cur} prev={prev} daily={daily} targets={tgt} keep={qs(f)}
-        fixed={{ platforms: platformsPanel, attribution: attributionPanel, worth: <Suspense fallback={<WorthSkeleton />}><WorthPanel keep={qs(f)} /></Suspense> }}
+        fixed={{ platforms: platformsPanel, attribution: attributionPanel, worth: <Suspense fallback={<WorthSkeleton />}><WorthPanel keep={qs(f)} /></Suspense>, metaAds: adsPanel("meta", "Meta Ads"), googleAds: adsPanel("google", "Google Ads") }}
         head={
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <h1 className="page">Home</h1>

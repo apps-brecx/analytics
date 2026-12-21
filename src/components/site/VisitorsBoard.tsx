@@ -15,6 +15,7 @@ import { channelHref } from "@/lib/marketing-links";
 import type { TermKey } from "@/lib/glossary";
 import type { Board, Person, Step, VisitorFilters, Who } from "@/lib/site/visitors";
 import { visitorName } from "@/lib/site/names";
+import { useBusy } from "@/components/shell/RouteBusy";
 
 type Over = Partial<Record<"dev" | "src" | "pg" | "cc" | "who" | "st" | "p", string | null>>;
 export type BoardProps = {
@@ -68,6 +69,7 @@ function Chip({ color, children }: { color: string; children: React.ReactNode })
 export function VisitorsBoard({ board: b, people, total, pageNames, vf, page, per, base, prev }: BoardProps) {
   const router = useRouter();
   const [pending, start] = useTransition();
+  useBusy(pending);
   const [sel, setSel] = useState<string | null>(null);
   const names = { ...b.pageNames, ...pageNames };
   const pageTitle = (p: string) => names[p] ?? p;

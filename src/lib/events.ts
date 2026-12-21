@@ -43,5 +43,6 @@ export type IncomingBatch = {
   ck?: string;                  // Shopify's browser id (clientId), sent by the Shopify pixel
   mk?: boolean;                 // Shopify's marketing consent for this browser
   q?: boolean;                  // sent late: these events waited in the browser after a failed try
+  nc?: number;                  // 1 = don't set the ID cookie (sent straight to t.syruvia.com from the store's own site)
   e: IncomingEvent[];
 };

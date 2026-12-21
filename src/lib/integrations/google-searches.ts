@@ -42,11 +42,13 @@ async function adsPart(c: G, token: string, from: string, to: string): Promise<P
     // Clicks, one day per request (Google's rule for click_view).
     for (let d = from; d <= to; d = addDayKey(d, 1)) {
       if (d < addDayKey(todayKey(), -89)) continue;
-      const res = await search(c, cid, token, `SELECT click_view.gclid, click_view.keyword_info.text, click_view.keyword_info.match_type, campaign.id, ad_group.id, segments.device, segments.ad_network_type
+      const res = await search(c, cid, token, `SELECT click_view.gclid, click_view.ad_group_ad, click_view.keyword_info.text, click_view.keyword_info.match_type, campaign.id, ad_group.id, segments.device, segments.ad_network_type
         FROM click_view WHERE segments.date = ${gaqlDay(d)}`);
       const data = res.filter((r) => r.clickView?.gclid).map((r) => ({
         gclid: str(r.clickView.gclid), accountId: cid, date: d, campaignId: str(r.campaign?.id),
         adGroupId: r.adGroup?.id ? str(r.adGroup.id) : null,
+        // "customers/1/adGroupAds/<ad group id>~<ad id>"
+        adId: /~(\d+)$/.exec(str(r.clickView.adGroupAd))?.[1] ?? null,
         keyword: (r.clickView.keywordInfo as { text?: string } | undefined)?.text ?? null,
         matchType: (r.clickView.keywordInfo as { matchType?: string } | undefined)?.matchType ?? null,
         device: r.segments?.device ? str(r.segments.device) : null, network: r.segments?.adNetworkType ? str(r.segments.adNetworkType) : null,

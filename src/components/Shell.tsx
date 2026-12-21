@@ -29,7 +29,7 @@ export const NAV_MAIN: NavSection[] = [
   { href: "/marketing", label: "Marketing", icon: "channels", subs: [["/marketing", "Channels"], ["/creative", "Ads"], ["/email", "Email & SMS"], ["/journeys", "Customer paths"], ["/attribution", "Attribution"]] },
   { href: "/products", label: "Products", icon: "products" },
   { href: "/customers", label: "Customers", icon: "customers", subs: [["/customers", "Overview"], ["/customers/ltv", "Lifetime value"], ["/customers/reorder", "Due to reorder"], ["/customers/after", "After they buy"]] },
-  { href: "/site", label: "Website", icon: "site", subs: [["/site", "Overview"], ["/site/sessions", "Recordings"], ["/site/visitors", "Visitors"], ["/site/heatmaps", "Heat maps"], ["/site/friction", "Problems"], ["/funnel", "Funnel details"]] },
+  { href: "/site", label: "Website", icon: "site", subs: [["/site", "Overview"], ["/site/sessions", "Recordings"], ["/site/visitors", "Visitors"], ["/site/pages", "Pages"], ["/site/heatmaps", "Heat maps"], ["/site/friction", "Problems"], ["/funnel", "Funnel details"]] },
   { href: "/lists", label: "Lists", icon: "lists", phoneMore: true },
 ];
 export const NAV_SETUP: NavSection[] = [
@@ -100,7 +100,7 @@ export async function Shell({ path, sp, children }: { path: string; sp: SP; chil
         <TeamBrowser signedIn={!!me} />
         <BackTrail labels={PAGE_LABELS} />
         {AUTO_REFRESH.has(path) && <AutoRefresh seconds={60} />}
-        <main className="space-y-4 px-4 py-4 sm:px-6"><PhoneSubs main={main} setup={setup} on={on} />{children}</main>
+        <main className="app-main space-y-4 px-4 py-4 sm:px-6"><PhoneSubs main={main} setup={setup} on={on} />{children}</main>
         <PhoneNav main={main} setup={setup} on={on} />
         <SelectionBar />
       </div>

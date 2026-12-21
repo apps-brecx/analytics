@@ -2,6 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { addPerson, removePerson, setSigninRequired, updatePerson } from "@/app/actions/users";
+import { useBusy } from "@/components/shell/RouteBusy";
 
 type Row = { id: string; name: string; email: string; lastSeen: string };
 type Result = { ok: boolean; error?: string };
@@ -15,6 +16,7 @@ export function PeopleSettings({ people, meId, required, mailer, google }: {
   const [edit, setEdit] = useState<{ id: string; name: string; email: string } | null>(null);
   const [err, setErr] = useState("");
   const [pending, start] = useTransition();
+  useBusy(pending);
   const router = useRouter();
   const run = (fn: () => Promise<Result>, after?: () => void) => start(async () => {
     setErr("");

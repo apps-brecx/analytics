@@ -15,6 +15,12 @@
   // A second address for the same server, used when the first is blocked or down.
   var FALLBACK = (ORIGIN === SUB ? RENDER : SUB) + "/sv/e";
   var SAME_SITE = ORIGIN === location.origin; // served through syruvia.com itself: the server owns the ID cookie
+  // The store's Cloudflare route has a free allowance of 100,000 requests a day, and bots running
+  // our script used it up. On our own site only one send per visit goes through it: the one that
+  // renews the long-lived ID cookie, and only once the visitor has shown they are a person. Every
+  // other send goes straight to our server ("nc": don't touch the cookie, so Safari's 7-day cap
+  // for other addresses never lands on it).
+  var DIRECT = SAME_SITE ? SUB + "/sv/e" : ENDPOINT, DIRECT2 = SAME_SITE ? RENDER + "/sv/e" : FALLBACK;
   // Recordings go straight to our server, not through the store's Cloudflare route, so they never
   // use up its free daily request allowance (the visitor ID depends on that route).
   var REC_BASE = PLAIN && SAME_SITE ? SUB + "/sv" : BASE;
@@ -90,7 +96,9 @@
   saveSess();
 
   var queue = [];
+  var PROOF = { moved: 1, add_to_cart: 1, checkout_started: 1, identify: 1 };
   function track(t, p) {
+    if (PROOF[t]) sess.hp = true;
     queue.push({ t: t, ts: Date.now(), url: location.href, ref: document.referrer || null, p: p || undefined });
     sess.last = Date.now(); saveSess();
     if (queue.length >= 10) flush();
@@ -112,12 +120,28 @@
     return first.catch(function (e) { if (!opts.keepalive) throw e; opts.keepalive = false; return req(opts); })
       .then(function (r) { if (!r.ok) throw new Error("status " + r.status); return r; });
   }
+  // Does this send renew the ID cookie through the store's own site? Once per visit for a person,
+  // again if the cookie lost our ID (e.g. the browser database brought back an older one); never
+  // more than 3 sends a visit, so a browser that refuses cookies or a route that is down costs little.
+  function viaStore() {
+    return SAME_SITE && sess.hp && (sess.ct || 0) < 3 && (!sess.ck || getCookie(VID) !== vid);
+  }
   function send(batch, useBeacon) {
+    delete batch.nc;
+    if (viaStore()) {
+      sess.ct = (sess.ct || 0) + 1; saveSess();
+      post(ENDPOINT, JSON.stringify(batch)).then(function () { sess.ck = 1; saveSess(); }, function () { direct(batch, false, true); });
+      return;
+    }
+    direct(batch, useBeacon, SAME_SITE);
+  }
+  function direct(batch, useBeacon, nc) {
+    if (nc) batch.nc = 1;
     var body = JSON.stringify(batch);
-    if (useBeacon && navigator.sendBeacon && navigator.sendBeacon(ENDPOINT, new Blob([body], { type: "text/plain" }))) return;
-    post(ENDPOINT, body).catch(function () {
+    if (useBeacon && navigator.sendBeacon && navigator.sendBeacon(DIRECT, new Blob([body], { type: "text/plain" }))) return;
+    post(DIRECT, body).catch(function () {
       // the first address failed (or is blocked): try the second, then keep it for later
-      post(FALLBACK, body).catch(function () { park(batch); });
+      post(DIRECT2, body).catch(function () { park(batch); });
     });
   }
   function flush(useBeacon) {

@@ -3,7 +3,7 @@
 import { runAttribution } from "./attribution";
 import { runInsights } from "./insights";
 import { applyCosts } from "../costs";
-import { fillFaireFees, fillOrderPromos, rebuildCustomers, refreshCostQuantities, shopifyGql, shopifySessionsByDay, syncOrders, syncProducts } from "../integrations/shopify";
+import { fillFaireFees, fillOrderPromos, rebuildCustomers, refreshCostQuantities, shopifyGql, shopifySessionsByDay, syncOrders, syncProducts, syncTemplates } from "../integrations/shopify";
 import { syncMeta, syncMetaHourly } from "../integrations/meta";
 import { syncGoogle, syncGoogleHourly } from "../integrations/google";
 import { syncTikTok } from "../integrations/tiktok";
@@ -49,7 +49,8 @@ async function hourlyHistory(months: number) {
 }
 
 // meta v2: accounts on another time zone are stored by store days (added up from Meta's hours).
-const HISTORY_VERSION: Record<string, number> = { google: 2, meta: 2 };
+// google v3: each ad and Performance Max asset group under the ad group / campaign totals.
+const HISTORY_VERSION: Record<string, number> = { google: 3, meta: 2 };
 
 export const JOBS = {
   "shopify-orders": { every: "every 15 min, safety net behind the webhooks", run: async (a: string[]) => { const n = await syncOrders({ since: a[0] }); await rebuildCustomers(); await applyCosts({ syncedAt: { gte: new Date(Date.now() - 3_600_000) } });
@@ -62,7 +63,7 @@ export const JOBS = {
       await prisma.setting.create({ data: { key: "orders_history_loaded", value: true } });
     }
     return { orders: n, scopes: sc, ...(history !== undefined ? { history } : {}) }; } },
-  "shopify-products": { every: "hourly", run: async () => ({ products: await syncProducts() }) },
+  "shopify-products": { every: "hourly", run: async () => ({ products: await syncProducts(), templates: await syncTemplates() }) },
   "costs-hub": { every: "hourly", run: async () => {
     const c = await syncUnitCosts();
     // First successful runs after Inventory Hub connects: load 24 months of history once, in steps
