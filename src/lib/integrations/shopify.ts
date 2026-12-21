@@ -739,6 +739,32 @@ export async function syncProducts(opts: { since?: string } = {}) {
   return n;
 }
 
+/** Which template every product and collection page uses (Website > Pages groups pages by it). Rows for pages that are
+ *  gone stay, so old visits keep their group. Only changed rows are written. Returns how many changed. */
+export async function syncTemplates(): Promise<number> {
+  let n = 0;
+  const known = new Map((await prisma.storeTemplate.findMany()).map((r) => [`${r.kind}|${r.handle}`, r]));
+  for (const kind of ["product", "collection"] as const) {
+    const conn = kind === "product" ? "products" : "collections";
+    let after: string | null = null;
+    for (;;) {
+      type N = { handle: string; title: string; templateSuffix: string | null };
+      const d: Record<string, { pageInfo: { hasNextPage: boolean; endCursor: string }; nodes: N[] }> =
+        await shopifyGql(`query($after:String){ ${conn}(first:250, after:$after){ pageInfo{hasNextPage endCursor} nodes{ handle title templateSuffix } } }`, { after });
+      for (const x of d[conn].nodes) {
+        const handle = x.handle.toLowerCase(), data = { template: x.templateSuffix || null, title: x.title };
+        const had = known.get(`${kind}|${handle}`);
+        if (had && had.template === data.template && had.title === data.title) continue; // unchanged: no write
+        await prisma.storeTemplate.upsert({ where: { kind_handle: { kind, handle } }, create: { kind, handle, ...data }, update: data });
+        n++;
+      }
+      if (!d[conn].pageInfo.hasNextPage) break;
+      after = d[conn].pageInfo.endCursor;
+    }
+  }
+  return n;
+}
+
 /** Shopify's own daily session counts, to compare with our pixel. */
 export async function shopifySessionsByDay(sinceDays = 30): Promise<{ day: string; sessions: number; conversionRate: number }[]> {
   const d = await shopifyGql<{ shopifyqlQuery: { parseErrors: string[]; tableData: { rows: Record<string, string>[] } | null } }>(

@@ -1,5 +1,6 @@
 // Queries behind the website health pages. Everything is limited to real
 // visitors (see HUMAN) inside the selected date range.
+import { seenPageSql } from "./pages";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../db";
 import { hot, timedSql } from "../timed";
@@ -129,7 +130,7 @@ async function checkoutStepsNow(range: Range) {
 }
 
 // ---------------------------------------------------------------- sessions
-export type SessionFilter = { range?: Range; device: Device; show?: string; page?: string | null; type?: string | null; el?: string | null; text?: string | null; msg?: string | null; visitorId?: string | null; sort?: string | null; limit?: number; offset?: number; exit?: string | null; stage?: number | null } & Partial<RecFilters>;
+export type SessionFilter = { range?: Range; device: Device; show?: string; page?: string | null; type?: string | null; el?: string | null; text?: string | null; msg?: string | null; visitorId?: string | null; sort?: string | null; limit?: number; offset?: number; exit?: string | null; stage?: number | null; /** Opened this page type or page (lib/site/pages.ts seenPageSql). */ seen?: string | null } & Partial<RecFilters>;
 
 // ---- Recordings page filters: every fact we keep about a visit, one dropdown each, kept in the address ----
 type Choice = { label: string; sql: Prisma.Sql };
@@ -353,6 +354,7 @@ function sessionWhere(f: SessionFilter) {
   } else if (f.page) {
     parts.push(Prisma.sql`EXISTS (SELECT 1 FROM "Event" x WHERE x."sessionId" = s.id AND x.type = 'page_view' AND x.path = ${f.page})`);
   }
+  if (f.seen) { const q = seenPageSql(f.seen); if (q) parts.push(q); }
   return Prisma.join(parts, " AND ");
 }
 

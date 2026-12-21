@@ -6,7 +6,7 @@ import { InfoTip } from "@/components/ui/InfoTip";
 import { VsLine, type Vs } from "@/components/Card";
 
 export const SITE_TABS: [string, string][] = [
-  ["/site", "Overview"], ["/site/sessions", "Recordings"], ["/site/visitors", "Visitors"], ["/site/heatmaps", "Heat maps"],
+  ["/site", "Overview"], ["/site/sessions", "Recordings"], ["/site/visitors", "Visitors"], ["/site/pages", "Pages"], ["/site/heatmaps", "Heat maps"],
   ["/site/friction", "Problems"], ["/funnel", "Funnel details"],
 ];
 
