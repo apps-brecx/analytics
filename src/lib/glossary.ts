@@ -113,7 +113,7 @@ const base = {
   attrSpend: { label: "Spend", what: "Total ad spend on every channel shown below.", how: "Sum of spend across channels (or campaigns/ads when you drill in).", from: ADS },
   attrRevenue: { label: "Revenue credited", what: "Real sales shared out by the model picked at the top.", how: "Sum of credited sales in the table below. Adds up to net sales of orders placed in these dates, except under Triple Attribution.", from: CREDIT },
   blendedRoas: { label: "Blended ROAS", what: "All credited sales for every $1 of all ad spend.", how: "Revenue credited ÷ spend, over every row in the table.", from: CREDIT },
-  platformsClaim: { label: "Platforms claim", what: "What the platforms say they drove, added together.", how: "Sum of each platform's own purchase value.", from: PLAT_CLAIM },
+  platformsClaim: { label: "Ad platforms claim", what: "What the ad platforms (Meta, Google, TikTok) say they drove, added together, next to what our model credits those same channels.", how: "Sum of each ad platform's own purchase value. The ratio under it = that sum ÷ our credited sales for the same channels. Klaviyo is left out: it only counts Klaviyo-sent emails.", from: PLAT_CLAIM },
 
   // ------------------------------------------------------------ journeys
   ordersWithJourney: { label: "Orders with a journey", what: "Orders where our tracking saw at least one visit before the order.", how: "Orders placed in these dates (not cancelled) with a tracked visit in the click window before the order, on any of the shopper's linked browsers.", from: "From our tracking (started Dec 9, 2026). Orders our tracking did not see are shown separately." },

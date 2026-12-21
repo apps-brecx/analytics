@@ -23,6 +23,18 @@ const n = (v: unknown) => (v == null ? 0 : Number(v));
 const PLATFORM_CHANNEL: Record<string, string> = { meta: "meta_paid", google: "google_paid", tiktok: "tiktok_paid" };
 export const channelPlatform = (ch: string) => Object.entries(PLATFORM_CHANNEL).find(([, c]) => c === ch)?.[0] ?? null;
 
+/**
+ * Channels where the platform's own number covers only part of what we credit to the channel.
+ * Klaviyo reports only emails and texts sent from Klaviyo, but most of the store's email sales come
+ * from Shopify Email, which reports nothing to us. Setting Klaviyo's number against all email sales
+ * made Email look like it under-claims ($12.94 vs $8,218, "0.00x"), so these channels get no
+ * over-claim ratio and stay out of the "Platforms claim" headline.
+ */
+export const PARTIAL_CLAIM: Record<string, string> = {
+  email: "Klaviyo's own number only counts emails sent from Klaviyo. Most email sales come from Shopify Email, which doesn't report its own number to us, so this can't be compared with the email sales we credit.",
+  sms: "Klaviyo's own number only counts texts sent from Klaviyo, so it can't be compared with all SMS sales we credit.",
+};
+
 function chFilter(channels: string[]) {
   return channels.length ? Prisma.sql`AND o."channelKey" IN (${Prisma.join(channels)})` : Prisma.sql`AND false`;
 }
@@ -137,7 +149,7 @@ export const REPORTING_CHANNELS: Record<string, { provider: ProviderId; name: st
 };
 
 /** loadedFrom is set only when the platform's numbers start after the range does (history still loading). */
-export type PlatformClaim = { value: number; purchases: number; viewValue: number | null; loadedFrom?: string };
+export type PlatformClaim = { value: number; purchases: number; viewValue: number | null; loadedFrom?: string; partial?: string };
 
 /**
  * Sales each platform itself claims in the range, by marketing channel.
@@ -164,12 +176,12 @@ export async function platformClaims(range: Range): Promise<Record<string, Platf
       if (from && from > range.from) out[ch].loadedFrom = from;
     }
   }
-  for (const e of email) if (REPORTING_CHANNELS[e.channel]) out[e.channel] = { value: n(e._sum.platRevenue), purchases: n(e._sum.platOrders), viewValue: null };
+  for (const e of email) if (REPORTING_CHANNELS[e.channel]) out[e.channel] = { value: n(e._sum.platRevenue), purchases: n(e._sum.platOrders), viewValue: null, partial: PARTIAL_CLAIM[e.channel] };
   return out;
 }
 
 export type ClaimCell =
-  | { kind: "value"; value: number; purchases: number; viewValue: number | null; platform: string; loadedFrom?: string }
+  | { kind: "value"; value: number; purchases: number; viewValue: number | null; platform: string; loadedFrom?: string; partial?: string }
   | { kind: "missing"; state: ConnState; platform: string }  // the platform should report, but sent nothing for these dates
   | { kind: "none" };                                         // nobody reports on this channel (direct, organic...)
 export type ConnState = "connected" | "problem" | "off";
