@@ -7,6 +7,7 @@ import { Stat } from "@/components/Stat";
 import { vs } from "@/components/Card";
 import { getFilters, qs } from "@/lib/filters";
 import { creatives, type CreativeRow } from "@/lib/creative";
+import { verdict } from "@/lib/ad-verdict";
 import { byModel } from "@/lib/attribution";
 import { fmt } from "@/lib/format";
 import { InfoTip } from "@/components/ui/InfoTip";
@@ -22,14 +23,6 @@ const SORTS: Record<string, [string, (r: CreativeRow) => number]> = {
   ncroas: ["New-customer ROAS", (r) => rate(r.newRevenue, r.spend)], ctr: ["CTR", (r) => rate(r.clicks, r.impressions)], hook: ["Hook rate", (r) => rate(r.video3s, r.impressions)],
 };
 
-function verdict(r: CreativeRow, avgRoas: number) {
-  const roas = rate(r.revenue, r.spend);
-  if (r.spend < 50) return { text: "Too early", tone: "muted" };
-  if (r.ctrEarly && r.ctrLate && r.ctrLate < r.ctrEarly * 0.7) return { text: `Tiring: CTR down ${fmt(1 - r.ctrLate / r.ctrEarly, "pct")}`, tone: "bad" };
-  if (roas >= avgRoas * 1.3) return { text: "Winner: scale", tone: "good" };
-  if (roas < avgRoas * 0.5) return { text: "Losing: cut or fix", tone: "bad" };
-  return { text: "Average", tone: "muted" };
-}
 const toneClass = (t: string) => (t === "good" ? "text-[var(--good-text)]" : t === "bad" ? "text-[var(--bad-text)]" : "muted");
 
 export default async function Creative({ searchParams }: { searchParams: SP }) {
@@ -42,7 +35,7 @@ export default async function Creative({ searchParams }: { searchParams: SP }) {
   ]);
   const rows = all.filter((r) => !platform || r.platform === platform).sort((a, b) => (SORTS[sort] ?? SORTS.spend)[1](b) - (SORTS[sort] ?? SORTS.spend)[1](a));
   // Headline figures, worked out the same way for these dates and for the comparison dates.
-  const head = (list: typeof all) => {
+  const head = (list: CreativeRow[]) => {
     const tot = list.reduce((s, r) => ({ spend: s.spend + r.spend, revenue: s.revenue + r.revenue, imp: s.imp + r.impressions, clk: s.clk + r.clicks }), { spend: 0, revenue: 0, imp: 0, clk: 0 });
     const avgRoas = rate(tot.revenue, tot.spend);
     const verdicts = list.map((r) => verdict(r, avgRoas));
@@ -133,6 +126,9 @@ export default async function Creative({ searchParams }: { searchParams: SP }) {
           </tbody>
         </table>
         <p className="muted mt-2 text-xs">Hook rate = 3-second video views / impressions. Watched to end = full views / 3-second views. &quot;Tiring&quot; = CTR in its last 7 days is 30%+ below its first 7. Winner / losing = credited ROAS vs the average of these ads ({fmt(avgRoas, "ratio")}).</p>
+        {Object.entries(all.untied).filter(([p]) => !platform || p === platform).map(([p, u]) => (
+          <p key={p} className="muted mt-1 text-xs">{PLATFORM[p] ?? p}: {fmt(u.revenue, "money")} of credited sales ({u.orders.toFixed(1)} orders) can&apos;t be tied to one ad, so they are in no row above{p === "google" ? " (Performance Max and Shopping clicks, or a visit our tracking didn't see with Google's click id)" : " (the ad link didn't say which ad)"}. They still count on the {PLATFORM[p] ?? p} channel totals.</p>
+        ))}
       </section>
     </Shell>
   );

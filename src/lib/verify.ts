@@ -26,6 +26,10 @@ import { allChannels as channelPages } from "./marketing";
 import { orderPaths } from "./journeys";
 import { dueToReorder } from "./reorder";
 import { creatives } from "./creative";
+import { verdict } from "./ad-verdict";
+import { CHANNEL_PAGES } from "./marketing-links";
+import { adTable, channelCredits } from "./marketing";
+import { googleAccessToken, search as googleSearch } from "./integrations/google";
 import { ltvCustomers } from "./ltv";
 import { trackingDropped, trackingVolume, type SiteTagCheck } from "./site-tag";
 import { HUMAN } from "./site/common";
@@ -324,6 +328,44 @@ export async function checkMetaAds(): Promise<{ checks: Check[]; note: string }>
   return { checks: out, note: `${ads.length} ads picked at random that spent in the last 30 days.${notes.length ? ` Days that differ: ${notes.join(" | ")}` : ""}` };
 }
 
+// ---------- Google Ads: single ads against Google's own report ----------
+
+/** 20 random Google ads (Search, Shopping, Display...) that spent in the last 30 days: our spend, impressions and clicks vs Google's. */
+export async function checkGoogleAds(): Promise<{ checks: Check[]; note: string }> {
+  const c = await googleCreds();
+  if (!c.refreshToken || !c.customerIds.length) return { checks: [], note: "" };
+  const to = addDayKey(todayKey(), -1), from = addDayKey(to, -29);
+  const ads = await prisma.$queryRaw<{ adId: string; accountId: string; name: string | null; spend: unknown; impressions: unknown; clicks: unknown }[]>`
+    WITH pick AS (SELECT "adId" FROM "AdStatDaily" WHERE platform = 'google' AND date >= ${new Date(from)} AND date <= ${new Date(to)} AND "adId" IS NOT NULL
+                   GROUP BY 1 HAVING SUM(spend) > 0 ORDER BY random() LIMIT 20)
+    SELECT s."adId", MAX(s."accountId") "accountId", MAX(a.name) name, SUM(s.spend) spend, SUM(s.impressions) impressions, SUM(s.clicks) clicks
+      FROM "AdStatDaily" s JOIN pick USING ("adId") LEFT JOIN "AdEntity" a ON a.platform = 'google' AND a.level = 'ad' AND a."externalId" = s."adId"
+     WHERE s.platform = 'google' AND s.date >= ${new Date(from)} AND s.date <= ${new Date(to)} GROUP BY 1`;
+  if (!ads.length) return { checks: [], note: "" };
+  const token = await googleAccessToken(c);
+  const theirs = new Map<string, { spend: number; impressions: number; clicks: number }>();
+  for (const acct of [...new Set(ads.map((a) => a.accountId))]) {
+    const ids = ads.filter((a) => a.accountId === acct).map((a) => a.adId).filter((x) => /^\d+$/.test(x));
+    if (!ids.length) continue;
+    const rows = await googleSearch(c, acct.replace(/-/g, ""), token, `SELECT ad_group_ad.ad.id, metrics.cost_micros, metrics.impressions, metrics.clicks
+      FROM ad_group_ad WHERE segments.date BETWEEN '${from}' AND '${to}' AND ad_group_ad.ad.id IN (${ids.join(",")})`);
+    for (const r of rows) {
+      const id = String((r.adGroupAd as { ad?: { id?: string } })?.ad?.id ?? ""), m = r.metrics as Record<string, unknown>;
+      const t = theirs.get(id) ?? { spend: 0, impressions: 0, clicks: 0 };
+      t.spend += Number(m?.costMicros ?? 0) / 1e6; t.impressions += Number(m?.impressions ?? 0); t.clicks += Number(m?.clicks ?? 0);
+      theirs.set(id, t);
+    }
+  }
+  const out: Check[] = [], area = `Google Ads: ${ads.length} random ads, last 30 days`, period = `${from} to ${to}`;
+  for (const a of ads) {
+    const t = theirs.get(a.adId), p = (a.name ?? a.adId).slice(0, 60);
+    out.push(check(area, `${p}: spend`, period, "money", Number(a.spend ?? 0), t?.spend ?? 0));
+    out.push(check(area, `${p}: impressions`, period, "int", Number(a.impressions ?? 0), t?.impressions ?? 0));
+    out.push(check(area, `${p}: clicks`, period, "int", Number(a.clicks ?? 0), t?.clicks ?? 0));
+  }
+  return { checks: out, note: `${ads.length} ads picked at random that spent in the last 30 days (Performance Max asset groups are checked through the campaign totals).` };
+}
+
 // ---------- Klaviyo (Klaviyo's report allows few calls a day: checked once a day) ----------
 
 export async function checkKlaviyo(): Promise<Check[] | null> {
@@ -489,6 +531,27 @@ export async function checkPagesAgree(): Promise<{ checks: Check[]; note: string
       const e = (await productEconomics({ productId: r.key }, range, "house", 30)).rows.filter((x) => ch.includes(x.channelKey));
       out.push(check(area, `Products list vs product page (${r.title.slice(0, 40)}): net sales`, period, "money", sumOf(e, (x) => x.gross - x.discounts - x.returns), r.revenue));
       out.push(check(area, `Products list vs product page (${r.title.slice(0, 40)}): units`, period, "int", sumOf(e, (x) => x.sold - x.returned), r.units));
+    }
+  }
+  // Ads: every ad platform's credited sales must reach its ads. The stored credit once had no Google ad at all,
+  // so every Google ad showed 0 orders while the Google channel had plenty, and $0 ads were called "Winner".
+  {
+    const range = { from: addDayKey(y, -6), to: y }, period = `${range.from} to ${range.to}`, o = { range, channels: ch, model: "house", window: 30 };
+    const [chan, ads] = await Promise.all([attributionTable({ ...o, level: "channel" }), creatives(o)]);
+    for (const page of CHANNEL_PAGES.filter((pg) => pg.kind === "ads" && pg.platform)) {
+      const plat = page.platform!, mine = ads.filter((r) => r.platform === plat);
+      const spend = sumOf(mine, (r) => r.spend);
+      if (!spend) continue;
+      const credited = chan.find((r) => r.channel === page.channel)?.revenue ?? 0;
+      const tied = sumOf(mine, (r) => r.revenue), untied = ads.untied[plat]?.revenue ?? 0;
+      out.push(check(area, `Ads page vs Attribution: ${page.label} credited sales (ads + not tied to one ad)`, period, "money", tied + untied, credited, 0.001));
+      const chPage = await adTable(page, "ad", o, await channelCredits(page, o), "ran");
+      out.push(check(area, `Ads page vs ${page.label} page: sales credited to single ads`, period, "money", tied, sumOf(chPage.filter((r) => r.key !== "(none)" && !r.key.startsWith("text:")), (r) => r.revenue), 0.001));
+      // The platform says these ads sold; ours must credit at least one of them when the channel has credited sales.
+      const claimed = mine.filter((r) => r.platPurchases >= 1).length, ours = mine.filter((r) => r.orders > 0).length;
+      out.push({ area, label: `${page.label}: ads with credited sales (the platform claims sales on ${claimed})`, period, unit: "int", ours, theirs: claimed, ok: claimed < 3 || credited < 100 || ours > 0 });
+      const avg = spend ? sumOf(mine, (r) => r.revenue) / spend : 0;
+      out.push(check(area, `${page.label}: ads called "Winner" with no credited sales`, period, "int", mine.filter((r) => verdict(r, avg).tone === "good" && !(r.orders >= 1)).length, 0));
     }
   }
   // Live now's "Orders today" against Home's today (asked twice if an order lands between the two reads).
@@ -797,7 +860,7 @@ export async function repairFrom(failed: Check[]): Promise<string[]> {
 export async function runChecks(): Promise<CheckRun> {
   const steps: Step[] = [
     ["Shopify months", checkShopifyMonths], ["Shopify channels", checkShopifyChannels], ["Shopify orders", () => checkOrderSample(25)],
-    ["Products", checkProducts], ["Customers", checkCustomers], ["Meta accounts", checkMeta], ["Meta ads", checkMetaAds],
+    ["Products", checkProducts], ["Customers", checkCustomers], ["Meta accounts", checkMeta], ["Meta ads", checkMetaAds], ["Google ads", checkGoogleAds],
     ["Klaviyo", checkKlaviyo], ["Inventory Hub", checkHubCosts], ["Veeqo", checkVeeqo],
     ["Sales channels filter", checkFiltersApplied], ["Pages agree", checkPagesAgree], ["Order details", checkOrderDetails], ["Website tracking", checkTracking],
     ["Background updates", () => checkBackground()],
