@@ -63,6 +63,13 @@ export const OUTCOME: Record<Outcome, { label: string; color: string }> = {
   bounced: { label: "Bounced", color: "var(--text-secondary)" },
 };
 
+/** The outcome in words; a checkout that wasn't finished says where they stopped (Contact, Shipping or Payment). */
+export function outcomeLabel(s: { maxStep: number; orderId?: string | null; pageviews: number; engagedMs: number }): string {
+  const out = outcomeOf(s);
+  if (out !== "checkout") return OUTCOME[out].label;
+  return s.maxStep >= 9 ? "Left checkout after entering payment" : s.maxStep >= 8 ? "Left checkout at Payment" : s.maxStep >= 7 ? "Left checkout at Shipping" : "Left checkout at Contact";
+}
+
 /** How a click target is shown to a person: its text when it has some, else a readable element name. */
 export function elementLabel(text: string | null | undefined, el: string | null | undefined): string {
   const t = (text ?? "").trim();

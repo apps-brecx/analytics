@@ -140,6 +140,23 @@
     send(false);
     if (sent > MAX_BYTES || Date.now() - started > MAX_MS) stop();
   }, 10000); // every 10 seconds; leaving the page sends the rest at once
+  // Going to checkout: send what is waiting right away, while the page is still here. Uploads started
+  // as the page unloads were sometimes lost, so videos missed the last seconds before checkout.
+  var GO_CHECKOUT = /check ?out|buy (it )?now|shopify-payment-button|express/i;
+  function toCheckout(el) {
+    for (var i = 0; el && i < 6; i++, el = el.parentElement) {
+      var tag = el.tagName;
+      if (tag !== "BUTTON" && tag !== "A" && tag !== "INPUT" && tag !== "FORM" && !(el.className && /shopify-payment-button/.test(String(el.className)))) continue;
+      var href = (el.getAttribute && (el.getAttribute("href") || el.getAttribute("action"))) || "";
+      if (/\/checkouts?(\/|$|\?)/.test(href)) return true;
+      var words = ((el.name || "") + " " + (el.id || "") + " " + String(el.className || "") + " " + (tag === "INPUT" ? el.value || "" : (el.textContent || "").slice(0, 40))).toLowerCase();
+      if (GO_CHECKOUT.test(words)) return true;
+    }
+    return false;
+  }
+  function checkoutFlush(e) { try { if (!done && toCheckout(e.target)) setTimeout(function () { send(true); }, 0); } catch (x) {} }
+  document.addEventListener("click", checkoutFlush, true);
+  document.addEventListener("submit", checkoutFlush, true);
   document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") send(true); });
   window.addEventListener("pagehide", function () { send(true); });
 })();

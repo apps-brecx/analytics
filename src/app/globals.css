@@ -955,6 +955,43 @@ table.data tr.ads-group:hover td { background: var(--surface-2); }
   .pg-scroll-bar > em { display: none; }
 }
 
+/* Recording player: the drawn checkout part (CheckoutStage.tsx). Shopify's checkout can't be video-recorded,
+   so after the video ends the player shows a checkout screen built from the checkout steps. */
+.rp-ckseg { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--series-3) 30%, transparent); }
+.rp-ck { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--surface-2); color: var(--text-primary); font-size: 13px; cursor: default; overflow: hidden; }
+.rp-ck-head { display: flex; align-items: center; gap: 8px; padding: 7px 14px; background: var(--series-3); color: #fff; font-size: 12px; white-space: nowrap; overflow: hidden; }
+.rp-ck-why { opacity: .88; overflow: hidden; text-overflow: ellipsis; }
+.rp-ck-alert { margin: 10px 14px 0; padding: 8px 12px; border-radius: var(--radius-lg); border: 1px solid color-mix(in srgb, var(--st-critical) 45%, var(--border)); background: color-mix(in srgb, var(--st-critical) 7%, var(--surface-1)); color: var(--bad-text); }
+.rp-ck-body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-wrap: wrap; gap: 12px; padding: 12px 14px; align-content: flex-start; }
+.rp-ck-secs { flex: 3 1 300px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.rp-ck-sec { background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 9px 12px; }
+.rp-ck-sec.now { border-color: color-mix(in srgb, var(--series-3) 55%, var(--border)); }
+.rp-ck-sec.error { border-color: color-mix(in srgb, var(--st-critical) 50%, var(--border)); background: color-mix(in srgb, var(--st-critical) 4%, var(--surface-1)); }
+.rp-ck-sec-top { display: flex; align-items: center; gap: 8px; }
+.rp-ck-dot { width: 9px; height: 9px; border-radius: 999px; flex: none; background: var(--border-strong); }
+.rp-ck-sec.now .rp-ck-dot { background: var(--series-3); }
+.rp-ck-sec.done .rp-ck-dot { background: var(--st-good); }
+.rp-ck-sec.error .rp-ck-dot { background: var(--st-critical); }
+.rp-ck-state { margin-left: auto; font-size: 12px; font-weight: 600; color: var(--text-secondary); }
+.rp-ck-sec.now .rp-ck-state { color: var(--series-3); }
+.rp-ck-sec.done .rp-ck-state { color: var(--good-text); }
+.rp-ck-sec.error .rp-ck-state { color: var(--bad-text); }
+.rp-ck-line { margin-left: 17px; color: var(--text-primary); overflow-wrap: anywhere; }
+.rp-ck-sum { flex: 2 1 190px; align-self: flex-start; background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 10px 12px; display: flex; flex-direction: column; gap: 3px; }
+.rp-ck-row { display: flex; justify-content: space-between; gap: 8px; }
+.rp-ck-total { font-weight: 600; font-size: 14px; }
+.rp-ck-paid { margin-top: 4px; font-weight: 600; color: var(--good-text); }
+.rp-ck-foot { padding: 7px 14px; border-top: 1px solid var(--border); background: var(--surface-1); font-size: 12px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rp-ck-foot b { color: var(--text-primary); font-weight: 600; }
+.rp-ck-end { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgb(17 24 39 / .42); cursor: default; }
+.rp-ck-endcard { width: 100%; max-width: 420px; background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-pop); padding: 18px 20px; }
+.rp-ck-tag { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+.rp-ck-tag.good { background: color-mix(in srgb, var(--st-good) 14%, var(--surface-1)); color: var(--good-text); }
+.rp-ck-tag.bad { background: color-mix(in srgb, var(--st-critical) 12%, var(--surface-1)); color: var(--bad-text); }
+.rp-ck-tag.warn { background: color-mix(in srgb, var(--st-warn) 14%, var(--surface-1)); color: var(--warn-text); }
+.rp-ck-endtitle { font-size: 16px; font-weight: 600; margin-top: 8px; }
+.rp-ck-endline { margin-top: 4px; color: var(--text-primary); }
+
 /* sortable tables (components/ui/TableSort.tsx) and the model picker inside a column heading (components/ui/ModelPick.tsx) */
 table th[data-sortable] { cursor: pointer; }
 table th[data-sortable]:hover { color: var(--text-primary); }
