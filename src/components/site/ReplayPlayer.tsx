@@ -99,14 +99,32 @@ export function ReplayPlayer({ sessionId, items, sessionStart, why }: { sessionI
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId]);
 
-  // start playing once the player has its size
+  // Is this browser tab in view? A recording opened in a background tab waits until you look at it.
+  const [tabShown, setTabShown] = useState(() => typeof document === "undefined" || document.visibilityState === "visible");
+  useEffect(() => {
+    const on = () => setTabShown(document.visibilityState === "visible");
+    document.addEventListener("visibilitychange", on);
+    on();
+    return () => document.removeEventListener("visibilitychange", on);
+  }, []);
+
+  // start playing from the beginning once the player has its size and the tab is in view
   const started = useRef(false);
   useEffect(() => {
-    if (status !== "ready" || started.current || !rep.current || !box.w) return;
+    if (status !== "ready" || started.current || !rep.current || !box.w || !tabShown) return;
     started.current = true;
     rep.current.setConfig({ speed });
     rep.current.play(0); playingRef.current = true; setPlaying(true);
-  }, [status, box.w, speed]);
+  }, [status, box.w, speed, tabShown]);
+
+  // Leaving the tab pauses the video, and coming back carries on from the same moment
+  // (otherwise it keeps running unseen, or jumps ahead when you come back).
+  const pausedByTab = useRef(false);
+  useEffect(() => {
+    const r = rep.current; if (!r || !started.current) return;
+    if (!tabShown && playingRef.current) { r.pause(); playingRef.current = false; setPlaying(false); pausedByTab.current = true; }
+    else if (tabShown && pausedByTab.current) { pausedByTab.current = false; r.play(nowRef.current); playingRef.current = true; setPlaying(true); }
+  }, [tabShown]);
 
   const seek = useCallback((t: number, play?: boolean) => {
     const r = rep.current; if (!r || !info) return;
