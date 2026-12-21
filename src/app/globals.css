@@ -231,6 +231,21 @@ input[type="checkbox"]:disabled { opacity: .5; cursor: not-allowed; }
 input[type="checkbox"]:indeterminate { background: var(--accent); border-color: var(--accent); }
 input[type="checkbox"]:indeterminate::after { content: ""; width: 8px; height: 2px; background: white; border-radius: 1px; }
 
+/* two-handle slider (RangeSlider.tsx) */
+.ui-slider { padding: 4px 10px 0; user-select: none; }
+.ui-slider-track { position: relative; height: 28px; cursor: pointer; touch-action: none; }
+.ui-slider-rail, .ui-slider-fill { position: absolute; top: 50%; height: 4px; margin-top: -2px; border-radius: 99px; }
+.ui-slider-rail { left: 0; right: 0; background: var(--surface-2, color-mix(in srgb, var(--text-primary) 10%, var(--surface-1))); }
+.ui-slider-fill { background: var(--accent); }
+.ui-slider-thumb { position: absolute; top: 50%; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 99px; background: var(--surface-1); border: 2px solid var(--accent); box-shadow: 0 1px 3px color-mix(in srgb, var(--text-primary) 25%, transparent); cursor: grab; transition: transform .1s; }
+.ui-slider-thumb:hover { transform: scale(1.1); }
+.ui-slider-thumb:active { cursor: grabbing; transform: scale(1.15); }
+.ui-slider-thumb:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ui-slider-ticks { position: relative; height: 16px; font-size: 11px; color: var(--text-secondary); }
+.ui-slider-ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.ui-slider-ticks span:first-child { transform: none; margin-left: -10px; }
+.ui-slider-ticks span:last-child { transform: translateX(-100%); margin-left: 10px; }
+
 /* open/close sections: our own arrow instead of the browser's triangle */
 summary { list-style: none; }
 summary::-webkit-details-marker { display: none; }
