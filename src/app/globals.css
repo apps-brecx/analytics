@@ -140,6 +140,7 @@ a.link:hover, .link:hover { text-decoration: underline; }
 .seg > .on { background: var(--text-primary); color: var(--surface-1); }
 .seg > .on:hover { background: var(--text-primary); color: var(--surface-1); }
 .seg.seg-wrap { flex-wrap: wrap; }
+.seg { max-width: 100%; flex-wrap: wrap; }
 .note-fold > summary { cursor: pointer; font-weight: 500; color: var(--text-primary); list-style: none; }
 .note-fold > summary::-webkit-details-marker { display: none; }
 .note-fold > summary::before { content: "▸"; display: inline-block; width: 1em; color: var(--text-secondary); transition: transform .12s; }
