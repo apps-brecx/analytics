@@ -19,6 +19,8 @@ export type OrderLine = {
   sold?: number;
   /** Net sales of this line in the picked dates from the ledger (after discounts, less returns). Missing = paid. */
   net?: number;
+  /** The product a product page is about (only set on its Orders tab). */
+  focus?: boolean;
 };
 export const lineSold = (l: OrderLine) => l.sold ?? l.qty;
 export const lineNet = (l: OrderLine) => l.net ?? l.paid;
@@ -53,6 +55,9 @@ export type OrderRow = {
   /** Discounts on the whole order that no product line carries (free shipping). */
   orderPromos: string[];
   lines: OrderLine[];
+  /** Product page only: the customer's earlier orders with this product, and when they last bought it before this order. */
+  timesBefore?: number;
+  lastBefore?: string | null;
 };
 
 /** The name shown for products sold below their "compare at" price. */

@@ -10,9 +10,12 @@ import { PriceSimulator, type SimItem } from "./PriceSimulator";
 import { fmt } from "@/lib/format";
 import { itemRates, perUnit, productLink, quickRead, sumEcon, usd, type ChannelUnit, type Customers, type EconRow, type PerUnit, type RangeMix } from "@/lib/product-math";
 import type { TermKey } from "@/lib/glossary";
+import type { OrderRow } from "@/lib/order-list";
+import { orderFacts, type OrderFacts } from "@/lib/product-orders";
+import { ProductOrders } from "./ProductOrders";
 
-export type ProductTab = "overview" | "profit" | "customers";
-export const PRODUCT_TABS: [ProductTab, string][] = [["overview", "Overview"], ["profit", "Profit and pricing"], ["customers", "Customers"]];
+export type ProductTab = "overview" | "orders" | "profit" | "customers";
+export const PRODUCT_TABS: [ProductTab, string][] = [["overview", "Overview"], ["orders", "Orders"], ["profit", "Profit and pricing"], ["customers", "Customers"]];
 
 export type ProductView = {
   title: string;
@@ -37,6 +40,8 @@ export type ProductView = {
   web: { views: number; atc: number };
   stock: number | null;
   highlightSku: string | null;
+  /** Every order with it in the header dates and sales channels (Orders tab), and the same figures for the comparison dates. */
+  orders: { rows: OrderRow[]; capped: boolean; prev: OrderFacts | null; storeOrders: number | null; prevStoreOrders: number | null; days: string[]; keep: string; prevLabel?: string | null };
 };
 
 const dayFmt = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", year: "numeric" });
@@ -97,9 +102,10 @@ export function ProductRecord({ d, tab, tabHref, productsHref, isOwner, actions,
         <span className="muted ml-auto text-sm">Selected sales channels · {d.range.from} to {d.range.to}</span>
       </div>
 
-      <section className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+      <section className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
         <Tile label="Units sold" info="productUnitsNet" value={fmt(total.sold - total.returned, "int")} sub={total.returned ? `after ${fmt(total.returned, "int")} returned` : "none returned"} vs={pTotal ? vs(total.sold - total.returned, pTotal.sold - pTotal.returned, "int") : undefined} />
-        <Tile label="Net sales" info="productNetSales" value={fmt(u.netSales, "money")} sub={total.discounts ? `after ${fmt(total.discounts, "money")} discounts` : undefined} vs={vs(u.netSales, pu?.netSales, "money")} />
+        <Tile label="Total sales" info="productTotalSales" value={fmt(u.netSales, "money")} sub={total.discounts ? `after ${fmt(total.discounts, "money")} discounts` : undefined} vs={vs(u.netSales, pu?.netSales, "money")} />
+        <Tile label="Orders" info="productOrdersWith" value={fmt(d.orders.rows.length, "int")} sub={d.orders.rows.length ? `${(d.orders.rows.length / Math.max(1, new Set(d.orders.rows.map((o) => o.customerId ?? o.id)).size)).toFixed(2)} per buyer` : undefined} vs={d.orders.prev ? vs(d.orders.rows.length, d.orders.prev.orders, "int") : undefined} />
         <Tile label="Profit per unit" info="productProfitUnit" value={u.units ? usd(u.profit) : "–"} sub={!u.units ? undefined : u.missingCost > 0.05 ? "product cost missing, reads too high" : `${usd(u.profitBeforeAds)} before ads`} vs={u.units && pu?.units ? vs(u.profit, pu.profit, usd) : undefined} />
         <Tile label="Margin after ads" info="productMarginUnit" value={pct0(u.margin)} sub={u.units ? `${fmt(u.profitTotal, "money")} profit in total` : undefined} vs={u.units && pu?.units ? vs(u.margin, pu.margin, "pct") : undefined} />
         <Tile label="Buy it again" info="productRebuy" value={rebuy ? pct0(rebuy.rate) : "–"} sub={rebuy ? `${within(rebuy.days)}${d.customers?.medianDays && d.customers.reliable ? `, usually after ${Math.round(d.customers.medianDays)} days` : ""}` : "not enough history yet"} />
@@ -111,7 +117,8 @@ export function ProductRecord({ d, tab, tabHref, productsHref, isOwner, actions,
         {PRODUCT_TABS.map(([k, label]) => <Link key={k} href={tabHref[k]} className={`tab ${k === tab ? "on" : ""}`} aria-current={k === tab ? "page" : undefined}>{label}</Link>)}
       </nav>
 
-      {tab === "overview" && <Overview d={d} read={read} channels={channels} isOwner={isOwner} profitHref={tabHref.profit} />}
+      {tab === "overview" && <Overview d={d} read={read} channels={channels} isOwner={isOwner} profitHref={tabHref.profit} ordersHref={tabHref.orders} />}
+      {tab === "orders" && <OrdersTab d={d} />}
       {tab === "profit" && <Profit d={d} u={u} total={total} sel={sel} channels={channels} />}
       {tab === "customers" && <CustomersTab d={d} />}
     </>
@@ -120,8 +127,13 @@ export function ProductRecord({ d, tab, tabHref, productsHref, isOwner, actions,
 
 // ---------------------------------------------------------------- Overview
 
-function Overview({ d, read, channels, isOwner, profitHref }: { d: ProductView; read: ReturnType<typeof quickRead>; channels: (ChannelUnit & { picked: boolean })[]; isOwner: boolean; profitHref: string }) {
+function Overview({ d, read, channels, isOwner, profitHref, ordersHref }: { d: ProductView; read: ReturnType<typeof quickRead>; channels: (ChannelUnit & { picked: boolean })[]; isOwner: boolean; profitHref: string; ordersHref: string }) {
   const p = d.product;
+  // The newest orders with it in the header dates and sales channels.
+  const recent = d.orders.rows.slice(0, 12).map((o) => {
+    const ls = o.lines.filter((l) => l.focus);
+    return { id: o.id, name: o.name, at: o.at, channelName: o.channelName, cancelled: Boolean(o.cancelled), qty: ls.reduce((a, l) => a + l.qty, 0), revenue: ls.reduce((a, l) => a + (l.net ?? l.paid), 0) };
+  });
   return (
     <div className="space-y-6">
       <section className="card p-4">
@@ -154,15 +166,15 @@ function Overview({ d, read, channels, isOwner, profitHref }: { d: ProductView; 
           </section>
 
           <section className="card overflow-x-auto p-4">
-            <h2 className="section mb-2">Latest orders with this product</h2>
-            {isOwner && d.recent ? (
+            <div className="mb-2 flex items-baseline justify-between"><h2 className="section">Latest orders with this product</h2><Link href={ordersHref} className="rec-link text-xs">All {fmt(d.orders.rows.length, "int")} orders and how people buy it</Link></div>
+            {isOwner ? (
               <table className="data">
                 <thead><tr><th>Order</th><th>Date</th><th>Sales channel</th><th className="num">Qty</th><th className="num">Product sales</th></tr></thead>
                 <tbody>
-                  {d.recent.map((o) => (
-                    <tr key={o.id}><td><Link className="rec-link" href={`/orders/${encodeURIComponent(o.id)}`}>{o.name}</Link>{o.cancelled && <span className="muted ml-2 text-xs">cancelled</span>}</td><td>{dateShort(o.processedAt)}</td><td>{o.channelName}</td><td className="num">{o.qty}</td><td className="num">{usd(o.revenue)}</td></tr>
+                  {recent.map((o) => (
+                    <tr key={o.id}><td><Link className="rec-link" href={`/orders/${encodeURIComponent(o.id)}`}>{o.name}</Link>{o.cancelled && <span className="muted ml-2 text-xs">cancelled</span>}</td><td>{dateShort(o.at)}</td><td>{o.channelName}</td><td className="num">{o.qty}</td><td className="num">{usd(o.revenue)}</td></tr>
                   ))}
-                  {!d.recent.length && <tr><td colSpan={5} className="muted">Not sold yet.</td></tr>}
+                  {!recent.length && <tr><td colSpan={5} className="muted">No orders with it in these dates.</td></tr>}
                 </tbody>
               </table>
             ) : <p className="muted text-sm"><Link href="/signin" className="rec-link">Sign in</Link> to see single orders here.</p>}
@@ -194,6 +206,30 @@ function Overview({ d, read, channels, isOwner, profitHref }: { d: ProductView; 
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- Orders
+
+export function OrdersTab({ d }: { d: ProductView }) {
+  const o = d.orders, f = orderFacts(o.rows), p = o.prev;
+  const share = o.storeOrders ? f.orders / o.storeOrders : null, prevShare = p && o.prevStoreOrders ? p.orders / o.prevStoreOrders : null;
+  const n2 = (v: number) => v.toFixed(2);
+  return (
+    <div className="space-y-4">
+      {o.capped && <p className="muted text-sm">Showing the newest {fmt(o.rows.length, "int")} orders. Pick fewer days to see them all.</p>}
+      <section className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <Tile label="Orders with it" info="productOrdersWith" value={fmt(f.orders, "int")} sub={`${fmt(f.units, "int")} units · ${fmt(f.sales, "money")}`} vs={p ? vs(f.orders, p.orders, "int") : undefined} />
+        <Tile label="Buyers" info="productOrderBuyers" value={fmt(f.buyers, "int")} sub={`${fmt(f.newCustomers, "int")} orders from new customers`} vs={p ? vs(f.buyers, p.buyers, "int") : undefined} />
+        <Tile label="Orders per buyer" info="productOrdersPerBuyer" value={f.buyers ? n2(f.ordersPerBuyer) : "–"} sub="how often one person ordered it here" vs={p?.buyers ? vs(f.ordersPerBuyer, p.ordersPerBuyer, n2) : undefined} />
+        <Tile label="Units per order" info="productUnitsPerOrder" value={f.orders ? n2(f.unitsPerOrder) : "–"} sub={f.orders ? `${pct0(f.alone / f.orders)} of orders had only this product` : undefined} vs={p?.orders ? vs(f.unitsPerOrder, p.unitsPerOrder, n2) : undefined} />
+        <Tile label="Average order with it" info="productOrderAov" value={f.orders ? usd(f.aov) : "–"} sub="the whole order, every product" vs={p?.orders ? vs(f.aov, p.aov, usd) : undefined} />
+        <Tile label="Share of all orders" info="productOrderShare" value={share == null ? "–" : pct0(share)} sub={o.storeOrders ? `of ${fmt(o.storeOrders, "int")} store orders` : undefined} vs={share != null && prevShare != null ? vs(share, prevShare, "pct") : undefined} />
+        <Tile label="Bought it before" info="productBoughtBefore" value={f.orders ? pct0(f.again / f.orders) : "–"} sub={`${fmt(f.again, "int")} orders from people coming back for it`} vs={p?.orders ? vs(f.again / Math.max(f.orders, 1), p.again / p.orders, "pct") : undefined} />
+        <Tile label="Days since last time" info="productDaysSince" value={f.medianGap == null ? "–" : `${Math.round(f.medianGap)} days`} sub={f.medianGap == null ? `${fmt(f.gapOrders, "int")} repeat orders, needs 5` : "for people buying it again"} vs={f.medianGap != null && p?.medianGap != null ? vs(f.medianGap, p.medianGap, (x) => `${Math.round(x)} days`, { good: "down" }) : undefined} />
+      </section>
+      <ProductOrders rows={o.rows} days={o.days} keep={o.keep} multiDay={d.range.from !== d.range.to} />
     </div>
   );
 }

@@ -7,6 +7,10 @@ import { ProductRecord, PRODUCT_TABS, type ProductTab, type ProductView } from "
 import { ownerState } from "@/lib/connect/owner";
 import { getFilters, qs } from "@/lib/filters";
 import { productDetail, type ProductKey } from "@/lib/records";
+import { ordersForPage } from "@/lib/orders-page";
+import { storeAgg } from "@/lib/metrics";
+import { eachDay, fmtRange } from "@/lib/days";
+import { orderFacts } from "@/lib/product-orders";
 import { productCustomers, productEconomics, productMix, productTopCustomers, productTrend } from "@/lib/product-insights";
 
 export const dynamic = "force-dynamic";
@@ -24,13 +28,19 @@ export default async function ProductPage({ params, searchParams }: { params: { 
   if (!d) notFound();
 
   // Each tab reads only what it shows; the headline numbers need the sales side and the 6-month repeat rate.
-  const [econ, prevEcon, customers, mix, trend, top] = await Promise.all([
+  // Orders with it: every tab's Orders tile, the Overview's latest orders and the Orders tab.
+  const ORDERS_LIMIT = 4000;
+  const [econ, prevEcon, customers, mix, trend, top, orders, prevOrders, store, prevStore] = await Promise.all([
     productEconomics(key, f.range, f.model, f.window),
     f.compareRange ? productEconomics(key, f.compareRange, f.model, f.window) : null,
     productCustomers(key, f.channels, d.title),
     tab === "overview" || tab === "customers" ? productMix(key, f.range, f.channels) : null,
     tab === "profit" ? productTrend(key, f.channels) : [],
     tab === "customers" && isOwner ? productTopCustomers(key, f.channels) : [],
+    ordersForPage(f.range, f.channels, f.model, f.window, isOwner, { product: key, limit: ORDERS_LIMIT }),
+    f.compareRange ? ordersForPage(f.compareRange, f.channels, f.model, f.window, false, { product: key, limit: ORDERS_LIMIT }) : null,
+    tab === "orders" ? storeAgg(f.range, f.channels) : null,
+    tab === "orders" && f.compareRange ? storeAgg(f.compareRange, f.channels) : null,
   ]);
 
   const p = d.product;
@@ -55,6 +65,11 @@ export default async function ProductPage({ params, searchParams }: { params: { 
     web: d.web,
     stock: p?.variants.some((v) => v.inventory != null) ? p.variants.reduce((a, v) => a + (v.inventory ?? 0), 0) : null,
     highlightSku: sku || null,
+    orders: {
+      rows: orders.rows, capped: orders.capped, prev: prevOrders ? orderFacts(prevOrders.rows) : null,
+      storeOrders: store?.orders ?? null, prevStoreOrders: prevStore?.orders ?? null,
+      days: eachDay(f.range.from, f.range.to), keep: qs(f), prevLabel: f.compareRange ? fmtRange(f.compareRange) : null,
+    },
   };
   const base = `/products/${encodeURIComponent(id)}`;
   const extra = { sku: sku || null, title: title || null };
