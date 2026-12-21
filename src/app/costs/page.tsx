@@ -246,7 +246,8 @@ export default async function Costs({ searchParams }: { searchParams: SP }) {
       </section>
 
       <section className="card p-4">
-        <h2 className="section mb-2">Marketing spend without an API (Shop Campaigns, Shopify Email, influencer fees)</h2>
+        <h2 className="section mb-1">Marketing spend without an API (influencer fees and similar)</h2>
+        <p className="muted mb-2 text-xs">Shop Campaigns and Shopify Email costs are read from Shopify&apos;s own reports every hour and appear here on their own.</p>
         <table className="data mb-3">
           <thead><tr><th>Date</th><th>Channel</th><th>What</th><th className="num">Amount</th><th></th></tr></thead>
           <tbody>

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ModelHeadRow } from "@/components/ui/ModelPick";
 import { ServerColumns } from "@/components/charts/ServerColumns";
+import { SpendCell } from "@/components/marketing/NoCost";
 import { ChannelLink } from "@/components/marketing/ChannelLink";
 import { Shell } from "@/components/Shell";
 import { Stat } from "@/components/Stat";
@@ -233,7 +234,7 @@ function AttrTable({ rows, level, drill, keep, model }: { rows: AttrRow[]; level
                 {href && <Link href={href} className="muted ml-2 text-xs underline">campaigns</Link>}
                 {r.status && r.status !== "ACTIVE" && r.status !== "ENABLED" && <span className="muted ml-1 text-xs">({r.status.toLowerCase()})</span>}
               </td>
-              <td className="num">{r.spend ? fmt(r.spend, "money") : "–"}</td>
+              <td className="num">{level === "channel" ? <SpendCell channel={r.channel} spend={r.spend}>{r.spend ? fmt(r.spend, "money") : "–"}</SpendCell> : r.spend ? fmt(r.spend, "money") : "–"}</td>
               <td className="num">{r.orders.toFixed(1)}</td>
               <td className="num">{r.newOrders.toFixed(1)}</td>
               <td className="num">{fmt(r.revenue, "money")}</td>
