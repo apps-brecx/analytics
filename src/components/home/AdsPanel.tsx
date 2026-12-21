@@ -4,7 +4,8 @@ import { Stat } from "@/components/Stat";
 import { vs } from "@/components/Card";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { AdsControls } from "@/components/home/AdsControls";
-import { MODEL_HELP, MODEL_LABELS, ALL_MODELS, type Model } from "@/lib/attribution";
+import { ModelHeadRow } from "@/components/ui/ModelPick";
+import { MODEL_LABELS, type Model } from "@/lib/attribution";
 import { ACTIVE } from "@/lib/marketing";
 import type { AdRow } from "@/lib/marketing";
 import { PER_SIDE, PLATFORM_NAME, adsSection, levelWords, type AdsChoice, type AdsPlatform, type Rank } from "@/lib/home-ads";
@@ -50,7 +51,6 @@ export async function AdsPanel({ platform, choice, o }: { platform: AdsPlatform;
     <AdsControls
       platform={platform}
       levels={s.levels.map((l) => [l, levelWords(platform, l)[0]])} level={level}
-      models={ALL_MODELS.map((x) => ({ value: x, label: MODEL_LABELS[x], tip: MODEL_HELP[x], hint: x === o.headerModel ? "Same as the page" : undefined }))} model={m} headerModel={o.headerModel}
       ranks={(Object.keys(labels) as Rank[]).map((r) => ({ value: r, label: labels[r] }))} rank={s.choice.rank}
     />
   );
@@ -73,6 +73,7 @@ export async function AdsPanel({ platform, choice, o }: { platform: AdsPlatform;
           </section>
           <table className="data min-w-[1040px]">
             <thead>
+              <ModelHeadRow before={5} span={4} after={1} value={m} param={`${platform}_model`} dflt={o.headerModel} />
               <tr>
                 <th>{single}</th>
                 <th className="num">Spend<InfoTip term="spend" /></th>
@@ -81,8 +82,8 @@ export async function AdsPanel({ platform, choice, o }: { platform: AdsPlatform;
                 <th className="num">CPC<InfoTip term="cpc" /></th>
                 <th className="num">Orders<InfoTip term="creditedOrders" /></th>
                 <th className="num">Cost per order<InfoTip term="cpa" /></th>
-                <th className="num">Sales ({modelShort(m)})<InfoTip term="creditedRevenue" /></th>
-                <th className="num">{ourRoas}<InfoTip term="roas" /></th>
+                <th className="num">Sales<InfoTip term="creditedRevenue" /></th>
+                <th className="num">ROAS<InfoTip term="roas" /></th>
                 <th className="num">ROAS ({name} reports)<InfoTip term="platformRoas" /></th>
               </tr>
             </thead>

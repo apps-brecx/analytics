@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ModelHeadRow } from "@/components/ui/ModelPick";
 import { ServerColumns } from "@/components/charts/ServerColumns";
 import { ChannelLink } from "@/components/marketing/ChannelLink";
 import { Shell } from "@/components/Shell";
@@ -120,7 +121,7 @@ export default async function Customers({ searchParams }: { searchParams: SP }) 
         <section className="card overflow-x-auto p-4">
           <h2 className="section mb-2">Which channels bring customers worth the most<InfoTip term="channelValue" /></h2>
           <table className="data">
-            <thead><tr><th>Channel that won them</th><th className="num">New customers</th><th className="num">First order</th><th className="num">90-day sales</th><th className="num">Ordered again in 90 days</th></tr></thead>
+            <thead><ModelHeadRow before={0} span={1} after={4} value={f.model} label="Credit by" /><tr><th>Channel that won them</th><th className="num">New customers</th><th className="num">First order</th><th className="num">90-day sales</th><th className="num">Ordered again in 90 days</th></tr></thead>
             <tbody>
               {byCh.map((r) => (
                 <tr key={r.channel}>
