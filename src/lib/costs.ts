@@ -18,9 +18,22 @@ export class CostBook {
     }
     for (const list of this.bySku.values()) list.sort((a, b) => a.effectiveFrom.getTime() - b.effectiveFrom.getTime() || (a.source === "manual" ? 1 : -1));
   }
-  /** Unit cost of a SKU on a date: the latest row at or before it, manual beating hub on the same day. Falls back to the earliest known cost. */
+  /**
+   * Unit cost of a SKU on a date. A SKU with no cost of its own is costed from what it is made of (see sameAs):
+   * a holiday "-HOL" edition as its everyday SKU, a pack SKU listing its bottles ("PW-SY-5505/92/676") as the sum of them.
+   */
   costOn(sku: string | null | undefined, at: Date): number | null {
     if (!sku) return null;
+    const own = this.ownCost(sku, at);
+    if (own != null) return own;
+    for (const parts of sameAs(sku)) {
+      const costs = parts.map((p) => this.ownCost(p, at));
+      if (costs.every((c) => c != null)) return Math.round(costs.reduce((a, c) => a + c!, 0) * 10000) / 10000;
+    }
+    return null;
+  }
+  /** The SKU's own cost: the latest row at or before the date, manual beating hub on the same day. Falls back to the earliest known cost. */
+  private ownCost(sku: string, at: Date): number | null {
     const list = this.bySku.get(sku.toLowerCase());
     if (!list?.length) return null;
     let hit: CostRow | null = null;
@@ -31,6 +44,31 @@ export class CostBook {
     const rows = await prisma.unitCost.findMany({ select: { sku: true, effectiveFrom: true, cost: true, source: true } });
     return new CostBook(rows.map((r) => ({ ...r, cost: Number(r.cost) })));
   }
+}
+
+/**
+ * What a SKU with no cost of its own is made of, best guess first; each entry is a list of SKUs whose costs add up to it.
+ * - "-HOL" holiday editions are the everyday product in holiday dress: "F-SY-Mix-5536-HOL" -> "F-SY-Mix-5536".
+ * - "Mix" / Faire names of a single bottle: "F-SY-Mix-5536" -> "SY-5536".
+ * - Pack SKUs name their bottles, each part replacing the end of the first number:
+ *   "PW-SY-5505/92/676/641" -> SY-5505, SY-5592, SY-5676, SY-5641 (tried with the pack's own prefix, then plain "SY-").
+ */
+export function sameAs(sku: string): string[][] {
+  const out: string[][] = [];
+  const add = (list: string[]) => { if (list.length && !out.some((x) => x.join("|").toLowerCase() === list.join("|").toLowerCase())) out.push(list); };
+  const base = sku.replace(/-HOL$/i, "");
+  const tries = base !== sku ? [base] : [];
+  const single = base.match(/^(?:[A-Z]+-)*?SY-(?:Mix-)?(\d{3,})$/i);
+  if (single) tries.push(`SY-${single[1]}`);
+  for (const t of tries) add([t]);
+  const pack = base.match(/^(.*?)(\d{3,})((?:\/\d+)+)$/);
+  if (pack) {
+    const [, pre, first, rest] = pack;
+    const nums = [first, ...rest.split("/").filter(Boolean).map((p) => (p.length >= first.length ? p : first.slice(0, first.length - p.length) + p))];
+    const prefixes = [pre, /SY-$/i.test(pre) ? "SY-" : null].filter((p): p is string => p != null);
+    for (const p of prefixes) add(nums.map((x) => `${p}${x}`));
+  }
+  return out;
 }
 
 /**
@@ -87,7 +125,10 @@ export async function applyCosts(where: Prisma.OrderWhereInput = {}, opts: { boo
         if (l.unitCost == null || Number(l.unitCost) !== Math.round(c * 10000) / 10000) await prisma.orderLine.update({ where: { id: l.id }, data: { unitCost: c } });
       }
       const data: Prisma.OrderUpdateInput = { cogs: Math.round(cogs * 100) / 100, uncostedLines: uncosted };
-      if (o.paymentFees == null) {
+      // What Shopify Payments kept, from its payout ledger, is the order's fee (Shop Pay Installments orders have it nowhere else).
+      if (o.payoutFees != null) {
+        if (o.paymentFees == null || Number(o.paymentFees) !== Number(o.payoutFees)) data.paymentFees = Number(o.payoutFees);
+      } else if (o.paymentFees == null) {
         const rule = feeRules.find((r) => r.gateway && o.gateway?.includes(r.gateway)) ?? feeRules.find((r) => !r.gateway);
         const total = Number(o.totalSales);
         if (rule && total > 0) data.paymentFees = Math.round((total * rule.pct / 100 + rule.fixed) * 100) / 100;

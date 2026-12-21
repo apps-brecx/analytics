@@ -13,7 +13,6 @@ import type { TermKey } from "@/lib/glossary";
 import type { OrderRow } from "@/lib/order-list";
 import { orderFacts, type OrderFacts } from "@/lib/product-orders";
 import { ProductOrders } from "./ProductOrders";
-import { fmtRange } from "@/lib/days";
 
 export type ProductTab = "overview" | "orders" | "profit" | "customers";
 export const PRODUCT_TABS: [ProductTab, string][] = [["overview", "Overview"], ["orders", "Orders"], ["profit", "Profit and pricing"], ["customers", "Customers"]];
@@ -100,7 +99,7 @@ export function ProductRecord({ d, tab, tabHref, productsHref, isOwner, actions,
         {p ? <Tag tone={p.status === "ACTIVE" ? "good" : undefined}>{p.status ? p.status.charAt(0) + p.status.slice(1).toLowerCase() : "Product"}</Tag> : <Tag>Not in the Shopify catalogue</Tag>}
         {p?.productType && <Tag>{p.productType}</Tag>}
         {actions}
-        <span className="muted ml-auto text-sm">Selected sales channels · {fmtRange(d.range)}</span>
+        <span className="muted ml-auto text-sm">Selected sales channels · {d.range.from} to {d.range.to}</span>
       </div>
 
       <section className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">

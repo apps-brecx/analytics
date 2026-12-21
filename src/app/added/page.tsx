@@ -13,7 +13,6 @@ import { orderLift, summarize, LOOKBACK_DAYS, type OrderLift } from "@/lib/lift/
 import { getLift } from "@/lib/lift/platforms";
 import { dateShort, orderHref } from "@/lib/search";
 import { dayKey } from "@/lib/tz";
-import { fmtRange } from "@/lib/days";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -83,7 +82,7 @@ export default async function TrackingAdded({ searchParams }: { searchParams: SP
         <Kpi label="Visits added to Klaviyo profiles" value={int(id.klaviyo.visits)} vs={vs(id.klaviyo.visits, pid?.klaviyo.visits, "int")} note={`${int(id.klaviyo.visitors)} browsers of known shoppers`} />
       </div>
 
-      <Panel title="Orders: what we saw that Shopify's record does not have" right={<span>{fmtRange(f.range)}</span>}>
+      <Panel title="Orders: what we saw that Shopify's record does not have" right={<span>{f.range.from} to {f.range.to}</span>}>
         <table className="data">
           <thead><tr><th>What</th><th className="num">Orders</th><th className="num">Sales</th><th className="num">Visits</th><th>How we know</th></tr></thead>
           <tbody>

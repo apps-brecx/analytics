@@ -74,9 +74,9 @@ export default async function Summary({ searchParams }: { searchParams: SP }) {
     : <AdsSkeleton label={label} />;
 
   const platformsPanel = (
-    <Panel title="Ad platforms" right={<span>Sales and ROAS use our model. &quot;Platform says&quot; comes from each platform&apos;s own reports, which overlap.</span>}>
+    <Panel title="Ad platforms" right={<span>Revenue and ROAS use our model. Platform-reported figures come from each platform and overlap.</span>}>
       <table className="data min-w-[860px]">
-        <thead><tr><th>Platform</th><th className="num">Spend</th><th className="num">Sales (our model)</th><th className="num">ROAS (our model)</th><th className="num">Sales (platform says)</th><th className="num">ROAS (platform says)</th><th className="num">CPM</th><th className="num">CTR</th><th className="num">CPC</th></tr></thead>
+        <thead><tr><th>Platform</th><th className="num">Spend</th><th className="num">Revenue (our model)</th><th className="num">ROAS (our model)</th><th className="num">Revenue (platform-reported)</th><th className="num">ROAS (platform-reported)</th><th className="num">CPM</th><th className="num">CTR</th><th className="num">CPC</th></tr></thead>
         <tbody>
           {platforms.map(([p, label]) => (
             <tr key={p}>
@@ -97,7 +97,7 @@ export default async function Summary({ searchParams }: { searchParams: SP }) {
     <Panel title={`Attributed revenue by channel (${f.window}-day window)`} right={<><ModelPick value={f.model} /><Link className="link font-medium" href={`/attribution${qs(f)}`}>See attribution</Link></>}>
       <table className="data min-w-[760px]">
         <thead>
-          <tr><th>Channel</th><th className="num">Spend</th><th className="num">Orders</th><th className="num">Sales</th><th>Share of sales</th><th className="num">ROAS</th><th className="num">Platform says</th><th className="num">Over-claim</th></tr>
+          <tr><th>Channel</th><th className="num">Spend</th><th className="num">Orders</th><th className="num">Revenue</th><th>Share of revenue</th><th className="num">ROAS</th><th className="num">Platform-reported</th><th className="num">Over-reported</th></tr>
         </thead>
         <tbody>
           {attr.map((r) => {
@@ -123,7 +123,7 @@ export default async function Summary({ searchParams }: { searchParams: SP }) {
         {OVERLAPPING_MODELS.includes(f.model)
           ? <>{MODEL_LABELS[f.model]} gives the whole order to every channel the customer clicked, like the ad platforms do, so attributed revenue adds up to more than real sales. </>
           : <>Attributed revenue adds up to the net sales of the selected channels. </>}
-        Over-claim is how much more revenue a platform reports for itself than our model credits it.
+        Over-reported is how much more revenue a platform reports for itself than our model credits it.
       </p>
     </Panel>
   );

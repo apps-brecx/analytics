@@ -8,7 +8,6 @@ import { errorGroups, frictionDaily, frictionGroups, overview } from "@/lib/site
 import { InfoTip } from "@/components/ui/InfoTip";
 import { vs } from "@/components/Card";
 import { SpeedSection } from "@/components/site/SpeedSection";
-import { fmtRange } from "@/lib/days";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -60,7 +59,7 @@ export default async function Friction({ searchParams }: { searchParams: SP }) {
     <Shell path="/site/friction" sp={searchParams}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h1 className="page">Problems</h1>
-        <span className="muted text-sm">{fmtRange(f.range)}</span>
+        <span className="muted text-sm">{f.range.from} to {f.range.to}</span>
       </div>
       <SiteTabs f={f} active="/site/friction" device={device} />
       <div className="muted flex flex-wrap gap-x-3 text-sm">
@@ -75,7 +74,7 @@ export default async function Friction({ searchParams }: { searchParams: SP }) {
           <section className="kpis grid-cols-2 lg:grid-cols-4">
             <Tile label="Rage clicks" info="rageClicks" value={sum(rage, "hits").toLocaleString()} sub={`in ${pct(rate(o.rage, o.sessions))} of visits`} status={rate(o.rage, o.sessions) >= 0.06 ? "bad" : rate(o.rage, o.sessions) >= 0.02 ? "warn" : "good"} vs={vs(sum(rage, "hits"), hits(pGroups, "rage_click"), "int", { good: "down" })} />
             <Tile label="Dead clicks" info="deadClicks" value={sum(dead, "hits").toLocaleString()} sub={`in ${pct(rate(o.dead, o.sessions))} of visits`} status={rate(o.dead, o.sessions) >= 0.2 ? "bad" : rate(o.dead, o.sessions) >= 0.08 ? "warn" : "good"} vs={vs(sum(dead, "hits"), hits(pGroups, "dead_click"), "int", { good: "down" })} />
-            <Tile label="Script errors" info="scriptErrors" value={errors.length.toLocaleString()} sub={`${pct(rate(o.err, o.sessions))} of visits hit at least one`} status={rate(o.err, o.sessions) >= 0.25 ? "bad" : rate(o.err, o.sessions) >= 0.05 ? "warn" : "good"} vs={vs(errors.length, pErrors?.length, "int", { good: "down" })} />
+            <Tile label="Different script errors" info="scriptErrors" value={errors.length.toLocaleString()} sub={`${pct(rate(o.err, o.sessions))} of visits hit at least one`} status={rate(o.err, o.sessions) >= 0.25 ? "bad" : rate(o.err, o.sessions) >= 0.05 ? "warn" : "good"} vs={vs(errors.length, pErrors?.length, "int", { good: "down" })} />
             <Tile label="Site average" info="siteAverage" value={pct(cvr)} sub="of visits buy, for comparison below" vs={po?.sessions ? vs(cvr, rate(po.purchases, po.sessions), pct, { pts: true }) : undefined} />
           </section>
 

@@ -10,9 +10,8 @@ import { getFilters, qs } from "@/lib/filters";
 import { creatives, type CreativeRow } from "@/lib/creative";
 import { verdict } from "@/lib/ad-verdict";
 import { byModel } from "@/lib/attribution";
-import { fmt, fmtCredit } from "@/lib/format";
+import { fmt } from "@/lib/format";
 import { InfoTip } from "@/components/ui/InfoTip";
-import { fmtRange } from "@/lib/days";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -59,7 +58,7 @@ export default async function Creative({ searchParams }: { searchParams: SP }) {
     <Shell path="/creative" sp={searchParams}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <h1 className="page">Ads</h1>
-        <span className="muted text-sm">Every ad, credited by {byModel(f.model)} · {fmtRange(f.range)}</span>
+        <span className="muted text-sm">Every ad, credited by {byModel(f.model)} · {f.range.from} to {f.range.to}</span>
       </div>
 
       <section className="kpis grid-cols-2 md:grid-cols-6">
@@ -73,17 +72,13 @@ export default async function Creative({ searchParams }: { searchParams: SP }) {
 
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <span className="section mr-1">Platform</span>
-        <span className="seg" role="group" aria-label="Platform">
         {[null, "meta", "google", "tiktok"].map((p) => (
-          <Link key={p ?? "all"} href={`/creative${qs(f, { platform: p, sort })}`} className={p === platform ? "on" : ""} aria-current={p === platform ? "true" : undefined}>{p ? PLATFORM[p] : "All"}</Link>
+          <Link key={p ?? "all"} href={`/creative${qs(f, { platform: p, sort })}`} className={`btn btn-sm ${p === platform ? "!border-[var(--text-primary)] !bg-[var(--surface-2)] font-semibold" : "font-normal"}`}>{p ? PLATFORM[p] : "All"}</Link>
         ))}
-        </span>
         <span className="section ml-4 mr-1">Top 12 cards by</span>
-        <span className="seg" role="group" aria-label="Top 12 cards by">
         {Object.entries(SORTS).map(([k, [label]]) => (
-          <Link key={k} href={`/creative${qs(f, { platform, sort: k })}`} className={k === sort ? "on" : ""} aria-current={k === sort ? "true" : undefined}>{label}</Link>
+          <Link key={k} href={`/creative${qs(f, { platform, sort: k })}`} className={`btn btn-sm ${k === sort ? "!border-[var(--text-primary)] !bg-[var(--surface-2)] font-semibold" : "font-normal"}`}>{label}</Link>
         ))}
-        </span>
       </div>
 
       <section className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
@@ -91,7 +86,7 @@ export default async function Creative({ searchParams }: { searchParams: SP }) {
           <div key={r.platform + r.key} className="card overflow-hidden">
             <div className="flex aspect-square items-center justify-center bg-[var(--grid)]">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              {r.thumbnail ? <img src={r.thumbnail} alt="" className="h-full w-full object-cover" /> : <span className="muted flex flex-col items-center gap-1 text-xs"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 16l5-5 4 4 3-3 6 6" /></svg>{r.format === "video" ? "Video ad · no preview" : r.format === "image" ? "Image ad · no preview" : "No preview"}</span>}
+              {r.thumbnail ? <img src={r.thumbnail} alt="" className="h-full w-full object-cover" /> : <span className="muted text-xs">{r.format ?? "No preview"}</span>}
             </div>
             <div className="space-y-0.5 p-2 text-xs">
               <div className="truncate font-medium" title={r.name}>{r.name}</div>
@@ -108,7 +103,7 @@ export default async function Creative({ searchParams }: { searchParams: SP }) {
         <table className="data">
           <thead>
             <tr><th className="sel-cell"><SelectAll kind="ad" ids={rows.filter((r) => r.platform && r.key !== "(unknown)").map((r) => `${r.platform}:ad:${r.key}`)} label="Tick every ad in the table" /></th><th>Ad</th><th>Platform</th><th className="num">Spend<InfoTip term="spend" /></th><th className="num">CPM<InfoTip term="cpm" /></th><th className="num">CTR<InfoTip term="ctr" /></th><th className="num">Hook rate<InfoTip term="hookRate" /></th><th className="num">Watched to end<InfoTip term="watchedToEnd" /></th>
-              <th className="num">Orders<InfoTip term="creditedOrders" /></th><th className="num">Sales<InfoTip term="creditedRevenue" /></th><th className="num">ROAS<InfoTip term="roas" /></th><th className="num">New-customer ROAS<InfoTip term="ncRoas" /></th><th className="num">ROAS (platform says)<InfoTip term="platformRoas" /></th><th>Verdict<InfoTip term="verdict" /></th></tr>
+              <th className="num">Orders<InfoTip term="creditedOrders" /></th><th className="num">Revenue<InfoTip term="creditedRevenue" /></th><th className="num">ROAS<InfoTip term="roas" /></th><th className="num">NC ROAS<InfoTip term="ncRoas" /></th><th className="num">Platform ROAS<InfoTip term="platformRoas" /></th><th>Verdict<InfoTip term="verdict" /></th></tr>
           </thead>
           <tbody>
             {rows.map((r, i) => (
@@ -121,7 +116,7 @@ export default async function Creative({ searchParams }: { searchParams: SP }) {
                 <td className="num">{r.impressions ? fmt(rate(r.clicks, r.impressions), "pct") : "–"}</td>
                 <td className="num">{r.video3s ? fmt(rate(r.video3s, r.impressions), "pct") : "–"}</td>
                 <td className="num">{r.videoP100 ? fmt(rate(r.videoP100, r.video3s), "pct") : "–"}</td>
-                <td className="num">{fmtCredit(r.orders)}</td>
+                <td className="num">{r.orders.toFixed(1)}</td>
                 <td className="num">{fmt(r.revenue, "money")}</td>
                 <td className="num">{r.spend ? fmt(rate(r.revenue, r.spend), "ratio") : "–"}</td>
                 <td className="num">{r.spend ? fmt(rate(r.newRevenue, r.spend), "ratio") : "–"}</td>
@@ -133,7 +128,7 @@ export default async function Creative({ searchParams }: { searchParams: SP }) {
         </table>
         <p className="muted mt-2 text-xs">Hook rate = 3-second video views / impressions. Watched to end = full views / 3-second views. &quot;Tiring&quot; = CTR in its last 7 days is 30%+ below its first 7. Winner / losing = credited ROAS vs the average of these ads ({fmt(avgRoas, "ratio")}).</p>
         {Object.entries(all.untied).filter(([p]) => !platform || p === platform).map(([p, u]) => (
-          <p key={p} className="muted mt-1 text-xs">{PLATFORM[p] ?? p}: {fmt(u.revenue, "money")} of credited sales ({fmtCredit(u.orders)} orders) can&apos;t be tied to one ad, so they are in no row above{p === "google" ? " (Performance Max and Shopping clicks, or a visit our tracking didn't see with Google's click id)" : " (the ad link didn't say which ad)"}. They still count on the {PLATFORM[p] ?? p} channel totals.</p>
+          <p key={p} className="muted mt-1 text-xs">{PLATFORM[p] ?? p}: {fmt(u.revenue, "money")} of credited sales ({u.orders.toFixed(1)} orders) can&apos;t be tied to one ad, so they are in no row above{p === "google" ? " (Performance Max and Shopping clicks, or a visit our tracking didn't see with Google's click id)" : " (the ad link didn't say which ad)"}. They still count on the {PLATFORM[p] ?? p} channel totals.</p>
         ))}
       </section>
     </Shell>

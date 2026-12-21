@@ -3,7 +3,6 @@
 // and (when a product or promotion is picked) what else was in those orders.
 import Link from "next/link";
 import React, { Fragment, useMemo, useRef, useState } from "react";
-import { MoreButton, PAGE_ROWS } from "@/components/ui/MoreRows";
 import { Chevron, Popover } from "@/components/ui/Popover";
 import { Select } from "@/components/ui/Select";
 import { InfoTip } from "@/components/ui/InfoTip";
@@ -54,7 +53,6 @@ export function OrdersBoard({ rows, codes, keep = "", multiDay = false, initial 
 }) {
   const [f, setF] = useState<OrderFilter>(initial);
   const [sort, setSort] = useState<Sort>({ col: "time", dir: "desc" });
-  const [limit, setLimit] = useState(PAGE_ROWS); // orders listed so far; "Show more" adds another page
   const sortBy = (col: SortCol) => setSort((s) => (s.col === col ? { col, dir: s.dir === "asc" ? "desc" : "asc" } : { col, dir: FIRST_DIR[col] }));
   const head = (col: SortCol) => ({
     "data-sortable": "", "data-sort-dir": sort.col === col ? sort.dir : undefined, "aria-sort": sort.col === col ? (sort.dir === "asc" ? "ascending" as const : "descending" as const) : undefined,
@@ -127,7 +125,7 @@ export function OrdersBoard({ rows, codes, keep = "", multiDay = false, initial 
   ];
 
   // Change vs the comparison dates, on the unfiltered headline (the comparison has no per-order filters).
-  const vs = (now: number, before: number | undefined, show: (n: number) => string) => (prev && !filtered && before != null ? <><Change def={UP} value={now} prev={before} /> <span className="muted" title={`Compared with ${prev.label}`}>vs {show(before)}</span></> : undefined);
+  const vs = (now: number, before: number | undefined) => (prev && !filtered && before != null ? <><Change def={UP} value={now} prev={before} /> <span className="muted">vs {prev.label}</span></> : undefined);
 
   const toggleRow = (id: string) => setOpen((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const time = (iso: string) => new Date(iso).toLocaleString("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit", ...(multiDay ? { month: "short", day: "numeric" } : {}) });
@@ -135,12 +133,12 @@ export function OrdersBoard({ rows, codes, keep = "", multiDay = false, initial 
   return (
     <div className="space-y-4">
       <section className="kpis grid-cols-2 md:grid-cols-5">
-        <Kpi label="Orders" v={int(sum.orders)} vs={vs(sum.orders, prev?.orders, int)} of={filtered ? `of ${int(all.orders)} · ${pct(sum.orders, all.orders)}` : undefined} info="Orders placed in these dates in the sales channels picked at the top, the way Shopify counts them. With filters on, the orders that match." />
-        <Kpi label="Total sales" v={$(sum.total)} vs={vs(sum.total, prev?.total, $)} of={filtered ? `of ${$(all.total)} · ${pct(sum.total, all.total)}` : earlier ? `after ${$(-earlier)} refunded on earlier orders` : undefined} info="Everything customers were charged: products after discounts, plus shipping and taxes, less refunds made in these dates. The same figure as Home and Shopify's Total sales. With filters on, the orders that match (each with its own refunds in these dates)." />
-        <Kpi label="Average order" v={$(sum.aov)} vs={vs(sum.aov, prev?.aov, $)} of={filtered ? `all orders ${$(all.aov)}` : undefined} info="Net sales (products after discounts, before shipping and tax) ÷ orders worth more than $0." />
-        <Kpi label="Products sold" v={int(soldNow)} vs={vs(soldNow, prev?.units, int)} of={filtered ? `of ${int(soldAll)} · ${(sum.orders ? soldNow / sum.orders : 0).toFixed(1)} per order` : `${(sum.orders ? soldAll / sum.orders : 0).toFixed(1)} per order${unitsEarlier ? ` · incl. ${int(unitsEarlier)} ${unitsEarlier > 0 ? "added to" : "returned from"} earlier orders` : ""}`}
+        <Kpi label="Orders" v={int(sum.orders)} vs={vs(sum.orders, prev?.orders)} of={filtered ? `of ${int(all.orders)} · ${pct(sum.orders, all.orders)}` : undefined} info="Orders placed in these dates in the sales channels picked at the top, the way Shopify counts them. With filters on, the orders that match." />
+        <Kpi label="Total sales" v={$(sum.total)} vs={vs(sum.total, prev?.total)} of={filtered ? `of ${$(all.total)} · ${pct(sum.total, all.total)}` : earlier ? `after ${$(-earlier)} refunded on earlier orders` : undefined} info="Everything customers were charged: products after discounts, plus shipping and taxes, less refunds made in these dates. The same figure as Home and Shopify's Total sales. With filters on, the orders that match (each with its own refunds in these dates)." />
+        <Kpi label="Average order" v={$(sum.aov)} vs={vs(sum.aov, prev?.aov)} of={filtered ? `all orders ${$(all.aov)}` : undefined} info="Net sales (products after discounts, before shipping and tax) ÷ orders worth more than $0." />
+        <Kpi label="Products sold" v={int(soldNow)} vs={vs(soldNow, prev?.units)} of={filtered ? `of ${int(soldAll)} · ${(sum.orders ? soldNow / sum.orders : 0).toFixed(1)} per order` : `${(sum.orders ? soldAll / sum.orders : 0).toFixed(1)} per order${unitsEarlier ? ` · incl. ${int(unitsEarlier)} ${unitsEarlier > 0 ? "added to" : "returned from"} earlier orders` : ""}`}
           info="Units of every product sold in these dates, the way Shopify counts them (net items sold): order edits add units, returns made in these dates take them off. The same figure as Units sold on Home. See them by product under Products, below." />
-        <Kpi wide label="New customers" v={int(sum.newCustomers)} vs={vs(sum.newCustomers, prev?.newCustomers, int)} of={`${pct(sum.newCustomers, sum.orders)} of these orders`} info="Orders that were the customer's first order with the store, on any sales channel." />
+        <Kpi wide label="New customers" v={int(sum.newCustomers)} vs={vs(sum.newCustomers, prev?.newCustomers)} of={`${pct(sum.newCustomers, sum.orders)} of these orders`} info="Orders that were the customer's first order with the store, on any sales channel." />
       </section>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -252,7 +250,7 @@ export function OrdersBoard({ rows, codes, keep = "", multiDay = false, initial 
               <th {...head("order")}>Order</th><th {...head("time")}>Time</th><th {...head("customer")}>Customer</th><th className="hidden lg:table-cell" {...head("source")}>Source</th><th {...head("items")}>Items</th><th className="hidden md:table-cell" {...head("discounts")}>Discounts</th><th className="num" {...head("total")}>Total</th>
             </tr></thead>
             <tbody>
-              {shown.slice(0, limit).map((o) => {
+              {shown.map((o) => {
                 const isOpen = open.has(o.id);
                 const tags = orderPromos(o);
                 const lead = [...o.lines].sort((a, b) => Number(inFocus(b, f)) - Number(inFocus(a, f)) || b.paid - a.paid);
@@ -295,7 +293,6 @@ export function OrdersBoard({ rows, codes, keep = "", multiDay = false, initial 
               {!shown.length && <tr><td colSpan={8} className="muted">{rows.length ? "No orders match these filters." : "No orders in these dates and sales channels."}</td></tr>}
             </tbody>
           </table>
-          <MoreButton shown={Math.min(limit, shown.length)} total={shown.length} onMore={() => setLimit(limit + PAGE_ROWS)} />
         </div>}
       </section>
     </div>

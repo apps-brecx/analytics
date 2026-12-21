@@ -540,7 +540,7 @@ async function frictionDailyNow(range: Range, device: Device) {
 // ---------------------------------------------------------------- speed
 export const VITALS = {
   lcp: { label: "Main content shows", unit: "ms", good: 2500, poor: 4000, hint: "Largest Contentful Paint: when the biggest thing on the page (usually the main image) appears." },
-  inp: { label: "Tap reaction", unit: "ms", good: 200, poor: 500, hint: "Interaction to Next Paint: how long the page takes to react after someone taps or clicks." },
+  inp: { label: "Reaction to taps and clicks", unit: "ms", good: 200, poor: 500, hint: "Interaction to Next Paint: how long the page takes to react after someone taps or clicks." },
   cls: { label: "Page jumping around", unit: "", good: 0.1, poor: 0.25, hint: "Cumulative Layout Shift: how much the layout moves while loading. Lower is steadier." },
   ttfb: { label: "Server response", unit: "ms", good: 800, poor: 1800, hint: "Time to first byte: how long Shopify takes to start sending the page." },
 } as const;

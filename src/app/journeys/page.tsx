@@ -23,7 +23,6 @@ import { STORE_TZ } from "@/lib/tz";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { visitSearches } from "@/lib/site/visit-search";
 import { searchShort } from "@/lib/site/search-match";
-import { fmtRange } from "@/lib/days";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -78,7 +77,7 @@ export default async function Journeys({ searchParams }: { searchParams: SP }) {
     <Shell path="/journeys" sp={searchParams}>
       <div className="flex items-baseline justify-between">
         <h1 className="page">Customer paths</h1>
-        <span className="muted text-sm">Touchpoints in the {f.window} days before each order · {fmtRange(f.range)}</span>
+        <span className="muted text-sm">Touchpoints in the {f.window} days before each order · {f.range.from} to {f.range.to}</span>
       </div>
 
       <section className="kpis grid-cols-2 md:grid-cols-5">
@@ -92,7 +91,7 @@ export default async function Journeys({ searchParams }: { searchParams: SP }) {
       <section className="card overflow-x-auto p-4">
         <h2 className="section mb-2">Most common paths to purchase<InfoTip term="paths" /></h2>
         <table className="data">
-          <thead><tr><th>Path (repeats merged; click a channel to open it, or the order count to see the orders)</th><th className="num">Orders</th><th className="num">Share</th><th className="num">Sales</th><th className="num">AOV</th><th className="num">New customers</th><th className="num">Avg days</th></tr></thead>
+          <thead><tr><th>Path (repeats merged; click a channel to open it, or the order count to see the orders)</th><th className="num">Orders</th><th className="num">Share</th><th className="num">Revenue</th><th className="num">AOV</th><th className="num">New customers</th><th className="num">Avg days</th></tr></thead>
           <tbody>
             {s.top.slice(0, 25).map((t) => (
               <tr key={t.key} className={t.key === selPath ? "bg-[var(--surface-2)]" : undefined}>
@@ -102,7 +101,7 @@ export default async function Journeys({ searchParams }: { searchParams: SP }) {
                 <td className="num">{fmt(t.revenue, "money")}</td>
                 <td className="num">{fmt(t.revenue / t.orders, "money")}</td>
                 <td className="num">{fmt(t.newCustomers / t.orders, "pct")}</td>
-                <td className="num">{t.days / t.orders < 0.05 ? "same day" : (t.days / t.orders).toFixed(1)}</td>
+                <td className="num">{(t.days / t.orders).toFixed(1)}</td>
               </tr>
             ))}
             {!s.top.length && <tr><td colSpan={7} className="muted">No journeys yet. They appear once the pixel is installed and orders come in.</td></tr>}

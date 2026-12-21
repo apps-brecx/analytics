@@ -58,8 +58,8 @@ export const OUTCOME: Record<Outcome, { label: string; color: string }> = {
   purchased: { label: "Purchased", color: "var(--st-good)" },
   checkout: { label: "Left at checkout", color: "var(--st-critical)" },
   cart: { label: "Left with a cart", color: "var(--st-serious)" },
-  product: { label: "Viewed a product", color: "var(--series-1)" },
-  browsed: { label: "Just looked", color: "var(--series-7)" },
+  product: { label: "Viewed products", color: "var(--series-1)" },
+  browsed: { label: "Browsed", color: "var(--series-7)" },
   bounced: { label: "Bounced", color: "var(--text-secondary)" },
 };
 

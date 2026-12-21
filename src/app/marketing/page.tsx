@@ -4,12 +4,11 @@ import { Shell } from "@/components/Shell";
 import { Panel } from "@/components/Panel";
 import { MODEL_LABELS } from "@/lib/attribution";
 import { getFilters, qs } from "@/lib/filters";
-import { fmt, fmtCredit } from "@/lib/format";
+import { fmt } from "@/lib/format";
 import { allChannels } from "@/lib/marketing";
 import { usd } from "@/lib/search";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { Delta, type Good } from "@/components/Card";
-import { fmtRange } from "@/lib/days";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -34,13 +33,13 @@ export default async function Channels({ searchParams }: { searchParams: SP }) {
     <Shell path="/marketing" sp={searchParams}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h1 className="page">Marketing channels</h1>
-        <span className="muted text-sm">{fmtRange(f.range)} · {MODEL_LABELS[f.model]}, {f.window}-day window</span>
+        <span className="muted text-sm">{f.range.from} to {f.range.to} · {MODEL_LABELS[f.model]}, {f.window}-day window</span>
       </div>
       <Panel title="Every marketing channel" infoText="Each channel's spend, visits and the share of real orders the model picked at the top gives it. Orders and new customers can be fractions: an order shared by two channels counts half for each." right={<><span>Click a channel to see its campaigns, partners, and every order it brought in.</span><ModelPick value={f.model} /></>}>
         <table className="data wide">
           <thead><tr>
-            <th>Channel</th><th className="num">Spend<InfoTip term="spend" /></th><th className="num">Visits<InfoTip term="visits" /></th><th className="num">Orders<InfoTip term="creditedOrders" /></th><th className="num">New customers<InfoTip term="newOrdersCredited" /></th><th className="num">Cost per new customer<InfoTip term="costPerNewCustomer" /></th>
-            <th className="num">Sales<InfoTip term="creditedRevenue" /></th><th className="num">ROAS<InfoTip term="roas" /></th><th className="num">Platform says<InfoTip term="platformClaim" /></th><th className="num">Profit after ads<InfoTip term="profitAfterAds" /></th>
+            <th>Channel</th><th className="num">Spend<InfoTip term="spend" /></th><th className="num">Visits<InfoTip term="visits" /></th><th className="num">Orders<InfoTip term="creditedOrders" /></th><th className="num">New cust.<InfoTip term="newOrdersCredited" /></th><th className="num">Cost / new cust.<InfoTip term="costPerNewCustomer" /></th>
+            <th className="num">Sales<InfoTip term="creditedRevenue" /></th><th className="num">ROAS<InfoTip term="roas" /></th><th className="num">Platform says<InfoTip term="platformClaim" /></th><th className="num">Profit after spend<InfoTip term="profitAfterAds" /></th>
           </tr></thead>
           <tbody>
             {rows.map((r) => {
@@ -50,8 +49,8 @@ export default async function Channels({ searchParams }: { searchParams: SP }) {
                   <td><Link className="rec-link" href={`/marketing/${r.page.slug}${keep}`}>{r.page.label}</Link></td>
                   <td className="num">{r.spend ? <>{fmt(r.spend, "money")}<Chg v={r.spend} p={p?.spend} good="neutral" /></> : <span className="muted">–</span>}</td>
                   <td className="num">{fmt(r.visits, "int")}<Chg v={r.visits} p={p?.visits} /></td>
-                  <td className="num">{fmtCredit(r.orders)}<Chg v={r.orders} p={p?.orders} /></td>
-                  <td className="num">{fmtCredit(r.newOrders)}<Chg v={r.newOrders} p={p?.newOrders} /></td>
+                  <td className="num">{r.orders.toFixed(1)}<Chg v={r.orders} p={p?.orders} /></td>
+                  <td className="num">{r.newOrders.toFixed(1)}<Chg v={r.newOrders} p={p?.newOrders} /></td>
                   <td className="num">{r.spend && r.newOrders >= 0.5 ? <>{usd(r.spend / r.newOrders)}{p?.spend && p.newOrders >= 0.5 ? <Chg v={r.spend / r.newOrders} p={p.spend / p.newOrders} good="down" /> : null}</> : "–"}</td>
                   <td className="num">{fmt(r.revenue, "money")}<Chg v={r.revenue} p={p?.revenue} /></td>
                   <td className="num">{r.spend ? <>{fmt(rate(r.revenue, r.spend), "ratio")}{p?.spend ? <Chg v={rate(r.revenue, r.spend)} p={rate(p.revenue, p.spend)} /> : null}</> : "–"}</td>
@@ -61,13 +60,13 @@ export default async function Channels({ searchParams }: { searchParams: SP }) {
               );
             })}
             <tr className="font-medium">
-              <td>Total</td><td className="num">{fmt(tot.spend, "money")}<Chg v={tot.spend} p={pt?.spend} good="neutral" /></td><td className="num">{fmt(tot.visits, "int")}<Chg v={tot.visits} p={pt?.visits} /></td><td className="num">{fmtCredit(tot.orders)}<Chg v={tot.orders} p={pt?.orders} /></td><td className="num">{fmtCredit(tot.newOrders)}<Chg v={tot.newOrders} p={pt?.newOrders} /></td>
+              <td>Total</td><td className="num">{fmt(tot.spend, "money")}<Chg v={tot.spend} p={pt?.spend} good="neutral" /></td><td className="num">{fmt(tot.visits, "int")}<Chg v={tot.visits} p={pt?.visits} /></td><td className="num">{tot.orders.toFixed(1)}<Chg v={tot.orders} p={pt?.orders} /></td><td className="num">{tot.newOrders.toFixed(1)}<Chg v={tot.newOrders} p={pt?.newOrders} /></td>
               <td className="num">{tot.spend && tot.newOrders ? <>{usd(tot.spend / tot.newOrders)}{pt?.spend && pt.newOrders ? <Chg v={tot.spend / tot.newOrders} p={pt.spend / pt.newOrders} good="down" /> : null}</> : "–"}</td><td className="num">{fmt(tot.revenue, "money")}<Chg v={tot.revenue} p={pt?.revenue} /></td><td className="num">{tot.spend ? <>{fmt(rate(tot.revenue, tot.spend), "ratio")}{pt?.spend ? <Chg v={rate(tot.revenue, tot.spend)} p={rate(pt.revenue, pt.spend)} /> : null}</> : "–"}</td><td /><td />
             </tr>
           </tbody>
         </table>
       </Panel>
-      <p className="muted text-xs">Sales splits every order across the channels that led to it, so the column adds up to real sales. Platform says = what Meta, Google or Klaviyo report for themselves, which overlaps.</p>
+      <p className="muted text-xs">Sales (ours) splits every order across the channels that led to it, so the column adds up to real sales. Platform says = what Meta, Google or Klaviyo report for themselves, which overlaps.</p>
     </Shell>
   );
 }

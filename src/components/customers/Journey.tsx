@@ -95,13 +95,10 @@ function Body({ i, label, f, multiBrowser }: { i: JourneyItem; label: string; f:
       const v = i.session, out = outcomeOf(v);
       const start = new Date(v.startedAt).getTime(), end = Math.max(new Date(v.endedAt).getTime(), start + 1000);
       return (
-        // The whole row opens the visit through a link laid over it; the channel name is its own link on top, since a
-        // link inside a link is invalid HTML and makes the browser redraw the page.
-        <div className="relative rounded-[var(--radius)] hover:bg-[color-mix(in_srgb,var(--accent)_5%,transparent)]">
-          <Link href={`/site/sessions/${v.id}${qs(f, {})}`} className="absolute inset-0 rounded-[var(--radius)]" aria-label={`Open this visit: ${label}`} />
-          <div className="pointer-events-none relative flex flex-wrap items-center gap-x-2 gap-y-0.5">
+        <Link href={`/site/sessions/${v.id}${qs(f, {})}`} className="block rounded-[var(--radius)] hover:bg-[color-mix(in_srgb,var(--accent)_5%,transparent)]">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
             <span className="font-medium">{label}</span>
-            <span className="pointer-events-auto"><ChannelLink channel={v.channel} /></span>
+            <span><ChannelLink channel={v.channel} /></span>
             {searchShort({ exact: v.searchExact, terms: v.searchTerms, keyword: v.searchKeyword }) && <span>{searchShort({ exact: v.searchExact, terms: v.searchTerms, keyword: v.searchKeyword })}</span>}
             {i.campaign && <span className="muted">campaign <span className="text-[var(--text-primary)]">{i.campaign.name}</span></span>}
             {i.ad && <span className="muted">ad <span className="text-[var(--text-primary)]">{i.ad.name}</span></span>}
@@ -117,7 +114,7 @@ function Body({ i, label, f, multiBrowser }: { i: JourneyItem; label: string; f:
             {multiBrowser && <span>{visitorName(v.visitorId)}</span>}
             <span className="min-w-[120px] flex-1"><SessionStrip events={i.strip} start={start} end={end} height={14} /></span>
           </div>
-        </div>
+        </Link>
       );
     }
     case "shopify_visit":

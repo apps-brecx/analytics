@@ -6,17 +6,9 @@ import { fmt } from "@/lib/format";
 import { HUMAN } from "@/lib/site/common";
 import type { Check, CheckRun } from "@/lib/verify";
 import { InfoTip } from "@/components/ui/InfoTip";
-import { fmtMonthDayHour, fmtDay } from "@/lib/days";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
-
-/** Plain names for the tracking's event codes. */
-const EVENT_NAMES: Record<string, string> = {
-  page_view: "Page viewed", page_hidden: "Left the page or switched tabs", scroll: "Scrolled", click: "Clicked", web_vitals: "Page speed measured",
-  product_viewed: "Product viewed", add_to_cart: "Added to cart", ck_page: "Checkout step", search_submitted: "Searched", dead_click: "Dead click",
-  js_error: "Script error", rage_click: "Rage click", checkout_started: "Started checkout", checkout_completed: "Purchased",
-};
 
 export default async function Health({ searchParams }: { searchParams: SP }) {
   const since48 = new Date(Date.now() - 48 * 3600_000);
@@ -42,15 +34,15 @@ export default async function Health({ searchParams }: { searchParams: SP }) {
       <h1 className="page">Data quality</h1>
 
       <div className="kpis grid-cols-2 md:grid-cols-4">
-        <div className="card has-corner p-4"><div className="muted label-row text-xs"><span className="lbl">Orders tied to a visit (7 days)</span><InfoTip corner term="orderMatch" /></div><div className={`text-2xl font-semibold ${cov != null && cov < 0.9 ? "text-[var(--bad-text)]" : ""}`}>{cov == null ? "–" : fmt(cov, "pct")}</div><div className="muted text-xs">Target: above 90%</div></div>
+        <div className="card has-corner p-4"><div className="muted label-row text-xs"><span className="lbl">Orders matched to a tracked visitor (7 days, Online Store)</span><InfoTip corner term="orderMatch" /></div><div className={`text-2xl font-semibold ${cov != null && cov < 0.9 ? "text-[var(--bad-text)]" : ""}`}>{cov == null ? "–" : fmt(cov, "pct")}</div><div className="muted text-xs">Target: above 90%</div></div>
         <div className="card has-corner p-4"><div className="muted label-row text-xs"><span className="lbl">Events in the last 48 hours</span><InfoTip corner term="eventsReceived" /></div><div className="text-2xl font-semibold">{hourly.reduce((a, h) => a + h.n, 0).toLocaleString()}</div></div>
-        <div className="card has-corner p-4"><div className="muted label-row text-xs"><span className="lbl">Bot visits removed (7 days)</span><InfoTip corner term="botsRemoved" /></div><div className="text-2xl font-semibold">{botShare[0]?.all ? fmt(botShare[0].bots / botShare[0].all, "pct") : "–"}</div></div>
-        <div className="card has-corner p-4"><div className="muted label-row text-xs"><span className="lbl">Last event</span><InfoTip corner term="lastEvent" /></div><div className="text-2xl font-semibold">{hourly.length ? fmtMonthDayHour(hourly[hourly.length - 1].hour) : "none yet"}</div></div>
+        <div className="card has-corner p-4"><div className="muted label-row text-xs"><span className="lbl">Bot and scraper sessions removed (7 days)</span><InfoTip corner term="botsRemoved" /></div><div className="text-2xl font-semibold">{botShare[0]?.all ? fmt(botShare[0].bots / botShare[0].all, "pct") : "–"}</div></div>
+        <div className="card has-corner p-4"><div className="muted label-row text-xs"><span className="lbl">Last event</span><InfoTip corner term="lastEvent" /></div><div className="text-2xl font-semibold">{hourly.length ? hourly[hourly.length - 1].hour : "none yet"}</div></div>
       </div>
 
       <section className="card overflow-x-auto p-4">
         <h2 className="section mb-1">Checked against the source</h2>
-        <details className="note-fold mb-2 text-xs text-[var(--text-secondary)]"><summary>What gets checked every hour</summary><p className="mt-1">Every hour the dashboard&apos;s numbers are compared with figures asked for separately from each source: the Home sales cards by month and sales by channel against Shopify&apos;s sales report, 25 random orders field by field against Shopify, the Products and Customers pages against Shopify, Meta by account and month and 20 random ads, Klaviyo campaigns (once a day), Inventory Hub&apos;s cost for every order of the last 7 days and every SKU, and 15 random orders&apos; label cost against Veeqo. It also checks our own pages: with no sales channel picked every page must show no sales; the same figure on two pages (Home chart and cards, Customers, Attribution, Live now) must be the same number; recent website orders&apos; &quot;Nth order&quot; and landing page against Shopify; and whether tracking is working (our line on the live theme, events against a usual hour, share of visits recorded, visits against Shopify&apos;s sessions, website orders matched to a visit). When a figure doesn&apos;t match, the records behind it are read again from the source (orders from Shopify, ads from Meta, costs from Inventory Hub) and the check runs again. Money must match to the cent (Meta and Klaviyo purchase claims within 2%, because they keep adding late conversions).{run ? ` Last checked ${ago(new Date(run.ranAt))}.` : ""}</p></details>
+        <p className="muted mb-2 text-xs">Every hour the dashboard&apos;s numbers are compared with figures asked for separately from each source: the Home sales cards by month and sales by channel against Shopify&apos;s sales report, 25 random orders field by field against Shopify, the Products and Customers pages against Shopify, Meta by account and month and 20 random ads, Klaviyo campaigns (once a day), Inventory Hub&apos;s cost for every order of the last 7 days and every SKU, and 15 random orders&apos; label cost against Veeqo. It also checks our own pages: with no sales channel picked every page must show no sales; the same figure on two pages (Home chart and cards, Customers, Attribution, Live now) must be the same number; recent website orders&apos; &quot;Nth order&quot; and landing page against Shopify; and whether tracking is working (our line on the live theme, events against a usual hour, share of visits recorded, visits against Shopify&apos;s sessions, website orders matched to a visit). When a figure doesn&apos;t match, the records behind it are read again from the source (orders from Shopify, ads from Meta, costs from Inventory Hub) and the check runs again. Money must match to the cent (Meta and Klaviyo purchase claims within 2%, because they keep adding late conversions).{run ? ` Last checked ${ago(new Date(run.ranAt))}.` : ""}</p>
         {run?.connections && (
           <table className="data mb-3">
             <thead><tr><th>Connection</th><th>Works</th><th>Detail</th></tr></thead>
@@ -84,7 +76,7 @@ export default async function Health({ searchParams }: { searchParams: SP }) {
 
       <section className="card p-4">
         <h2 className="section mb-2">Pixel events per hour (last 48 hours, Eastern)</h2>
-        {hourly.length ? <ServerColumns ariaLabel="Pixel events per hour" height={180} labels="max" ticks={6} format="int" items={hourly.map((h) => ({ key: h.hour, label: fmtMonthDayHour(h.hour), tick: h.hour.slice(6), value: h.n }))} /> : <p className="muted text-sm">No events yet. Install steps are on Connections.</p>}
+        {hourly.length ? <ServerColumns ariaLabel="Pixel events per hour" height={180} labels="max" ticks={6} format="int" items={hourly.map((h) => ({ key: h.hour, label: h.hour, tick: h.hour.slice(6), value: h.n }))} /> : <p className="muted text-sm">No events yet. Install steps are on Connections.</p>}
       </section>
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -93,18 +85,18 @@ export default async function Health({ searchParams }: { searchParams: SP }) {
           <table className="data">
             <thead><tr><th>Day</th><th className="num">Our pixel</th><th className="num">Shopify</th><th className="num">Gap</th></tr></thead>
             <tbody>
-              {ours.map((o) => { const s = shop.find((x) => x.day === o.day)?.sessions; return <tr key={o.day}><td>{fmtDay(o.day, false)}</td><td className="num">{o.n.toLocaleString()}</td><td className="num">{s?.toLocaleString() ?? "–"}</td><td className="num">{s ? fmt(o.n / s - 1, "pct") : "–"}</td></tr>; })}
+              {ours.map((o) => { const s = shop.find((x) => x.day === o.day)?.sessions; return <tr key={o.day}><td>{o.day}</td><td className="num">{o.n.toLocaleString()}</td><td className="num">{s?.toLocaleString() ?? "–"}</td><td className="num">{s ? fmt(o.n / s - 1, "pct") : "–"}</td></tr>; })}
             </tbody>
           </table>
           <p className="muted mt-2 text-xs">Our count leaves out known bots and one-page visits from unrecognised browsers that never scrolled or clicked (scrapers). Shopify filters bots its own way and also misses visitors who block its tracking, so the two never match exactly; within about 15% is expected.</p>
         </section>
         <section className="card overflow-x-auto p-4">
           <h2 className="section mb-2">Event types (7 days)</h2>
-          <BarList ariaLabel="Event types in the last 7 days" head="Event" cols={["Events"]} widths={["4.5rem"]} items={types.map((t) => ({ key: t.type, label: EVENT_NAMES[t.type] ?? t.type.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()), value: t.n, cells: [t.n.toLocaleString()] }))} />
+          <BarList ariaLabel="Event types in the last 7 days" head="Event" cols={["Events"]} widths={["4.5rem"]} items={types.map((t) => ({ key: t.type, label: t.type, value: t.n, cells: [t.n.toLocaleString()] }))} />
         </section>
         <section className="card overflow-x-auto p-4">
           <h2 className="section mb-2">Devices and browsers (7 days)</h2>
-          <BarList ariaLabel="Devices and browsers in the last 7 days" head="Device · browser" cols={["Visits"]} widths={["4.5rem"]} items={devices.map((d) => ({ key: d.device + d.browser, label: `${d.device ? d.device[0].toUpperCase() + d.device.slice(1) : "Unknown"} · ${d.browser}`, value: d.n, cells: [d.n.toLocaleString()] }))} />
+          <BarList ariaLabel="Devices and browsers in the last 7 days" head="Device · browser" cols={["Visits"]} widths={["4.5rem"]} items={devices.map((d) => ({ key: d.device + d.browser, label: `${d.device} · ${d.browser}`, value: d.n, cells: [d.n.toLocaleString()] }))} />
         </section>
       </div>
 

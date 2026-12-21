@@ -9,10 +9,10 @@ import { getFilters, qs } from "@/lib/filters";
 import { attributedByChannel, storeAgg } from "@/lib/metrics";
 import { byModel } from "@/lib/attribution";
 import { prisma } from "@/lib/db";
+import { dayCut, groupCut } from "@/lib/day-cut";
 import { eachDay, utcBounds, STORE_TZ } from "@/lib/tz";
 import { fmt } from "@/lib/format";
 import { InfoTip } from "@/components/ui/InfoTip";
-import { fmtDay } from "@/lib/days";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -38,7 +38,7 @@ export default async function Email({ searchParams }: { searchParams: SP }) {
   // The same headline figures for the comparison dates.
   const cr = f.compareRange;
   const [pByCh, pAttr, pStore] = cr ? await Promise.all([
-    prisma.emailStatDaily.groupBy({ by: ["channel"], where: { date: { gte: new Date(cr.from), lte: new Date(cr.to) } }, _sum: { recipients: true, opens: true, clicks: true, unsubscribes: true, platRevenue: true } }),
+    dayCut(cr).then((cut) => groupCut(cr, cut, (date) => prisma.emailStatDaily.groupBy({ by: ["channel"], where: { date }, _sum: { recipients: true, opens: true, clicks: true, unsubscribes: true, platRevenue: true } }), (x) => x.channel, (_, c) => c.share)),
     attributedByChannel(cr, f.channels, f.model, f.window),
     storeAgg(cr, f.channels),
   ]) : [null, null, null];
@@ -87,7 +87,7 @@ export default async function Email({ searchParams }: { searchParams: SP }) {
               {c === "email" && <Stat label="Open rate" v={rec ? fmt(sum(c, "opens") / rec, "pct") : "–"} hint="Apple Mail inflates opens" info="openRate" vs={rec && p?.rec ? vs(sum(c, "opens") / rec, p.opens / p.rec, "pct") : undefined} />}
               <Stat label="Click rate" v={rec ? fmt(sum(c, "clicks") / rec, "pct") : "–"} info="clickRate" vs={rec && p?.rec ? vs(sum(c, "clicks") / rec, p.clicks / p.rec, "pct") : undefined} />
               <Stat label="Unsubscribe rate" v={rec ? fmt(sum(c, "unsubscribes") / rec, "pct") : "–"} info="unsubRate" vs={rec && p?.rec ? vs(sum(c, "unsubscribes") / rec, p.unsubs / p.rec, "pct", { good: "down" }) : undefined} />
-              <Stat label="Klaviyo says" v={fmt(kRev, "money")} info="klaviyoClaim" vs={vs(kRev, p?.kRev, "money", { good: "neutral" })} />
+              <Stat label="Klaviyo says it drove" v={fmt(kRev, "money")} info="klaviyoClaim" vs={vs(kRev, p?.kRev, "money", { good: "neutral" })} />
               <Stat label="We credit" v={fmt(hRev, "money")} hint={kRev && hRev ? `Klaviyo claims ${fmt(kRev / hRev, "ratio")}` : undefined} info="weCredit" vs={vs(hRev, p?.hRev, "money")} />
               <Stat label="Credited per 1,000 sends" v={rec ? fmt((hRev / rec) * 1000, "money") : "–"} info="creditedPer1000" vs={rec && p?.rec ? vs((hRev / rec) * 1000, (p.hRev / p.rec) * 1000, "money") : undefined} />
               <Stat label="Share of net sales" v={net ? fmt(hRev / net, "pct") : "–"} info="shareOfNetSales" vs={net && p?.net ? vs(hRev / net, p.hRev / p.net, "pct") : undefined} />
@@ -106,13 +106,13 @@ export default async function Email({ searchParams }: { searchParams: SP }) {
         <section key={title as string} className="card overflow-x-auto p-4">
           <h2 className="section mb-2">{title as string}</h2>
           <table className="data">
-            <thead><tr><th>Name</th><th>Type</th>{title === "Campaigns" && <th>Sent</th>}<th className="num">Sends<InfoTip term="sends" /></th><th className="num">Open rate<InfoTip term="openRate" /></th><th className="num">Click rate<InfoTip term="clickRate" /></th><th className="num">Unsub rate<InfoTip term="unsubRate" /></th><th className="num">Orders (Klaviyo says)<InfoTip term="klaviyoOrders" /></th><th className="num">Sales (Klaviyo says)<InfoTip term="klaviyoRevenue" /></th><th className="num">Per 1,000 sends<InfoTip term="klaviyoPer1000" /></th></tr></thead>
+            <thead><tr><th>Name</th><th>Type</th>{title === "Campaigns" && <th>Sent</th>}<th className="num">Sends<InfoTip term="sends" /></th><th className="num">Open rate<InfoTip term="openRate" /></th><th className="num">Click rate<InfoTip term="clickRate" /></th><th className="num">Unsub rate<InfoTip term="unsubRate" /></th><th className="num">Orders (Klaviyo)<InfoTip term="klaviyoOrders" /></th><th className="num">Revenue (Klaviyo)<InfoTip term="klaviyoRevenue" /></th><th className="num">Per 1,000 sends<InfoTip term="klaviyoPer1000" /></th></tr></thead>
             <tbody>
               {(list as typeof rows).map((r) => (
                 <tr key={r.kind + r.externalId + r.channel}>
                   <td className="max-w-[24rem] truncate" title={r.name}><Link className="rec-link" href={`${(r.kind === "campaign" ? sourceHref(r.channel, `Klaviyo|${emailCampaignName(r.name)}`, qs(f)) : channelHref(r.channel, qs(f))) ?? ""}#orders`}>{r.name}</Link></td>
                   <td>{r.channel === "sms" ? "SMS" : "Email"}</td>
-                  {title === "Campaigns" && <td className="whitespace-nowrap">{r._min.date ? fmtDay(r._min.date.toISOString().slice(0, 10)) : "–"}</td>}
+                  {title === "Campaigns" && <td>{r._min.date?.toISOString().slice(0, 10)}</td>}
                   <td className="num">{fmt(r.s.recipients, "int")}</td>
                   <td className="num">{r.channel === "email" && r.s.recipients ? fmt(r.s.opens / r.s.recipients, "pct") : "–"}</td>
                   <td className="num">{r.s.recipients ? fmt(r.s.clicks / r.s.recipients, "pct") : "–"}</td>

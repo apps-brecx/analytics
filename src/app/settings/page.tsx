@@ -6,7 +6,6 @@ import { PeopleSettings } from "@/components/shell/PeopleSettings";
 import { currentUser, signinRequired } from "@/lib/users";
 import { googleSigninScope, mailerState } from "@/lib/signin";
 import { saveIncrementality, saveSurvey, saveTargets } from "../actions/settings";
-import { channelLabel } from "@/lib/channels";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -74,7 +73,7 @@ export default async function Settings({ searchParams }: { searchParams: SP }) {
         <div className="grid gap-x-6 gap-y-1.5 text-sm md:grid-cols-3">
           {["meta_paid", "google_paid", "tiktok_paid", "email", "sms", "affiliate"].map((ch) => (
             <label key={ch} className="flex items-center justify-between gap-2">
-              <span>{channelLabel(ch)}</span>
+              <span>{ch.replace("_paid", " ads").replace("_", " ")}</span>
               <input name={`i_${ch}`} type="number" step="0.01" min="0" max="2" defaultValue={inc[ch] ?? ""} className="w-24 rounded border border-[var(--border)] bg-[var(--surface-1)] px-2 py-1 text-right" />
             </label>
           ))}

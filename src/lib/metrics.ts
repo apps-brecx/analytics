@@ -2,7 +2,8 @@
 // selected sales channels; ad spend, website and email metrics are store-wide.
 import { Prisma } from "@prisma/client";
 import { prisma } from "./db";
-import { daysBetween, eachDay, STORE_TZ, utcBounds, type Range } from "./tz";
+import { daysBetween, eachDay, rangeKey, STORE_TZ, utcBounds, type Range } from "./tz";
+import { adPart, adWeight, dayCut, dayWeight, groupCut } from "./day-cut";
 import { HUMAN } from "./site/common";
 import { isTerm, termText } from "./glossary";
 import { shared } from "./timed";
@@ -109,15 +110,16 @@ export const HOURS = Array.from({ length: 24 }, (_, h) => String(h).padStart(2, 
 export type AdAgg = { platform: string; spend: number; impressions: number; clicks: number; platPurchases: number; platValue: number };
 
 export function adAgg(r: Range): Promise<AdAgg[]> {
-  return shared(`adAgg:${r.from}:${r.to}`, () => adAggRun(r));
+  return shared(`adAgg:${rangeKey(r)}`, () => adAggRun(r));
 }
 
 async function adAggRun(r: Range): Promise<AdAgg[]> {
-  const rows = await prisma.adStatDaily.groupBy({
-    by: ["platform"], where: { date: { gte: new Date(r.from), lte: new Date(r.to) } },
+  const cut = await dayCut(r);
+  const rows = await groupCut(r, cut, (date) => prisma.adStatDaily.groupBy({
+    by: ["platform"], where: { date },
     _sum: { spend: true, impressions: true, clicks: true, platPurchases: true, platValue: true },
-  });
-  const manual = await prisma.manualSpend.groupBy({ by: ["channel"], where: { date: { gte: new Date(r.from), lte: new Date(r.to) } }, _sum: { amount: true } });
+  }), (x) => x.platform, (x, c) => adPart(c, x.platform));
+  const manual = await groupCut(r, cut, (date) => prisma.manualSpend.groupBy({ by: ["channel"], where: { date }, _sum: { amount: true } }), (x) => x.channel, (_, c) => c.share);
   return [
     ...rows.map((x) => ({ platform: x.platform, spend: n(x._sum.spend), impressions: n(x._sum.impressions), clicks: n(x._sum.clicks), platPurchases: n(x._sum.platPurchases), platValue: n(x._sum.platValue) })),
     ...manual.map((x) => ({ platform: `manual:${x.channel}`, spend: n(x._sum.amount), impressions: 0, clicks: 0, platPurchases: 0, platValue: 0 })),
@@ -125,10 +127,11 @@ async function adAggRun(r: Range): Promise<AdAgg[]> {
 }
 
 export async function dailySpend(r: Range) {
+  const cut = await dayCut(r);
   const rows = await prisma.$queryRaw<{ day: string; spend: unknown }[]>`
-    SELECT to_char(date, 'YYYY-MM-DD') AS day, SUM(spend) spend FROM "AdStatDaily" WHERE date >= ${new Date(r.from)} AND date <= ${new Date(r.to)} GROUP BY 1
+    SELECT to_char(s.date, 'YYYY-MM-DD') AS day, SUM(s.spend * ${adWeight(cut, "s")}) spend FROM "AdStatDaily" s WHERE s.date >= ${new Date(r.from)} AND s.date <= ${new Date(r.to)} GROUP BY 1
     UNION ALL
-    SELECT to_char(date, 'YYYY-MM-DD') AS day, SUM(amount) spend FROM "ManualSpend" WHERE date >= ${new Date(r.from)} AND date <= ${new Date(r.to)} GROUP BY 1`;
+    SELECT to_char(m.date, 'YYYY-MM-DD') AS day, SUM(m.amount * ${dayWeight(cut, "m")}) spend FROM "ManualSpend" m WHERE m.date >= ${new Date(r.from)} AND m.date <= ${new Date(r.to)} GROUP BY 1`;
   const m = new Map<string, number>();
   for (const x of rows) m.set(x.day, (m.get(x.day) ?? 0) + n(x.spend));
   return eachDay(r.from, r.to).map((day) => ({ day, spend: m.get(day) ?? 0 }));
@@ -214,7 +217,7 @@ export async function webAgg(r: Range): Promise<WebAgg> {
 // ------------------------------------------------------------------ email
 
 export async function emailAgg(r: Range) {
-  const rows = await prisma.emailStatDaily.groupBy({ by: ["channel"], where: { date: { gte: new Date(r.from), lte: new Date(r.to) } }, _sum: { recipients: true, opens: true, clicks: true, platRevenue: true, platOrders: true, unsubscribes: true } });
+  const rows = await groupCut(r, await dayCut(r), (date) => prisma.emailStatDaily.groupBy({ by: ["channel"], where: { date }, _sum: { recipients: true, opens: true, clicks: true, platRevenue: true, platOrders: true, unsubscribes: true } }), (x) => x.channel, (_, c) => c.share);
   const get = (c: string) => rows.find((x) => x.channel === c)?._sum;
   return {
     emailRevenue: n(get("email")?.platRevenue), smsRevenue: n(get("sms")?.platRevenue),
@@ -226,7 +229,7 @@ export async function emailAgg(r: Range) {
 // ------------------------------------------------------------------ House attribution totals
 
 export function attributedByChannel(r: Range, channels: string[], model: string, window: number) {
-  return shared(`attr:${r.from}:${r.to}:${model}:${window}:${channels.join(",")}`, () => attributedRun(r, channels, model, window));
+  return shared(`attr:${rangeKey(r)}:${model}:${window}:${channels.join(",")}`, () => attributedRun(r, channels, model, window));
 }
 
 function attributedRun(r: Range, channels: string[], model: string, window: number) {
@@ -318,12 +321,12 @@ const CARD_LIST: Omit<CardDef, "formula">[] = [
   { section: "Profit", key: "profitPerOrder", label: "Net profit per order", fmt: "money", good: "up" },
   { section: "Profit", key: "costCoverage", label: "Product cost coverage", fmt: "pct", good: "up" },
   // Marketing
-  { section: "Marketing", key: "mer", label: "Sales per ad dollar", fmt: "ratio", good: "up" },
+  { section: "Marketing", key: "mer", label: "Sales per ad dollar (MER)", fmt: "ratio", good: "up" },
   { section: "Marketing", key: "ncroas", label: "New-customer ROAS", fmt: "ratio", good: "up" },
   { section: "Marketing", key: "affiliateRevenue", label: "Affiliate revenue (our model)", fmt: "money", good: "up" },
   { section: "Marketing", key: "cac", label: "Ad cost per customer (CAC)", fmt: "money", good: "down" },
   { section: "Marketing", key: "ncac", label: "Ad cost per new customer", fmt: "money", good: "down" },
-  { section: "Marketing", key: "poas", label: "Profit per ad dollar", fmt: "ratio", good: "up" },
+  { section: "Marketing", key: "poas", label: "Profit per ad dollar (POAS)", fmt: "ratio", good: "up" },
   { section: "Marketing", key: "breakEvenRoas", label: "Break-even ROAS", fmt: "ratio", good: "down" },
   // Platforms
   ...(["meta", "google", "tiktok"] as const).flatMap((p) => {
@@ -342,14 +345,14 @@ const CARD_LIST: Omit<CardDef, "formula">[] = [
   // Website
   { section: "Website", key: "visitors", label: "Visitors", fmt: "int", good: "up" },
   { section: "Website", key: "newVisitors", label: "New visitors", fmt: "int", good: "up" },
-  { section: "Website", key: "sessions", label: "Visits", fmt: "int", good: "up" },
+  { section: "Website", key: "sessions", label: "Sessions", fmt: "int", good: "up" },
   { section: "Website", key: "buyers", label: "Buyers", fmt: "int", good: "up" },
   { section: "Website", key: "visitorToBuyer", label: "Visitor to buyer", fmt: "pct", good: "up" },
-  { section: "Website", key: "sessionCvr", label: "Visits that bought", fmt: "pct", good: "up" },
+  { section: "Website", key: "sessionCvr", label: "Session conversion", fmt: "pct", good: "up" },
   { section: "Website", key: "atcRate", label: "Add-to-cart rate", fmt: "pct", good: "up" },
   { section: "Website", key: "checkoutRate", label: "Checkout start rate", fmt: "pct", good: "up" },
   { section: "Website", key: "checkoutCompletion", label: "Checkout completion", fmt: "pct", good: "up" },
-  { section: "Website", key: "bounceRate", label: "Left after one page", fmt: "pct", good: "down" },
+  { section: "Website", key: "bounceRate", label: "Bounce rate", fmt: "pct", good: "down" },
   { section: "Website", key: "pagesPerSession", label: "Pages per session", fmt: "num", good: "up" },
   { section: "Website", key: "avgEngagedSec", label: "Avg engaged time", fmt: "duration", good: "up" },
   // Email & SMS

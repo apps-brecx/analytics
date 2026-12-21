@@ -6,8 +6,8 @@ export const CUSTOMER_TABS: [string, string][] = [["/customers", "Overview"], ["
 /** Sub-navigation for the customers section, with optional switches on the right. */
 export function CustomerTabs({ f, active, right }: { f: Filters; active: string; right?: React.ReactNode }) {
   return (
-    <div className="sec-tabrow flex flex-wrap items-end justify-between gap-x-4 gap-y-2 border-b border-[var(--border)]">
-      <div className="tabs sec-tabs border-b-0">
+    <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2 border-b border-[var(--border)]">
+      <div className="tabs border-b-0">
         {CUSTOMER_TABS.map(([href, label]) => <Link key={href} href={`${href}${qs(f, {})}`} className={`tab ${href === active ? "on" : ""}`}>{label}</Link>)}
       </div>
       {right && <div className="mb-1.5 flex flex-wrap items-center gap-2">{right}</div>}
