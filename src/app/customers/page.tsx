@@ -9,10 +9,11 @@ import { getFilters, qs } from "@/lib/filters";
 import { RFM_SEGMENTS, cohorts, customerSummary, ltvByChannel, ltvCurve, rfm } from "@/lib/customers";
 import { adAgg } from "@/lib/metrics";
 import { byModel } from "@/lib/attribution";
-import { fmt } from "@/lib/format";
+import { fmt, fmtCredit } from "@/lib/format";
 import { CustomerTabs } from "@/components/customers/Tabs";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { PageSearch } from "@/components/search/PageSearch";
+import { fmtRange, fmtMonth } from "@/lib/days";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -41,7 +42,7 @@ export default async function Customers({ searchParams }: { searchParams: SP }) 
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="flex flex-wrap items-baseline gap-x-3">
           <h1 className="page">Customers</h1>
-          <span className="muted text-sm">Selected sales channels · {f.range.from} to {f.range.to}</span>
+          <span className="muted text-sm">Selected sales channels · {fmtRange(f.range)}</span>
         </div>
         <PageSearch kind="customer" placeholder="Search customers by name, email or phone" label="Search customers" className="sm:w-80" />
       </div>
@@ -78,7 +79,7 @@ export default async function Customers({ searchParams }: { searchParams: SP }) 
               let run = 0;
               return (
                 <tr key={c.cohort}>
-                  <td>{c.cohort}</td>
+                  <td>{fmtMonth(c.cohort)}</td>
                   <td className="num">{fmt(c.size, "int")}</td>
                   {Array.from({ length: maxM + 1 }, (_, m) => {
                     const months = monthsSince(c.cohort);
@@ -109,7 +110,7 @@ export default async function Customers({ searchParams }: { searchParams: SP }) 
                   <td className="num">{fmt(r.customers, "int")}</td>
                   <td className="num">{fmt(rate(r.customers, segTotal), "pct")}</td>
                   <td className="num">{fmt(r.spent, "money")}</td>
-                  <td className="num">{r.orders.toFixed(1)}</td>
+                  <td className="num">{fmtCredit(r.orders)}</td>
                   <td className="num">{r.days.toFixed(0)}</td>
                 </tr>
               ))}
@@ -121,7 +122,7 @@ export default async function Customers({ searchParams }: { searchParams: SP }) 
         <section className="card overflow-x-auto p-4">
           <h2 className="section mb-2">Which channels bring customers worth the most<InfoTip term="channelValue" /></h2>
           <table className="data">
-            <thead><ModelHeadRow before={0} span={1} after={4} value={f.model} label="Credit by" /><tr><th>Channel that won them</th><th className="num">New customers</th><th className="num">First order</th><th className="num">90-day sales</th><th className="num">Ordered again in 90 days</th></tr></thead>
+            <thead><ModelHeadRow before={0} span={1} after={4} value={f.model} /><tr><th>Channel that won them</th><th className="num">New customers</th><th className="num">First order</th><th className="num">90-day sales</th><th className="num">Ordered again in 90 days</th></tr></thead>
             <tbody>
               {byCh.map((r) => (
                 <tr key={r.channel}>
@@ -135,7 +136,7 @@ export default async function Customers({ searchParams }: { searchParams: SP }) 
               {!byCh.length && <tr><td colSpan={5} className="muted">Needs customers whose first order is at least 90 days old, with attribution.</td></tr>}
             </tbody>
           </table>
-          <p className="muted mt-2 text-xs">Credit by {byModel(f.model)}. Customers whose first order was 90 days to 15 months ago. For every order on record, by campaign and by first product, see <Link className="rec-link" href={`/customers/ltv${qs(f, {})}`}>Lifetime value by source</Link>.</p>
+          <p className="muted mt-2 text-xs">Credited by {byModel(f.model)}. Customers whose first order was 90 days to 15 months ago. For every order on record, by campaign and by first product, see <Link className="rec-link" href={`/customers/ltv${qs(f, {})}`}>Lifetime value by source</Link>.</p>
         </section>
       </div>
     </Shell>

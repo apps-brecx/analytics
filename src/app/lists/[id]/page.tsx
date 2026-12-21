@@ -14,6 +14,7 @@ import { getFilters, qs } from "@/lib/filters";
 import { fmt } from "@/lib/format";
 import { KIND, kindWord, listCompare, listTable, openList, type CompareRow } from "@/lib/lists";
 import { viewerId } from "@/lib/viewer";
+import { fmtRange } from "@/lib/days";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -81,7 +82,7 @@ export default async function ListPage({ params, searchParams }: { params: { id:
         <section className="card">
           <div className="panel-head">
             <h2 className="section">This list vs everyone else</h2>
-            <span className="muted text-xs">Everyone = {cmp.everyone}{cmp.dated === false ? "" : ` (${f.range.from} to ${f.range.to})`}.</span>
+            <span className="muted text-xs">Everyone = {cmp.everyone}{cmp.dated === false ? "" : ` (${fmtRange(f.range)})`}.</span>
           </div>
           <div className="kpis [grid-template-columns:repeat(auto-fit,minmax(180px,1fr))] !rounded-none !border-0">
             {cmp.rows.map((r) => {

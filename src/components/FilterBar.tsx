@@ -3,7 +3,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { saveChannelSet, saveIncludedChannels, deleteChannelSet } from "@/app/actions/channels";
 import type { Preset, Range } from "@/lib/days";
-import { ComparePicker, DateRangePicker } from "./ui/DatePickers";
+import { CalendarIcon, ComparePicker, DateRangePicker } from "./ui/DatePickers";
 import { Chevron, Popover } from "./ui/Popover";
 import { Select } from "./ui/Select";
 import { MODEL_HELP, type Model } from "@/lib/attribution";
@@ -34,7 +34,7 @@ const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayout
 
 const WINDOWS = [1, 7, 30, 90].map((w) => ({ value: String(w), label: w === 1 ? "1 day" : `${w} days`, tip: `${WINDOW_TIP[w]} Applies to every model; the platform columns keep each platform's own window.` }));
 
-export function FilterBar(props: { preset: Preset; range: Range; compare: "previous_period" | "previous_year" | "custom" | "none"; compareRange: Range | null; today: string; model: string; window: number; channels: Ch[]; sets: { id: string; name: string; keys: string[] }[]; showAttribution: boolean; lead?: React.ReactNode; trail?: React.ReactNode; userId?: string | null }) {
+export function FilterBar(props: { preset: Preset; range: Range; compare: "previous_period" | "previous_year" | "custom" | "none"; compareRange: Range | null; today: string; model: string; window: number; channels: Ch[]; sets: { id: string; name: string; keys: string[] }[]; showAttribution: boolean; ownDates?: string | null; lead?: React.ReactNode; trail?: React.ReactNode; userId?: string | null }) {
   const router = useRouter();
   const path = usePathname();
   const sp = useSearchParams();
@@ -117,9 +117,13 @@ export function FilterBar(props: { preset: Preset; range: Range; compare: "previ
   return (
     <div ref={bar} data-fit="0" className={`${more ? "more-open " : ""}hdr-bar flex items-center gap-2 border-b border-[var(--border)] bg-[var(--surface-1)] px-4 py-2 sm:px-6`}>
       {props.lead}
-      <DateRangePicker preset={props.preset} range={props.range} today={props.today} go={go} />
+      {props.ownDates
+        // Pages with their own time spans (Live now, Alerts, Data quality...) don't read the header's dates, so the
+        // date and comparison pickers step aside instead of offering a change that does nothing.
+        ? <span className="input ui-trigger hdr-dates-off" aria-disabled="true" title={props.ownDates}><CalendarIcon /><span className="ui-long truncate">This page uses its own dates</span><span className="ui-short">Own dates</span></span>
+        : <DateRangePicker preset={props.preset} range={props.range} today={props.today} go={go} />}
       <div className={`hdr-extra ${more ? "open" : ""}`}>
-      <ComparePicker compare={props.compare} compareRange={props.compareRange} range={props.range} today={props.today} go={go} />
+      {!props.ownDates && <ComparePicker compare={props.compare} compareRange={props.compareRange} range={props.range} today={props.today} go={go} />}
 
       <span className="hdr-sep" aria-hidden />
       <button ref={chBtn} type="button" className={`input ui-trigger ${open ? "open" : ""}`} aria-haspopup="dialog" aria-expanded={open} aria-label={`Sales channels: ${label}`} title={`Sales channels: ${label}`} onClick={() => { if (!open) setSel(saved); setOpen(!open); }}>

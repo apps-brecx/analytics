@@ -11,8 +11,9 @@ import { ALL_MODELS, MODEL_HELP, MODEL_LABELS, OVERLAPPING_MODELS, modelTitle } 
 import { Tip } from "@/components/ui/Tip";
 import { channelLabel } from "@/lib/channels";
 import { surveyChannel } from "@/lib/survey";
-import { fmt } from "@/lib/format";
+import { fmt, fmtCredit } from "@/lib/format";
 import { InfoTip } from "@/components/ui/InfoTip";
+import { fmtRange } from "@/lib/days";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -64,7 +65,7 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
     <Shell path="/attribution" sp={searchParams}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h1 className="page">Attribution</h1>
-        <span className="muted text-sm">{modelTitle(f.model)} · {f.window}-day click window · {f.range.from} to {f.range.to}</span>
+        <span className="muted text-sm">{modelTitle(f.model)} · {f.window}-day click window · {fmtRange(f.range)}</span>
       </div>
 
       <nav className="flex flex-wrap items-center gap-2 text-sm" aria-label="Level">
@@ -77,10 +78,10 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
 
       <section className="kpis grid-cols-2 md:grid-cols-5">
         <Stat label="Spend" v={fmt(tot.spend, "money")} info="attrSpend" vs={vs(tot.spend, was?.spend, "money", { good: "neutral" })} />
-        <Stat label="Revenue credited" v={fmt(tot.revenue, "money")} info="attrRevenue" vs={vs(tot.revenue, was?.revenue, "money")} />
+        <Stat label="Sales credited" v={fmt(tot.revenue, "money")} info="attrRevenue" vs={vs(tot.revenue, was?.revenue, "money")} />
         <Stat label="Blended ROAS" v={tot.spend ? fmt(tot.revenue / tot.spend, "ratio") : "–"} info="blendedRoas" vs={tot.spend && was?.spend ? vs(tot.revenue / tot.spend, was.revenue / was.spend, "ratio") : undefined} />
         <Stat label="Orders credited" v={fmt(tot.orders, "int")} info="creditedOrders" vs={vs(tot.orders, was?.orders, "int")} />
-        <Stat label="Ad platforms claim" v={claim.value ? fmt(claim.value, "money") : "–"} hint={claim.value && claim.credited ? `${fmt(claim.value / claim.credited, "ratio")} our ${fmt(claim.credited, "money")} for ${claim.names.join(" + ")}` : undefined} info="platformsClaim" vs={claim.value ? vs(claim.value, wasClaim?.value, "money", { good: "neutral" }) : undefined} />
+        <Stat label="Platforms say" v={claim.value ? fmt(claim.value, "money") : "–"} hint={claim.value && claim.credited ? `${fmt(claim.value / claim.credited, "ratio")} our ${fmt(claim.credited, "money")} for ${claim.names.join(" + ")}` : undefined} info="platformsClaim" vs={claim.value ? vs(claim.value, wasClaim?.value, "money", { good: "neutral" }) : undefined} />
       </section>
 
       <section className="card overflow-x-auto p-4">
@@ -90,7 +91,7 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
           {OVERLAPPING_MODELS.includes(f.model)
             ? <><b>{MODEL_LABELS[f.model]}</b> gives the whole order to every channel the customer clicked, like the ad platforms do, so one order can count for several channels and the totals are more than real sales. Pick another model for numbers that add up to real sales. </>
             : <>Credited revenue is split so every order counts once: the columns add up to real net sales. </>}
-          &quot;Platform claim&quot; is what Meta, Google or TikTok say they drove; Over-claim = their claim ÷ what we credit them. Email shows Klaviyo&apos;s number, which only counts Klaviyo emails (most email sales come from Shopify Email, which reports nothing), so it gets no over-claim.
+          &quot;Platform says&quot; is what Meta, Google or TikTok say they drove; Over-claim = their claim ÷ what we credit them. Email shows Klaviyo&apos;s number, which only counts Klaviyo emails (most email sales come from Shopify Email, which reports nothing), so it gets no over-claim.
           NC = new customers. CPA = spend per credited order. Profit after ads = credited revenue minus COGS, shipping, fees and the spend.
         </p>
       </section>
@@ -102,7 +103,7 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
             <thead>
               <tr>
                 <th>Channel</th>
-                <th className="num" style={CLAIM_COL} >Platform reports<InfoTip term="platformClaim" /></th>
+                <th className="num" style={CLAIM_COL} >Platform says<InfoTip term="platformClaim" /></th>
                 {ALL_MODELS.map((m) => <th key={m} className="num" style={OVERLAPPING_MODELS.includes(m) ? OVERLAP_COL : undefined}><Tip text={<><b>{MODEL_LABELS[m]}</b>{MODEL_HELP[m]}</>}><span className={m === f.model ? "font-semibold text-[var(--text-primary)]" : ""}>{MODEL_LABELS[m]}</span></Tip></th>)}
               </tr>
             </thead>
@@ -130,7 +131,7 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
             </tbody>
           </table>
           <p className="muted mt-2 text-xs">
-            Platform reports = the sales each platform says it drove on these dates, by its own count (Meta, Google Ads and TikTok include people who only saw an ad; Klaviyo counts opens).
+            Platform says = the sales each platform says it drove on these dates, by its own count (Meta, Google Ads and TikTok include people who only saw an ad; Klaviyo counts opens).
             Platforms don&apos;t know about each other, so one order can be claimed more than once and their total can be higher than real sales. Their numbers cover every sales channel. Our model columns each add up to real net sales, except Triple Attribution (last column), which counts the way the platforms do.
             &quot;–&quot; = no platform reports on that channel.
             {sameAsMarkov && <><b>Our model</b> and <b>Data-driven</b> show the same numbers for now: our model only adjusts Data-driven with post-purchase survey answers and lift tests, and there are none yet. </>}
@@ -217,9 +218,9 @@ function AttrTable({ rows, level, drill, keep, model }: { rows: AttrRow[]; level
         <ModelHeadRow before={2} span={8} after={3} value={model} />
         <tr>
           <th>{level === "channel" ? "Channel" : "Name"}</th>
-          <th className="num">Spend<InfoTip term="spend" /></th><th className="num">Orders<InfoTip term="creditedOrders" /></th><th className="num">NC orders<InfoTip term="newOrdersCredited" /></th><th className="num">Revenue<InfoTip term="creditedRevenue" /></th>
-          <th className="num">ROAS<InfoTip term="roas" /></th><th className="num">NC ROAS<InfoTip term="ncRoas" /></th><th className="num">CPA<InfoTip term="cpa" /></th><th className="num">NC CPA<InfoTip term="ncCpa" /></th><th className="num">Profit after ads<InfoTip term="profitAfterAds" /></th>
-          <th className="num">Platform claim<InfoTip term="platformClaim" /></th><th className="num">Over-claim<InfoTip term="overClaim" /></th><th className="num">CTR<InfoTip term="ctr" /></th>
+          <th className="num">Spend<InfoTip term="spend" /></th><th className="num">Orders<InfoTip term="creditedOrders" /></th><th className="num">New customers<InfoTip term="newOrdersCredited" /></th><th className="num">Sales<InfoTip term="creditedRevenue" /></th>
+          <th className="num">ROAS<InfoTip term="roas" /></th><th className="num">New-customer ROAS<InfoTip term="ncRoas" /></th><th className="num">Cost per order<InfoTip term="cpa" /></th><th className="num">Cost per new customer<InfoTip term="ncCpa" /></th><th className="num">Profit after ads<InfoTip term="profitAfterAds" /></th>
+          <th className="num">Platform says<InfoTip term="platformClaim" /></th><th className="num">Over-claim<InfoTip term="overClaim" /></th><th className="num">CTR<InfoTip term="ctr" /></th>
         </tr>
       </thead>
       <tbody>
@@ -234,8 +235,8 @@ function AttrTable({ rows, level, drill, keep, model }: { rows: AttrRow[]; level
                 {r.status && r.status !== "ACTIVE" && r.status !== "ENABLED" && <span className="muted ml-1 text-xs">({r.status.toLowerCase()})</span>}
               </td>
               <td className="num">{r.spend ? fmt(r.spend, "money") : "–"}</td>
-              <td className="num">{r.orders.toFixed(1)}</td>
-              <td className="num">{r.newOrders.toFixed(1)}</td>
+              <td className="num">{fmtCredit(r.orders)}</td>
+              <td className="num">{fmtCredit(r.newOrders)}</td>
               <td className="num">{fmt(r.revenue, "money")}</td>
               <td className="num">{r.spend ? fmt(r.revenue / r.spend, "ratio") : "–"}</td>
               <td className="num">{r.spend ? fmt(r.newRevenue / r.spend, "ratio") : "–"}</td>

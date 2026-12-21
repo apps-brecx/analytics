@@ -15,6 +15,7 @@ import { DIRECT, shippingCheck } from "@/lib/integrations/veeqo";
 import { veeqoKey } from "@/lib/connect/creds";
 import { invoiceMonths, STORE_CHANNELS } from "@/lib/integrations/fbmInvoices";
 import { InfoTip } from "@/components/ui/InfoTip";
+import { fmtRange } from "@/lib/days";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -85,9 +86,9 @@ export default async function Costs({ searchParams }: { searchParams: SP }) {
       )}
 
       <section className="card overflow-x-auto p-4">
-        <h2 className="section mb-2">COGS by SKU ({f.range.from} to {f.range.to}, selected channels)</h2>
+        <h2 className="section mb-2">COGS by SKU ({fmtRange(f.range)}, selected channels)</h2>
         <table className="data">
-          <thead><tr><th>SKU</th><th>Product</th><th className="num">Units</th><th className="num">Revenue</th><th className="num">Unit cost now</th><th>Source</th><th className="num">COGS</th><th className="num">Margin</th><th>Override</th></tr></thead>
+          <thead><tr><th>SKU</th><th>Product</th><th className="num">Units</th><th className="num">Sales</th><th className="num">Unit cost now</th><th>Source</th><th className="num">COGS</th><th className="num">Margin</th><th>Override</th></tr></thead>
           <tbody>
             {skus.map((s) => {
               const c = costOf.get((s.sku ?? "").toLowerCase());
@@ -121,7 +122,7 @@ export default async function Costs({ searchParams }: { searchParams: SP }) {
 
       <section id="shipping" className="card scroll-mt-20 space-y-3 overflow-x-auto p-4">
         <div>
-          <h2 className="section">Shipping label cost ({f.range.from} to {f.range.to}, selected channels)</h2>
+          <h2 className="section">Shipping label cost ({fmtRange(f.range)}, selected channels)</h2>
           <p className="muted text-xs">
             {veeqoOn
               ? <>The price paid for each label is read from Veeqo itself{veeqoSync?.ranAt ? ` (last read ${veeqoSync.ranAt.toISOString().slice(0, 16).replace("T", " ")} UTC)` : ""}. {veeqoLoaded ? "" : `Veeqo's 24-month history is still loading${veeqoSync?.message ? ` (${veeqoSync.message.replace("Loading history: ", "")})` : ""}; until it finishes, older orders show Inventory Hub's figure. `}</>

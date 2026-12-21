@@ -143,6 +143,9 @@ a.link:hover, .link:hover { text-decoration: underline; }
 .sb.dragging, .sb.dragging * { cursor: col-resize; user-select: none; }
 /* icons-only menu */
 .sb.mini .sb-label { display: none; }
+/* Customers and Website list their pages in the open side menu, so the same links aren't repeated as tabs on the page;
+   they come back on phones and when the side menu is folded to icons. */
+@media (min-width: 768px) { .sb:not(.mini) ~ div .sec-tabs { display: none; } .sb:not(.mini) ~ div .sec-tabrow { border-bottom: 0; justify-content: flex-end; } .sb:not(.mini) ~ div .sec-tabrow:not(:has(> :nth-child(2))) { display: none; } }
 .sb.mini .item { justify-content: center; padding: 7px 0; }
 .sb.mini .sb-logo { justify-content: center; padding: 0 0 10px; }
 .sb.mini .group { padding: 10px 0 4px; }
@@ -206,6 +209,8 @@ button.hdr-ghost:hover { background: var(--surface-2); color: var(--text-primary
 .heat-stage iframe { border: 0; display: block; pointer-events: none; background: #fff; }
 
 /* controls */
+.hdr-dates-off { cursor: default; color: var(--text-secondary); background: var(--surface-2, var(--bg)); }
+
 /* Our own dropdowns, calendars, tick boxes and pop-ups: nothing here falls back to the browser's built-in ones.
    Colours come only from the tokens above. --radius, --radius-lg, --surface-2, --border-strong and --shadow-pop are
    used with a fallback, so defining them above restyles every control at once. */

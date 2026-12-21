@@ -169,7 +169,7 @@ export function VisitorsBoard({ board: b, people, total, pageNames, vf, page, pe
           <InfoTip term="visitorsList" />
         </div>
         <div className="vb-row lv-head" aria-hidden>
-          <span /><span>Person</span><span>Came from</span><span>Visits</span><span>Furthest they got</span><span className="text-right">Last seen</span>
+          <span /><span>Person</span><span>Came from</span><span>Visits</span><span>Got as far as</span><span className="text-right">Last seen</span>
         </div>
         {people.map((p) => (
           <div key={p.id} role="button" tabIndex={0} className={`vb-row lv-person cursor-pointer${sel === p.id ? " on" : ""}`} onClick={() => setSel(p.id)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSel(p.id); } }}>
@@ -287,7 +287,7 @@ function Drawer({ p, pageTitle, onClose }: { p: Person; pageTitle: (path: string
             <div className="lv-steps">
               {JOURNEY.map(([min, label]) => <div key={label} className={p.step >= min ? "done" : ""}><span />{label}</div>)}
             </div>
-            <p className="muted mt-1.5 text-xs">Furthest they got in these dates.</p>
+            <p className="muted mt-1.5 text-xs">Got as far as, in these dates.</p>
           </div>
           <dl className="lv-facts">
             <dt>Came from</dt><dd>{ch ? <Link className="rec-link" href={ch}>{channelLabel(p.channel)}</Link> : channelLabel(p.channel)} <span className="muted text-xs">(latest visit)</span>{p.search && <span className="block text-xs">{p.search}</span>}</dd>

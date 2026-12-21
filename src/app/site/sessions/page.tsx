@@ -13,6 +13,7 @@ import { FIXED, FUNNEL_STAGES, RANGES, VALUED, recFilterOptions, recFilters, rec
 import { seenPageLabel } from "@/lib/site/pages";
 import { RecordingFilters, type FilterDef, type RangeDef } from "@/components/site/RecordingFilters";
 import { channelLabel } from "@/lib/channels";
+import { fmtRange } from "@/lib/days";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -66,7 +67,7 @@ export default async function Sessions({ searchParams }: { searchParams: SP }) {
     <Shell path="/site/sessions" sp={searchParams}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h1 className="page">Recordings</h1>
-        <span className="muted text-sm">{total.toLocaleString()} visits · {recorded.toLocaleString()} with a recording · {f.range.from} to {f.range.to}</span>
+        <span className="muted text-sm">{total.toLocaleString()} visits · {recorded.toLocaleString()} with a recording · {fmtRange(f.range)}</span>
       </div>
       <SiteTabs f={f} active="/site/sessions" device={device} keep={keep} />
 

@@ -5,6 +5,7 @@ import { HeatmapView, type HeatMode } from "@/components/site/HeatmapView";
 import { PagePicker } from "@/components/site/PagePicker";
 import { getFilters, qs } from "@/lib/filters";
 import { heatPages } from "@/lib/site/queries";
+import { fmtRange } from "@/lib/days";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -26,7 +27,7 @@ export default async function Heatmaps({ searchParams }: { searchParams: SP }) {
     <Shell path="/site/heatmaps" sp={searchParams}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h1 className="page">Heat maps</h1>
-        <span className="muted text-sm">{f.range.from} to {f.range.to}</span>
+        <span className="muted text-sm">{fmtRange(f.range)}</span>
       </div>
       <SiteTabs f={f} active="/site/heatmaps" device="all" showDevice={false} />
       {!page ? <Empty title="No page views recorded for these dates" /> : (

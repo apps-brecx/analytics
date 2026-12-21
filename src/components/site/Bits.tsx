@@ -14,8 +14,8 @@ export const SITE_TABS: [string, string][] = [
 export function SiteTabs({ f, active, device, keep = {}, showDevice = true }: { f: Filters; active: string; device: Device; keep?: Record<string, string | null>; showDevice?: boolean }) {
   const dev = device === "all" ? null : device;
   return (
-    <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2 border-b border-[var(--border)]">
-      <div className="tabs border-b-0">
+    <div className="sec-tabrow flex flex-wrap items-end justify-between gap-x-4 gap-y-2 border-b border-[var(--border)]">
+      <div className="tabs sec-tabs border-b-0">
         {SITE_TABS.map(([href, label]) => <Link key={href} href={`${href}${qs(f, href === "/funnel" ? {} : { dev })}`} className={`tab ${href === active ? "on" : ""}`}>{label}</Link>)}
       </div>
       {showDevice && (

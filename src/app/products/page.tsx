@@ -9,6 +9,7 @@ import { boughtTogether, firstProducts, productTable, type ProductRow } from "@/
 import { fmt } from "@/lib/format";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { FilterTable } from "@/components/search/FilterTable";
+import { fmtRange } from "@/lib/days";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -42,7 +43,7 @@ export default async function Products({ searchParams }: { searchParams: SP }) {
     <Shell path="/products" sp={searchParams}>
       <div className="flex items-baseline justify-between">
         <h1 className="page">Products</h1>
-        <span className="muted text-sm">Selected sales channels · {f.range.from} to {f.range.to}</span>
+        <span className="muted text-sm">Selected sales channels · {fmtRange(f.range)}</span>
       </div>
 
       <section className="kpis grid-cols-2 md:grid-cols-5">

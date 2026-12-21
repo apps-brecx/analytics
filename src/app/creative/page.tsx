@@ -10,8 +10,9 @@ import { getFilters, qs } from "@/lib/filters";
 import { creatives, type CreativeRow } from "@/lib/creative";
 import { verdict } from "@/lib/ad-verdict";
 import { byModel } from "@/lib/attribution";
-import { fmt } from "@/lib/format";
+import { fmt, fmtCredit } from "@/lib/format";
 import { InfoTip } from "@/components/ui/InfoTip";
+import { fmtRange } from "@/lib/days";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -58,7 +59,7 @@ export default async function Creative({ searchParams }: { searchParams: SP }) {
     <Shell path="/creative" sp={searchParams}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <h1 className="page">Ads</h1>
-        <span className="muted text-sm">Every ad, credited by {byModel(f.model)} · {f.range.from} to {f.range.to}</span>
+        <span className="muted text-sm">Every ad, credited by {byModel(f.model)} · {fmtRange(f.range)}</span>
       </div>
 
       <section className="kpis grid-cols-2 md:grid-cols-6">
@@ -104,7 +105,7 @@ export default async function Creative({ searchParams }: { searchParams: SP }) {
           <thead>
             <ModelHeadRow before={8} span={4} after={2} value={f.model} />
             <tr><th className="sel-cell"><SelectAll kind="ad" ids={rows.filter((r) => r.platform && r.key !== "(unknown)").map((r) => `${r.platform}:ad:${r.key}`)} label="Tick every ad in the table" /></th><th>Ad</th><th>Platform</th><th className="num">Spend<InfoTip term="spend" /></th><th className="num">CPM<InfoTip term="cpm" /></th><th className="num">CTR<InfoTip term="ctr" /></th><th className="num">Hook rate<InfoTip term="hookRate" /></th><th className="num">Watched to end<InfoTip term="watchedToEnd" /></th>
-              <th className="num">Orders<InfoTip term="creditedOrders" /></th><th className="num">Revenue<InfoTip term="creditedRevenue" /></th><th className="num">ROAS<InfoTip term="roas" /></th><th className="num">NC ROAS<InfoTip term="ncRoas" /></th><th className="num">Platform ROAS<InfoTip term="platformRoas" /></th><th>Verdict<InfoTip term="verdict" /></th></tr>
+              <th className="num">Orders<InfoTip term="creditedOrders" /></th><th className="num">Sales<InfoTip term="creditedRevenue" /></th><th className="num">ROAS<InfoTip term="roas" /></th><th className="num">New-customer ROAS<InfoTip term="ncRoas" /></th><th className="num">ROAS (platform says)<InfoTip term="platformRoas" /></th><th>Verdict<InfoTip term="verdict" /></th></tr>
           </thead>
           <tbody>
             {rows.map((r, i) => (
@@ -117,7 +118,7 @@ export default async function Creative({ searchParams }: { searchParams: SP }) {
                 <td className="num">{r.impressions ? fmt(rate(r.clicks, r.impressions), "pct") : "–"}</td>
                 <td className="num">{r.video3s ? fmt(rate(r.video3s, r.impressions), "pct") : "–"}</td>
                 <td className="num">{r.videoP100 ? fmt(rate(r.videoP100, r.video3s), "pct") : "–"}</td>
-                <td className="num">{r.orders.toFixed(1)}</td>
+                <td className="num">{fmtCredit(r.orders)}</td>
                 <td className="num">{fmt(r.revenue, "money")}</td>
                 <td className="num">{r.spend ? fmt(rate(r.revenue, r.spend), "ratio") : "–"}</td>
                 <td className="num">{r.spend ? fmt(rate(r.newRevenue, r.spend), "ratio") : "–"}</td>
@@ -129,7 +130,7 @@ export default async function Creative({ searchParams }: { searchParams: SP }) {
         </table>
         <p className="muted mt-2 text-xs">Hook rate = 3-second video views / impressions. Watched to end = full views / 3-second views. &quot;Tiring&quot; = CTR in its last 7 days is 30%+ below its first 7. Winner / losing = credited ROAS vs the average of these ads ({fmt(avgRoas, "ratio")}).</p>
         {Object.entries(all.untied).filter(([p]) => !platform || p === platform).map(([p, u]) => (
-          <p key={p} className="muted mt-1 text-xs">{PLATFORM[p] ?? p}: {fmt(u.revenue, "money")} of credited sales ({u.orders.toFixed(1)} orders) can&apos;t be tied to one ad, so they are in no row above{p === "google" ? " (Performance Max and Shopping clicks, or a visit our tracking didn't see with Google's click id)" : " (the ad link didn't say which ad)"}. They still count on the {PLATFORM[p] ?? p} channel totals.</p>
+          <p key={p} className="muted mt-1 text-xs">{PLATFORM[p] ?? p}: {fmt(u.revenue, "money")} of credited sales ({fmtCredit(u.orders)} orders) can&apos;t be tied to one ad, so they are in no row above{p === "google" ? " (Performance Max and Shopping clicks, or a visit our tracking didn't see with Google's click id)" : " (the ad link didn't say which ad)"}. They still count on the {PLATFORM[p] ?? p} channel totals.</p>
         ))}
       </section>
     </Shell>

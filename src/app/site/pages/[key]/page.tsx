@@ -15,6 +15,7 @@ import { safeDecode } from "@/lib/clean";
 import { getFilters, qs } from "@/lib/filters";
 import { deviceOf, dur } from "@/lib/site/common";
 import { normPath, pageDetail, pageHead, pageType, share, storeTemplates, typeOfPath, withDefaultNames, type Flow, type PageStats } from "@/lib/site/pages";
+import { fmtRange } from "@/lib/days";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -109,7 +110,7 @@ export default async function PageInsights({ params, searchParams }: { params: {
           <h1 className="page">{title}</h1>
           <div className="muted text-sm">
             {path ? <>One {type.one.toLowerCase()} · <span className="select-all">{path}</span></> : <>{type.what}{d.pages.length > 1 ? ` ${d.pages.length.toLocaleString()} different pages.` : ""}</>}
-            {" "}· {f.range.from} to {f.range.to}
+            {" "}· {fmtRange(f.range)}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
