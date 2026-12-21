@@ -17,6 +17,7 @@ import { fmt } from "@/lib/format";
 import { adDetail } from "@/lib/records";
 import { adHref, dateShort, orderHref, usd } from "@/lib/search";
 import { InfoTip } from "@/components/ui/InfoTip";
+import { fmtRange } from "@/lib/days";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -52,7 +53,7 @@ export default async function AdPage({ params, searchParams }: { params: { id: s
         <Tag>{PLATFORM[e.platform] ?? e.platform} {LEVEL[e.level]?.toLowerCase()}</Tag>
         {st && <Tag tone={/^(active|enabled|enable)$/i.test(e.status ?? "") ? "good" : undefined}>{st}</Tag>}
         {e.format && <Tag>{e.format}</Tag>}
-        <span className="muted ml-auto text-sm">{f.range.from} to {f.range.to} · {MODEL_LABELS[f.model]}, {f.window}-day window</span>
+        <span className="muted ml-auto text-sm">{fmtRange(f.range)} · {MODEL_LABELS[f.model]}, {f.window}-day window</span>
         <AddToList kind="ad" id={e.id} small />
       </div>
 
@@ -76,7 +77,7 @@ export default async function AdPage({ params, searchParams }: { params: { id: s
             <section className="card overflow-x-auto p-4">
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h2 className="section">{CHILD[d.childLevel]} in this {LEVEL[e.level].toLowerCase()}</h2><ModelPick value={f.model} /></div>
               <table className="data">
-                <thead><tr><th>Name</th><th className="num">Spend<InfoTip term="spend" /></th><th className="num">Clicks<InfoTip term="clicks" /></th><th className="num">Orders credited<InfoTip term="creditedOrders" /></th><th className="num">Sales credited<InfoTip term="creditedRevenue" /></th><th className="num">ROAS<InfoTip term="roas" /></th><th className="num">Platform ROAS<InfoTip term="platformRoas" /></th></tr></thead>
+                <thead><tr><th>Name</th><th className="num">Spend<InfoTip term="spend" /></th><th className="num">Clicks<InfoTip term="clicks" /></th><th className="num">Orders credited<InfoTip term="creditedOrders" /></th><th className="num">Sales credited<InfoTip term="creditedRevenue" /></th><th className="num">ROAS<InfoTip term="roas" /></th><th className="num">ROAS (platform says)<InfoTip term="platformRoas" /></th></tr></thead>
                 <tbody>
                   {d.children.map((c) => (
                     <tr key={c.name + (c.id ?? "")}>

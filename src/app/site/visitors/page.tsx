@@ -3,6 +3,7 @@ import { Empty, SiteTabs } from "@/components/site/Bits";
 import { VisitorsBoard } from "@/components/site/VisitorsBoard";
 import { getFilters, qs } from "@/lib/filters";
 import { filterParams, visitorBoard, visitorFilters, visitorPeople } from "@/lib/site/visitors";
+import { fmtRange } from "@/lib/days";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -21,7 +22,7 @@ export default async function Visitors({ searchParams }: { searchParams: SP }) {
     <Shell path="/site/visitors" sp={searchParams}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h1 className="page">Visitors</h1>
-        <span className="muted text-sm">Every person who came to the site · {f.range.from} to {f.range.to}</span>
+        <span className="muted text-sm">Every person who came to the site · {fmtRange(f.range)}</span>
       </div>
       <SiteTabs f={f} active="/site/visitors" device={vf.dev} keep={filterParams(vf)} />
       {everyone

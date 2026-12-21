@@ -5,6 +5,7 @@ import { HeatmapView, type HeatMode } from "@/components/site/HeatmapView";
 import { PagePicker } from "@/components/site/PagePicker";
 import { getFilters, qs } from "@/lib/filters";
 import { heatPages } from "@/lib/site/queries";
+import { fmtRange } from "@/lib/days";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -26,19 +27,19 @@ export default async function Heatmaps({ searchParams }: { searchParams: SP }) {
     <Shell path="/site/heatmaps" sp={searchParams}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h1 className="page">Heat maps</h1>
-        <span className="muted text-sm">{f.range.from} to {f.range.to}</span>
+        <span className="muted text-sm">{fmtRange(f.range)}</span>
       </div>
       <SiteTabs f={f} active="/site/heatmaps" device="all" showDevice={false} />
       {!page ? <Empty title="No page views recorded for these dates" /> : (
         <section className="card min-w-0 p-4">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <PagePicker page={page} options={pages.map((p) => ({ value: link({ page: p.path }), label: p.path, hint: `${p.views.toLocaleString()} views · ${p.clicks.toLocaleString()} clicks${p.rage ? ` · ${p.rage} rage` : ""}${p.dead ? ` · ${p.dead} dead` : ""}` }))} current={link({ page })} />
-            <div className="flex flex-wrap gap-1 rounded-[10px] bg-[var(--grid)] p-1">
-              {MODES.map(([k, label]) => <Link key={k} href={link({ mode: k === "click" ? null : k })} className={`tab ${k === mode ? "on" : ""}`}>{label}</Link>)}
+            <div className="seg seg-wrap" role="group" aria-label="Show">
+              {MODES.map(([k, label]) => <Link key={k} href={link({ mode: k === "click" ? null : k })} className={k === mode ? "on" : ""}>{label}</Link>)}
             </div>
-            <div className="flex gap-1 rounded-[10px] bg-[var(--grid)] p-1">
-              <Link href={link({ dev: null })} className={`tab ${device === "desktop" ? "on" : ""}`}>Desktop</Link>
-              <Link href={link({ dev: "mobile" })} className={`tab ${device === "mobile" ? "on" : ""}`}>Phone</Link>
+            <div className="seg" role="group" aria-label="Device">
+              <Link href={link({ dev: null })} className={device === "desktop" ? "on" : ""}>Desktop</Link>
+              <Link href={link({ dev: "mobile" })} className={device === "mobile" ? "on" : ""}>Phone</Link>
             </div>
           </div>
           <HeatmapView key={`${page}|${device}|${mode}`} path={page} device={device} mode={mode} from={f.range.from} to={f.range.to} />

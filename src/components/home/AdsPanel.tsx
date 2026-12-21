@@ -9,7 +9,7 @@ import { ACTIVE } from "@/lib/marketing";
 import type { AdRow } from "@/lib/marketing";
 import { PER_SIDE, PLATFORM_NAME, adsSection, levelWords, type AdsChoice, type AdsPlatform, type Rank } from "@/lib/home-ads";
 import { adHref, usd } from "@/lib/search";
-import { fmt } from "@/lib/format";
+import { fmt, fmtCredit } from "@/lib/format";
 import type { Range } from "@/lib/tz";
 
 const rate = (a: number, b: number) => (b ? a / b : 0);
@@ -18,7 +18,7 @@ const statusWord = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).toLower
 const modelShort = (m: Model) => (m === "house" ? "ours" : MODEL_LABELS[m].replace(/ \(.*\)$/, ""));
 
 const RANK_LABEL = (p: string, m: Model): Record<Rank, string> => ({
-  roas: `ROAS (${modelShort(m)})`, platRoas: `ROAS (${p} reports)`, revenue: `Sales (${modelShort(m)})`, cpa: "Cost per order", ctr: "CTR",
+  roas: `ROAS (${modelShort(m)})`, platRoas: `ROAS (${p} says)`, revenue: `Sales (${modelShort(m)})`, cpa: "Cost per order", ctr: "CTR",
 });
 
 type Opts = { range: Range; compareRange: Range | null; channels: string[]; window: number; headerModel: Model; keep: string };
@@ -82,7 +82,7 @@ export async function AdsPanel({ platform, choice, o }: { platform: AdsPlatform;
                 <th className="num">Cost per order<InfoTip term="cpa" /></th>
                 <th className="num">Sales<InfoTip term="creditedRevenue" /></th>
                 <th className="num">ROAS<InfoTip term="roas" /></th>
-                <th className="num">ROAS ({name} reports)<InfoTip term="platformRoas" /></th>
+                <th className="num">ROAS ({name} says)<InfoTip term="platformRoas" /></th>
               </tr>
             </thead>
             <tbody>
@@ -131,7 +131,7 @@ function Group({ label, rows, rank, keep, parentShown, tone }: { label: string; 
           <td className="num">{fmt(r.impressions, "int")}</td>
           <td className={`num ${on("ctr")}`}>{r.impressions ? fmt(rate(r.clicks, r.impressions), "pct") : "–"}</td>
           <td className="num">{r.clicks ? usd(r.spend / r.clicks) : "–"}</td>
-          <td className="num">{r.orders.toFixed(1)}</td>
+          <td className="num">{fmtCredit(r.orders)}</td>
           <td className={`num ${on("cpa")}`}>{r.orders >= 0.05 ? usd(r.spend / r.orders) : "–"}</td>
           <td className={`num ${on("revenue")}`}>{fmt(r.revenue, "money")}</td>
           <td className={`num ${on("roas")}`}>{fmt(rate(r.revenue, r.spend), "ratio")}</td>

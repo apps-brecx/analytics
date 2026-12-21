@@ -8,6 +8,7 @@ import { deviceOf, dur, rate } from "@/lib/site/common";
 import { FUNNEL_STAGES, checkoutSteps, exitPages, lastPagesAtStage, overview, pageFlow, pageHealth } from "@/lib/site/queries";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { vs } from "@/components/Card";
+import { fmtRange } from "@/lib/days";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -26,7 +27,7 @@ export default async function SiteHealth({ searchParams }: { searchParams: SP })
     <>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h1 className="page">Website</h1>
-        <span className="muted text-sm">Real visitors only · {f.range.from} to {f.range.to}{o.botsHidden ? ` · ${o.botsHidden.toLocaleString()} bot visits hidden` : ""}</span>
+        <span className="muted text-sm">Real visitors only · {fmtRange(f.range)}{o.botsHidden ? ` · ${o.botsHidden.toLocaleString()} bot visits hidden` : ""}</span>
       </div>
       <SiteTabs f={f} active="/site" device={device} />
     </>

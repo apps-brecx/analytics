@@ -13,6 +13,7 @@ import { FIXED, FUNNEL_STAGES, RANGES, VALUED, recFilterOptions, recFilters, rec
 import { seenPageLabel } from "@/lib/site/pages";
 import { RecordingFilters, type FilterDef, type RangeDef } from "@/components/site/RecordingFilters";
 import { channelLabel } from "@/lib/channels";
+import { fmtRange } from "@/lib/days";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -66,14 +67,14 @@ export default async function Sessions({ searchParams }: { searchParams: SP }) {
     <Shell path="/site/sessions" sp={searchParams}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h1 className="page">Recordings</h1>
-        <span className="muted text-sm">{total.toLocaleString()} visits · {recorded.toLocaleString()} with a recording · {f.range.from} to {f.range.to}</span>
+        <span className="muted text-sm">{total.toLocaleString()} visits · {recorded.toLocaleString()} with a recording · {fmtRange(f.range)}</span>
       </div>
       <SiteTabs f={f} active="/site/sessions" device={device} keep={keep} />
 
       <div className="flex flex-wrap items-center gap-1.5">
-        {SHOW.map(([k, label]) => <Link key={label} href={`/site/sessions${qs(f, { ...keep, show: k, p: null })}`} className={`chip !px-3 !py-1 !text-[13px] ${show === k ? "!border-[var(--accent)] bg-[var(--surface-1)] font-semibold" : "bg-[var(--surface-1)]"}`}>{label}</Link>)}
+        <span className="seg seg-wrap" role="group" aria-label="Show">{SHOW.map(([k, label]) => <Link key={label} href={`/site/sessions${qs(f, { ...keep, show: k, p: null })}`} className={show === k ? "on" : ""} aria-current={show === k ? "true" : undefined}>{label}</Link>)}</span>
         <span className="muted ml-auto text-xs">Sort</span>
-        {SORT.map(([k, label]) => <Link key={label} href={`/site/sessions${qs(f, { ...keep, sort: k, p: null })}`} className={`text-xs ${sort === k ? "font-semibold underline" : "muted hover:underline"}`}>{label}</Link>)}
+        <span className="seg" role="group" aria-label="Sort">{SORT.map(([k, label]) => <Link key={label} href={`/site/sessions${qs(f, { ...keep, sort: k, p: null })}`} className={sort === k ? "on" : ""} aria-current={sort === k ? "true" : undefined}>{label}</Link>)}</span>
       </div>
 
       <RecordingFilters main={MAIN.map(def)} more={MORE.map(def)} current={rp}

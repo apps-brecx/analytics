@@ -51,6 +51,16 @@ const PAGE_LABELS: Record<string, string> = Object.fromEntries([
   ...ALL_SECTIONS.flatMap((s) => (s.subs ?? [[s.href, s.label]]).map(([h, l]) => [h, h === s.href ? s.label : l])),
   ["/search", "Search"],
 ]);
+/** Pages that keep their own time span and ignore the header's dates, with what they use instead. */
+const OWN_DATES: Record<string, string> = {
+  "/live": "Live now always shows the last 5 or 30 minutes and today so far.",
+  "/insights": "Alerts look at the last 14 days (unusual moves) and the last 7 days (leaks).",
+  "/health": "Data quality looks at the last 48 hours and the last 7 days.",
+  "/customers/ltv": "Lifetime value uses its own buttons: how many days after the first order, and which months of first orders.",
+  "/customers/reorder": "Due to reorder looks at each customer's whole order history.",
+  "/settings": "Settings don't depend on dates.", "/connections": "Connections don't depend on dates.", "/tracking": "Tracking setup doesn't depend on dates.",
+  "/ad-signals": "Ad signals don't depend on dates.", "/lists": "Lists don't depend on dates.", "/search": "Search looks through everything, whatever the dates.",
+};
 const ATTR_PAGES = new Set(["/", "/attribution", "/marketing", "/journeys", "/creative", "/email", "/customers"]);
 // Pages that re-read their numbers every minute while open (Live has its own faster refresh; pages with forms are left alone).
 const AUTO_REFRESH = new Set(["/", "/attribution", "/marketing", "/journeys", "/funnel", "/products", "/customers", "/creative", "/email", "/health"]);
@@ -93,7 +103,7 @@ export async function Shell({ path, sp, children }: { path: string; sp: SP; chil
         </div>}
         <div className="sticky top-0 z-30">
           <FilterBar preset={f.preset} range={f.range} compare={f.compare} compareRange={f.compareRange} today={f.today} model={f.model} window={f.window}
-            channels={f.allChannels} sets={sets} showAttribution={ATTR_PAGES.has(path)}
+            channels={f.allChannels} sets={sets} showAttribution={ATTR_PAGES.has(path)} ownDates={OWN_DATES[path] ?? null}
             lead={<div className="hdr-search"><GlobalSearch pages={NAV} compact /></div>} trail={<><span className="hidden sm:inline-flex">{synced}</span><UserMenu me={me} /></>} userId={me?.id ?? null} />
         </div>
         <RememberDates userId={me?.id ?? null} headerQs={headerQs(f)} menuPages={MENU_PAGES} />

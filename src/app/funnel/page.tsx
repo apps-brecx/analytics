@@ -11,12 +11,15 @@ import { fmt } from "@/lib/format";
 import { SiteTabs } from "@/components/site/Bits";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { vs } from "@/components/Card";
+import { fmtRange } from "@/lib/days";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? null;
 const rate = (a: number, b: number) => (b ? a / b : 0);
 
+
+const cap = (t: string) => (t ? t[0].toUpperCase() + t.slice(1) : t);
 
 export default async function Funnel({ searchParams }: { searchParams: SP }) {
   const f = await getFilters(searchParams);
@@ -44,7 +47,7 @@ export default async function Funnel({ searchParams }: { searchParams: SP }) {
     <Shell path="/funnel" sp={searchParams}>
       <div className="flex items-baseline justify-between">
         <h1 className="page">Funnel details</h1>
-        <span className="muted text-sm">Online store visits (bots removed) · {f.range.from} to {f.range.to}</span>
+        <span className="muted text-sm">Online store visits (bots removed) · {fmtRange(f.range)}</span>
       </div>
       <SiteTabs f={f} active="/funnel" device="all" showDevice={false} />
 
@@ -52,11 +55,11 @@ export default async function Funnel({ searchParams }: { searchParams: SP }) {
         <Stat label="Visitors" v={fmt(vb.visitors, "int")} info="visitors" vs={vs(vb.visitors, pvb?.visitors, "int")} />
         <Stat label="Buyers" v={fmt(vb.buyers, "int")} info="buyers" vs={vs(vb.buyers, pvb?.buyers, "int")} />
         <Stat label="Visitor → buyer" v={fmt(rate(vb.buyers, vb.visitors), "pct")} info="visitorBuyerRate" vs={pvb ? vs(rate(vb.buyers, vb.visitors), rate(pvb.buyers, pvb.visitors), "pct") : undefined} />
-        <Stat label="New visitors who bought" v={fmt(rate(vb.newBuyers, vb.newVisitors), "pct")} hint={`${fmt(vb.newVisitors, "int")} new visitors`} info="newVisitorsBought" vs={pvb ? vs(rate(vb.newBuyers, vb.newVisitors), rate(pvb.newBuyers, pvb.newVisitors), "pct") : undefined} />
-        <Stat label="Sessions" v={fmt(vb.sessions, "int")} info="sessions" vs={vs(vb.sessions, pvb?.sessions, "int")} />
-        <Stat label="Session conversion" v={fmt(cvr, "pct")} info="sessionCvr" vs={prev?.steps[0] ? vs(cvr, rate(prev.steps[9], prev.steps[0]), "pct") : undefined} />
-        <Stat label="Bounce rate" v={fmt(rate(vb.bounces, vb.sessions), "pct")} info="bounceRate" vs={pvb ? vs(rate(vb.bounces, vb.sessions), rate(pvb.bounces, pvb.sessions), "pct", { good: "down" }) : undefined} />
-        <Stat label="Carts that never checked out" v={fmt(rate(vb.carters - vb.checkouters, vb.carters), "pct")} info="cartsAbandoned" vs={pvb ? vs(rate(vb.carters - vb.checkouters, vb.carters), rate(pvb.carters - pvb.checkouters, pvb.carters), "pct", { good: "down" }) : undefined} />
+        <Stat label="New visitors bought" v={fmt(rate(vb.newBuyers, vb.newVisitors), "pct")} hint={`${fmt(vb.newVisitors, "int")} new visitors`} info="newVisitorsBought" vs={pvb ? vs(rate(vb.newBuyers, vb.newVisitors), rate(pvb.newBuyers, pvb.newVisitors), "pct") : undefined} />
+        <Stat label="Visits" v={fmt(vb.sessions, "int")} info="sessions" vs={vs(vb.sessions, pvb?.sessions, "int")} />
+        <Stat label="Visits that bought" v={fmt(cvr, "pct")} info="sessionCvr" vs={prev?.steps[0] ? vs(cvr, rate(prev.steps[9], prev.steps[0]), "pct") : undefined} />
+        <Stat label="Left after one page" v={fmt(rate(vb.bounces, vb.sessions), "pct")} info="bounceRate" vs={pvb ? vs(rate(vb.bounces, vb.sessions), rate(pvb.bounces, pvb.sessions), "pct", { good: "down" }) : undefined} />
+        <Stat label="Carts left" v={fmt(rate(vb.carters - vb.checkouters, vb.carters), "pct")} info="cartsAbandoned" vs={pvb ? vs(rate(vb.carters - vb.checkouters, vb.carters), rate(pvb.carters - pvb.checkouters, pvb.carters), "pct", { good: "down" }) : undefined} />
       </section>
 
       <section className="card p-4">
@@ -70,13 +73,13 @@ export default async function Funnel({ searchParams }: { searchParams: SP }) {
             const hop = i ? rate(v, all.steps[i - 1]) : 1;
             const worst = i === drop.index;
             return (
-              <div key={st.step} className="grid grid-cols-[13rem_1fr_5rem_13rem] items-center gap-3 text-sm">
+              <div key={st.step} className="grid grid-cols-[7.5rem_1fr_3.5rem] items-center gap-x-3 gap-y-0.5 text-sm sm:grid-cols-[13rem_1fr_5rem_13rem] sm:gap-y-3">
                 <span className={worst ? "font-semibold" : ""}>{st.label}</span>
                 <div className="h-6 rounded bg-[var(--grid)]" title={`${fmt(v, "int")} sessions`}>
                   <div className="h-6 rounded" style={{ width: `${Math.max(0.5, rate(v, top) * 100)}%`, background: worst ? "var(--series-2)" : "var(--series-1)" }} />
                 </div>
                 <span className="text-right tabular-nums">{fmt(v, "int")}</span>
-                <span className="muted text-right text-xs tabular-nums">
+                <span className="muted col-span-3 text-right text-xs tabular-nums sm:col-span-1">
                   {i ? `${fmt(hop, "pct")} continue` : "100%"}
                   {p ? ` · was ${fmt(i ? rate(p, prev!.steps[i - 1]) : 1, "pct")}` : ""}
                 </span>
@@ -91,25 +94,27 @@ export default async function Funnel({ searchParams }: { searchParams: SP }) {
         <section className="card p-4">
           <h2 className="section mb-2">Biggest leaks found</h2>
           <ul className="list-disc space-y-1 pl-5 text-sm">{leaks.map((l, i) => <li key={i}>{l}</li>)}</ul>
-          <p className="muted mt-2 text-xs">Plain rules over the data below. The Insights page explains causes in more depth.</p>
+          <p className="muted mt-2 text-xs">Plain rules over the data below. <Link className="rec-link" href={`/insights${qs(f, {})}`}>Alerts</Link> lists every unusual move and leak.</p>
         </section>
       )}
 
       <section className="card overflow-x-auto p-4">
         <div className="mb-2 flex flex-wrap items-center gap-2">
           <h2 className="section mr-2">Funnel by<InfoTip term="funnelBy" /></h2>
+          <span className="seg" role="group" aria-label="Funnel by">
           {(Object.keys(SEGMENTS) as Segment[]).map((s) => (
-            <Link key={s} href={`/funnel${qs(f, { by: s })}`} className={`btn btn-sm ${s === by ? "!border-[var(--text-primary)] !bg-[var(--surface-2)] font-semibold" : "font-normal"}`}>{SEGMENTS[s]}</Link>
+            <Link key={s} href={`/funnel${qs(f, { by: s })}`} className={s === by ? "on" : ""} aria-current={s === by ? "true" : undefined}>{SEGMENTS[s]}</Link>
           ))}
+          </span>
         </div>
         <table className="data">
-          <thead><tr><th>{SEGMENTS[by]}</th><th className="num">Sessions</th>{HOPS.map(([, , l]) => <th key={l} className="num">{l}</th>)}<th className="num">Conversion</th><th className="num">Revenue</th><th>Worst step</th></tr></thead>
+          <thead><tr><th>{SEGMENTS[by]}</th><th className="num">Visits</th>{HOPS.map(([, , l]) => <th key={l} className="num">{l}</th>)}<th className="num">Conversion</th><th className="num">Sales</th><th>Worst step</th></tr></thead>
           <tbody>
             {seg.map((r) => {
               const w = worstDrop(r.steps);
               return (
                 <tr key={r.key}>
-                  <td className="max-w-[18rem] truncate" title={r.key}>{by === "channel" ? <ChannelLink channel={r.key} keep={qs(f)} /> : r.key}</td>
+                  <td className="max-w-[18rem] truncate" title={r.key}>{by === "channel" ? <ChannelLink channel={r.key} keep={qs(f)} /> : by === "device" ? cap(r.key) : r.key}</td>
                   <td className="num">{fmt(r.steps[0], "int")}</td>
                   {HOPS.map(([a, b], j) => {
                     const v = rate(r.steps[b], r.steps[a]);
@@ -158,7 +163,7 @@ export default async function Funnel({ searchParams }: { searchParams: SP }) {
         <section className="card overflow-x-auto p-4">
           <h2 className="section mb-2">Landing pages<InfoTip term="landingPages" /></h2>
           <table className="data">
-            <thead><tr><th>Page</th><th className="num">Sessions</th><th className="num">Bounce</th><th className="num">Add to cart</th><th className="num">Conversion</th><th className="num">Revenue</th></tr></thead>
+            <thead><tr><th>Page</th><th className="num">Visits</th><th className="num">Left after one page</th><th className="num">Add to cart</th><th className="num">Conversion</th><th className="num">Sales</th></tr></thead>
             <tbody>
               {landing.map((l) => (
                 <tr key={l.page}>

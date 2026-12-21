@@ -9,6 +9,7 @@ import { boughtTogether, firstProducts, productTable, type ProductRow } from "@/
 import { fmt } from "@/lib/format";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { FilterTable } from "@/components/search/FilterTable";
+import { fmtRange } from "@/lib/days";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -42,7 +43,7 @@ export default async function Products({ searchParams }: { searchParams: SP }) {
     <Shell path="/products" sp={searchParams}>
       <div className="flex items-baseline justify-between">
         <h1 className="page">Products</h1>
-        <span className="muted text-sm">Selected sales channels · {f.range.from} to {f.range.to}</span>
+        <span className="muted text-sm">Selected sales channels · {fmtRange(f.range)}</span>
       </div>
 
       <section className="kpis grid-cols-2 md:grid-cols-5">
@@ -103,7 +104,7 @@ export default async function Products({ searchParams }: { searchParams: SP }) {
           <table className="data">
             <thead><tr><th>Product</th><th>With</th><th className="num">Orders</th></tr></thead>
             <tbody>
-              {pairs.map((p) => <tr key={p.a + p.b}><td className="max-w-[14rem] truncate">{p.a}</td><td className="max-w-[14rem] truncate">{p.b}</td><td className="num">{fmt(p.orders, "int")}</td></tr>)}
+              {pairs.map((p) => <tr key={p.a + p.b}><td className="max-w-[14rem] truncate"><Link className="rec-link" href={productHref({ title: p.a })}>{p.a}</Link></td><td className="max-w-[14rem] truncate"><Link className="rec-link" href={productHref({ title: p.b })}>{p.b}</Link></td><td className="num">{fmt(p.orders, "int")}</td></tr>)}
               {!pairs.length && <tr><td colSpan={3} className="muted">No multi-product orders yet.</td></tr>}
             </tbody>
           </table>
