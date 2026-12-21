@@ -4,6 +4,7 @@ import { utcBounds, type Range } from "./tz";
 import { MARKETING_CHANNELS } from "./channels";
 import type { Model } from "./attribution";
 import type { OrderRow } from "./order-list";
+import { lineMatch, type ProductKey } from "./records";
 
 const n = (v: unknown) => Number(v ?? 0);
 const cents = (v: number) => Math.round(v * 100) / 100;
@@ -16,16 +17,31 @@ export const ORDERS_PAGE_LIMIT = 5000;
  * Shopify. Its money is its own ledger rows dated in the range (the sale, and any edit or refund in the same dates),
  * the way Home sums them. Customer names only when `names` (people who may see shopper details).
  */
-export async function ordersForPage(r: Range, channels: string[], model: Model, window: number, names: boolean): Promise<{ rows: OrderRow[]; codes: string[]; capped: boolean }> {
+export async function ordersForPage(r: Range, channels: string[], model: Model, window: number, names: boolean, opts: {
+  /** Only orders with this product; its lines get `focus`, and each order gets when the same customer last bought it. */
+  product?: ProductKey;
+  limit?: number;
+} = {}): Promise<{ rows: OrderRow[]; codes: string[]; capped: boolean }> {
   if (!channels.length) return { rows: [], codes: [], capped: false };
   const b = utcBounds(r);
+  const limit = opts.limit ?? ORDERS_PAGE_LIMIT;
+  const key = opts.product;
+  // The customer's earlier orders with this product (same sales channels, not cancelled): how many, and the latest one's date.
+  const before = key ? Prisma.sql`,
+           (SELECT COUNT(DISTINCT p.id) FROM "Order" p JOIN "OrderLine" x ON x."orderId" = p.id
+             WHERE o."customerId" IS NOT NULL AND p."customerId" = o."customerId" AND p."processedAt" < o."processedAt" AND p."cancelledAt" IS NULL AND NOT p.test
+               AND p."channelKey" IN (${Prisma.join(channels)}) AND ${lineMatch(key, "x")})::int "timesBefore",
+           (SELECT MAX(p."processedAt") FROM "Order" p JOIN "OrderLine" x ON x."orderId" = p.id
+             WHERE o."customerId" IS NOT NULL AND p."customerId" = o."customerId" AND p."processedAt" < o."processedAt" AND p."cancelledAt" IS NULL AND NOT p.test
+               AND p."channelKey" IN (${Prisma.join(channels)}) AND ${lineMatch(key, "x")}) "lastBefore"` : Prisma.empty;
+  const only = key ? Prisma.sql`AND EXISTS (SELECT 1 FROM "OrderLine" l WHERE l."orderId" = o.id AND ${lineMatch(key)})` : Prisma.empty;
   const head = await prisma.$queryRaw<Record<string, unknown>[]>`
     SELECT o.id, o.name, o."processedAt", o."channelKey", o."channelName", o."customerId", o."customerOrderIndex", o."isFirstOrder", o.province,
            o."discountCodes", o."shipPromos", o."cancelledAt",
            ${names ? Prisma.sql`NULLIF(TRIM(CONCAT(cu."firstName", ' ', cu."lastName")), '')` : Prisma.sql`NULL::text`} "customerName",
            s.gross, s.discounts, s.returns, s.shipping, s.taxes, s.other, s.units,
            (SELECT c.channel FROM "AttributionCredit" c WHERE c."orderId" = o.id AND c.model = ${model} AND c.window = ${window}
-             ORDER BY c.weight DESC, c.channel LIMIT 1) source
+             ORDER BY c.weight DESC, c.channel LIMIT 1) source${before}
       FROM "Order" o
       LEFT JOIN "Customer" cu ON cu.id = o."customerId"
       JOIN LATERAL (
@@ -33,15 +49,15 @@ export async function ordersForPage(r: Range, channels: string[], model: Model, 
           FROM "SaleEntry" e WHERE e."orderId" = o.id AND e."happenedAt" >= ${b.gte} AND e."happenedAt" < ${b.lt}
       ) s ON true
      WHERE NOT o.test AND o."channelKey" IN (${Prisma.join(channels)})
-       AND EXISTS (SELECT 1 FROM "SaleEntry" e WHERE e."orderId" = o.id AND e.counted AND e."happenedAt" >= ${b.gte} AND e."happenedAt" < ${b.lt})
+       AND EXISTS (SELECT 1 FROM "SaleEntry" e WHERE e."orderId" = o.id AND e.counted AND e."happenedAt" >= ${b.gte} AND e."happenedAt" < ${b.lt}) ${only}
      ORDER BY o."processedAt" DESC
-     LIMIT ${ORDERS_PAGE_LIMIT + 1}`;
-  const capped = head.length > ORDERS_PAGE_LIMIT;
-  const orders = head.slice(0, ORDERS_PAGE_LIMIT);
+     LIMIT ${limit + 1}`;
+  const capped = head.length > limit;
+  const orders = head.slice(0, limit);
   const ids = orders.map((o) => String(o.id));
   const lines = ids.length ? await prisma.orderLine.findMany({
     where: { orderId: { in: ids } },
-    select: { id: true, orderId: true, productId: true, title: true, variant: true, quantity: true, price: true, discount: true, compareAt: true, promos: true },
+    select: { id: true, orderId: true, productId: true, sku: true, title: true, variant: true, quantity: true, price: true, discount: true, compareAt: true, promos: true },
     orderBy: { id: "asc" },
   }) : [];
   // Each line's units and net sales in these dates from the sales ledger (what Home, Products and Shopify count).
@@ -68,6 +84,7 @@ export async function ordersForPage(r: Range, channels: string[], model: Model, 
         key: l.id, productId: l.productId, title: l.title, variant: l.variant && l.variant !== "Default Title" ? l.variant : null,
         qty: l.quantity, price: n(l.price), paid: cents(n(l.price) * l.quantity - n(l.discount)), compareAt: l.compareAt == null ? null : n(l.compareAt), promos,
         sold: soldBy.get(l.id)?.q ?? 0, net: cents(n(soldBy.get(l.id)?.net)),
+        ...(key ? { focus: isProduct(key, l) } : {}),
       };
     });
     return {
@@ -78,7 +95,15 @@ export async function ordersForPage(r: Range, channels: string[], model: Model, 
       gross, discounts, net, shipping: n(o.shipping), taxes: n(o.taxes), total: cents(net + n(o.shipping) + n(o.taxes) + n(o.other)),
       returns, cancelled: o.cancelledAt != null,
       units: n(o.units), orderPromos: (o.shipPromos as string[]) ?? [], lines: ls,
+      ...(key ? { timesBefore: n(o.timesBefore), lastBefore: o.lastBefore ? (o.lastBefore as Date).toISOString() : null } : {}),
     };
   });
   return { rows, codes: [...codes], capped };
+}
+
+/** The same test as lineMatch (records.ts), for a line already loaded. */
+function isProduct(key: ProductKey, l: { productId: string | null; sku: string | null; title: string }): boolean {
+  if ("productId" in key) return l.productId === key.productId;
+  if ("sku" in key) return (l.sku ?? "").toLowerCase() === key.sku.toLowerCase();
+  return l.title === key.title;
 }
