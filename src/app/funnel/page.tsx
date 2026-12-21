@@ -70,13 +70,13 @@ export default async function Funnel({ searchParams }: { searchParams: SP }) {
             const hop = i ? rate(v, all.steps[i - 1]) : 1;
             const worst = i === drop.index;
             return (
-              <div key={st.step} className="grid grid-cols-[13rem_1fr_5rem_13rem] items-center gap-3 text-sm">
+              <div key={st.step} className="grid grid-cols-[7.5rem_1fr_3.5rem] items-center gap-x-3 gap-y-0.5 text-sm sm:grid-cols-[13rem_1fr_5rem_13rem] sm:gap-y-3">
                 <span className={worst ? "font-semibold" : ""}>{st.label}</span>
                 <div className="h-6 rounded bg-[var(--grid)]" title={`${fmt(v, "int")} sessions`}>
                   <div className="h-6 rounded" style={{ width: `${Math.max(0.5, rate(v, top) * 100)}%`, background: worst ? "var(--series-2)" : "var(--series-1)" }} />
                 </div>
                 <span className="text-right tabular-nums">{fmt(v, "int")}</span>
-                <span className="muted text-right text-xs tabular-nums">
+                <span className="muted col-span-3 text-right text-xs tabular-nums sm:col-span-1">
                   {i ? `${fmt(hop, "pct")} continue` : "100%"}
                   {p ? ` · was ${fmt(i ? rate(p, prev!.steps[i - 1]) : 1, "pct")}` : ""}
                 </span>
@@ -91,7 +91,7 @@ export default async function Funnel({ searchParams }: { searchParams: SP }) {
         <section className="card p-4">
           <h2 className="section mb-2">Biggest leaks found</h2>
           <ul className="list-disc space-y-1 pl-5 text-sm">{leaks.map((l, i) => <li key={i}>{l}</li>)}</ul>
-          <p className="muted mt-2 text-xs">Plain rules over the data below. The Insights page explains causes in more depth.</p>
+          <p className="muted mt-2 text-xs">Plain rules over the data below. <Link className="rec-link" href={`/insights${qs(f, {})}`}>Alerts</Link> lists every unusual move and leak.</p>
         </section>
       )}
 

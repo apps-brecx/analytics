@@ -195,7 +195,7 @@ export default async function Costs({ searchParams }: { searchParams: SP }) {
         )}
       </section>
 
-      <section className="card p-4">
+      <section className="card overflow-x-auto p-4">
         <h2 className="section mb-2">Marketplace fees</h2>
         <p className="muted mb-2 text-xs">What each marketplace keeps from a sale. Faire writes its commission and payment fee on every order, so those are exact. For the others, add a &quot;Marketplace fee %&quot; rule below with the channel key.</p>
         <table className="data">
@@ -214,7 +214,7 @@ export default async function Costs({ searchParams }: { searchParams: SP }) {
         </table>
       </section>
 
-      <section className="card p-4">
+      <section className="card overflow-x-auto p-4">
         <h2 className="section mb-2">Expenses and cost rules</h2>
         <table className="data mb-3">
           <thead><tr><th>Name</th><th>Type</th><th>Category</th><th className="num">Amount</th><th>Channels</th><th>From</th><th>To</th><th></th></tr></thead>
@@ -245,7 +245,7 @@ export default async function Costs({ searchParams }: { searchParams: SP }) {
         </form>
       </section>
 
-      <section className="card p-4">
+      <section className="card overflow-x-auto p-4">
         <h2 className="section mb-2">Marketing spend without an API (Shop Campaigns, Shopify Email, influencer fees)</h2>
         <table className="data mb-3">
           <thead><tr><th>Date</th><th>Channel</th><th>What</th><th className="num">Amount</th><th></th></tr></thead>

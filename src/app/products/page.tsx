@@ -108,7 +108,7 @@ export default async function Products({ searchParams }: { searchParams: SP }) {
           <table className="data">
             <thead><tr><th>Product</th><th>With</th><th className="num">Orders</th></tr></thead>
             <tbody>
-              {pairs.map((p) => <tr key={p.a + p.b}><td className="max-w-[14rem] truncate">{p.a}</td><td className="max-w-[14rem] truncate">{p.b}</td><td className="num">{fmt(p.orders, "int")}</td></tr>)}
+              {pairs.map((p) => <tr key={p.a + p.b}><td className="max-w-[14rem] truncate"><Link className="rec-link" href={productHref({ title: p.a })}>{p.a}</Link></td><td className="max-w-[14rem] truncate"><Link className="rec-link" href={productHref({ title: p.b })}>{p.b}</Link></td><td className="num">{fmt(p.orders, "int")}</td></tr>)}
               {!pairs.length && <tr><td colSpan={3} className="muted">No multi-product orders yet.</td></tr>}
             </tbody>
           </table>

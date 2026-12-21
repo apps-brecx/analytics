@@ -94,7 +94,7 @@ export default async function OrderPage({ params, searchParams }: { params: { id
                   const sales = N(l.price) * l.quantity - N(l.discount), cost = l.unitCost == null ? null : N(l.unitCost) * (l.costQuantity ?? l.quantity);
                   return (
                     <tr key={l.id}>
-                      <td className="max-w-[18rem]"><Link className="rec-link" href={`${productHref({ productId: l.productId && d.inCatalogue.has(l.productId) ? l.productId : null, sku: l.sku, title: l.title })}${""}`}>{l.title}</Link>{l.variant && l.variant !== "Default Title" && <span className="muted block text-xs">{l.variant}</span>}</td>
+                      <td className="min-w-[10rem] max-w-[18rem]"><Link className="rec-link" href={`${productHref({ productId: l.productId && d.inCatalogue.has(l.productId) ? l.productId : null, sku: l.sku, title: l.title })}${""}`}>{l.title}</Link>{l.variant && l.variant !== "Default Title" && <span className="muted block text-xs">{l.variant}</span>}</td>
                       <td className="rec-id">{l.sku ?? "–"}</td>
                       <td className="num">{l.quantity}</td>
                       <td className="num">{usd(l.price)}</td>
