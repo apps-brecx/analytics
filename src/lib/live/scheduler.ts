@@ -8,6 +8,7 @@ import { backfillBotScores, rescoreVisits } from "../bot-score";
 import { prisma } from "../db";
 import { googleCreds, hubCreds, impactCreds, metaCreds, tiktokCreds, veeqoKey } from "../connect/creds";
 import { syncImpact } from "../integrations/impact";
+import { klaviyoCostLive } from "../integrations/klaviyo-cost";
 import { getConn } from "../connect/store";
 import { syncGoogle } from "../integrations/google";
 import { syncKlaviyo } from "../integrations/klaviyo";
@@ -183,6 +184,12 @@ const TASKS: Task[] = [
   { name: "ads", everyMs: every("ADS", 5), firstMs: 75_000, run: adsToday },
   { name: "products", everyMs: every("PRODUCTS", 5), firstMs: 105_000, run: products },
   { name: "klaviyo", everyMs: every("KLAVIYO", 15), firstMs: 135_000, run: klaviyo },
+  // Klaviyo's plan cost: plan size from Klaviyo's API, priced from Klaviyo's list prices (an estimate).
+  { name: "klaviyo-cost", everyMs: every("KLAVIYO_COST", 60), firstMs: 285_000, run: async () => {
+    const c = await getConn("klaviyo");
+    if (!c.secrets.refreshToken && !c.secrets.apiKey && !process.env.KLAVIYO_API_KEY) return { skipped: "Klaviyo is not connected" };
+    return klaviyoCostLive();
+  } },
   { name: "veeqo", everyMs: every("VEEQO", 5), firstMs: 165_000, run: veeqo },
   { name: "impact", everyMs: every("IMPACT", 30), firstMs: 255_000, run: impact },
   { name: "identity-backfill", everyMs: 30 * MIN, firstMs: 195_000, run: () => backfillOrderLinks() },

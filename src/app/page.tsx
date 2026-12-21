@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ModelHeadRow } from "@/components/ui/ModelPick";
+import { KlaviyoCostNote } from "@/components/marketing/KlaviyoCostNote";
 import { ChannelLink } from "@/components/marketing/ChannelLink";
 import { Shell } from "@/components/Shell";
 import { Change } from "@/components/Card";
@@ -107,7 +108,7 @@ export default async function Summary({ searchParams }: { searchParams: SP }) {
             return (
               <tr key={r.channel}>
                 <td className="font-medium"><ChannelLink channel={r.channel} keep={qs(f)} /></td>
-                <td className="num">{sp ? fmt(sp, "money") : "–"}</td>
+                <td className="num">{sp ? fmt(sp, "money") : "–"}{r.channel === "email" && <KlaviyoCostNote />}</td>
                 <td className="num">{Number(r.orders).toFixed(1)}</td>
                 <td className="num font-semibold">{fmt(rev, "money")}</td>
                 <td><div className="flex items-center gap-2"><div className="h-1.5 w-28 bg-[var(--grid)]"><div className="h-1.5 bg-[var(--series-1)]" style={{ width: `${Math.min(100, share * 100)}%` }} /></div><span className="w-12 text-right tabular-nums">{fmt(share, "pct")}</span></div></td>
