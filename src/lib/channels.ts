@@ -132,6 +132,9 @@ export function classifyLanding(l: Landing, ownHosts: string[] = ["syruvia.com",
   if (source || medium) {
     if (medium === "sms" || s === "attentive" || s === "postscript" || (s === "klaviyo" && medium === "sms")) out.channel = "sms";
     else if (medium === "email" || s === "klaviyo" || s === "email" || s === "newsletter") out.channel = "email";
+    // Klaviyo's own link tag (_kx) makes it a Klaviyo email whatever the UTMs say: Klaviyo's default tags can be
+    // utm_source=<campaign or flow name> and utm_medium=campaign / flow, which say nothing about email.
+    else if (out.clickIdType === "_kx" && !out.clickId) { out.channel = "email"; out.source = "klaviyo"; }
     else if (/(affiliate|influencer|creator|partner|impact)/.test(medium ?? "") || /(affiliate|influencer|shopmy|impact|refersion|social_snowball|goaffpro|awin)/.test(s)) out.channel = "affiliate";
     else if (META_SOURCE.test(s)) {
       // Facebook and Instagram add fbclid to every outbound link, ads or not, so fbclid alone

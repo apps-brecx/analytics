@@ -17,11 +17,22 @@ export type AttrRow = {
   key: string; name: string; channel: string; platform: string | null; status?: string | null; thumbnail?: string | null;
   spend: number; impressions: number; clicks: number; platPurchases: number; platValue: number;
   orders: number; newOrders: number; revenue: number; newRevenue: number; profit: number;
+  claimPartial?: string; // set when the platform's own number covers only part of this channel (see PARTIAL_CLAIM)
 };
 
 const n = (v: unknown) => (v == null ? 0 : Number(v));
 const PLATFORM_CHANNEL: Record<string, string> = { meta: "meta_paid", google: "google_paid", tiktok: "tiktok_paid" };
 export const channelPlatform = (ch: string) => Object.entries(PLATFORM_CHANNEL).find(([, c]) => c === ch)?.[0] ?? null;
+
+/**
+ * Email is only partly Klaviyo's while Shopify Email is also sending (it was the main sender until the
+ * move to Klaviyo in late Dec 2026). Whether it sent in a range is read from its synced daily cost, so
+ * once Shopify Email stops, Klaviyo's number is compared in full again with no change needed.
+ */
+export async function shopifyEmailActive(range: Range): Promise<boolean> {
+  const n = await prisma.manualSpend.count({ where: { channel: "email", label: "Shopify Email", date: { gte: new Date(range.from), lte: new Date(range.to) } } });
+  return n > 0;
+}
 
 /**
  * Channels where the platform's own number covers only part of what we credit to the channel.
@@ -31,8 +42,7 @@ export const channelPlatform = (ch: string) => Object.entries(PLATFORM_CHANNEL).
  * over-claim ratio and stay out of the "Platforms claim" headline.
  */
 export const PARTIAL_CLAIM: Record<string, string> = {
-  email: "Klaviyo's own number only counts emails sent from Klaviyo. Most email sales come from Shopify Email, which doesn't report its own number to us, so this can't be compared with the email sales we credit.",
-  sms: "Klaviyo's own number only counts texts sent from Klaviyo, so it can't be compared with all SMS sales we credit.",
+  email: "Klaviyo's own number only counts emails sent from Klaviyo. Shopify Email also sent emails in these dates and doesn't report its own sales to us, so Klaviyo's number can't be compared with all the email sales we credit.",
 };
 
 function chFilter(channels: string[]) {
@@ -66,7 +76,8 @@ export async function attributionTable(opts: { range: Range; channels: string[];
       r.spend += n(a._sum.spend); r.impressions += n(a._sum.impressions); r.clicks += n(a._sum.clicks); r.platPurchases += n(a._sum.platPurchases); r.platValue += n(a._sum.platValue);
     }
     for (const m of manual) get(m.channel).spend += n(m._sum.amount);
-    for (const e of email) { const r = get(e.channel); r.platValue += n(e._sum.platRevenue); r.platPurchases += n(e._sum.platOrders); r.clicks += n(e._sum.clicks); }
+    const partEmail = await shopifyEmailActive(range);
+    for (const e of email) { const r = get(e.channel); r.platValue += n(e._sum.platRevenue); r.platPurchases += n(e._sum.platOrders); r.clicks += n(e._sum.clicks); if (partEmail && e.channel === "email") r.claimPartial = PARTIAL_CLAIM.email; }
     return [...rows.values()].sort((a, b) => b.revenue - a.revenue || b.spend - a.spend);
   }
 
@@ -176,7 +187,8 @@ export async function platformClaims(range: Range): Promise<Record<string, Platf
       if (from && from > range.from) out[ch].loadedFrom = from;
     }
   }
-  for (const e of email) if (REPORTING_CHANNELS[e.channel]) out[e.channel] = { value: n(e._sum.platRevenue), purchases: n(e._sum.platOrders), viewValue: null, partial: PARTIAL_CLAIM[e.channel] };
+  const partEmail = email.length ? await shopifyEmailActive(range) : false;
+  for (const e of email) if (REPORTING_CHANNELS[e.channel]) out[e.channel] = { value: n(e._sum.platRevenue), purchases: n(e._sum.platOrders), viewValue: null, partial: partEmail && e.channel === "email" ? PARTIAL_CLAIM.email : undefined };
   return out;
 }
 
