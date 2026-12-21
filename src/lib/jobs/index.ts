@@ -3,7 +3,7 @@
 import { runAttribution } from "./attribution";
 import { runInsights } from "./insights";
 import { applyCosts } from "../costs";
-import { fillFaireFees, fillOrderPromos, rebuildCustomers, refreshCostQuantities, shopifyGql, shopifySessionsByDay, syncOrders, syncProducts } from "../integrations/shopify";
+import { fillFaireFees, fillOrderPromos, rebuildCustomers, refreshCostQuantities, shopifyGql, shopifySessionsByDay, syncOrders, syncProducts, syncTemplates } from "../integrations/shopify";
 import { syncMeta, syncMetaHourly } from "../integrations/meta";
 import { syncGoogle, syncGoogleHourly } from "../integrations/google";
 import { syncTikTok } from "../integrations/tiktok";
@@ -63,7 +63,7 @@ export const JOBS = {
       await prisma.setting.create({ data: { key: "orders_history_loaded", value: true } });
     }
     return { orders: n, scopes: sc, ...(history !== undefined ? { history } : {}) }; } },
-  "shopify-products": { every: "hourly", run: async () => ({ products: await syncProducts() }) },
+  "shopify-products": { every: "hourly", run: async () => ({ products: await syncProducts(), templates: await syncTemplates() }) },
   "costs-hub": { every: "hourly", run: async () => {
     const c = await syncUnitCosts();
     // First successful runs after Inventory Hub connects: load 24 months of history once, in steps

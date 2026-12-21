@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { Shell } from "@/components/Shell";
-import { Empty, MiniBar, Note, SiteTabs, Tile } from "@/components/site/Bits";
-import { Delta, vs } from "@/components/Card";
+import { Empty, MiniBar, Note, SiteTabs } from "@/components/site/Bits";
+import { ChartCard } from "@/components/charts/ChartCard";
+import { LinkBars } from "@/components/site/LinkBars";
+import { Delta } from "@/components/Card";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { getFilters, qs } from "@/lib/filters";
 import { deviceOf, dur } from "@/lib/site/common";
@@ -21,7 +23,7 @@ const COLS: { key: SortKey; label: string; term: TermKey; good: "up" | "down" }[
   { key: "exit", label: "Left the site after it", term: "pagesExitRate", good: "down" },
   { key: "share", label: "Share of everyone who left", term: "pagesExitShare", good: "down" },
   { key: "time", label: "Time on page", term: "pagesTime", good: "up" },
-  { key: "scroll", label: "Scrolled", term: "pagesScroll", good: "up" },
+  { key: "scroll", label: "Scroll depth", term: "pagesScroll", good: "up" },
 ];
 
 /** A row's value for a column (rates as 0-1), used for sorting and the comparison. */
@@ -56,11 +58,9 @@ export default async function Pages({ searchParams }: { searchParams: SP }) {
   rows = [...rows].sort((a, b) => (val(b, sort, nobuy) ?? -1) - (val(a, sort, nobuy) ?? -1));
   if (each) rows = rows.slice(0, 200);
 
-  // Callouts across the page types (ignoring tiny ones, so one visit with 100% doesn't win).
-  const big = list.types.filter((t) => t.visits >= Math.max(20, list.site.visits * 0.01) && t.key !== "thanks" && t.key !== "checkout");
-  const top = (k: SortKey, dir = 1) => [...big].sort((a, b) => dir * ((val(b, k, nobuy) ?? -1) - (val(a, k, nobuy) ?? -1)))[0];
-  const most = top("visits"), leak = top("share"), cart = top("atc"), sticky = top("time");
-  const pv = (r: PageRow | undefined) => (r ? prev?.types.find((p) => p.key === r.key) ?? null : null);
+  // The two charts on top: where the site loses people, and where they add to cart (biggest first).
+  const leaks = [...list.types].filter((t) => t.leftNoBuy > 0).sort((a, b) => b.leftNoBuy - a.leftNoBuy).slice(0, 8);
+  const carts = [...list.types].filter((t) => t.atc > 0).sort((a, b) => b.atc - a.atc).slice(0, 8);
 
   return (
     <Shell path="/site/pages" sp={searchParams}>
@@ -71,12 +71,16 @@ export default async function Pages({ searchParams }: { searchParams: SP }) {
       <SiteTabs f={f} active="/site/pages" device={device} keep={{ view: keep.view, sort: keep.sort, q: keep.q }} />
       {!list.types.length ? <Empty title="No page views recorded for these dates">Pick a wider date range. Tracking started when the store script was installed on Dec 9, 2026.</Empty> : (
         <>
-          <section className="kpis grid-cols-2 lg:grid-cols-4">
-            {most && <Tile label="Most visited" infoText="The page type the most people opened in these dates." value={most.label} sub={`${most.people.toLocaleString()} visitors · ${pct(share(most.people, list.site.people))} of everyone`} href={detail(most)} vs={vs(most.people, pv(most)?.people, "int")} />}
-            {leak && <Tile label="Where most people leave" info="pagesExitShare" value={leak.label} sub={`${pct(share(leak.leftNoBuy, nobuy))} of everyone who left without buying`} href={detail(leak)} vs={vs(share(leak.leftNoBuy, nobuy), pv(leak) ? share(pv(leak)!.leftNoBuy, prevNobuy) : null, pct, { pts: true, good: "down" })} />}
-            {cart && <Tile label="Best for adding to cart" info="pagesAtc" value={cart.label} sub={`${pct(share(cart.atc, cart.visits))} of its visits added to cart there`} href={detail(cart)} vs={vs(share(cart.atc, cart.visits), pv(cart) ? share(pv(cart)!.atc, pv(cart)!.visits) : null, pct, { pts: true })} />}
-            {sticky && <Tile label="Longest time on page" info="pagesTime" value={sticky.label} sub={`typically ${dur(sticky.msMed ?? 0)} on the page`} href={detail(sticky)} vs={vs(sticky.msMed, pv(sticky)?.msMed, (v) => dur(v))} />}
-          </section>
+          <div className="grid items-start gap-3 lg:grid-cols-2">
+            <ChartCard title="Where people leave the website" info="Of all the visits that left the website without buying, the share that left from each kind of page. Fixing the top rows keeps the most people. Click a row for that page's details." summary={`${nobuy.toLocaleString()} visits left without buying`} top>
+              <LinkBars ariaLabel="Where people leave" head="Last page before leaving" cols={["Left here", "Of all who left", "Of its visitors"]} widths={["4.5rem", "6rem", "6rem"]}
+                items={leaks.map((r) => ({ key: r.key, label: r.label, value: r.leftNoBuy, href: detail(r), tip: [`${r.leftNoBuy.toLocaleString()} visits left from here`], cells: [r.leftNoBuy.toLocaleString(), pct(share(r.leftNoBuy, nobuy)), pct(share(r.leftNoBuy, r.visits))] }))} />
+            </ChartCard>
+            <ChartCard title="Where people add to cart" info="Visits that put something in the cart while on each kind of page, and the share of that page's visits that did. Click a row for that page's details." summary={`${list.types.reduce((a, r) => a + r.atc, 0).toLocaleString()} adds`} top>
+              <LinkBars ariaLabel="Where people add to cart" head="Page" cols={["Added here", "Of its visitors"]} widths={["5rem", "6rem"]}
+                items={carts.map((r) => ({ key: r.key, label: r.label, value: r.atc, href: detail(r), tip: [`${r.atc.toLocaleString()} visits added to cart here`], cells: [r.atc.toLocaleString(), pct(share(r.atc, r.visits))] }))} />
+            </ChartCard>
+          </div>
 
           <section className="card flush min-w-0">
             <div className="panel-head flex-wrap gap-2">
@@ -108,7 +112,7 @@ export default async function Pages({ searchParams }: { searchParams: SP }) {
                     const cell = (k: SortKey) => {
                       const v = val(r, k, nobuy);
                       const was = p ? val(p, k, prevNobuy) : null;
-                      const shown = v == null ? "–" : k === "visits" ? r.people.toLocaleString() : k === "time" ? dur(v) : pct(v);
+                      const shown = v == null ? "–" : k === "visits" ? r.people.toLocaleString() : k === "time" ? dur(v) : k === "scroll" ? `${pct(v)} down` : pct(v);
                       return (
                         <td key={k} className="num whitespace-nowrap">
                           {k === "share" && v != null ? <span className="inline-flex items-center gap-2"><MiniBar v={Math.min(1, v * 3)} color="var(--series-2)" w={44} />{shown}</span> : shown}
@@ -134,7 +138,7 @@ export default async function Pages({ searchParams }: { searchParams: SP }) {
             </div>
           </section>
           <Note>
-            Every product page counts as one page type, because they share one layout: only the bottle changes. Open a page type to see each of its pages on its own.
+            Product and collection pages are grouped by the Shopify template they use, so pages that share one layout count as one page. Open a page type to see each of its pages on its own.
             Checkout and Order confirmation come from Shopify&apos;s checkout; time and scroll can&apos;t be measured there.
           </Note>
         </>

@@ -265,6 +265,18 @@ model Product {
   variants    Variant[]
 }
 
+/// Which Shopify template (layout) a product or collection page uses: templateSuffix, null = the store's default
+/// template. Website > Pages groups pages by it (lib/site/pages.ts). Refreshed with the hourly product sync.
+model StoreTemplate {
+  kind      String   // product | collection
+  handle    String
+  template  String?
+  title     String?
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@id([kind, handle])
+}
+
 model Variant {
   id          String   @id
   productId   String

@@ -40,19 +40,46 @@ const TYPES: PageType[] = [
 const TYPE_MAP = new Map(TYPES.map((t) => [t.key, t]));
 const nice = (h: string) => { const s = h.replace(/[-_]+/g, " ").trim(); return s ? s[0].toUpperCase() + s.slice(1) : h; };
 
-/** The page type for a key: fixed types, or "p-<handle>" for each of the store's own pages (/pages/<handle>). */
+/** Shopify template names in a key: "brand-page", "variety-pack"... */
+const TPL = /^[a-z0-9][a-z0-9-]{0,60}$/;
+
+/**
+ * The page type for a key: fixed types; "product.<template>" / "collection.<template>" for product and collection
+ * pages that use one of the store's own Shopify templates ("product" alone = the default template); or
+ * "p-<handle>" for each of the store's own pages (/pages/<handle>).
+ */
 export function pageType(key: string): PageType | null {
   const t = TYPE_MAP.get(key);
   if (t) return t;
+  const tm = /^(product|collection)\.(.+)$/.exec(key);
+  if (tm && TPL.test(tm[2])) {
+    const name = nice(tm[2]), kind = tm[1] === "product" ? "product" : "collection";
+    return { key, label: `${name} ${kind} pages`, one: `${name} ${kind} page`, what: `${kind === "product" ? "Product" : "Collection"} pages that use the “${tm[2]}” template in Shopify. They share one layout; only the ${kind === "product" ? "product shown changes" : "products listed change"}.` };
+  }
   const m = /^p-([a-z0-9][a-z0-9-]{0,120})$/.exec(key);
   if (m) { const name = nice(m[1]); return { key, label: name, one: name, what: `The store page /pages/${m[1]}.` }; }
   return null;
 }
+/** Which Shopify template each product and collection uses ("product|handle" -> template), from StoreTemplate. */
+export type Templates = Map<string, string>;
+export function storeTemplates(): Promise<Templates> {
+  return cached("pages:templates", 600_000, async () => new Map((await prisma.storeTemplate.findMany({ where: { template: { not: null } } }))
+    .filter((r) => TPL.test((r.template ?? "").toLowerCase())).map((r) => [`${r.kind}|${r.handle}`, r.template!.toLowerCase()])));
+}
+/** Default-template product/collection pages get a plainer name once the store has other templates. */
+export function withDefaultNames(t: PageType, tpl: Templates): PageType {
+  const kinds = new Set([...tpl.keys()].map((k) => k.split("|")[0]));
+  if (t.key === "product" && kinds.has("product")) return { ...t, label: "Product pages (default template)", one: "Product page (default template)", what: "Product pages that use Shopify's default product template." };
+  if (t.key === "collection" && kinds.has("collection")) return { ...t, label: "Collection pages (default template)", one: "Collection page (default template)", what: "Collection pages that use Shopify's default collection template." };
+  return t;
+}
 /** Page type of a store path (already cleaned by normPath). Kept in step with GROUP_OF below; tests check both agree. */
-export function typeOfPath(np: string): string {
+export function typeOfPath(np: string, tpl: Templates = new Map()): string {
   if (np === "/") return "home";
-  if (/^\/products\/[^/]+/.test(np)) return "product";
-  if (/^\/collections(\/|$)/.test(np)) return "collection";
+  const pm = /^\/products\/([^/]+)/.exec(np);
+  if (pm) { const t = tpl.get(`product|${pm[1]}`); return t ? `product.${t}` : "product"; }
+  const cm = /^\/collections(?:\/([^/]+))?/.exec(np);
+  if (cm && /^\/collections(\/|$)/.test(np)) { const t = cm[1] ? tpl.get(`collection|${cm[1]}`) : undefined; return t ? `collection.${t}` : "collection"; }
   if (/^\/cart/.test(np)) return "cart";
   if (np === "/checkout") return "checkout";
   if (np === "/checkout/done") return "thanks";
@@ -64,6 +91,8 @@ export function typeOfPath(np: string): string {
   if (/^\/policies\//.test(np)) return "policies";
   return "other";
 }
+/** True when a path belongs to a page type (for a key that may carry a template). */
+export const pathInType = (np: string, key: string, tpl: Templates) => typeOfPath(np, tpl) === key;
 /** The same cleaning the database does: no query string, no trailing slash, lower case, and a product opened from a
  *  collection (/collections/x/products/y) is that product's page. */
 export function normPath(path: string): string {
@@ -77,8 +106,8 @@ export const NP = (col: Prisma.Sql) => Prisma.sql`lower(regexp_replace(regexp_re
 const EV_NP = Prisma.sql`CASE WHEN e.type LIKE 'ck\\_%' OR e.path LIKE '/checkouts/%' THEN CASE WHEN e.path ~ '/(thank-you|thank_you|processing)' THEN '/checkout/done' ELSE '/checkout' END ELSE ${NP(Prisma.sql`e.path`)} END`;
 export const GROUP_OF = (np: Prisma.Sql) => Prisma.sql`CASE
   WHEN ${np} = '/' THEN 'home'
-  WHEN ${np} ~ '^/products/[^/]+' THEN 'product'
-  WHEN ${np} ~ '^/collections(/|$)' THEN 'collection'
+  WHEN ${np} ~ '^/products/[^/]+' THEN 'product' || COALESCE('.' || (SELECT lower(st.template) FROM "StoreTemplate" st WHERE st.kind = 'product' AND st.handle = split_part(${np}, '/', 3) AND lower(st.template) ~ '^[a-z0-9][a-z0-9-]{0,60}$'), '')
+  WHEN ${np} ~ '^/collections(/|$)' THEN 'collection' || COALESCE('.' || (SELECT lower(st.template) FROM "StoreTemplate" st WHERE st.kind = 'collection' AND st.handle = split_part(${np}, '/', 3) AND lower(st.template) ~ '^[a-z0-9][a-z0-9-]{0,60}$'), '')
   WHEN ${np} ~ '^/cart' THEN 'cart'
   WHEN ${np} = '/checkout' THEN 'checkout'
   WHEN ${np} = '/checkout/done' THEN 'thanks'
@@ -108,27 +137,31 @@ export function visitPages(range: Range, device: Device): Prisma.Sql {
        WHERE e.type IN ('page_view', 'ck_page') AND ${inScope}
     ), seq1 AS (
       SELECT seq0.*, lag(np) OVER (PARTITION BY sid ORDER BY ts, id) p0 FROM seq0
+    ), grps AS (
+      SELECT np, ${GROUP_OF(Prisma.sql`np`)} grp FROM (SELECT DISTINCT np FROM seq1) x
     ), seq AS (
-      SELECT sid, vid, ts, np, ${GROUP_OF(Prisma.sql`np`)} grp, devc, ch, bought, rev,
-             row_number() OVER w rn, lag(np) OVER w prv, lead(np) OVER w nxt, lead(ts) OVER w nts, COUNT(*) OVER (PARTITION BY sid) cnt
-        FROM seq1 WHERE NOT (type = 'ck_page' AND p0 IS NOT DISTINCT FROM np)
+      SELECT sid, vid, ts, seq1.np, grps.grp, devc, ch, bought, rev,
+             row_number() OVER w rn, lag(seq1.np) OVER w prv, lead(seq1.np) OVER w nxt, lead(ts) OVER w nts, COUNT(*) OVER (PARTITION BY sid) cnt,
+             MAX(ts) FILTER (WHERE seq1.np = '/checkout') OVER (PARTITION BY sid) "lastCk"
+        FROM seq1 JOIN grps ON grps.np = seq1.np WHERE NOT (type = 'ck_page' AND p0 IS NOT DISTINCT FROM seq1.np)
       WINDOW w AS (PARTITION BY sid ORDER BY ts, id)
     ), ev AS (
       SELECT e."sessionId" sid, e.ts,
              CASE WHEN e.type = 'page_hidden' THEN ${NUM("engagedMs")} END ms,
              CASE WHEN e.type = 'page_hidden' THEN ${NUM("scroll")} WHEN e.type = 'scroll' THEN ${NUM("depth")} END sc,
-             e.type = 'add_to_cart' atc
+             e.type = 'add_to_cart' atc, e.type = 'click' clk
         FROM "Event" e JOIN "WebSession" s ON s.id = e."sessionId"
-       WHERE e.type IN ('page_hidden', 'scroll', 'add_to_cart') AND ${inScope}
+       WHERE e.type IN ('page_hidden', 'scroll', 'add_to_cart', 'click') AND ${inScope}
     ), eng AS (
-      SELECT seq.sid, seq.rn, SUM(ev.ms) ms, MAX(ev.sc) sc, bool_or(ev.atc) atc
+      SELECT seq.sid, seq.rn, SUM(ev.ms) ms, MAX(ev.sc) sc, bool_or(ev.atc) atc, bool_or(ev.clk) clk
         FROM seq JOIN ev ON ev.sid = seq.sid AND ev.ts >= seq.ts AND (seq.nts IS NULL OR ev.ts < seq.nts)
        GROUP BY 1, 2
     ), pe AS (
       SELECT sid, vid, np, grp, devc, ch, bought, rev, MIN(ts) ts, COUNT(*)::int views,
              bool_or(rn = 1) entered, bool_or(nxt IS NULL) exited, bool_or(rn = 1 AND cnt = 1) bounced,
              CASE WHEN SUM(eng.ms) IS NOT NULL AND grp NOT IN ('checkout', 'thanks') THEN LEAST(SUM(eng.ms), 1800000) END ms,
-             CASE WHEN MAX(eng.sc) IS NOT NULL AND grp NOT IN ('checkout', 'thanks') THEN LEAST(MAX(eng.sc), 100) END sc, COALESCE(bool_or(eng.atc), false) atc
+             CASE WHEN MAX(eng.sc) IS NOT NULL AND grp NOT IN ('checkout', 'thanks') THEN LEAST(MAX(eng.sc), 100) END sc, COALESCE(bool_or(eng.atc), false) atc,
+             COALESCE(bool_or(eng.clk), false) clk, COALESCE(bool_or(seq."lastCk" > seq.ts), false) "ckAfter"
         FROM seq LEFT JOIN eng USING (sid, rn)
        GROUP BY sid, vid, np, grp, devc, ch, bought, rev
     )`;
@@ -141,7 +174,9 @@ export const STATS = Prisma.sql`
   COUNT(DISTINCT sid) FILTER (WHERE exited)::int exited, COUNT(DISTINCT sid) FILTER (WHERE exited AND NOT bought)::int "leftNoBuy",
   COUNT(DISTINCT sid) FILTER (WHERE atc)::int atc, COUNT(DISTINCT sid) FILTER (WHERE bought)::int bought,
   COUNT(ms)::int "msN", percentile_cont(0.5) WITHIN GROUP (ORDER BY ms) "msMed", AVG(ms)::float "msAvg",
-  COUNT(sc)::int "scN", AVG(sc)::float "scAvg", COUNT(*) FILTER (WHERE sc >= 50)::int sc50, COUNT(*) FILTER (WHERE sc >= 75)::int sc75, COUNT(*) FILTER (WHERE sc >= 90)::int sc90`;
+  COUNT(sc)::int "scN", AVG(sc)::float "scAvg", COUNT(*) FILTER (WHERE sc >= 50)::int sc50, COUNT(*) FILTER (WHERE sc >= 75)::int sc75, COUNT(*) FILTER (WHERE sc >= 90)::int sc90,
+  COUNT(DISTINCT sid) FILTER (WHERE ms >= 10000)::int stayed, COUNT(DISTINCT sid) FILTER (WHERE sc >= 50)::int half,
+  COUNT(DISTINCT sid) FILTER (WHERE clk)::int clicked, COUNT(DISTINCT sid) FILTER (WHERE "ckAfter" OR bought)::int "toCheckout"`;
 
 export type PageStats = {
   visits: number; people: number; views: number; entered: number; bounced: number; exited: number; leftNoBuy: number; atc: number; bought: number;
@@ -149,11 +184,14 @@ export type PageStats = {
   msN: number; msMed: number | null; msAvg: number | null;
   /** Page-in-visit rows with a scroll reading, their average scroll % and how many reached half / three quarters / the bottom. */
   scN: number; scAvg: number | null; sc50: number; sc75: number; sc90: number;
+  /** Visits that: had the page open 10s+, scrolled past half of it, clicked something on it, went to checkout after it (or bought). */
+  stayed: number; half: number; clicked: number; toCheckout: number;
 };
 const toStats = (r: Record<string, unknown>): PageStats => ({
   visits: n(r.visits), people: n(r.people), views: n(r.views), entered: n(r.entered), bounced: n(r.bounced), exited: n(r.exited), leftNoBuy: n(r.leftNoBuy),
   atc: n(r.atc), bought: n(r.bought), msN: n(r.msN), msMed: r.msMed == null ? null : Number(r.msMed), msAvg: r.msAvg == null ? null : Number(r.msAvg),
   scN: n(r.scN), scAvg: r.scAvg == null ? null : Number(r.scAvg), sc50: n(r.sc50), sc75: n(r.sc75), sc90: n(r.sc90),
+  stayed: n(r.stayed), half: n(r.half), clicked: n(r.clicked), toCheckout: n(r.toCheckout),
 });
 
 /** Visits that saw the site at all in these dates, and how many of them left without buying: the whole for "share of all exits". */
@@ -163,6 +201,7 @@ export type PageRow = PageStats & { key: string; label: string; pages: number; t
 export type PagesList = { site: SiteTotals; types: PageRow[]; paths: PageRow[] };
 
 async function listNow(range: Range, device: Device): Promise<PagesList> {
+  const tpl = await storeTemplates();
   const rows = await timedSql`WITH ${visitPages(range, device)}
     SELECT GROUPING(grp)::int gg, GROUPING(np)::int gn, grp, np, ${STATS}, COUNT(DISTINCT np)::int pages,
            (array_agg(np ORDER BY views DESC))[1] "topPath",
@@ -174,7 +213,7 @@ async function listNow(range: Range, device: Device): Promise<PagesList> {
   const titles = await productTitles(pathRows.map((r) => String(r.np)));
   for (const r of rows) {
     if (n(r.gg) === 0 && n(r.gn) === 1) {
-      const t = pageType(String(r.grp));
+      const t0 = pageType(String(r.grp)), t = t0 && withDefaultNames(t0, tpl);
       if (t) types.push({ ...toStats(r), key: t.key, label: t.label, pages: n(r.pages), topPath: r.topPath ? String(r.topPath) : null });
     }
   }
@@ -199,7 +238,8 @@ export type PageDetail = {
   sources: (PageStats & { key: string })[];
   days: (PageStats & { key: string })[];
   time: { key: string; label: string; n: number }[];
-  scroll: { key: string; label: string; n: number }[];
+  /** Share of measured visits that got at least 0%, 10% ... 100% of the way down (11 steps), overall and per device. */
+  scroll: Record<"all" | "mobile" | "desktop", { total: number; reached: number[] }>;
   cameFrom: Flow[]; wentTo: Flow[]; nextPages: Flow[];
   clicks: ClickRow[]; problems: ClickRow[]; clickedViews: number; errors: number;
   searches: { q: string; n: number; zero: number }[];
@@ -207,15 +247,17 @@ export type PageDetail = {
 };
 
 const TIME_BUCKETS: [string, string, number][] = [["t0", "Under 5s", 5_000], ["t1", "5–15s", 15_000], ["t2", "15–30s", 30_000], ["t3", "30s–1m", 60_000], ["t4", "1–2m", 120_000], ["t5", "2–5m", 300_000], ["t6", "5m+", Infinity]];
-const SCROLL_BUCKETS: [string, string, number][] = [["s0", "Top only", 25], ["s1", "A quarter", 50], ["s2", "Half", 75], ["s3", "Three quarters", 90], ["s4", "The bottom", Infinity]];
 
 async function detailNow(range: Range, device: Device, key: string, path: string | null): Promise<PageDetail | null> {
-  const type = pageType(key);
-  if (!type) return null;
+  const tpl = await storeTemplates();
+  const bare = pageType(key);
+  if (!bare) return null;
+  const type = withDefaultNames(bare, tpl);
   const b = utcBounds(range);
   const only = path ? Prisma.sql`pe.grp = ${key} AND pe.np = ${path}` : Prisma.sql`pe.grp = ${key}`;
   const timeKey = Prisma.sql`CASE ${Prisma.join(TIME_BUCKETS.filter(([, , max]) => Number.isFinite(max)).map(([k, , max]) => Prisma.sql`WHEN ms < ${max} THEN ${k}`), " ")} ELSE 't6' END`;
-  const scrollKey = Prisma.sql`CASE ${Prisma.join(SCROLL_BUCKETS.filter(([, , max]) => Number.isFinite(max)).map(([k, , max]) => Prisma.sql`WHEN sc < ${max} THEN ${k}`), " ")} ELSE 's4' END`;
+  // How far down, in steps of 10% of the page (0 = didn't scroll past the first tenth, 100 = the very bottom).
+  const scrollKey = Prisma.sql`LEAST(floor(sc / 10) * 10, 100)::int`;
   const evOnly = path ? Prisma.sql`x.np = ${path}` : Prisma.sql`${GROUP_OF(Prisma.sql`x.np`)} = ${key}`;
   const evScope = Prisma.sql`e.ts >= ${b.gte} AND e.ts < ${b.lt} AND ${HUMAN} ${deviceSql(device)} AND s.id NOT LIKE 'ck%'`;
 
@@ -225,7 +267,7 @@ async function detailNow(range: Range, device: Device, key: string, path: string
       )
       SELECT GROUPING(np)::int gn, GROUPING(devc)::int gd, GROUPING(ch)::int gc, GROUPING(dy)::int gy, GROUPING(tb)::int gt, GROUPING(sb)::int gs,
              np, devc, ch, dy, tb, sb, ${STATS}
-        FROM v GROUP BY GROUPING SETS ((), (np), (devc), (ch), (dy), (tb), (sb))`,
+        FROM v GROUP BY GROUPING SETS ((), (np), (devc), (ch), (dy), (tb), (sb), (devc, sb))`,
     timedSql`WITH ${visitPages(range, device)}
       SELECT 'from' dir, prv nb, COUNT(DISTINCT sid)::int n FROM seq WHERE ${path ? Prisma.sql`np = ${path}` : Prisma.sql`grp = ${key}`} GROUP BY 2
       UNION ALL
@@ -266,10 +308,10 @@ async function detailNow(range: Range, device: Device, key: string, path: string
       const nb = f.nb == null ? null : String(f.nb);
       const v = n(f.n);
       if (nb == null) { byType.set("_none", { key: "_none", label: dir === "from" ? "Came to the site on this page" : "Left the site", to: null, visits: v, kind: dir === "from" ? "entered" : "left" }); continue; }
-      const t = typeOfPath(nb);
+      const t = typeOfPath(nb, tpl);
       const same = t === key;
       const tk = same ? (path && nb === path ? "_self" : "_same") : t;
-      const pt = pageType(t);
+      const pt0 = pageType(t), pt = pt0 && withDefaultNames(pt0, tpl);
       const label = tk === "_self" ? "Same page again (reloaded)" : tk === "_same" ? `Another ${(pt?.one ?? "page").toLowerCase()}` : pt?.label ?? nb;
       const cur = byType.get(tk);
       if (cur) cur.visits += v; else byType.set(tk, { key: tk, label, to: pt && tk !== "_self" && tk !== "_same" ? { type: t, path: null } : null, visits: v, kind: "type" });
@@ -287,34 +329,29 @@ async function detailNow(range: Range, device: Device, key: string, path: string
     const row: ClickRow = { label: elementLabel(String(c.txt || ""), String(c.el || "")), el: String(c.el ?? ""), text: String(c.txt ?? ""), clicks: n(c.n), visits: n(c.visits), kind: kind as ClickRow["kind"] };
     (kind === "click" ? clickRows : problems).push(row);
   }
-  // Pages (in a visit) where something was clicked: a separate small count, so a page with many targets isn't counted twice.
-  const clickedViews = await clickedPageViews(range, device, key, path);
 
   const time = TIME_BUCKETS.map(([k, label]) => ({ key: k, label, n: n(pick((r) => n(r.gt) === 0 && r.tb === k)[0]?.msN) }));
-  const scroll = SCROLL_BUCKETS.map(([k, label]) => ({ key: k, label, n: n(pick((r) => n(r.gs) === 0 && r.sb === k)[0]?.scN) }));
+  const scrollAt = (dev: string | null) => {
+    const counts = new Map(pick((r) => n(r.gs) === 0 && (dev ? n(r.gd) === 0 && r.devc === dev : n(r.gd) === 1)).map((r) => [n(r.sb), n(r.scN)]));
+    const total = [...counts.values()].reduce((a, c) => a + c, 0);
+    // Share that got at least this far down: everyone who stopped at this step or further.
+    return { total, reached: Array.from({ length: 11 }, (_, i) => { let k = 0; for (const [d, c] of counts) if (d >= i * 10) k += c; return total ? k / total : 0; }) };
+  };
+  const scroll = { all: scrollAt(null), mobile: scrollAt("mobile"), desktop: scrollAt("desktop") };
 
   return {
     type, path, pathLabel: path ? labelOfPath(path, titles) : null,
     stats: toStats(all), site: list.site,
     pages: path ? [] : pathRows.map((r) => ({ ...toStats(r), key, label: labelOfPath(String(r.np), titles), pages: 1, topPath: String(r.np) })),
-    devices: pick((r) => n(r.gd) === 0 && r.devc !== "other").map((r) => ({ ...toStats(r), key: String(r.devc) })),
+    devices: pick((r) => n(r.gd) === 0 && n(r.gs) === 1 && r.devc !== "other").map((r) => ({ ...toStats(r), key: String(r.devc) })),
     sources: pick((r) => n(r.gc) === 0).map((r) => ({ ...toStats(r), key: String(r.ch) })).sort((a, c) => c.visits - a.visits).slice(0, 12),
     days: pick((r) => n(r.gy) === 0).map((r) => ({ ...toStats(r), key: String(r.dy) })).sort((a, c) => a.key.localeCompare(c.key)),
     time, scroll,
     cameFrom: from.types, wentTo: to.types, nextPages: to.pages,
-    clicks: clickRows.slice(0, 25), problems: problems.slice(0, 12), clickedViews, errors,
+    clicks: clickRows.slice(0, 25), problems: problems.slice(0, 12), clickedViews: n(all.clicked), errors,
     searches: searches.map((s) => ({ q: String(s.q), n: n(s.n), zero: n(s.zero) })),
     speed: speed.map((s) => ({ devc: String(s.devc), lcp: s.lcp == null ? null : Number(s.lcp), inp: s.inp == null ? null : Number(s.inp), n: n(s.n) })),
   };
-}
-
-async function clickedPageViews(range: Range, device: Device, key: string, path: string | null): Promise<number> {
-  const b = utcBounds(range);
-  const [r] = await timedSql`SELECT COUNT(DISTINCT (x.sid, x.np))::int n FROM (
-      SELECT e."sessionId" sid, ${EV_NP} np FROM "Event" e JOIN "WebSession" s ON s.id = e."sessionId"
-       WHERE e.type = 'click' AND e.ts >= ${b.gte} AND e.ts < ${b.lt} AND ${HUMAN} ${deviceSql(device)} AND s.id NOT LIKE 'ck%'
-    ) x WHERE ${path ? Prisma.sql`x.np = ${path}` : Prisma.sql`${GROUP_OF(Prisma.sql`x.np`)} = ${key}`}`;
-  return n(r?.n);
 }
 
 export function pageDetail(range: Range, device: Device, key: string, path: string | null) {

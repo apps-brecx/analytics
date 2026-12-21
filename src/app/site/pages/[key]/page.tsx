@@ -1,20 +1,20 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Shell } from "@/components/Shell";
-import { Empty, MiniBar, Note, SiteTabs, Tile } from "@/components/site/Bits";
+import { Empty, MiniBar, Note, SiteTabs } from "@/components/site/Bits";
+import { KeyLine, PageSteps, ScrollDepth, halfwayPoint } from "@/components/site/PageCharts";
 import { BackLink } from "@/components/back/BackLink";
 import { ChartCard } from "@/components/charts/ChartCard";
 import { ServerColumns } from "@/components/charts/ServerColumns";
 import { LinkBars } from "@/components/site/LinkBars";
 import { PagePicker } from "@/components/site/PagePicker";
 import { Panel } from "@/components/Panel";
-import { vs } from "@/components/Card";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { channelLabel } from "@/lib/channels";
 import { safeDecode } from "@/lib/clean";
 import { getFilters, qs } from "@/lib/filters";
 import { deviceOf, dur } from "@/lib/site/common";
-import { normPath, pageDetail, pageHead, pageType, share, typeOfPath, type Flow, type PageStats } from "@/lib/site/pages";
+import { normPath, pageDetail, pageHead, pageType, share, storeTemplates, typeOfPath, withDefaultNames, type Flow, type PageStats } from "@/lib/site/pages";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -32,7 +32,7 @@ function Cells({ s, nobuy }: { s: PageStats; nobuy?: number }) {
       <td className="num">{pct(share(s.leftNoBuy, s.visits))}</td>
       {nobuy != null && <td className="num">{pct(share(s.leftNoBuy, nobuy))}</td>}
       <td className="num">{s.msMed == null ? "–" : dur(s.msMed)}</td>
-      <td className="num">{s.scAvg == null ? "–" : `${Math.round(s.scAvg)}%`}</td>
+      <td className="num whitespace-nowrap">{s.scAvg == null ? "–" : `${Math.round(s.scAvg)}% down`}</td>
     </>
   );
 }
@@ -47,7 +47,7 @@ function Heads({ first, exitShare = false }: { first: string; exitShare?: boolea
         <th className="num">Left after<InfoTip term="pagesExitRate" /></th>
         {exitShare && <th className="num">Share of all who left<InfoTip term="pagesExitShare" /></th>}
         <th className="num">Time<InfoTip term="pagesTime" /></th>
-        <th className="num">Scrolled<InfoTip term="pagesScroll" /></th>
+        <th className="num">Scroll depth<InfoTip term="pagesScroll" /></th>
       </tr>
     </thead>
   );
@@ -55,13 +55,15 @@ function Heads({ first, exitShare = false }: { first: string; exitShare?: boolea
 
 export default async function PageInsights({ params, searchParams }: { params: { key: string }; searchParams: SP }) {
   const key = safeDecode(params.key);
-  const type = pageType(key);
-  if (!type) notFound();
+  const tpl = await storeTemplates();
+  const bareType = pageType(key);
+  if (!bareType) notFound();
+  const type = withDefaultNames(bareType, tpl);
   const f = await getFilters(searchParams);
   const device = deviceOf(one(searchParams.dev));
   const rawPath = one(searchParams.path);
   const path = rawPath && rawPath.length < 500 && rawPath.startsWith("/") ? normPath(rawPath) : null;
-  if (path && typeOfPath(path) !== key) notFound();
+  if (path && typeOfPath(path, tpl) !== key) notFound();
   const dev = device === "all" ? null : device;
   const [d, prev] = await Promise.all([pageDetail(f.range, device, key, path), f.compareRange ? pageHead(f.compareRange, device, key, path) : null]);
   const self = (over: Record<string, string | null>) => `/site/pages/${key}${qs(f, { dev, path, ...over })}`;
@@ -81,7 +83,6 @@ export default async function PageInsights({ params, searchParams }: { params: {
 
   const s = d.stats, nobuy = d.site.leftNoBuy;
   const rate = (a: number, b: number) => share(a, b);
-  const was = (fn: (p: PageStats) => number | null) => (prev ? fn(prev) : null);
   const isCheckout = key === "checkout" || key === "thanks";
   const heatPath = path ?? d.pages[0]?.topPath ?? null;
   const recLink = `/site/sessions${qs(f, { dev, seen: path ?? key })}`;
@@ -89,8 +90,7 @@ export default async function PageInsights({ params, searchParams }: { params: {
     ...d.pages.slice(0, 200).map((p) => ({ value: `/site/pages/${key}${qs(f, { dev, path: p.topPath })}`, label: p.label, hint: `${p.people.toLocaleString()} visitors · ${p.topPath}` }))];
 
   // Scroll: the share of measured visits that got at least this far down.
-  const scTotal = d.scroll.reduce((a, b) => a + b.n, 0);
-  const reached = d.scroll.map((b, i) => ({ key: b.key, label: i === 0 ? "Saw the top" : `Reached ${b.label.toLowerCase()}`, tick: ["Top", "¼", "½", "¾", "Bottom"][i], value: d.scroll.slice(i).reduce((a, x) => a + x.n, 0) }));
+  const sc = d.scroll.all, half = halfwayPoint(sc.reached);
   const timeTotal = d.time.reduce((a, b) => a + b.n, 0);
   const flowItems = (list: Flow[], total: number) => list.slice(0, 9).map((fl) => ({
     key: fl.key, label: fl.label, value: fl.visits, href: fl.to ? `/site/pages/${fl.to.type}${qs(f, { dev, path: fl.to.path })}` : null,
@@ -120,16 +120,29 @@ export default async function PageInsights({ params, searchParams }: { params: {
       </div>
       <SiteTabs f={f} active="/site/pages" device={device} keep={{ path }} />
 
-      <section className="kpis grid-cols-2 lg:grid-cols-4">
-        <Tile label="Visitors" info="pagesVisitors" value={s.people.toLocaleString()} sub={`${s.visits.toLocaleString()} visits · ${s.views.toLocaleString()} page views`} series={d.days.map((x) => x.people)} href={recLink} vs={vs(s.people, was((p) => p.people), "int")} />
-        <Tile label="Added to cart here" info="pagesAtc" value={pct(rate(s.atc, s.visits))} sub={`${s.atc.toLocaleString()} visits added to cart on this page`} series={d.days.map((x) => rate(x.atc, x.visits))} vs={vs(rate(s.atc, s.visits), was((p) => rate(p.atc, p.visits)), pct, { pts: true })} />
-        <Tile label="Bought in that visit" info="pagesBought" value={pct(rate(s.bought, s.visits))} sub={`${s.bought.toLocaleString()} visits placed an order`} series={d.days.map((x) => rate(x.bought, x.visits))} vs={vs(rate(s.bought, s.visits), was((p) => rate(p.bought, p.visits)), pct, { pts: true })} />
-        <Tile label="Came to the site here" info="pagesEntered" value={pct(rate(s.entered, s.visits))} sub={`${s.entered.toLocaleString()} visits started here · ${pct(rate(s.bounced, s.entered))} of them left without opening another page`} vs={vs(rate(s.entered, s.visits), was((p) => rate(p.entered, p.visits)), pct, { pts: true, good: "neutral" })} />
-        <Tile label="Left the site after this page" info="pagesExitRate" value={pct(rate(s.leftNoBuy, s.visits))} sub={`${s.leftNoBuy.toLocaleString()} of this page's visits left without buying`} status={null} series={d.days.map((x) => rate(x.leftNoBuy, x.visits))} href={`/site/sessions${qs(f, { dev, seen: path ?? key, show: "nobuy" })}`} vs={vs(rate(s.leftNoBuy, s.visits), was((p) => rate(p.leftNoBuy, p.visits)), pct, { pts: true, good: "down" })} />
-        <Tile label="Share of everyone who left" info="pagesExitShare" value={pct(rate(s.leftNoBuy, nobuy))} sub={`of the ${nobuy.toLocaleString()} visits that left the website without buying`} vs={vs(rate(s.leftNoBuy, nobuy), prev ? rate(prev.leftNoBuy, prev.siteNoBuy) : null, pct, { pts: true, good: "down" })} />
-        <Tile label="Time on page" info="pagesTime" value={s.msMed == null ? "–" : dur(s.msMed)} sub={s.msAvg == null ? "not measured on this page" : `typical visit · average ${dur(s.msAvg)}`} series={d.days.map((x) => x.msMed ?? 0)} vs={vs(s.msMed, was((p) => p.msMed), (v) => dur(v))} />
-        <Tile label="Scrolled" info="pagesScroll" value={s.scAvg == null ? "–" : `${Math.round(s.scAvg)}%`} sub={s.scN ? `of the page, on average · ${pct(rate(s.sc90, s.scN))} reached the bottom` : "not measured on this page"} vs={vs(s.scAvg == null ? null : s.scAvg / 100, was((p) => (p.scAvg == null ? null : p.scAvg / 100)), pct, { pts: true })} />
-      </section>
+      <div className="grid items-start gap-3 xl:grid-cols-[1.45fr_1fr]">
+        <Panel title="What visitors did on this page" pad infoText="Each bar is the share of the visits that opened this page and then did that, on this page or later in the same visit. The change is against the comparison dates, in percentage points.">
+          <PageSteps total={s.visits} prevTotal={prev?.visits} steps={[
+            { label: "Opened the page", n: s.visits },
+            ...(isCheckout ? [] : [
+              { label: "Stayed 10 seconds or more", n: s.stayed, prev: prev?.stayed, info: "Had the page open in front of them for at least 10 seconds (time in a background tab doesn't count)." },
+              { label: "Scrolled past half the page", n: s.half, prev: prev?.half, info: "Got at least halfway down the page." },
+              { label: "Clicked something", n: s.clicked, prev: prev?.clicked, info: "Clicked or tapped anything on this page (a button, link, picture, option...)." },
+              { label: "Added to cart on this page", n: s.atc, prev: prev?.atc, info: "Put something in the cart while on this page." },
+            ]),
+            { label: "Went on to checkout", n: s.toCheckout, prev: prev?.toCheckout, info: "Opened Shopify's checkout after this page in the same visit (or bought with an express button)." },
+            { label: "Bought in this visit", n: s.bought, prev: prev?.bought, info: "The visit ended with an order." },
+          ]} />
+        </Panel>
+        <Panel title="Key numbers" pad>
+          <KeyLine value={s.people} fmt={(v) => Math.round(v).toLocaleString()} pts={false} prev={prev?.people} text="people opened this page" info="pagesVisitors" sub={`${s.visits.toLocaleString()} visits · ${s.views.toLocaleString()} page loads`} />
+          <KeyLine value={rate(s.leftNoBuy, s.visits)} good="down" prev={prev ? rate(prev.leftNoBuy, prev.visits) : null} text="left the website right after this page, without buying" info="pagesExitRate"
+            sub={`${s.leftNoBuy.toLocaleString()} visits · that's ${pct(rate(s.leftNoBuy, nobuy))} of everyone who left the site without buying`} />
+          {!isCheckout && <KeyLine value={rate(s.atc, s.visits)} prev={prev ? rate(prev.atc, prev.visits) : null} text="added to cart on this page" info="pagesAtc" sub={`${s.atc.toLocaleString()} visits`} />}
+          <KeyLine value={rate(s.entered, s.visits)} good="neutral" prev={prev ? rate(prev.entered, prev.visits) : null} text="came to the website on this page" info="pagesEntered" sub={`${s.entered.toLocaleString()} visits · ${pct(rate(s.bounced, s.entered))} of them left without opening another page`} />
+          {!isCheckout && <KeyLine value={s.msMed} fmt={(v) => dur(v)} pts={false} prev={prev?.msMed ?? null} text="typical time on this page" info="pagesTime" sub={s.msAvg == null ? undefined : `half stay less, half stay longer · average ${dur(s.msAvg)}`} />}
+        </Panel>
+      </div>
 
       <div className="grid gap-3 lg:grid-cols-2">
         <ChartCard title="Where they came from" info="The page each visit opened just before this one. “Came to the site on this page” means an ad, email, search or link brought them straight here. Click a row to open that page." summary={`${pct(share(entered, fromTotal))} came straight here`} top>
@@ -140,14 +153,29 @@ export default async function PageInsights({ params, searchParams }: { params: {
         </ChartCard>
       </div>
 
+      {!isCheckout && sc.total > 0 && (
+        <Panel title="How far down the page people got" pad infoText="Each row is the share of visits that scrolled at least that far down this page (the deepest point they reached, as a share of the page's height). Where the bar drops sharply is where people stop reading."
+          right={heatPath ? <Link className="hover:underline" href={`/site/heatmaps${qs(f, { page: heatPath, mode: "scroll", dev: device === "mobile" ? "mobile" : null })}`}>See it on the page →</Link> : undefined}>
+          <div className="mb-3 flex flex-wrap gap-x-6 gap-y-1 text-[13.5px]">
+            {half != null && <span>Half of visitors stop before <b>{half}%</b> of the page.</span>}
+            <span>Only <b>{pct(sc.reached[9])}</b> get to the last tenth{sc.reached[10] ? <> and <b>{pct(sc.reached[10])}</b> to the very bottom</> : null}.</span>
+            {s.scAvg != null && <span className="muted">On average they get {Math.round(s.scAvg)}% of the way down.</span>}
+          </div>
+          <ScrollDepth all={sc.reached} mobile={d.scroll.mobile.total ? d.scroll.mobile.reached : undefined} desktop={d.scroll.desktop.total ? d.scroll.desktop.reached : undefined} />
+          <div className="muted mt-2 text-xs">{sc.total.toLocaleString()} measured visits{d.scroll.mobile.total ? ` · ${d.scroll.mobile.total.toLocaleString()} on phones` : ""}{d.scroll.desktop.total ? ` · ${d.scroll.desktop.total.toLocaleString()} on desktop` : ""}</div>
+        </Panel>
+      )}
+
       {!isCheckout && (
         <div className="grid gap-3 lg:grid-cols-2">
           <ChartCard title="How long they stayed" info="Time each visit had this page open in front of them (a page left in a background tab doesn't count), in bands." summary={s.msMed == null ? undefined : `Typical: ${dur(s.msMed)}`} foot={`${timeTotal.toLocaleString()} measured visits`}>
             <ServerColumns ariaLabel="Time on page" format="share" total={timeTotal} items={d.time.map((b) => ({ key: b.key, label: b.label, tick: b.label, value: b.n, tip: [`${b.n.toLocaleString()} visits`] }))} />
           </ChartCard>
-          <ChartCard title="How far down they scrolled" info="The share of measured visits that got at least this far down the page. The drop between two columns is where people stop scrolling." summary={scTotal ? `${pct(share(reached[4].value, scTotal))} reached the bottom` : undefined} foot={`${scTotal.toLocaleString()} measured visits`}>
-            <ServerColumns ariaLabel="Scroll depth" format="share" total={scTotal} items={reached.map((b) => ({ key: b.key, label: b.label, tick: b.tick, value: b.value, tip: [`${b.value.toLocaleString()} visits`] }))} />
-          </ChartCard>
+          {d.days.length > 1 && (
+            <ChartCard title="Visitors by day" info="People who opened this page each day (store time). Hover a day for its add-to-cart and exit rates." foot={`${d.days.length} days`}>
+              <ServerColumns ariaLabel="Visitors by day" format="int" labels="max" ticks={d.days.length > 14 ? 7 : "all"} items={d.days.map((x) => ({ key: x.key, label: x.key, tick: x.key.slice(5), value: x.people, tip: [`${x.visits.toLocaleString()} visits`, `${pct(share(x.atc, x.visits))} added to cart here`, `${pct(share(x.leftNoBuy, x.visits))} left the site after it`] }))} />
+            </ChartCard>
+          )}
         </div>
       )}
 
@@ -246,11 +274,6 @@ export default async function PageInsights({ params, searchParams }: { params: {
         </Panel>
       )}
 
-      {d.days.length > 1 && (
-        <ChartCard title="Visitors by day" info="People who opened this page each day (store time). Hover a day for its add-to-cart and exit rates." foot={`${d.days.length} days`}>
-          <ServerColumns ariaLabel="Visitors by day" format="int" labels="max" ticks={d.days.length > 14 ? 7 : "all"} items={d.days.map((x) => ({ key: x.key, label: x.key, tick: x.key.slice(5), value: x.people, tip: [`${x.visits.toLocaleString()} visits`, `${pct(share(x.atc, x.visits))} added to cart here`, `${pct(share(x.leftNoBuy, x.visits))} left the site after it`] }))} />
-        </ChartCard>
-      )}
       </div>
 
       <Note>

@@ -69,6 +69,12 @@ async function main() {
   for (const [i, [sku, title, price]] of PRODUCTS.entries()) {
     await prisma.product.upsert({ where: { id: `p${i}` }, create: { id: `p${i}`, title, handle: sku.toLowerCase(), status: "ACTIVE", productType: "Syrup", variants: { create: { id: `v${i}`, sku, title: "Default", price, inventory: 100 + i * 37 } } }, update: {} });
   }
+  // Shopify templates (Website > Pages groups pages that share one): bundles and bottles have their own layouts.
+  await prisma.storeTemplate.deleteMany();
+  await prisma.storeTemplate.createMany({ data: [
+    ...PRODUCTS.map(([sku, title]) => ({ kind: "product", handle: sku.toLowerCase(), title, template: /custom/i.test(sku) ? "custom-pack" : /^SY-55/.test(sku) ? "brand-page" : null })),
+    { kind: "collection", handle: "sugar-free", title: "Sugar free", template: "brand" },
+  ] });
   await prisma.expenseRule.createMany({ data: [
     { name: "Team payroll", category: "payroll", kind: "fixed_monthly", amount: 1800, startDate: new Date("2026-01-01"), channelKeys: [] },
     { name: "Software", category: "software", kind: "fixed_monthly", amount: 140, startDate: new Date("2026-01-01"), channelKeys: [] },

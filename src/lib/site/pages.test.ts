@@ -1,7 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { labelOfPath, normPath, pageType, typeOfPath } from "./pages";
+import { labelOfPath, normPath, pageType, typeOfPath, withDefaultNames } from "./pages";
 
 describe("page types", () => {
+  it("splits product and collection pages by their Shopify template", () => {
+    const tpl = new Map([["product|vanilla", "brand-page"], ["collection|sale", "holiday"]]);
+    expect(typeOfPath("/products/vanilla", tpl)).toBe("product.brand-page");
+    expect(typeOfPath("/products/pump", tpl)).toBe("product");
+    expect(typeOfPath("/collections/sale", tpl)).toBe("collection.holiday");
+    expect(pageType("product.brand-page")?.label).toBe("Brand page product pages");
+    expect(pageType("product.Bad Name")).toBeNull();
+    expect(withDefaultNames(pageType("product")!, tpl).label).toBe("Product pages (default template)");
+    expect(withDefaultNames(pageType("product")!, new Map()).label).toBe("Product pages");
+  });
   it("puts every product page in one type, also when opened from a collection", () => {
     expect(typeOfPath(normPath("/products/sugar-free-vanilla?variant=1"))).toBe("product");
     expect(normPath("/collections/sugar-free/products/Vanilla-Syrup/")).toBe("/products/vanilla-syrup");
