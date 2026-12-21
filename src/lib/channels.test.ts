@@ -17,6 +17,10 @@ describe("classifyLanding", () => {
     expect(c("https://syruvia.com/?utm_source=ig&utm_medium=social")).toBe("organic_social");
     expect(c("https://syruvia.com/?utm_source=klaviyo&utm_medium=email")).toBe("email");
     expect(c("https://syruvia.com/?utm_source=klaviyo&utm_medium=sms")).toBe("sms");
+    // Klaviyo's default tags name the campaign or flow; its _kx tag marks the click as a Klaviyo email.
+    expect(c("https://syruvia.com/?utm_source=Holiday%20Sale%20(01JABC)&utm_medium=campaign&utm_campaign=Holiday&_kx=abc.123")).toBe("email");
+    expect(c("https://syruvia.com/?utm_source=Abandoned%20Cart&utm_medium=flow&_kx=abc.123")).toBe("email");
+    expect(c("https://syruvia.com/?utm_source=Klaviyo&utm_medium=campaign&utm_campaign=x")).toBe("email");
     expect(c("https://syruvia.com/?utm_source=google&utm_medium=cpc&gclid=a")).toBe("google_paid");
     expect(c("https://syruvia.com/?utm_source=tiktok&utm_medium=paid&ttclid=a")).toBe("tiktok_paid");
     expect(c("https://syruvia.com/?utm_source=shopmy&utm_medium=referral")).toBe("affiliate");

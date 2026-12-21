@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { ModelHeadRow } from "@/components/ui/ModelPick";
+import { SpendCell } from "@/components/marketing/NoCost";
+import { platformClaims } from "@/lib/attribution-report";
 import { ChannelLink } from "@/components/marketing/ChannelLink";
 import { Shell } from "@/components/Shell";
 import { Change } from "@/components/Card";
@@ -27,12 +29,13 @@ export default async function Summary({ searchParams }: { searchParams: SP }) {
   const [f, me] = await Promise.all([getFilters(searchParams), viewerId()]);
   const mine = me ? personalLayoutKey(me) : null;
   const lines = me ? chartLinesKey(me) : null;
-  const [cur, prev, daily, attr, ads, settings] = await Promise.all([
+  const [cur, prev, daily, attr, ads, claims, settings] = await Promise.all([
     computeTotals(f.range, f.channels),
     f.compareRange ? computeTotals(f.compareRange, f.channels) : Promise.resolve(null),
     homeSeries(f.range, f.channels),
     attributedByChannel(f.range, f.channels, f.model, f.window),
     adAgg(f.range),
+    platformClaims(f.range),
     prisma.setting.findMany({ where: { key: { in: ["targets", "board_cards", LAYOUT_KEY, ...(mine ? [mine] : []), ...(lines ? [lines] : [])] } } }),
   ]);
   const get = (k: string) => settings.find((x) => x.key === k)?.value;
@@ -44,6 +47,8 @@ export default async function Summary({ searchParams }: { searchParams: SP }) {
     spendBy[k] = (spendBy[k] ?? 0) + a.spend;
   }
   const platClaim: Record<string, number> = Object.fromEntries(ads.map((a) => [`${a.platform}_paid`, a.platValue]));
+  // Klaviyo's own claim for Email / SMS. While Shopify Email also sends it covers only part of Email (partial).
+  for (const ch of ["email", "sms"]) if (claims[ch]) platClaim[ch] = claims[ch].value;
   const attrTotal = attr.reduce((s, r) => s + Number(r.revenue), 0);
 
   const val = (k: string) => cur[k] ?? 0;
@@ -107,13 +112,13 @@ export default async function Summary({ searchParams }: { searchParams: SP }) {
             return (
               <tr key={r.channel}>
                 <td className="font-medium"><ChannelLink channel={r.channel} keep={qs(f)} /></td>
-                <td className="num">{sp ? fmt(sp, "money") : "–"}</td>
+                <td className="num"><SpendCell channel={r.channel} spend={sp}>{sp ? fmt(sp, "money") : "–"}</SpendCell></td>
                 <td className="num">{Number(r.orders).toFixed(1)}</td>
                 <td className="num font-semibold">{fmt(rev, "money")}</td>
                 <td><div className="flex items-center gap-2"><div className="h-1.5 w-28 bg-[var(--grid)]"><div className="h-1.5 bg-[var(--series-1)]" style={{ width: `${Math.min(100, share * 100)}%` }} /></div><span className="w-12 text-right tabular-nums">{fmt(share, "pct")}</span></div></td>
                 <td className="num">{sp ? fmt(rev / sp, "ratio") : "–"}</td>
-                <td className="num muted">{claim ? fmt(claim, "money") : "–"}</td>
-                <td className="num">{claim && rev ? <span className={claim > rev ? "text-[var(--warn-text)]" : ""}>{claim >= rev ? "+" : "\u2212"}{Math.abs((claim / rev - 1) * 100).toFixed(0)}%</span> : "–"}</td>
+                <td className="num muted" title={claims[r.channel]?.partial}>{claim ? <>{fmt(claim, "money")}{claims[r.channel]?.partial && <span className="block text-xs">Klaviyo only</span>}</> : "–"}</td>
+                <td className="num">{claim && rev && !claims[r.channel]?.partial ? <span className={claim > rev ? "text-[var(--warn-text)]" : ""}>{claim >= rev ? "+" : "\u2212"}{Math.abs((claim / rev - 1) * 100).toFixed(0)}%</span> : "–"}</td>
               </tr>
             );
           })}

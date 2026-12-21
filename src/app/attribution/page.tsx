@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { ModelHeadRow } from "@/components/ui/ModelPick";
 import { ServerColumns } from "@/components/charts/ServerColumns";
+import { SpendCell } from "@/components/marketing/NoCost";
 import { ChannelLink } from "@/components/marketing/ChannelLink";
 import { Shell } from "@/components/Shell";
 import { Stat } from "@/components/Stat";
 import { vs } from "@/components/Card";
 import { getFilters, qs } from "@/lib/filters";
-import { attributionTable, channelPlatform, claimCell, PARTIAL_CLAIM, connectionStates, modelComparison, pendingModels, platformClaims, surveyComparison, timeToConvert, LEVELS, type ClaimCell, type Level, type AttrRow, type PlatformClaim } from "@/lib/attribution-report";
+import { attributionTable, channelPlatform, claimCell, connectionStates, modelComparison, pendingModels, platformClaims, surveyComparison, timeToConvert, LEVELS, type ClaimCell, type Level, type AttrRow, type PlatformClaim } from "@/lib/attribution-report";
 import { ALL_MODELS, MODEL_HELP, MODEL_LABELS, OVERLAPPING_MODELS, modelTitle } from "@/lib/attribution";
 import { Tip } from "@/components/ui/Tip";
 import { channelLabel } from "@/lib/channels";
@@ -52,9 +53,9 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
   const was = prevRows ? total(prevRows) : null; // the same totals for the comparison dates
   // "Platforms claim" adds up the ad platforms' own numbers and sets them against what we credit to
   // the SAME channels (not every channel's sales, which made Meta + Google look like they under-claim).
-  // Klaviyo's email number is left out: it covers only Klaviyo-sent emails (see PARTIAL_CLAIM).
+  // Klaviyo's email number is left out while Shopify Email also sends (claimPartial, see PARTIAL_CLAIM).
   const adClaim = (list: typeof rows) => {
-    const r = list.filter((x) => x.platValue && !PARTIAL_CLAIM[x.channel]);
+    const r = list.filter((x) => x.platValue && !x.claimPartial);
     return { value: r.reduce((s, x) => s + x.platValue, 0), credited: r.reduce((s, x) => s + x.revenue, 0), names: r.map((x) => channelLabel(x.channel)) };
   };
   const claim = adClaim(rows), wasClaim = prevRows ? adClaim(prevRows) : null;
@@ -80,7 +81,7 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
         <Stat label="Revenue credited" v={fmt(tot.revenue, "money")} info="attrRevenue" vs={vs(tot.revenue, was?.revenue, "money")} />
         <Stat label="Blended ROAS" v={tot.spend ? fmt(tot.revenue / tot.spend, "ratio") : "–"} info="blendedRoas" vs={tot.spend && was?.spend ? vs(tot.revenue / tot.spend, was.revenue / was.spend, "ratio") : undefined} />
         <Stat label="Orders credited" v={fmt(tot.orders, "int")} info="creditedOrders" vs={vs(tot.orders, was?.orders, "int")} />
-        <Stat label="Ad platforms claim" v={claim.value ? fmt(claim.value, "money") : "–"} hint={claim.value && claim.credited ? `${fmt(claim.value / claim.credited, "ratio")} our ${fmt(claim.credited, "money")} for ${claim.names.join(" + ")}` : undefined} info="platformsClaim" vs={claim.value ? vs(claim.value, wasClaim?.value, "money", { good: "neutral" }) : undefined} />
+        <Stat label="Platforms claim" v={claim.value ? fmt(claim.value, "money") : "–"} hint={claim.value && claim.credited ? `${fmt(claim.value / claim.credited, "ratio")} our ${fmt(claim.credited, "money")} for ${claim.names.join(" + ")}` : undefined} info="platformsClaim" vs={claim.value ? vs(claim.value, wasClaim?.value, "money", { good: "neutral" }) : undefined} />
       </section>
 
       <section className="card overflow-x-auto p-4">
@@ -90,7 +91,7 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
           {OVERLAPPING_MODELS.includes(f.model)
             ? <><b>{MODEL_LABELS[f.model]}</b> gives the whole order to every channel the customer clicked, like the ad platforms do, so one order can count for several channels and the totals are more than real sales. Pick another model for numbers that add up to real sales. </>
             : <>Credited revenue is split so every order counts once: the columns add up to real net sales. </>}
-          &quot;Platform claim&quot; is what Meta, Google or TikTok say they drove; Over-claim = their claim ÷ what we credit them. Email shows Klaviyo&apos;s number, which only counts Klaviyo emails (most email sales come from Shopify Email, which reports nothing), so it gets no over-claim.
+          &quot;Platform claim&quot; is what Meta, Google, TikTok or Klaviyo say they drove; Over-claim = their claim ÷ what we credit them. While Shopify Email also sends, Email shows &quot;Klaviyo only&quot; and no over-claim, because Shopify Email reports nothing of its own.
           NC = new customers. CPA = spend per credited order. Profit after ads = credited revenue minus COGS, shipping, fees and the spend.
         </p>
       </section>
@@ -233,7 +234,7 @@ function AttrTable({ rows, level, drill, keep, model }: { rows: AttrRow[]; level
                 {href && <Link href={href} className="muted ml-2 text-xs underline">campaigns</Link>}
                 {r.status && r.status !== "ACTIVE" && r.status !== "ENABLED" && <span className="muted ml-1 text-xs">({r.status.toLowerCase()})</span>}
               </td>
-              <td className="num">{r.spend ? fmt(r.spend, "money") : "–"}</td>
+              <td className="num">{level === "channel" ? <SpendCell channel={r.channel} spend={r.spend}>{r.spend ? fmt(r.spend, "money") : "–"}</SpendCell> : r.spend ? fmt(r.spend, "money") : "–"}</td>
               <td className="num">{r.orders.toFixed(1)}</td>
               <td className="num">{r.newOrders.toFixed(1)}</td>
               <td className="num">{fmt(r.revenue, "money")}</td>
@@ -242,8 +243,8 @@ function AttrTable({ rows, level, drill, keep, model }: { rows: AttrRow[]; level
               <td className="num">{r.spend && r.orders ? fmt(r.spend / r.orders, "money") : "–"}</td>
               <td className="num">{r.spend && r.newOrders ? fmt(r.spend / r.newOrders, "money") : "–"}</td>
               <td className="num">{fmt(r.profit - r.spend, "money")}</td>
-              <td className="num">{r.platValue ? (PARTIAL_CLAIM[r.channel] ? <span title={PARTIAL_CLAIM[r.channel]}>{fmt(r.platValue, "money")}<span className="muted block text-xs">Klaviyo only</span></span> : fmt(r.platValue, "money")) : "–"}</td>
-              <td className="num">{r.platValue && r.revenue && !PARTIAL_CLAIM[r.channel] ? fmt(r.platValue / r.revenue, "ratio") : "–"}</td>
+              <td className="num">{r.platValue ? (r.claimPartial ? <span title={r.claimPartial}>{fmt(r.platValue, "money")}<span className="muted block text-xs">Klaviyo only</span></span> : fmt(r.platValue, "money")) : "–"}</td>
+              <td className="num">{r.platValue && r.revenue && !r.claimPartial ? fmt(r.platValue / r.revenue, "ratio") : "–"}</td>
               <td className="num">{r.impressions ? fmt(r.clicks / r.impressions, "pct") : "–"}</td>
             </tr>
           );
