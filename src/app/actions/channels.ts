@@ -1,15 +1,18 @@
 "use server";
+import { requireOwner } from "@/lib/connect/owner";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 
 /** Save which sales channels count everywhere in the dashboard. */
 export async function saveIncludedChannels(keys: string[]) {
+  await requireOwner();
   const all = await prisma.salesChannel.findMany({ select: { key: true } });
   for (const c of all) await prisma.salesChannel.update({ where: { key: c.key }, data: { included: keys.includes(c.key) } });
   revalidatePath("/", "layout");
 }
 
 export async function saveChannelSet(name: string, keys: string[]) {
+  await requireOwner();
   const n = name.trim().slice(0, 60);
   if (!n) return;
   await prisma.channelSet.upsert({ where: { name: n }, create: { name: n, keys }, update: { keys } });
@@ -17,6 +20,7 @@ export async function saveChannelSet(name: string, keys: string[]) {
 }
 
 export async function deleteChannelSet(id: string) {
+  await requireOwner();
   await prisma.channelSet.delete({ where: { id } }).catch(() => {});
   revalidatePath("/", "layout");
 }

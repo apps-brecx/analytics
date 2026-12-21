@@ -220,3 +220,16 @@ describe("discount names per line", () => {
     expect(shipPromoNames({ discountApplications: { nodes: apps } })).toEqual(["Custom Pack Free Shipping"]);
   });
 });
+
+describe("bundleParts", () => {
+  it("reads the picked items of a Build a Bundle line in order, one per unit", async () => {
+    const { bundleParts } = await import("./shopify");
+    expect(bundleParts([
+      { key: "Item 1", value: "Sugar Free Vanilla Coffee Syrup" }, { key: "_item_2", value: "48228606738716" },
+      { key: "_item_sku_2", value: "F-SY-Mix-5505" }, { key: "_item_sku_10", value: "SY-2024" }, { key: "_item_sku_1", value: " F-SY-Mix-5536 " },
+      { key: "_bundle", value: "byob" }, { key: "_item_sku_3", value: "" },
+    ])).toEqual(["F-SY-Mix-5536", "F-SY-Mix-5505", "SY-2024"]);
+    expect(bundleParts(undefined)).toEqual([]);
+    expect(bundleParts([{ key: "_sa_vid", value: "x" }])).toEqual([]);
+  });
+});

@@ -17,7 +17,7 @@ import { veeqoHistory, veeqoRecent } from "../integrations/veeqo";
 import { runFbmInvoices } from "../integrations/fbmInvoices";
 import { attributeOrders } from "./attribution";
 import { addDayKey, todayKey } from "../tz";
-import { pruneReplays } from "../site/replay";
+import { pruneBotEvents, pruneReplays } from "../site/replay";
 import { rescoreVisits } from "../bot-score";
 
 async function rescoreAll() {
@@ -31,6 +31,7 @@ async function rescoreAll() {
 import { searchIndexPass } from "../search-index";
 import { syncContacts } from "../integrations/shopify-contacts";
 import { runChecks } from "../verify";
+import { fillBundleParts } from "../repair";
 import { runAdSignals } from "../adsignals/run";
 import { refreshLift } from "../lift/platforms";
 
@@ -117,7 +118,9 @@ export const JOBS = {
     const costQty = await refreshCostQuantities({ budgetMs: 10 * 60_000 }).catch((e) => ({ failed: (e as Error).message }));
     // Once: read the discount names of orders stored before they were kept (Orders page), newest first (then a quick no-op).
     const promos = await fillOrderPromos({ budgetMs: 10 * 60_000 }).catch((e) => ({ orderPromos: `failed: ${(e as Error).message}` }));
-    return { ...faire, ...promos, costQuantities: costQty, orders: await applyCosts() };
+    // Bundle lines stored before their items were kept (or by a sync that missed them): read those orders again.
+    const bundles = await fillBundleParts().catch((e) => ({ failed: (e as Error).message }));
+    return { ...faire, ...promos, costQuantities: costQty, bundles, orders: await applyCosts() };
   } },
   insights: { every: "nightly 05:00 ET", run: async (a: string[]) => runInsights({ day: a[0] || undefined, ai: a[1] !== "no-ai" }) },
   attribution: { every: "nightly 04:00 ET", run: async (a: string[]) => runAttribution({ days: Number(a[0]) || 120 }) },
@@ -170,7 +173,7 @@ export const JOBS = {
   "search-index": { every: "every 5 min inside the web service", run: async () => searchIndexPass({ budgetMs: 10 * 60_000 }) },
   "shopify-contacts": { every: "every 5 min inside the web service", run: async () => syncContacts({ budgetMs: 30 * 60_000 }) },
   // Also runs by itself about once an hour inside the web service while recordings arrive.
-  "replay-prune": { every: "hourly (automatic)", run: async () => pruneReplays() },
+  "replay-prune": { every: "hourly (automatic)", run: async () => ({ ...(await pruneReplays()), botEvents: await pruneBotEvents(10 * 60_000) }) },
   // Score visits for bots again. "all" re-scores every visit since tracking began (after a rule change).
   "bot-score": { every: "every 5 min inside the web service; manual here", run: async (a: string[]) =>
     a[0] === "all" ? rescoreAll() : rescoreVisits() },

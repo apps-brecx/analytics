@@ -1,4 +1,5 @@
 "use server";
+import { requireOwner } from "@/lib/connect/owner";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { CARDS } from "@/lib/metrics";
@@ -8,6 +9,7 @@ async function put(key: string, value: unknown) {
 }
 
 export async function saveTargets(fd: FormData) {
+  await requireOwner();
   const out: Record<string, number> = {};
   for (const c of CARDS) { const v = fd.get(`t_${c.key}`); if (v !== null && String(v).trim() !== "" && Number.isFinite(Number(v))) out[c.key] = Number(v); }
   await put("targets", out);
@@ -15,6 +17,7 @@ export async function saveTargets(fd: FormData) {
 }
 
 export async function saveIncrementality(fd: FormData) {
+  await requireOwner();
   const out: Record<string, number> = {};
   for (const [k, v] of fd.entries()) {
     if (!k.startsWith("i_")) continue;
@@ -26,6 +29,7 @@ export async function saveIncrementality(fd: FormData) {
 }
 
 export async function saveSurvey(fd: FormData) {
+  await requireOwner();
   const q = String(fd.get("question") ?? "").trim().slice(0, 120);
   if (q) await put("survey_question", q);
   revalidatePath("/settings");

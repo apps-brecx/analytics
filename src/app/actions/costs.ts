@@ -1,4 +1,5 @@
 "use server";
+import { requireOwner } from "@/lib/connect/owner";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { applyCosts } from "@/lib/costs";
@@ -6,6 +7,7 @@ import { applyCosts } from "@/lib/costs";
 const KINDS = ["fixed_monthly", "one_time", "pct_revenue", "per_order", "per_item", "payment_pct", "shipping_per_order", "channel_pct"];
 
 export async function addExpense(fd: FormData) {
+  await requireOwner();
   const kind = String(fd.get("kind"));
   const amount = Number(fd.get("amount"));
   const name = String(fd.get("name") || "").trim().slice(0, 80);
@@ -23,12 +25,14 @@ export async function addExpense(fd: FormData) {
 }
 
 export async function deleteExpense(fd: FormData) {
+  await requireOwner();
   const rule = await prisma.expenseRule.delete({ where: { id: String(fd.get("id")) } }).catch(() => null);
   if (rule?.kind === "channel_pct" && rule.channelKeys.length) await applyCosts({ channelKey: { in: rule.channelKeys } });
   revalidatePath("/", "layout");
 }
 
 export async function addManualSpend(fd: FormData) {
+  await requireOwner();
   const amount = Number(fd.get("amount"));
   if (!Number.isFinite(amount)) return;
   await prisma.manualSpend.create({ data: { channel: String(fd.get("channel") || "affiliate"), label: String(fd.get("label") || "").slice(0, 80), date: new Date(String(fd.get("date"))), amount } });
@@ -36,12 +40,14 @@ export async function addManualSpend(fd: FormData) {
 }
 
 export async function deleteManualSpend(fd: FormData) {
+  await requireOwner();
   await prisma.manualSpend.delete({ where: { id: String(fd.get("id")) } }).catch(() => {});
   revalidatePath("/", "layout");
 }
 
 /** A manual unit cost for a SKU from a date; beats Inventory Hub for that SKU from then on. */
 export async function setManualCost(fd: FormData) {
+  await requireOwner();
   const sku = String(fd.get("sku") || "").trim().toLowerCase();
   const cost = Number(fd.get("cost"));
   const from = String(fd.get("from") || new Date().toISOString().slice(0, 10));
@@ -56,6 +62,7 @@ export async function setManualCost(fd: FormData) {
 }
 
 export async function setDefaultMargin(fd: FormData) {
+  await requireOwner();
   const v = Number(fd.get("pct"));
   if (!Number.isFinite(v)) return;
   await prisma.setting.upsert({ where: { key: "default_margin_pct" }, create: { key: "default_margin_pct", value: v }, update: { value: v } });

@@ -6,6 +6,7 @@ import { prisma } from "./db";
 import { applyCosts } from "./costs";
 import { shopifyGql, syncOrderById } from "./integrations/shopify";
 import { syncMeta } from "./integrations/meta";
+import { syncGoogle } from "./integrations/google";
 import { attributeOrders } from "./jobs/attribution";
 import { costBook, finishOrder, removeOrder } from "./live/order";
 import { STORE_TZ } from "./tz";
@@ -73,6 +74,31 @@ export async function creditMissingOrders(days = 8): Promise<number> {
 /** Ad figures that differ from Meta: pull those days from Meta again. */
 export async function rePullMeta(from: string, to: string) {
   return syncMeta(from, to);
+}
+
+/**
+ * Bundle lines (Build a Bundle, SKU "SY-Bundle-N") stored without the items picked inside them, from the last 60 days:
+ * read those orders from Shopify again so the line keeps its items and can be costed. Then a no-op.
+ */
+export async function fillBundleParts(budgetMs = 3 * 60_000) {
+  const rows = await prisma.$queryRaw<{ orderId: string }[]>`
+    SELECT DISTINCT l."orderId" FROM "OrderLine" l JOIN "Order" o ON o.id = l."orderId"
+     WHERE l.sku ILIKE 'SY-Bundle%' AND cardinality(l.parts) = 0 AND o."processedAt" >= now() - interval '60 days' AND NOT o.test
+     LIMIT 200`;
+  // An order read again that still has no items on its bundle line (the app left none) is not read again.
+  const KEY = "bundle_parts_tried";
+  const tried = new Set(((await prisma.setting.findUnique({ where: { key: KEY } }))?.value ?? []) as string[]);
+  const ids = rows.map((x) => x.orderId).filter((id) => !tried.has(id));
+  if (!ids.length) return { bundleOrders: 0 };
+  const r = await reReadOrders(ids, budgetMs);
+  const value = [...tried, ...ids].slice(-2000);
+  await prisma.setting.upsert({ where: { key: KEY }, create: { key: KEY, value }, update: { value } });
+  return { bundleOrders: ids.length, ...r };
+}
+
+/** Google keeps restating a few impressions or clicks on older days; pull those days from Google again. */
+export async function rePullGoogle(from: string, to: string) {
+  return syncGoogle(from, to);
 }
 
 /** Order costs that differ from Inventory Hub: work the costs out again from the hub's current costs. */
