@@ -9,7 +9,7 @@ import { Select } from "@/components/ui/Select";
 import { fmt } from "@/lib/format";
 import type { CardDef } from "@/lib/metrics";
 import {
-  BLOCK_NAMES, CHART_HEIGHT, COLS, DAY_ONLY, MAX_LINES, MIN_W, NEW_BLOCKS, WIDTHS, isDaily, metricHref, metricPageName, newId,
+  BLOCK_NAMES, CHART_HEIGHT, COLS, DAY_ONLY, MAX_LINES, MIN_W, NEW_BLOCKS, WIDTHS, homeWidth, isDaily, metricHref, metricPageName, newId,
   type Block, type BlockType, type Layout,
 } from "@/lib/home-layout";
 import { resetHomeLayout, saveChartLines, saveHomeLayout } from "@/app/actions/home";
@@ -17,7 +17,10 @@ import { ChartLines } from "./ChartLines";
 import { HomeChart, SERIES_COLORS } from "./HomeChart";
 import type { Daily } from "@/lib/home-data";
 import { markNav } from "@/components/shell/RouteBusy";
-import { HomeReportTile } from "@/components/reports/HomeTile";
+import { CardPreview, HomeReportTile } from "@/components/reports/HomeTile";
+import { useShow } from "@/components/reports/bits";
+import type { Ctx } from "@/components/reports/data";
+import type { SavedCardRow } from "@/lib/reports/store";
 import type { HomeReport } from "@/lib/reports/home";
 
 type Props = {
@@ -34,6 +37,8 @@ type Props = {
   targets: Record<string, number>;
   keep: string;                // "?range=..." so links keep the dates
   reports: Record<string, HomeReport>; // charts from custom reports, by block id, worked out for these dates
+  savedCards: SavedCardRow[];  // this person's My cards from Reports, offered in "Add blocks"
+  ctx: Ctx;                    // the page's dates and channels, for a card that was only just picked
   fixed: Record<FixedType, React.ReactNode>;
   canEdit: boolean;            // may make a layout the default for everyone
   head: React.ReactNode;       // the page title and date line
@@ -61,6 +66,7 @@ export function HomeBoard(p: Props) {
   const [flash, setFlash] = useState<string | null>(null);
   const grid = useRef<HTMLDivElement>(null);
   const dirty = !same(blocks, base);
+  useShow("hb-");
 
   // New data from the server (filters changed) while not editing: follow it.
   useEffect(() => { if (!editing) { setBlocks(p.layout.blocks); setBase(p.layout.blocks); } }, [p.layout, editing]);
@@ -334,7 +340,12 @@ function BlockBody({ b, p, byKey, editing, onDay, setLines }: { b: Block; p: Pro
       );
     }
     case "heading": return <h2 className="hb-heading">{b.title || "Section"}</h2>;
-    case "report": case "card": return <HomeReportTile r={p.reports[b.id]} editing={editing} />;
+    case "report": return <HomeReportTile r={p.reports[b.id]} editing={editing} />;
+    case "card": {
+      if (p.reports[b.id]) return <HomeReportTile r={p.reports[b.id]} editing={editing} />;
+      const c = p.savedCards.find((x) => x.id === b.cardId);
+      return <CardPreview card={c?.block.spec && { name: c.name, spec: c.block.spec }} ctx={p.ctx} />;
+    }
     default: return <>{p.fixed[b.type]}</>;
   }
 }
@@ -361,7 +372,7 @@ function describe(c: Cand, byKey: Map<string, CardDef>): { text: string; opens?:
   if (b.type === "metric") { const d = byKey.get(b.metric); return { text: d?.formula ?? "", opens: d ? `Clicking the tile opens ${metricPageName(d)}.` : undefined }; }
   if (b.type === "chart") return { text: c.open ? "Starts with one line. After adding it, pick up to eight lines, lines or bars, and the height." : `Day by day over the dates you picked: ${list(names(b.metrics))}.`, opens: "Clicking a day opens Summary for just that day." };
   if (b.type === "table") return { text: c.open ? "Starts with one row. After adding it, pick the metrics and their order." : `Value, previous period and change for ${b.metrics.length} metrics: ${list(names(b.metrics).slice(0, 6))}${b.metrics.length > 6 ? " and more" : ""}.`, opens: "Each row opens the page behind that number." };
-  if (b.type === "card") return { text: "One of your saved cards from Reports, with the dates picked at the top.", opens: "Its title opens the card." };
+  if (b.type === "card") return { text: "One of your saved cards from Reports, with the dates picked at the top.", opens: "Open card, on the finished tile, opens it in Reports." };
   if (b.type === "report") return { text: "A chart from one of your custom reports, with the dates picked at the top.", opens: "Its title opens the report." };
   return { text: FIXED_TEXT[b.type] };
 }
@@ -380,6 +391,7 @@ function AddPanel({ p, blocks, byKey, add, restore }: { p: Props; blocks: Block[
   for (const b of blocks) if (b.type === "metric") onPage.set(b.metric, (onPage.get(b.metric) ?? 0) + 1);
   const has = (t: BlockType) => blocks.some((b) => b.type === t);
   const match = (s: string) => s.toLowerCase().includes(q.trim().toLowerCase());
+  const myCards = p.savedCards.filter((c) => match(c.name));
   const daily = (keys: string[]) => keys.filter((k) => p.cards.some((c) => c.key === k));
   const charts: { title: string; metrics: string[]; style: "line" | "bars" }[] = [
     { title: "Sales, ad spend and profit by day", metrics: ["netSales", "adSpend", "contribution"], style: "line" },
@@ -407,9 +419,20 @@ function AddPanel({ p, blocks, byKey, add, restore }: { p: Props; blocks: Block[
       {narrow && peek && <PeekCard c={peek} p={p} byKey={byKey} inline onAdd={() => doAdd(peek)} onClose={() => setPeek(null)} />}
       {!narrow && peek && <PeekCard c={peek} p={p} byKey={byKey} />}
       <div>
-        <input className="input w-full" placeholder="Search metrics" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search metrics" />
+        <input className="input w-full" placeholder="Search cards and metrics" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search cards and metrics" />
         <p className="muted mt-1.5 text-xs">{narrow ? "Tap anything to preview it with your numbers." : "Point at anything to preview it with your numbers. Click to add it."}</p>
       </div>
+
+      {(!q || myCards.length > 0) && (
+        <section>
+          <h3 className="hb-h3">My cards</h3>
+          {myCards.map((c) => {
+            const on = blocks.some((b) => b.type === "card" && b.cardId === c.id);
+            return item(`card-${c.id}`, { label: c.name, block: { type: "card", w: homeWidth(c.block.w), cardId: c.id } }, on ? <span className="muted text-xs">On the page</span> : undefined, on);
+          })}
+          {!q && <p className="muted text-xs">{p.savedCards.length ? "" : "Charts, tables and numbers you save on Reports show up here. "}<a className="link" href={`/reports/cards/new${p.keep}`}>Make a new card</a></p>}
+        </section>
+      )}
 
       {!q && (
         <>
