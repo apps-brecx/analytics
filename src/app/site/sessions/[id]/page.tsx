@@ -1,3 +1,4 @@
+import { PageTitle } from "@/components/PageTitle";
 import Link from "next/link";
 import { BackLink } from "@/components/back/BackLink";
 import { AddToList } from "@/components/lists/AddToList";
@@ -144,7 +145,7 @@ export default async function SessionPage({ params, searchParams }: { params: { 
     <Shell path="/site/sessions" sp={searchParams}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <BackLink here={`Recording: ${d.who.customer ? d.who.customer.name || d.who.customer.email || visitorName(s.visitorId) : visitorName(s.visitorId)}`} />
-        <h1 className="page">{d.who.customer ? <Link href={customerHref(d.who.customer.id)} className="hover:underline">{d.who.customer.name || d.who.customer.email || visitorName(s.visitorId)}</Link> : <Link href={`/site/visitors/${s.visitorId}${qs(f, {})}`} className="hover:underline">{visitorName(s.visitorId)}</Link>}</h1>
+        <PageTitle>{d.who.customer ? <Link href={customerHref(d.who.customer.id)} className="hover:underline">{d.who.customer.name || d.who.customer.email || visitorName(s.visitorId)}</Link> : <Link href={`/site/visitors/${s.visitorId}${qs(f, {})}`} className="hover:underline">{visitorName(s.visitorId)}</Link>}</PageTitle>
         <CountryTag c={s.country} />
         <span className="muted inline-flex items-center gap-1 text-sm"><DeviceIcon device={s.device} />{s.browser}{s.os ? ` · ${s.os}` : ""}</span>
         <span className="muted text-sm">{clock(new Date(s.startedAt))} · {dur(s.engagedMs)} active · {s.pageviews} pages</span>

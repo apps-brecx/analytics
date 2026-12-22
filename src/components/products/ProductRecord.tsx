@@ -1,3 +1,4 @@
+import { PageTitle } from "@/components/PageTitle";
 // The product record page's body: headline numbers, then three tabs (Overview, Profit and pricing, Customers).
 // Takes plain data only (no database calls), so the page and the preview render the same thing.
 import { DataTable } from "@/components/ui/DataTable";
@@ -97,7 +98,7 @@ export function ProductRecord({ d, tab, tabHref, productsHref, isOwner, actions,
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {p?.imageUrl && <img src={p.imageUrl} alt="" width={44} height={44} className="h-11 w-11 rounded-md border border-[var(--border)] object-cover" />}
-        <h1 className="page">{d.title}</h1>
+        <PageTitle>{d.title}</PageTitle>
         {p ? <Tag tone={p.status === "ACTIVE" ? "good" : undefined}>{p.status ? p.status.charAt(0) + p.status.slice(1).toLowerCase() : "Product"}</Tag> : <Tag>Not in the Shopify catalogue</Tag>}
         {p?.productType && <Tag>{p.productType}</Tag>}
         {actions}

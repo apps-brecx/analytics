@@ -1,3 +1,4 @@
+import { PageTitle } from "@/components/PageTitle";
 // One breakdown across several recorded visits: the main reasons people left, which visits each applies to,
 // what to fix first, and a line per visit that links to its recording.
 import Link from "next/link";
@@ -41,7 +42,7 @@ export default async function GroupPage({ params, searchParams }: { params: { id
     <Shell path="/site/sessions" sp={searchParams}>
       <BackLink parent={["Recordings", "/site/sessions"]} here={title} />
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h1 className="page">{title}</h1>
+        <PageTitle>{title}</PageTitle>
         <InfoTip term="groupBreakdown" />
         <span className="muted text-xs">{fmtWhen(g.createdAt)}{g.requestedBy ? ` · ${g.requestedBy}` : ""}{g.costUsd != null ? ` · ${Math.max(1, Math.round(g.costUsd * 100))}¢` : ""}</span>
       </div>

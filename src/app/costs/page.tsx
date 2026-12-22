@@ -1,3 +1,4 @@
+import { PageTitle } from "@/components/PageTitle";
 import { DataTable } from "@/components/ui/DataTable";
 import { ownerState } from "@/lib/connect/owner";
 import { ViewOnly } from "@/components/shell/ViewOnly";
@@ -80,7 +81,7 @@ export default async function Costs({ searchParams }: { searchParams: SP }) {
 
   return (
     <Shell path="/costs" sp={searchParams}>
-      <h1 className="page">Costs</h1>
+      <PageTitle>Costs</PageTitle>
       {!canEdit && <ViewOnly />}
       <p className="muted text-sm">Unit costs come from Inventory Hub every hour{hub?.ranAt ? ` (last pull ${hub.ranAt.toISOString().slice(0, 16).replace("T", " ")} UTC)` : " (not connected yet)"}. Change a cost in Inventory Hub so the P&amp;L and this dashboard stay the same; use an override here only for edge cases like free gifts.</p>
 

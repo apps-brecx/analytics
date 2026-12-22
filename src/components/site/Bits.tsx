@@ -6,17 +6,16 @@ import { InfoTip } from "@/components/ui/InfoTip";
 import { VsLine, type Vs } from "@/components/Card";
 
 export const SITE_TABS: [string, string][] = [
-  ["/site", "Overview"], ["/site/sessions", "Recordings"], ["/site/visitors", "Visitors"], ["/site/pages", "Pages"], ["/site/heatmaps", "Heat maps"],
-  ["/site/friction", "Problems"], ["/funnel", "Funnel details"],
+  ["/site", "Overview"], ["/site/visitors", "Visitors"], ["/site/sessions", "Recordings"], ["/site/pages", "Pages"], ["/funnel", "Funnel"], ["/site/friction", "Problems"],
 ];
 
-/** Sub-navigation for the website health section, with the device switch every page shares. */
-export function SiteTabs({ f, active, device, keep = {}, showDevice = true }: { f: Filters; active: string; device: Device; keep?: Record<string, string | null>; showDevice?: boolean }) {
+/** Sub-navigation for the website health section, with the device switch every page shares. `tab` = the one lit up, when it isn't the page itself. */
+export function SiteTabs({ f, active, tab = active, device, keep = {}, showDevice = true }: { f: Filters; active: string; tab?: string; device: Device; keep?: Record<string, string | null>; showDevice?: boolean }) {
   const dev = device === "all" ? null : device;
   return (
     <div className="sec-tabrow flex flex-wrap items-end justify-between gap-x-4 gap-y-2 border-b border-[var(--border)]">
       <div className="tabs sec-tabs border-b-0">
-        {SITE_TABS.map(([href, label]) => <Link key={href} href={`${href}${qs(f, href === "/funnel" ? {} : { dev })}`} className={`tab ${href === active ? "on" : ""}`}>{label}</Link>)}
+        {SITE_TABS.map(([href, label]) => <Link key={href} href={`${href}${qs(f, href === "/funnel" ? {} : { dev })}`} className={`tab ${href === tab ? "on" : ""}`}>{label}</Link>)}
       </div>
       {showDevice && (
         <div className="seg mb-1.5" role="group" aria-label="Device">

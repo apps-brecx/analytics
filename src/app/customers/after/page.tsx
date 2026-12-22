@@ -1,3 +1,4 @@
+import { PageTitle } from "@/components/PageTitle";
 import { DataTable } from "@/components/ui/DataTable";
 import Link from "next/link";
 import { Shell } from "@/components/Shell";
@@ -65,7 +66,7 @@ export default async function AfterTheyBuyPage({ searchParams }: { searchParams:
   return (
     <Shell path="/customers/after" sp={searchParams}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="page">After they buy</h1>
+        <PageTitle>After they buy</PageTitle>
         <span className="muted text-sm">Website orders placed in the selected dates · every browser we tied to the same shopper</span>
       </div>
       <CustomerTabs f={f} active="/customers/after" />

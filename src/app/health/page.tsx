@@ -1,3 +1,6 @@
+import { PageTitle } from "@/components/PageTitle";
+import { DATA_TABS, PageTabs } from "@/components/ui/PageTabs";
+import { getFilters } from "@/lib/filters";
 import { DataTable, TableNote } from "@/components/ui/DataTable";
 import { Shell, ago } from "@/components/Shell";
 import { BarList } from "@/components/charts/Bars";
@@ -20,6 +23,7 @@ const EVENT_NAMES: Record<string, string> = {
 };
 
 export default async function Health({ searchParams }: { searchParams: SP }) {
+  const f = await getFilters(searchParams);
   const since48 = new Date(Date.now() - 48 * 3600_000);
   const since7 = new Date(Date.now() - 7 * 86_400_000);
   const [hourly, types, coverage, devices, sessCompare, botShare, checksRow] = await Promise.all([
@@ -40,7 +44,8 @@ export default async function Health({ searchParams }: { searchParams: SP }) {
 
   return (
     <Shell path="/health" sp={searchParams}>
-      <h1 className="page">Data quality</h1>
+      <PageTitle>Data quality</PageTitle>
+      <PageTabs f={f} active="/health" tabs={DATA_TABS} label="Data quality" />
 
       <div className="kpis grid-cols-2 md:grid-cols-4">
         <div className="card has-corner p-4"><div className="muted label-row text-xs"><span className="lbl">Orders tied to a visit (7 days)</span><InfoTip corner term="orderMatch" /></div><div className={`text-2xl font-semibold ${cov != null && cov < 0.9 ? "text-[var(--bad-text)]" : ""}`}>{cov == null ? "–" : fmt(cov, "pct")}</div><div className="muted text-xs">Target: above 90%</div></div>

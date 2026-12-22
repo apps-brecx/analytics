@@ -23,6 +23,11 @@ export type StoreAgg = {
   newRevenue: number; returningRevenue: number; refundedOrders: number; cancelled: number; customers: number;
 };
 
+const NO_SALES: StoreAgg = {
+  orders: 0, paidOrders: 0, units: 0, grossSales: 0, discounts: 0, returns: 0, netSales: 0, shippingCharged: 0, taxes: 0, totalSales: 0, cogs: 0, uncostedOrders: 0, uncostedSales: 0,
+  shippingCost: 0, carrierAdjustment: 0, paymentFees: 0, channelFees: 0, newCustomers: 0, returningCustomers: 0, newRevenue: 0, returningRevenue: 0, refundedOrders: 0, cancelled: 0, customers: 0,
+};
+
 /**
  * Sales figures come from Shopify's sales ledger (SaleEntry), summed by the day each sale, edit or refund
  * happened, for every order that is not a test: the same rule as Shopify's own sales reports, so they match.
@@ -30,12 +35,22 @@ export type StoreAgg = {
  * Costs and customer counts come from the orders placed in the period; a cancelled order carries no cost.
  */
 export async function storeAgg(r: Range, channels: string[]): Promise<StoreAgg> {
+  return (await storeRows(r, channels, false)).get("")!;
+}
+
+/** The same figures for each sales channel on its own (channels with nothing in these dates are left out). */
+export function storeAggByChannel(r: Range, channels: string[]): Promise<Map<string, StoreAgg>> {
+  return storeRows(r, channels, true);
+}
+
+async function storeRows(r: Range, channels: string[], split: boolean): Promise<Map<string, StoreAgg>> {
   const b = utcBounds(r);
   const ch = channels.length ? Prisma.sql`AND o."channelKey" IN (${Prisma.join(channels)})` : Prisma.sql`AND false`;
   const net = Prisma.sql`(e.gross - e.discounts - e.returns)`;
-  const [[sales], [orders]] = await Promise.all([
+  const k = split ? Prisma.sql`o."channelKey"` : Prisma.sql`''::text`, group = split ? Prisma.sql`GROUP BY 1` : Prisma.empty;
+  const [sales, orders] = await Promise.all([
     prisma.$queryRaw<Record<string, unknown>[]>`
-      SELECT COUNT(*) FILTER (WHERE e.counted)::int orders,
+      SELECT ${k} k, COUNT(*) FILTER (WHERE e.counted)::int orders,
              COALESCE(SUM(e.units),0)::int units,
              COALESCE(SUM(e.gross),0) "grossSales", COALESCE(SUM(e.discounts),0) discounts, COALESCE(SUM(e.returns),0) returns,
              COALESCE(SUM(${net}),0) "netSales", COALESCE(SUM(e.shipping),0) "shippingCharged", COALESCE(SUM(e.taxes),0) taxes,
@@ -44,9 +59,9 @@ export async function storeAgg(r: Range, channels: string[]): Promise<StoreAgg> 
              COALESCE(SUM(${net}) FILTER (WHERE NOT o."isFirstOrder"),0) "returningRevenue",
              COUNT(DISTINCT e."orderId") FILTER (WHERE e.returns > 0)::int "refundedOrders"
         FROM "SaleEntry" e JOIN "Order" o ON o.id = e."orderId"
-       WHERE NOT o.test AND e."happenedAt" >= ${b.gte} AND e."happenedAt" < ${b.lt} ${ch}`,
+       WHERE NOT o.test AND e."happenedAt" >= ${b.gte} AND e."happenedAt" < ${b.lt} ${ch} ${group}`,
     prisma.$queryRaw<Record<string, unknown>[]>`
-      SELECT COUNT(*) FILTER (WHERE "totalSales" > 0)::int "paidOrders",
+      SELECT ${k} k, COUNT(*) FILTER (WHERE "totalSales" > 0)::int "paidOrders",
              COALESCE(SUM(cogs) FILTER (WHERE "cancelledAt" IS NULL),0) cogs,
              COUNT(*) FILTER (WHERE "cancelledAt" IS NULL AND (cogs IS NULL OR "uncostedLines" > 0) AND "netSales" > 0)::int "uncostedOrders",
              COALESCE(SUM("netSales") FILTER (WHERE "cancelledAt" IS NULL AND (cogs IS NULL OR "uncostedLines" > 0)),0) "uncostedSales",
@@ -59,11 +74,15 @@ export async function storeAgg(r: Range, channels: string[]): Promise<StoreAgg> 
              COUNT(DISTINCT "customerId")::int customers,
              COUNT(*) FILTER (WHERE "cancelledAt" IS NOT NULL)::int cancelled
         FROM "Order" o LEFT JOIN "ShippingAdjustment" a ON a."orderId" = o.id
-       WHERE NOT test AND "processedAt" >= ${b.gte} AND "processedAt" < ${b.lt} ${ch}`,
+       WHERE NOT test AND "processedAt" >= ${b.gte} AND "processedAt" < ${b.lt} ${ch} ${group}`,
   ]);
-  const o = {} as StoreAgg;
-  for (const [k, v] of Object.entries({ ...sales, ...orders })) (o as Record<string, number>)[k] = n(v);
-  return o;
+  const out = new Map<string, StoreAgg>();
+  for (const row of [...sales, ...orders]) {
+    const at = String(row.k), o = out.get(at) ?? ({ ...NO_SALES } as StoreAgg);
+    for (const [f, v] of Object.entries(row)) if (f !== "k") (o as Record<string, number>)[f] = n(v);
+    out.set(at, o);
+  }
+  return out;
 }
 
 /** Store figures per day, or with `by` "hour" per hour of the day in store time (day keys "00" to "23"; meant for a one-day range). */
@@ -247,6 +266,18 @@ function attributedRun(r: Range, channels: string[], model: string, window: numb
      GROUP BY 1 ORDER BY 2 DESC`;
 }
 
+// ------------------------------------------------------------------ profit
+
+export type CostParts = Pick<StoreAgg, "netSales" | "shippingCharged" | "cogs" | "shippingCost" | "paymentFees" | "channelFees">;
+
+/** From sales to net profit, one step at a time. Every profit figure (Home, the Profit page) goes through here. */
+export function profitSteps(s: CostParts, adSpend: number, expenses: number) {
+  const grossProfit = s.netSales + s.shippingCharged - s.cogs;
+  const cmBeforeAds = grossProfit - s.shippingCost - s.paymentFees - s.channelFees;
+  const contribution = cmBeforeAds - adSpend;
+  return { grossProfit, cmBeforeAds, contribution, netProfit: contribution - expenses };
+}
+
 // ------------------------------------------------------------------ summary
 
 export type Totals = Record<string, number>;
@@ -256,10 +287,7 @@ export async function computeTotals(r: Range, channels: string[]): Promise<Total
   const exp = await expenseTotal(r, channels, s);
   const spend = ads.reduce((a, x) => a + x.spend, 0);
   const byP = (p: string) => ads.find((x) => x.platform === p) ?? { spend: 0, impressions: 0, clicks: 0, platPurchases: 0, platValue: 0 };
-  const grossProfit = s.netSales + s.shippingCharged - s.cogs;
-  const cmBeforeAds = grossProfit - s.shippingCost - s.paymentFees - s.channelFees;
-  const contribution = cmBeforeAds - spend;
-  const netProfit = contribution - exp.total;
+  const { grossProfit, cmBeforeAds, contribution, netProfit } = profitSteps(s, spend, exp.total);
   // Every order has credits (our pixel's visits, else Shopify's record of the visit), so our model
   // covers the whole range, the same as the channel and attribution pages.
   const ownAttr = await attributedByChannel(r, channels, "house", 30);

@@ -1,5 +1,10 @@
 /** Small line icons for the side menu. Drawn here so the app needs no icon package. */
 const PATHS: Record<string, React.ReactNode> = {
+  home: <path d="M2 7.5L8 2.5l6 5M3.5 6.5v7h9v-7M6.5 13.5v-4h3v4" />,
+  website: <><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" /><path d="M1.5 6h13" /></>,
+  sales: <path d="M8 1v14M11 4H6.5a2 2 0 000 4h3a2 2 0 010 4H5" />,
+  star: <path d="M8 1.8l1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.6l-3.8 2 .7-4.3-3.1-3 4.3-.6z" />,
+  menu: <path d="M2.5 4h11M2.5 8h11M2.5 12h11" />,
   summary: <path d="M2 2h5v5H2zM9 2h5v5H9zM2 9h5v5H2zM9 9h5v5H9z" />,
   live: <><circle cx="8" cy="8" r="6" /><circle cx="8" cy="8" r="2" /></>,
   attribution: <path d="M2 8h4l3-4h5M6 8l3 4h5" />,

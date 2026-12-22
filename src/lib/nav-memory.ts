@@ -7,10 +7,13 @@ import { useSyncExternalStore } from "react";
 
 /** The header filters: carried on every menu link instead of being remembered per page. */
 export const HEADER_KEYS = ["range", "from", "to", "compare", "cfrom", "cto", "model", "window"];
-/** Never kept: where you were in a long list, one-off messages, and a channel picked from search. */
-const NOT_KEPT = new Set(["p", "ch", "err", "ok", "saved", "setup", "out", "next", "mailer_err"]);
+/** Never kept: where you were in a long list, one-off messages, and a channel or promotion picked on another page. */
+const NOT_KEPT = new Set(["p", "ch", "promo", "err", "ok", "saved", "setup", "out", "next", "mailer_err"]);
 /** Pages where "page" is a page number rather than a filter. */
 const PAGE_IS_NUMBER = new Set(["/journeys"]);
+
+/** Filters remembered from before that now have a page of their own (My cards was a tab of Reports). */
+const MOVED = new Set(["/reports?tab=cards"]);
 
 let header = "";
 let who = "_";
@@ -56,13 +59,13 @@ export function notePage(opts: { userId: string | null; headerQs: string; path: 
   if (dirty) changed();
 }
 
-/** A menu page's address with the current header filters and that page's own remembered filters. */
+/** A menu page's address with the current header filters and that page's own remembered filters (or the ones in the address, when it has any). */
 export function navHref(href: string): string {
-  const [path] = href.split("?");
+  const [path, given] = href.split("?");
   const p = new URLSearchParams(header);
-  let own = "";
-  try { own = localStorage.getItem(key(path)) ?? ""; } catch { /* none */ }
-  new URLSearchParams(own).forEach((v, k) => { if (!HEADER_KEYS.includes(k)) p.append(k, v); });
+  let own = given ?? "";
+  if (!given) try { own = localStorage.getItem(key(path)) ?? ""; } catch { /* none */ }
+  new URLSearchParams(own).forEach((v, k) => { if (!HEADER_KEYS.includes(k) && !MOVED.has(`${path}?${k}=${v}`)) p.append(k, v); });
   const s = p.toString();
   return s ? `${path}?${s}` : path;
 }

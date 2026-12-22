@@ -1,4 +1,5 @@
 "use client";
+import { PageTitle } from "@/components/PageTitle";
 // The Live now page: who is on the site right now, what they are doing, and how today is going.
 // The server sends one snapshot (lib/site/live.ts); this re-reads it every 10 seconds while the tab is open
 // and does every filter and count in the browser, so clicking around costs the database nothing.
@@ -138,7 +139,7 @@ export function LiveBoard({ initial, fetcher }: { initial: LiveData; fetcher?: (
       {/* Title row */}
       <div className="page-head">
         <div className="flex items-center gap-2">
-          <h1 className="page">Live now</h1>
+          <PageTitle>Live now</PageTitle>
           <span className="lv-live">
             <Dot color={paused ? "var(--text-secondary)" : fail ? "var(--st-critical)" : "var(--st-good)"} pulse={!paused && !fail} />
             {paused ? "Paused" : fail ? "Can't reach the server, retrying" : `Updated ${ago(lag)} ago`}

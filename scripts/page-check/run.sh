@@ -7,6 +7,8 @@ npx tsx scripts/page-check/hostile.ts
 # Custom reports must show the same numbers as the pages, on demo data plus the awkward data (credit worked out first).
 npx tsx scripts/run.ts attribution > /dev/null
 npx tsx scripts/reports-check.ts
+# The Profit and Discounts pages must show the same numbers as Home.
+npx tsx scripts/money-check.ts
 npm run build
 PORT=${PORT:-3999} LIVE_SYNC=off npx next start -p "${PORT:-3999}" > page-check-server.log 2>&1 &
 SERVER=$!
