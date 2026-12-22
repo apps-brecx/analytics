@@ -31,14 +31,14 @@ export const brecxRole = (v: unknown): BrecxRole => (v === "editor" ? "editor" :
 const redirectUri = (origin: string) => `${origin}/api/auth/brecx/callback`;
 const random = () => randomBytes(32).toString("base64url");
 
-/** Where to send the browser, and what to keep in its cookie until it comes back. */
-export function brecxStart(origin: string, next: string, choose = false) {
+/** Where to send the browser, and what to keep in its cookie until it comes back. `google`: straight to Google, still as the Brecx account. */
+export function brecxStart(origin: string, next: string, choose = false, google = false) {
   const c = config();
   if (!c) throw new Error("Brecx sign-in isn't set up yet.");
   const kept = { state: random(), nonce: random(), verifier: random(), next };
   const url = `${c.url}/oauth/authorize?${new URLSearchParams({
     client_id: c.id, redirect_uri: redirectUri(origin), response_type: "code", scope: "openid email profile", state: kept.state, nonce: kept.nonce,
-    code_challenge: createHash("sha256").update(kept.verifier).digest("base64url"), code_challenge_method: "S256", ...(choose ? { prompt: "select_account" } : {}),
+    code_challenge: createHash("sha256").update(kept.verifier).digest("base64url"), code_challenge_method: "S256", ...(choose ? { prompt: "select_account" } : {}), ...(google ? { idp: "google" } : {}),
   })}`;
   return { url, cookie: Buffer.from(JSON.stringify(kept)).toString("base64url") };
 }
