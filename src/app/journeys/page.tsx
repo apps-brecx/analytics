@@ -1,3 +1,4 @@
+import { PageHead } from "@/components/ui/PageHead";
 import { DataTable } from "@/components/ui/DataTable";
 import { MoreRows } from "@/components/ui/MoreRows";
 import Link from "next/link";
@@ -36,17 +37,16 @@ const STEP = Object.fromEntries(FUNNEL.map((f) => [f.step, f.label]));
 const PER = 1000; // orders sent to the page at a time; MoreRows shows them 50 by 50, so the column filters see them all
 const ordinal = (k: number) => `${k}${k % 100 >= 11 && k % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][k % 10] ?? "th"}`;
 
-/** A path as chips; each channel opens its channel page. */
+/** A path as names joined by arrows; each channel opens its channel page. */
 function Path({ chs, keep = "" }: { chs: string[]; keep?: string }) {
   return (
-    <span className="flex flex-wrap items-center gap-1">
+    <span className="flex flex-wrap items-center gap-1.5">
       {chs.map((c, i) => {
         const href = c === "…" ? null : channelHref(c, keep);
-        const chip = "rounded border border-[var(--border)] px-1.5 py-0.5 text-xs";
         return (
-          <span key={i} className="flex items-center gap-1">
+          <span key={i} className="flex items-center gap-1.5">
             {i > 0 && <span className="muted" aria-hidden>→</span>}
-            {href ? <Link href={href} className={`${chip} rec-link hover:border-[var(--accent)]`} title={`Open ${channelLabel(c)}`}>{channelLabel(c)}</Link> : <span className={chip}>{c === "…" ? "…" : channelLabel(c)}</span>}
+            {href ? <Link href={href} className="rec-link" title={`Open ${channelLabel(c)}`}>{channelLabel(c)}</Link> : <span>{c === "…" ? "…" : channelLabel(c)}</span>}
           </span>
         );
       })}
@@ -78,10 +78,7 @@ export default async function Journeys({ searchParams }: { searchParams: SP }) {
 
   return (
     <Shell path="/journeys" sp={searchParams}>
-      <div className="flex items-baseline justify-between">
-        <h1 className="page">Customer paths</h1>
-        <span className="muted text-sm">Touchpoints in the {f.window} days before each order · {fmtRange(f.range)}</span>
-      </div>
+      <PageHead title="Customer paths" sub={<>Touchpoints in the {f.window} days before each order · {fmtRange(f.range)}</>} />
 
       <section className="kpis grid-cols-2 md:grid-cols-5">
         <Stat label="Orders with a journey" v={fmt(s.withTouches, "int")} hint={unseen ? `${fmt(unseen, "int")} orders the pixel did not see` : undefined} info="ordersWithJourney" vs={vs(s.withTouches, ps?.withTouches, "int")} />
@@ -94,7 +91,7 @@ export default async function Journeys({ searchParams }: { searchParams: SP }) {
       <section className="card overflow-x-auto p-4">
         <h2 className="section mb-2">Most common paths to purchase<InfoTip term="paths" /></h2>
         <MoreRows first={25}><DataTable>
-          <thead><tr><th><InfoTip text="The channels someone came from before buying, in order, with repeats merged. Click a channel to open it, or the order count to see the orders." label="Path" />Path</th><th className="num">Orders</th><th className="num">Share</th><th className="num">Sales</th><th className="num">AOV</th><th className="num">New customers</th><th className="num">Avg days</th></tr></thead>
+          <thead><tr><th>Path<InfoTip text="The channels someone came from before buying, in order, with repeats merged. Click a channel to open it, or the order count to see the orders." label="Path" /></th><th className="num">Orders</th><th className="num">Share</th><th className="num">Sales</th><th className="num">AOV</th><th className="num">New customers</th><th className="num">Avg days</th></tr></thead>
           <tbody>
             {s.top.slice(0, 500).map((t) => (
               <tr key={t.key} className={t.key === selPath ? "bg-[var(--surface-2)]" : undefined}>
@@ -233,11 +230,7 @@ async function Timeline({ sp, orderId, visitorId, back }: { sp: SP; orderId: str
 
   return (
     <Shell path="/journeys" sp={sp}>
-      <BackLink parent={["Customer paths", back]} here={o ? `Journey to order ${o.name}` : "Visitor journey"} />
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="page">{o ? <>Journey to order <Link className="rec-link" href={orderHref(o.id)}>{o.name}</Link></> : "Visitor journey"}</h1>
-        {o && <span className="muted text-sm">{when(o.processedAt)} · {o.channelName}</span>}
-      </div>
+      <PageHead back={<BackLink parent={["Customer paths", back]} here={o ? `Journey to order ${o.name}` : "Visitor journey"} />} title={o ? <>Journey to order <Link className="rec-link" href={orderHref(o.id)}>{o.name}</Link></> : "Visitor journey"} sub={o && <>{when(o.processedAt)} · {o.channelName}</>} />
 
       {o && (
         <section className="kpis grid-cols-2 md:grid-cols-4">

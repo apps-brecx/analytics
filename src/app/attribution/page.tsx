@@ -1,3 +1,4 @@
+import { PageHead } from "@/components/ui/PageHead";
 import { CellBar, DataTable, TableNote } from "@/components/ui/DataTable";
 import { TableTools } from "@/components/ui/TableTools";
 import Link from "next/link";
@@ -65,20 +66,16 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
 
   return (
     <Shell path="/attribution" sp={searchParams}>
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="page">Attribution</h1>
-        <span className="muted text-sm">{modelTitle(f.model)} · {f.window}-day click window · {fmtRange(f.range)}</span>
-      </div>
+      <PageHead title="Attribution" sub={<>{modelTitle(f.model)} · {f.window}-day click window · {fmtRange(f.range)}</>} />
 
-      <nav className="flex flex-wrap items-center gap-2 text-sm" aria-label="Level">
-        <span className="seg">
+      {platform && (
+        <nav className="seg" aria-label="Level">
         <Link href={link({ channel: null, level: null })} className={level === "channel" ? "on" : ""} aria-current={level === "channel" ? "true" : undefined}>All channels</Link>
-        {platform && (["campaign", "adset", "ad"] as Level[]).map((l) => (
+        {(["campaign", "adset", "ad"] as Level[]).map((l) => (
           <Link key={l} href={link({ level: l })} className={level === l ? "on" : ""} aria-current={level === l ? "true" : undefined}>{channelLabel(channel!)}: {LEVEL_LABEL[l]}</Link>
         ))}
-        </span>
-        {!platform && <span className="muted text-xs">Click a paid channel to see its campaigns, ad sets and ads.</span>}
-      </nav>
+        </nav>
+      )}
 
       <section className="kpis grid-cols-2 md:grid-cols-5">
         <Stat label="Spend" v={fmt(tot.spend, "money")} info="attrSpend" vs={vs(tot.spend, was?.spend, "money", { good: "neutral" })} />
@@ -107,7 +104,7 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
             <thead>
               <tr>
                 <th>Channel</th>
-                <th className="num" style={CLAIM_COL} ><InfoTip term="platformClaim" />Platform says</th>
+                <th className="num" style={CLAIM_COL} >Platform says<InfoTip term="platformClaim" /></th>
                 {ALL_MODELS.map((m) => <th key={m} className="num" style={OVERLAPPING_MODELS.includes(m) ? OVERLAP_COL : undefined}><Tip text={<><b>{MODEL_LABELS[m]}</b>{MODEL_HELP[m]}</>}><span className={m === f.model ? "font-semibold text-[var(--text-primary)]" : ""}>{MODEL_LABELS[m]}</span></Tip></th>)}
               </tr>
             </thead>
@@ -201,7 +198,7 @@ function Claim({ cell }: { cell: ClaimCell }) {
   if (cell.kind === "missing") {
     const text = cell.state === "connected" ? "No data for these dates" : cell.state === "problem" ? "Connection problem" : "Not connected";
     const why = cell.state === "connected" ? `${cell.platform} is connected but has sent nothing for these dates yet` : cell.state === "problem" ? `${cell.platform} needs attention on the Connections page` : `${cell.platform} is not connected yet, so there is no number to compare`;
-    return <Link href="/connections" className="muted text-xs underline" title={why}>{text}</Link>;
+    return <Link href="/connections" className="link text-xs" title={why}>{text}</Link>;
   }
   const view = cell.viewValue ? `, of which ${fmt(cell.viewValue, "money")} from people who saw an ad without clicking` : "";
   const partial = cell.loadedFrom ? ` Only days from ${cell.loadedFrom} are loaded so far (the rest of ${cell.platform}'s history is still loading), so this covers part of the range.` : "";
@@ -230,9 +227,9 @@ function AttrTable({ rows, prev, level, drill, keep }: { rows: AttrRow[]; prev: 
       <thead>
         <tr>
           <th>{level === "channel" ? "Channel" : "Name"}</th>
-          <th className="num"><InfoTip term="spend" />Spend</th><th className="num"><InfoTip term="creditedOrders" />Orders</th><th className="num"><InfoTip term="newOrdersCredited" />New customers</th><th className="num" data-sort-start={rows.every((r, i) => !i || rows[i - 1].revenue >= r.revenue) ? "desc" : undefined}><InfoTip term="creditedRevenue" />Sales</th>
-          <th className="num"><InfoTip term="roas" />ROAS</th><th className="num"><InfoTip term="ncRoas" />New-customer ROAS</th><th className="num"><InfoTip term="cpa" />Cost per order</th><th className="num"><InfoTip term="ncCpa" />Cost per new customer</th><th className="num"><InfoTip term="profitAfterAds" />Profit after ads</th>
-          <th className="num"><InfoTip term="platformClaim" />Platform says</th><th className="num"><InfoTip term="overClaim" />Over-claim</th><th className="num"><InfoTip term="ctr" />CTR</th>
+          <th className="num">Spend<InfoTip term="spend" /></th><th className="num">Orders<InfoTip term="creditedOrders" /></th><th className="num">New customers<InfoTip term="newOrdersCredited" /></th><th className="num" data-sort-start={rows.every((r, i) => !i || rows[i - 1].revenue >= r.revenue) ? "desc" : undefined}>Sales<InfoTip term="creditedRevenue" /></th>
+          <th className="num">ROAS<InfoTip term="roas" /></th><th className="num">New-customer ROAS<InfoTip term="ncRoas" /></th><th className="num">Cost per order<InfoTip term="cpa" /></th><th className="num">Cost per new customer<InfoTip term="ncCpa" /></th><th className="num">Profit after ads<InfoTip term="profitAfterAds" /></th>
+          <th className="num">Platform says<InfoTip term="platformClaim" /></th><th className="num">Over-claim<InfoTip term="overClaim" /></th><th className="num">CTR<InfoTip term="ctr" /></th>
         </tr>
       </thead>
       <tbody>
@@ -243,7 +240,7 @@ function AttrTable({ rows, prev, level, drill, keep }: { rows: AttrRow[]; prev: 
             <tr key={r.key}>
               <td className="max-w-[22rem] truncate" title={name}>
                 {level === "channel" ? <ChannelLink channel={r.channel} keep={keep} /> : r.platform && r.key !== "(unknown)" && !r.name.startsWith(`${level} `) ? <Link href={`/ads/${encodeURIComponent(`${r.platform}:${level}:${r.key}`)}${keep}`} className="rec-link">{name}</Link> : name}
-                {href && <Link href={href} data-aside="" className="tag ml-2 hover:underline">Campaigns</Link>}
+                {href && <Link href={href} data-aside="" className="link ml-2 text-xs">Campaigns</Link>}
                 {r.status && r.status !== "ACTIVE" && r.status !== "ENABLED" && <span className="muted ml-1 text-xs">({r.status.toLowerCase()})</span>}
               </td>
               <td className="num">{r.spend ? <>{fmt(r.spend, "money")}<Chg v={r.spend} p={p?.spend} good="neutral" /></> : "–"}</td>

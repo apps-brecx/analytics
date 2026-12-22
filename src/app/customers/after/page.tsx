@@ -1,3 +1,4 @@
+import { PageHead } from "@/components/ui/PageHead";
 import { DataTable } from "@/components/ui/DataTable";
 import Link from "next/link";
 import { Shell } from "@/components/Shell";
@@ -43,7 +44,7 @@ function Bars({ rows, unit }: { rows: [string, number][]; unit: string }) {
       {rows.map(([label, n]) => (
         <div key={label} className="grid grid-cols-[minmax(0,10em)_minmax(0,1fr)_3em] items-center gap-2.5 text-sm">
           <span>{label}</span>
-          <span className="h-2.5 rounded-full bg-[var(--grid)]"><span className="block h-2.5 rounded-full bg-[var(--accent)]" style={{ width: `${n ? Math.max(3, (n / max) * 100) : 0}%` }} /></span>
+          <span className="h-1.5 rounded-full bg-[var(--grid)]"><span className="block h-1.5 rounded-full bg-[var(--series-1)]" style={{ width: `${n ? Math.max(3, (n / max) * 100) : 0}%` }} /></span>
           <b className="text-right font-semibold tabular-nums">{fmt(n, "int")}</b>
         </div>
       ))}
@@ -64,10 +65,7 @@ export default async function AfterTheyBuyPage({ searchParams }: { searchParams:
 
   return (
     <Shell path="/customers/after" sp={searchParams}>
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="page">After they buy</h1>
-        <span className="muted text-sm">Website orders placed in the selected dates · every browser we tied to the same shopper</span>
-      </div>
+      <PageHead title="After they buy" sub="Website orders placed in the selected dates · every browser we tied to the same shopper" />
       <CustomerTabs f={f} active="/customers/after" />
 
       <section className="kpis grid-cols-2 md:grid-cols-5">
@@ -91,7 +89,7 @@ export default async function AfterTheyBuyPage({ searchParams }: { searchParams:
         </Panel>
       </div>
 
-      <Panel title="Buyers who came back" right={<span>newest return first · ▶ opens their latest recording</span>}>
+      <Panel title="Buyers who came back" right={<span>newest return first · Watch opens their latest recording</span>}>
         <div className="flex flex-wrap items-center gap-2 px-3.5 pt-3">
           <Seg label="Show" on={showKey} options={SHOW.map(([k, l, t]) => [k, `${l} ${fmt(s.rows.filter(t).length, "int")}`])} href={(v) => `/customers/after${qs(f, { show: v === "all" ? null : v })}`} />
         </div>
@@ -105,9 +103,9 @@ export default async function AfterTheyBuyPage({ searchParams }: { searchParams:
                 <td className="max-w-[22em]"><span className="line-clamp-2">{r.items ?? "–"}</span></td>
                 <td className="whitespace-nowrap">{after(new Date(r.backAt!).getTime() - new Date(r.at).getTime())}</td>
                 <td>{[r.stayed ? "Stayed on" : null, ...r.channels.map(channelLabel)].filter(Boolean).join(", ")}</td>
-                <td>{DID.filter(([k]) => r[k]).map(([k, l]) => <span key={String(k)} className={`chip mr-1 ${k === "again" ? "text-[var(--st-good)]" : ""}`}>{l}</span>)}{!DID.some(([k]) => r[k]) && <span className="muted">Opened a page</span>}</td>
+                <td>{DID.filter(([k]) => r[k]).map(([k, l]) => <span key={String(k)} className={`tag mr-1 ${k === "again" ? "tag-new" : ""}`}>{l}</span>)}{!DID.some(([k]) => r[k]) && <span className="muted">Opened a page</span>}</td>
                 <td className="num">{r.visits}</td>
-                <td>{r.recorded ? <Link href={`/site/sessions/${r.recorded}${qs(f, {})}`} className="inline-grid h-7 w-7 place-items-center rounded-full bg-[var(--accent)] text-xs text-white" title="Watch their latest visit after buying" aria-label="Watch recording">▶</Link> : <span className="muted" title="No video for these visits">–</span>}</td>
+                <td>{r.recorded ? <Link href={`/site/sessions/${r.recorded}${qs(f, {})}`} className="link" title="Watch their latest visit after buying">Watch</Link> : <span className="muted" title="No video for these visits">–</span>}</td>
               </tr>
             ))}
             {!rows.length && <tr><td colSpan={8} className="muted">No buyers here for these dates.</td></tr>}

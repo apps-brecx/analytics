@@ -90,7 +90,7 @@ export default async function Summary({ searchParams }: { searchParams: SP }) {
               <td className="font-medium"><ChannelLink channel={p} keep={qs(f)} label={label} /></td>
               {(["Spend", "Revenue", "Roas", "PlatRevenue", "PlatRoas", "Cpm", "Ctr", "Cpc"] as const).map((m) => {
                 const k = `${p}${m}`, d = def(k);
-                return <td key={m} title={d.formula} className={`num ${m === "Revenue" || m === "Roas" ? "font-semibold" : m.startsWith("Plat") ? "muted" : ""}`}>{fmt(val(k), d.fmt)}{prev && <div className="text-[11px] font-normal"><Change def={d} value={val(k)} prev={pv(k)} /></div>}</td>;
+                return <td key={m} title={d.formula} className={`num ${m === "Revenue" || m === "Roas" ? "font-semibold" : m.startsWith("Plat") ? "muted" : ""}`}>{fmt(val(k), d.fmt)}{prev && <div className="text-xs font-normal"><Change def={d} value={val(k)} prev={pv(k)} /></div>}</td>;
               })}
             </tr>
           ))}
@@ -144,13 +144,7 @@ export default async function Summary({ searchParams }: { searchParams: SP }) {
         ctx={{ range: f.range, compare: f.compare === "none" ? null : f.compareRange, compareMode: f.compare, preset: f.preset, channels: f.channels, today: f.today }}
         fixed={{ platforms: platformsPanel, attribution: attributionPanel, worth: <Suspense fallback={<WorthSkeleton />}><WorthPanel keep={qs(f)} /></Suspense>, metaAds: adsPanel("meta", "Meta Ads"), googleAds: adsPanel("google", "Google Ads") }}
         head={
-          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <h1 className="page">Home</h1>
-            <span className="muted">
-              {fmtRange(f.range)}
-              {f.compareRange ? `, compared with ${fmtRange(f.compareRange)}` : ""}
-            </span>
-          </div>
+          <>{fmtRange(f.range)}{f.compareRange ? `, compared with ${fmtRange(f.compareRange)}` : ""}</>
         }
       />
     </Shell>

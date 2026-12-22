@@ -58,7 +58,7 @@ export async function SyncPanel() {
         <div className="mt-3 space-y-3">
           <p><b>1. Storefront:</b> add this line to <code>layout/theme.liquid</code> just before <code>&lt;/head&gt;</code>:</p>
           <pre className="overflow-x-auto rounded bg-[var(--grid)] p-2 text-xs">{`<script src="${origin}/p.js" async></script>`}</pre>
-          <p><b>2. Checkout:</b> Shopify admin, Settings, Customer events, Add custom pixel &quot;Syruvia Analytics&quot;, paste the code from <a className="underline" href="/checkout-pixel.js" target="_blank" rel="noopener">checkout-pixel.js</a>, save and connect.</p>
+          <p><b>2. Checkout:</b> Shopify admin, Settings, Customer events, Add custom pixel &quot;Syruvia Analytics&quot;, paste the code from <a className="link" href="/checkout-pixel.js" target="_blank" rel="noopener">checkout-pixel.js</a>, save and connect.</p>
           <p><b>3. DNS:</b> a CNAME record <code>t.syruvia.com</code> pointing to the collector service on Render.</p>
         </div>
       </details>

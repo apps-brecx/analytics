@@ -178,7 +178,7 @@ export function OrdersBoard({ rows, codes, keep = "", multiDay = false, initial 
         <PickMany label="Source" noun={["source", "sources"]} value={f.sources} onChange={(sources) => set({ sources })}
           options={sources.map((s) => ({ value: s.value, label: s.label, hint: `${int(s.n)} orders` }))} />
         <Select ariaLabel="Order total" prefix="Total" options={VALUE_BANDS} value={f.value} onChange={(v) => set({ value: v as ValueBand })} />
-        {pills.map(([label, off]) => <button key={label} type="button" className="lv-filter" onClick={() => set(off)} title="Remove this filter">{label} <span aria-hidden>×</span></button>)}
+        {pills.map(([label, off]) => <button key={label} type="button" className="btn on" onClick={() => set(off)} title="Remove this filter">{label} <span aria-hidden>×</span></button>)}
         {filtered && <button type="button" className="ui-link text-sm" onClick={() => { setF(NO_FILTER); setShow("all"); }}>Clear filters</button>}
       </div>
 
@@ -225,7 +225,7 @@ export function OrdersBoard({ rows, codes, keep = "", multiDay = false, initial 
             <h2 className="section">What else was in these orders<InfoTip text="Orders that have the picked product or promotion, split into orders that had only those items and orders where the customer also added other products. Sales are what customers paid for the items, after discounts, before shipping and tax." label="What else was in these orders" /></h2>
           </div>
           <div className="panel-body space-y-3">
-            <p className="text-[15px] leading-relaxed">
+            <p className="text-base leading-relaxed">
               <b>{int(bw.orders)} orders</b> had {f.products.length > 1 ? `the ${focusName} picked` : focusName} ({int(bw.focusUnits)} units, {$(bw.focusSales)}).{" "}
               <b>{int(bw.withOther)} of them ({pct(bw.withOther, bw.orders)})</b> also had other products: {int(bw.otherUnits)} units, <b>{$(bw.otherSales)}</b>.
               {bw.focusSales > 0 && bw.withOther > 0 && <span className="muted"> That is {$(bw.otherSales / bw.focusSales)} of other products for every $1 of {f.products.length ? "these products" : "promotion items"}.</span>}
@@ -300,7 +300,7 @@ export function OrdersBoard({ rows, codes, keep = "", multiDay = false, initial 
                         {o.units > 1 && <div className="muted text-xs">{lead.length > 2 ? `+ ${lead.length - 2} more · ` : ""}{int(o.units)} items</div>}
                       </td>
                       <td className="hidden md:table-cell">
-                        {!tags.length && <span className="muted">–</span>}<div className="flex flex-wrap gap-1">{tags.slice(0, 3).map((t) => <span key={t} className={`chip ${t === SALE ? "ord-sale" : ""}`}>{t}</span>)}{tags.length > 3 && <span className="muted text-xs">+{tags.length - 3}</span>}</div>
+                        {!tags.length && <span className="muted">–</span>}<div className="flex flex-wrap gap-1">{tags.slice(0, 3).map((t) => <span key={t} className={`tag ${t === SALE ? "ord-sale" : ""}`}>{t}</span>)}{tags.length > 3 && <span className="muted text-xs">+{tags.length - 3}</span>}</div>
                       </td>
                       <td className="num font-medium">{$(o.total)}{o.cancelled ? <div className="muted text-xs font-normal">Cancelled</div> : (o.returns ?? 0) > 0 ? <div className="muted text-xs font-normal">{$(o.returns!)} refunded</div> : null}</td>
                     </tr>
@@ -346,7 +346,7 @@ function OrderItems({ o, f, keep }: { o: OrderRow; f: OrderFilter; keep: string 
               <td className="num">{l.qty}</td>
               <td className="num whitespace-nowrap">{isOnSale(l) && <s className="muted mr-1 text-xs">{$(l.compareAt!)}</s>}{$(l.price)}</td>
               <td className="num font-medium">{l.paid === 0 ? "Free" : $(l.paid)}</td>
-              <td><div className="flex flex-wrap gap-1">{linePromos(l).map((p) => <span key={p} className={`chip ${p === SALE ? "ord-sale" : ""}`}>{p}</span>)}</div></td>
+              <td><div className="flex flex-wrap gap-1">{linePromos(l).map((p) => <span key={p} className={`tag ${p === SALE ? "ord-sale" : ""}`}>{p}</span>)}</div></td>
             </tr>
           ))}
         </tbody>
@@ -372,7 +372,7 @@ function Kpi({ label, v, vs, of, info, wide = false }: { label: string; v: strin
   return (
     <div className={`card has-corner px-3.5 py-2.5 ${wide ? "col-span-2 md:col-span-1" : ""}`}>
       <div className="muted label-row text-xs"><span className="lbl">{label}</span><InfoTip corner text={info} label={label} /></div>
-      <div className="mt-0.5 text-xl font-semibold tabular-nums tracking-[-0.01em]">{v}</div>
+      <div className="mt-0.5 kpi-v">{v}</div>
       {vs && <div className="truncate text-xs">{vs}</div>}
       {of && <div className="muted text-xs">{of}</div>}
     </div>
@@ -437,7 +437,7 @@ function PickMany({ label, noun, options, value, onChange, search = false }: { l
   const allOn = list.length > 0 && list.every((o) => value.includes(o.value));
   return (
     <>
-      <button ref={btn} type="button" className={`input ui-trigger ${open ? "open" : ""} ${value.length ? "ord-on" : ""}`} aria-haspopup="dialog" aria-expanded={open} aria-label={`${label}: ${picked}`} onClick={() => { setQ(""); setOpen(!open); }}>
+      <button ref={btn} type="button" className={`input ui-trigger ${open ? "open" : ""} ${value.length ? "on" : ""}`} aria-haspopup="dialog" aria-expanded={open} aria-label={`${label}: ${picked}`} onClick={() => { setQ(""); setOpen(!open); }}>
         <span className="muted ui-prefix">{label}</span><span className="max-w-[12rem] truncate font-medium">{picked}</span><Chevron open={open} />
       </button>
       <Popover open={open} onClose={() => setOpen(false)} anchor={btn} label={label} className="ui-menu-pop ord-pick">

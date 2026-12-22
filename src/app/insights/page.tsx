@@ -1,3 +1,4 @@
+import { PageHead } from "@/components/ui/PageHead";
 import { DataTable } from "@/components/ui/DataTable";
 import { ownerState } from "@/lib/connect/owner";
 import { Shell } from "@/components/Shell";
@@ -25,10 +26,7 @@ export default async function Insights({ searchParams }: { searchParams: SP }) {
 
   return (
     <Shell path="/insights" sp={searchParams}>
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="page">Alerts</h1>
-        {canEdit && <form action={runNow}><SubmitButton label="Re-check yesterday now" pending="Checking…" /></form>}
-      </div>
+      <PageHead title="Alerts" actions={canEdit && <form action={runNow}><SubmitButton label="Re-check yesterday now" pending="Checking…" /></form>} />
 
       <section className="card p-4">
         <h2 className="section">Daily summary{digest?.day ? `, ${digest.day}` : ""}</h2>
@@ -61,7 +59,7 @@ export default async function Insights({ searchParams }: { searchParams: SP }) {
       <section className="card overflow-x-auto p-4">
         <h2 className="section">Alerts, last 14 days</h2>
         <DataTable>
-          <thead><tr><th>Date</th><th>Metric</th><th>Segment</th><th className="num">Actual</th><th className="num"><InfoTip label="Expected" text="The middle value (median) of the same number over the 28 days before." />Expected</th><th className="num"><InfoTip label="Deviation" text="How unusual the day was: the gap between actual and expected, measured in typical day-to-day swings over those 28 days (σ). The swing is never taken as less than 5% of the expected value, so tiny moves on a flat number don't raise alerts." />Deviation</th><th>Likely cause</th><th /></tr></thead>
+          <thead><tr><th>Date</th><th>Metric</th><th>Segment</th><th className="num">Actual</th><th className="num">Expected<InfoTip label="Expected" text="The middle value (median) of the same number over the 28 days before." /></th><th className="num">Deviation<InfoTip label="Deviation" text="How unusual the day was: the gap between actual and expected, measured in typical day-to-day swings over those 28 days (σ). The swing is never taken as less than 5% of the expected value, so tiny moves on a flat number don't raise alerts." /></th><th>Likely cause</th><th /></tr></thead>
           <tbody>
             {anomalies.map((a) => {
               const ev = (a.evidence ?? {}) as { label?: string; good?: boolean };

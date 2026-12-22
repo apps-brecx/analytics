@@ -13,4 +13,11 @@ SERVER=$!
 trap 'kill $SERVER 2>/dev/null || true' EXIT
 for i in $(seq 1 60); do curl -sf "http://localhost:${PORT:-3999}/api/health" >/dev/null 2>&1 && break || sleep 1; done
 npx tsx scripts/page-check/hostile.ts  # again, so Live now (last 30 minutes) has fresh awkward visits
-BASE="http://localhost:${PORT:-3999}" npx tsx scripts/page-check/crawl.ts
+# Two checks side by side: every address answers, and every page looks right in a real browser (see look.ts).
+export BASE="http://localhost:${PORT:-3999}"
+npx tsx scripts/page-check/look.ts > page-check-look.log 2>&1 &
+LOOK=$!
+CRAWLED=0; npx tsx scripts/page-check/crawl.ts || CRAWLED=1
+LOOKED=0; wait $LOOK || LOOKED=1
+cat page-check-look.log
+exit $((CRAWLED + LOOKED))

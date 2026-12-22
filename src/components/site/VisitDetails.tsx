@@ -74,7 +74,7 @@ export function VisitDetails({ s, facts, who, order, outcome, visitorHref }: {
   const country = s.country && /^[A-Z]{2}$/.test(s.country) ? (() => { try { return COUNTRY.of(s.country!) ?? s.country; } catch { return s.country; } })() : null;
   return (
     <section className="card p-4 text-sm" aria-label="About this visit">
-      <h2 className="mb-3 font-medium">About this visit</h2>
+      <h2 className="section">About this visit</h2>
       <div className="grid gap-x-8 gap-y-5 md:grid-cols-2 xl:grid-cols-4">
         <Col title="Where they came from">
           <Row k="Source"><ChannelLink channel={s.channel} className="hover:underline" /></Row>
@@ -84,7 +84,7 @@ export function VisitDetails({ s, facts, who, order, outcome, visitorHref }: {
           {from.ad && <Row k="Ad">{from.ad.name}{from.ad.campaign && <div className="muted text-xs">Campaign: {from.ad.campaign}</div>}</Row>}
           {from.click && <Row k="Arrived by">{from.click}</Row>}
           <Row k="Referrer">
-            {from.referrerHost ? <a href={from.referrer!} target="_blank" rel="noreferrer noopener" className="underline" title={from.referrer!}>{from.referrerHost}</a>
+            {from.referrerHost ? <a href={from.referrer!} target="_blank" rel="noreferrer noopener" className="link" title={from.referrer!}>{from.referrerHost}</a>
               : <span className="muted">None (typed the address, a bookmark, or an app that hides it)</span>}
           </Row>
           <Row k="First page">{from.landing ?? "/"}</Row>

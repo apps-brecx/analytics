@@ -1,3 +1,4 @@
+import { PageHead } from "@/components/ui/PageHead";
 import { DataTable } from "@/components/ui/DataTable";
 import { ViewOnly } from "@/components/shell/ViewOnly";
 import { Shell, ago } from "@/components/Shell";
@@ -14,10 +15,10 @@ type SP = Record<string, string | string[] | undefined>;
 const one = (v: SP[string]) => (Array.isArray(v) ? v[0] : v);
 
 const PILL: Record<Status["state"], string> = {
-  connected: "bg-[var(--good-text)]/10 text-[var(--good-text)]",
-  ready: "bg-[var(--accent)]/10 text-[var(--accent)]",
-  setup: "bg-[var(--grid)] muted",
-  problem: "bg-[var(--bad-text)]/10 text-[var(--bad-text)]",
+  connected: "tag-new",
+  ready: "tag-info",
+  setup: "",
+  problem: "tag-bad",
 };
 
 export default async function Connections({ searchParams }: { searchParams: SP }) {
@@ -35,10 +36,8 @@ export default async function Connections({ searchParams }: { searchParams: SP }
 
   return (
     <Shell path="/connections" sp={searchParams}>
-      <div>
-        <h1 className="page">Connections</h1>
-        <p className="muted mt-1 text-sm">{connected} of {facing.length} connected. Press Connect, sign in on the platform&apos;s own page and approve. That&apos;s it. Veeqo and Impact have no sign-in page for this, so each takes a key pasted once.</p>
-      </div>
+      <PageHead title="Connections" />
+      <p className="muted text-sm">{connected} of {facing.length} connected. Press Connect, sign in on the platform&apos;s own page and approve. That&apos;s it. Veeqo and Impact have no sign-in page for this, so each takes a key pasted once.</p>
 
       {err && <div role="alert" className="card border-[var(--bad-text)] p-3 text-sm text-[var(--bad-text)]">{err}</div>}
       {ok && <div className="card p-3 text-sm text-[var(--good-text)]">{PROVIDERS.find((p) => p.id === ok)?.name} is connected.</div>}
@@ -46,7 +45,7 @@ export default async function Connections({ searchParams }: { searchParams: SP }
       {!owner.isOwner && (
         <div className="card p-4 text-sm">
           <h2 className="section">This browser is not signed in</h2>
-          <p className="muted mt-1 text-xs"><a href="/signin?next=/connections" className="underline">Sign in</a> to change connections here.</p>
+          <p className="muted mt-1 text-xs"><a href="/signin?next=/connections" className="link">Sign in</a> to change connections here.</p>
         </div>
       )}
 
@@ -88,7 +87,7 @@ function ProviderCard({ p, s, base, canEdit, appReady, setupMode }: { p: Provide
           <h2 className="section">{p.name}</h2>
           <p className="muted text-xs">{p.brings}</p>
         </div>
-        <span className={`chip font-medium ${PILL[s.state]}`}>{s.label}</span>
+        <span className={`tag ${PILL[s.state]}`}>{s.label}</span>
       </div>
 
       {(c.meta.who || c.meta.check) && (
@@ -167,7 +166,7 @@ function Steps({ p, fill }: { p: Provider; fill: (t: string) => string }) {
       <ol className="ml-4 list-decimal space-y-1 text-xs">
         {p.setup.map((t, i) => <li key={i}>{fill(t)}</li>)}
       </ol>
-      {p.setupLink && <a href={p.setupLink.href} target="_blank" rel="noopener" className="mt-1 inline-block text-xs text-[var(--accent)] underline">{p.setupLink.label}</a>}
+      {p.setupLink && <a href={p.setupLink.href} target="_blank" rel="noopener" className="link mt-1 inline-block text-xs">{p.setupLink.label}</a>}
     </>
   );
 }

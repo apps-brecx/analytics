@@ -1,3 +1,4 @@
+import { PageHead } from "@/components/ui/PageHead";
 import { CellBar, DataTable, TableNote } from "@/components/ui/DataTable";
 import { TableTools } from "@/components/ui/TableTools";
 import Link from "next/link";
@@ -56,10 +57,7 @@ export default async function Products({ searchParams }: { searchParams: SP }) {
 
   return (
     <Shell path="/products" sp={searchParams}>
-      <div className="flex items-baseline justify-between">
-        <h1 className="page">Products</h1>
-        <span className="muted text-sm">Selected sales channels · {fmtRange(f.range)}</span>
-      </div>
+      <PageHead title="Products" sub={<>Selected sales channels · {fmtRange(f.range)}</>} />
 
       <section className="kpis grid-cols-2 md:grid-cols-5">
         <Stat label="Products sold" v={fmt(rows.length, "int")} info="productsSold" vs={vs(rows.length, was?.n, "int")} />
@@ -76,8 +74,8 @@ export default async function Products({ searchParams }: { searchParams: SP }) {
           foot={rows.length > 1 && <tr><td className="sel-cell" /><td>Total</td><td className="num" title="An order with two products counts under both, so orders don't add up">–</td><td className="num">{fmt(tot.units, "int")}</td><td className="num">{fmt(sum((r) => r.gross), "money")}</td><td className="num">{sum((r) => r.discounts) ? fmt(sum((r) => r.discounts), "money") : "–"}</td><td className="num">{sum((r) => r.returns) ? fmt(sum((r) => r.returns), "money") : "–"}</td><td className="num">{fmt(tot.revenue, "money")}</td>
             {tot.uncosted ? <><td className="num">–</td><td className="num" title="Some products have no cost yet, so the total would read too high">–</td><td className="num">–</td></> : <><td className="num">{fmt(tot.cogs, "money")}</td><td className="num">{fmt(tot.revenue - tot.cogs, "money")}</td><td className="num">{fmt(rate(tot.revenue - tot.cogs, tot.revenue), "pct")}</td></>}
             <td className="num">–</td><td className="num">–</td><td className="num">{fmt(sum((r) => r.views), "int")}</td><td className="num">{sum((r) => r.views) ? fmt(rate(sum((r) => r.atc), sum((r) => r.views)), "pct") : "–"}</td><td className="num">{fmt(sum((r) => r.inventory ?? 0), "int")}</td></tr>}
-          head={<tr><th className="sel-cell"><SelectAll kind="product" ids={pids} label="Tick every product in the table" /></th><th>Product</th><th className="num"><InfoTip term="productOrders" />Orders</th><th className="num"><InfoTip term="units" />Units</th><th className="num"><InfoTip term="grossSales" />Gross sales</th><th className="num"><InfoTip term="discounts" />Discounts</th><th className="num"><InfoTip term="returns" />Returns</th><th className="num" data-sort-start={sort === "revenue" ? "desc" : undefined}><InfoTip term="netSales" />Net sales</th><th className="num"><InfoTip term="cogs" />COGS</th><th className="num"><InfoTip label="Gross profit" text="Net sales − COGS for this product (shipping is not included here)." />Gross profit</th><th className="num"><InfoTip term="productMargin" />Margin</th>
-              <th className="num"><InfoTip term="productNewOrders" />New-customer orders</th><th className="num"><InfoTip term="productReorder" />Buyers who reordered</th><th className="num"><InfoTip term="productViews" />Views</th><th className="num"><InfoTip term="productAtc" />Add to cart</th><th className="num"><InfoTip term="stock" />Stock</th></tr>}
+          head={<tr><th className="sel-cell"><SelectAll kind="product" ids={pids} label="Tick every product in the table" /></th><th>Product</th><th className="num">Orders<InfoTip term="productOrders" /></th><th className="num">Units<InfoTip term="units" /></th><th className="num">Gross sales<InfoTip term="grossSales" /></th><th className="num">Discounts<InfoTip term="discounts" /></th><th className="num">Returns<InfoTip term="returns" /></th><th className="num" data-sort-start={sort === "revenue" ? "desc" : undefined}>Net sales<InfoTip term="netSales" /></th><th className="num">COGS<InfoTip term="cogs" /></th><th className="num">Gross profit<InfoTip label="Gross profit" text="Net sales − COGS for this product (shipping is not included here)." /></th><th className="num">Margin<InfoTip term="productMargin" /></th>
+              <th className="num">New-customer orders<InfoTip term="productNewOrders" /></th><th className="num">Buyers who reordered<InfoTip term="productReorder" /></th><th className="num">Views<InfoTip term="productViews" /></th><th className="num">Add to cart<InfoTip term="productAtc" /></th><th className="num">Stock<InfoTip term="stock" /></th></tr>}
           rows={sorted.map((r) => {
             const gp = r.revenue - r.cogs, m = rate(gp, r.revenue), p = wasBy.get(r.key);
             return { key: r.key, find: `${r.title} ${r.sku ?? ""}`, node: (

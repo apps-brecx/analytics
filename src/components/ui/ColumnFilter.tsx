@@ -4,15 +4,15 @@ import { Popover, useNarrow } from "./Popover";
 import { RangeSlider } from "./RangeSlider";
 import { cellsKind, isOff, rangeStops, valueOptions, type ColumnFilter, type FilterCell } from "@/lib/table-filter";
 
-/** The filter icon at the right edge of every column heading; blue while the column is filtered. */
-export const FUNNEL = "M2 4.2h12M4.4 8h7.2M6.6 11.8h2.8";
+/** The funnel at the right edge of every column heading; solid blue while the column is filtered. */
+export const FUNNEL = "M1.5 2h9L7 6.2V10L5 9V6.2z";
 
 /** For tables that draw their own headings (the Orders list). Every other table gets the same button from TableSort. */
 export function FilterButton({ name, on, onOpen }: { name: string; on: boolean; onOpen: (el: HTMLButtonElement) => void }) {
   return (
     <button type="button" className="col-filter" data-on={on ? "" : undefined} aria-label={`Filter ${name}`} title={`Filter ${name}`} aria-haspopup="dialog"
       onClick={(e) => { e.stopPropagation(); onOpen(e.currentTarget); }}>
-      <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden><path d={FUNNEL} /></svg>
+      <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden><path d={FUNNEL} /></svg>
     </button>
   );
 }

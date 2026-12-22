@@ -1,3 +1,4 @@
+import { PageHead } from "@/components/ui/PageHead";
 import { DataTable } from "@/components/ui/DataTable";
 import { safeDecode } from "@/lib/clean";
 import { ModelPick } from "@/components/ui/ModelPick";
@@ -53,20 +54,16 @@ export default async function OrderPage({ params, searchParams }: { params: { id
 
   return (
     <Shell path="/search" sp={searchParams}>
-      <BackLink parent={["Orders", "/orders"]} here={`Order ${o.name}`} />
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <h1 className="page">Order {o.name}</h1>
+      <PageHead back={<BackLink parent={["Orders", "/orders"]} here={`Order ${o.name}`} />} title={<>Order {o.name}</>} sub={<>{clock(o.processedAt)}, {o.processedAt.getUTCFullYear()}</>} actions={<AddToList kind="order" id={o.id} />} tags={<>
         <Tag>{o.channelName}</Tag>
         {o.cancelledAt ? <Tag tone="bad">Cancelled {dateShort(o.cancelledAt)}</Tag> : <>{o.financialStatus && <Tag tone={/paid/i.test(o.financialStatus) && !/partially|un/i.test(o.financialStatus) ? "good" : undefined}>{words(o.financialStatus)}</Tag>}{o.fulfillmentStatus && <Tag>{words(o.fulfillmentStatus)}</Tag>}</>}
         {refunded > 0 && <Tag tone="warn">Refunded {usd(refunded)}</Tag>}
         {pending > 0 && <Tag tone="warn">Refund of {usd(pending)} pending</Tag>}
         {o.test && <Tag>Test order</Tag>}
         <Tag>{o.isFirstOrder ? "New customer" : `Returning customer, ${ordinal(o.customerOrderIndex)} order`}</Tag>
-        <span className="muted ml-auto text-sm">{clock(o.processedAt)}, {o.processedAt.getUTCFullYear()}</span>
-        <AddToList kind="order" id={o.id} small />
-      </div>
+      </>} />
 
-      <section className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <section className="kpis grid-cols-2 lg:grid-cols-5">
         {pay ? (
           <>
             <Tile label="Customer paid" info="customerPaid" value={usd(pay.paidAmount)} sub={`${o.units} item${o.units === 1 ? "" : "s"}${N(o.discounts) ? `, after ${usd(o.discounts)} discount` : ""}${N(o.taxes) ? `, incl. ${usd(o.taxes)} tax` : ""}`} />

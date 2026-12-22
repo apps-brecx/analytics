@@ -3,15 +3,12 @@ import { qs, type Filters } from "@/lib/filters";
 
 export const CUSTOMER_TABS: [string, string][] = [["/customers", "Overview"], ["/customers/ltv", "Lifetime value"], ["/customers/reorder", "Due to reorder"], ["/customers/after", "After they buy"]];
 
-/** Sub-navigation for the customers section, with optional switches on the right. */
-export function CustomerTabs({ f, active, right }: { f: Filters; active: string; right?: React.ReactNode }) {
+/** Sub-navigation for the customers section (hidden while the side menu shows the same pages). */
+export function CustomerTabs({ f, active }: { f: Filters; active: string }) {
   return (
-    <div className="sec-tabrow flex flex-wrap items-end justify-between gap-x-4 gap-y-2 border-b border-[var(--border)]">
-      <div className="tabs sec-tabs border-b-0">
+    <nav className="tabs sec-tabs" aria-label="Customer pages">
         {CUSTOMER_TABS.map(([href, label]) => <Link key={href} href={`${href}${qs(f, {})}`} className={`tab ${href === active ? "on" : ""}`}>{label}</Link>)}
-      </div>
-      {right && <div className="mb-1.5 flex flex-wrap items-center gap-2">{right}</div>}
-    </div>
+    </nav>
   );
 }
 

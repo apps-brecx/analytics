@@ -1,3 +1,4 @@
+import { PageHead } from "@/components/ui/PageHead";
 import { DataTable } from "@/components/ui/DataTable";
 import { safeDecode } from "@/lib/clean";
 import { ModelPick } from "@/components/ui/ModelPick";
@@ -43,22 +44,16 @@ export default async function AdPage({ params, searchParams }: { params: { id: s
   const platformName = PLATFORM[e.platform] ? `${PLATFORM[e.platform]}${e.platform === "google" ? "" : " Ads"}` : e.platform;
   return (
     <Shell path="/attribution" sp={searchParams}>
-      <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
-        <BackLink parent={d.parents.length ? [d.parents[d.parents.length - 1].name, `${adHref(d.parents[d.parents.length - 1].id)}${keep}`] : [platformName, channelHref(e.platform, keep) ?? `/marketing${keep}`]} here={e.name} />
-        {d.parents.length > 0 && <Crumbs items={[[platformName, channelHref(e.platform, keep)], ...d.parents.map((p) => [p.name, `${adHref(p.id)}${keep}`] as [string, string])]} />}
-      </div>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <PageHead back={<><BackLink parent={d.parents.length ? [d.parents[d.parents.length - 1].name, `${adHref(d.parents[d.parents.length - 1].id)}${keep}`] : [platformName, channelHref(e.platform, keep) ?? `/marketing${keep}`]} here={e.name} />
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        {e.thumbnail && <img src={e.thumbnail} alt="" width={44} height={44} className="h-11 w-11 rounded-md border border-[var(--border)] object-cover" />}
-        <h1 className="page">{e.name}</h1>
+        {e.thumbnail && <img src={e.thumbnail} alt="" width={44} height={44} className="h-11 w-11 rounded-md border border-[var(--border)] object-cover" />}</>} title={e.name} sub={<>{fmtRange(f.range)} · {MODEL_LABELS[f.model]}, {f.window}-day window</>} actions={<AddToList kind="ad" id={e.id} />} tags={<>
         <Tag>{PLATFORM[e.platform] ?? e.platform} {LEVEL[e.level]?.toLowerCase()}</Tag>
         {st && <Tag tone={/^(active|enabled|enable)$/i.test(e.status ?? "") ? "good" : undefined}>{st}</Tag>}
         {e.format && <Tag>{e.format}</Tag>}
-        <span className="muted ml-auto text-sm">{fmtRange(f.range)} · {MODEL_LABELS[f.model]}, {f.window}-day window</span>
-        <AddToList kind="ad" id={e.id} small />
-      </div>
+      </>} />
+      {d.parents.length > 0 && <Crumbs items={[[platformName, channelHref(e.platform, keep)], ...d.parents.map((p) => [p.name, `${adHref(p.id)}${keep}`] as [string, string])]} />}
 
-      <section className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+      <section className="kpis grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
         <Tile label="Spend" info="spend" value={fmt(t.spend, "money")} sub={t.clicks ? `${fmt(t.clicks, "int")} clicks, ${usd(rate(t.spend, t.clicks))} each` : undefined} vs={vs(t.spend, p?.spend, "money", { good: "neutral" })} />
         <Tile label="Sales credited (our model)" info="creditedRevenue" value={fmt(t.revenue, "money")} sub={`${t.orders.toFixed(1)} orders, ${t.newOrders.toFixed(1)} from new customers`} vs={vs(t.revenue, p?.revenue, "money")} />
         <Tile label="ROAS (our model)" info="roas" value={t.spend ? fmt(roas, "ratio") : "–"} sub="sales credited ÷ spend" vs={t.spend && p?.spend ? vs(roas, rate(p.revenue, p.spend), "ratio") : undefined} />
@@ -78,7 +73,7 @@ export default async function AdPage({ params, searchParams }: { params: { id: s
             <section className="card overflow-x-auto p-4">
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h2 className="section">{CHILD[d.childLevel]} in this {LEVEL[e.level].toLowerCase()}</h2><ModelPick value={f.model} /></div>
               <DataTable>
-                <thead><tr><th>Name</th><th className="num"><InfoTip term="spend" />Spend</th><th className="num"><InfoTip term="clicks" />Clicks</th><th className="num"><InfoTip term="creditedOrders" />Orders credited</th><th className="num"><InfoTip term="creditedRevenue" />Sales credited</th><th className="num"><InfoTip term="roas" />ROAS</th><th className="num"><InfoTip term="platformRoas" />ROAS (platform says)</th></tr></thead>
+                <thead><tr><th>Name</th><th className="num">Spend<InfoTip term="spend" /></th><th className="num">Clicks<InfoTip term="clicks" /></th><th className="num">Orders credited<InfoTip term="creditedOrders" /></th><th className="num">Sales credited<InfoTip term="creditedRevenue" /></th><th className="num">ROAS<InfoTip term="roas" /></th><th className="num">ROAS (platform says)<InfoTip term="platformRoas" /></th></tr></thead>
                 <tbody>
                   {d.children.map((c) => (
                     <tr key={c.name + (c.id ?? "")}>

@@ -65,9 +65,9 @@ export function PickMode({ picked, count, onPick, onUnpick, onDone, bar = true }
     <>
       {picked.filter((p) => p.el.isConnected).map((p) => <Outline key={p.id} box={boxOf(p.el)} solid />)}
       {hover && !(full && !hoverPicked) && <Outline box={boxOf(hover.el)} label={hoverPicked ? "Click to remove" : NAMES[hover.kind]} />}
-      {bar && <div data-ask-ui role="status" className="fixed bottom-4 left-1/2 z-[70] flex max-w-[calc(100vw-1.5rem)] -translate-x-1/2 items-center gap-3 rounded-full border border-[var(--border)] bg-[var(--surface-1)] py-1.5 pl-4 pr-1.5 text-sm shadow-lg">
+      {bar && <div data-ask-ui role="status" className="fixed bottom-4 left-1/2 z-[70] flex max-w-[calc(100vw-1.5rem)] -translate-x-1/2 items-center gap-3 rounded-lg border border-[var(--border)] bg-[var(--surface-1)] py-1.5 pl-4 pr-1.5 text-sm shadow-lg">
         <span>{full ? `${count} picked, the most for one question.` : count ? `${count} picked. Click more, or finish.` : "Click any card, chart, table or row"}</span>
-        <button type="button" onClick={onDone} className="rounded-full bg-[var(--accent)] px-3 py-1 text-[13px] font-medium text-white">{count ? "Done" : "Cancel"}</button>
+        <button type="button" onClick={onDone} className="btn btn-primary">{count ? "Done" : "Cancel"}</button>
       </div>}
     </>
   );
@@ -77,7 +77,7 @@ function Outline({ box, label, solid }: { box: Box; label?: string; solid?: bool
   return (
     <div aria-hidden className="pointer-events-none fixed z-[60] rounded-[10px] ring-2 ring-[var(--accent)]"
       style={{ top: box.top - 3, left: box.left - 3, width: box.width + 6, height: box.height + 6, background: `color-mix(in srgb, var(--accent) ${solid ? 12 : 6}%, transparent)` }}>
-      {label && <span className="absolute -top-2.5 left-2 rounded-full bg-[var(--accent)] px-2 py-0.5 text-[11px] font-medium leading-none text-white">{label}</span>}
+      {label && <span className="absolute -top-2.5 left-2 rounded-full bg-[var(--accent)] px-2 py-0.5 text-xs font-medium leading-none text-white">{label}</span>}
     </div>
   );
 }

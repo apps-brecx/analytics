@@ -15,7 +15,7 @@ export async function WorthPanel({ keep }: { keep: string }) {
               <Link href={`${it.href}${keep}`} className="flex gap-2.5 px-3.5 py-2.5 hover:bg-[var(--surface-2)]">
                 <span aria-hidden className="mt-1.5 inline-block h-2 w-2 shrink-0 rounded-full" style={{ background: it.good ? "var(--st-good)" : it.kind === "alert" ? "var(--st-critical)" : "var(--st-warn)" }} />
                 <span className="min-w-0">
-                  <span className="block text-[13px] font-medium leading-snug">{it.title}</span>
+                  <span className="block text-sm font-medium leading-snug">{it.title}</span>
                   <span className="muted block text-xs">{it.good ? "Good news · " : ""}{it.detail}</span>
                 </span>
               </Link>

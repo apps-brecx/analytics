@@ -1,3 +1,4 @@
+import { PageHead } from "@/components/ui/PageHead";
 import { ownerState } from "@/lib/connect/owner";
 import { ViewOnly } from "@/components/shell/ViewOnly";
 import { Shell, ago } from "@/components/Shell";
@@ -38,14 +39,14 @@ export default async function Settings({ searchParams }: { searchParams: SP }) {
         <h2 className="section">Thank-you page survey</h2>
         <button className="btn btn-primary">Save</button>
       </div>
-      <label className="text-sm">Question <input name="question" defaultValue={get<string>("survey_question", "How did you first hear about us?")} maxLength={120} className="ml-2 w-96 max-w-full rounded border border-[var(--border)] bg-[var(--surface-1)] px-2 py-1" /></label>
+      <label className="text-sm">Question <input name="question" defaultValue={get<string>("survey_question", "How did you first hear about us?")} maxLength={120} className="ml-2 w-96 max-w-full input" /></label>
       <p className="muted mt-2 text-xs">Answers: {SURVEY_OPTIONS.map((o) => o.answer).join(" · ")}. The survey shows after install of the Shopify app block (see shopify-app/README.md).</p>
     </form>
   );
 
   return (
     <Shell path="/settings" sp={searchParams}>
-      <h1 className="page">Settings</h1>
+      <PageHead title="Settings" />
       {!canEdit && <ViewOnly />}
       <fieldset disabled={!canEdit} className="min-w-0 space-y-4">
 
@@ -66,7 +67,7 @@ export default async function Settings({ searchParams }: { searchParams: SP }) {
             {CARDS.filter((c) => ["Store", "Profit", "Marketing"].includes(c.section)).map((c) => (
               <label key={c.key} className="flex items-center justify-between gap-2">
                 <span>{c.label}</span>
-                <input name={`t_${c.key}`} type="number" step="any" defaultValue={targets[c.key] ?? ""} className="w-28 rounded border border-[var(--border)] bg-[var(--surface-1)] px-2 py-1 text-right" />
+                <input name={`t_${c.key}`} type="number" step="any" defaultValue={targets[c.key] ?? ""} className="w-28 input text-right" />
               </label>
             ))}
           </div>
@@ -82,7 +83,7 @@ export default async function Settings({ searchParams }: { searchParams: SP }) {
             {["meta_paid", "google_paid", "tiktok_paid", "email", "sms", "affiliate"].map((ch) => (
               <label key={ch} className="flex items-center justify-between gap-2">
                 <span>{channelLabel(ch)}</span>
-                <input name={`i_${ch}`} type="number" step="0.01" min="0" max="2" defaultValue={inc[ch] ?? ""} className="w-24 rounded border border-[var(--border)] bg-[var(--surface-1)] px-2 py-1 text-right" />
+                <input name={`i_${ch}`} type="number" step="0.01" min="0" max="2" defaultValue={inc[ch] ?? ""} className="w-24 input text-right" />
               </label>
             ))}
           </div>

@@ -1,8 +1,9 @@
+import { PageHead } from "@/components/ui/PageHead";
 import { DataTable } from "@/components/ui/DataTable";
 import { MoreRows } from "@/components/ui/MoreRows";
 import Link from "next/link";
 import { Shell } from "@/components/Shell";
-import { Empty, MiniBar, Note, SiteTabs } from "@/components/site/Bits";
+import { Empty, MiniBar, Note, SiteTabs, DeviceSwitch } from "@/components/site/Bits";
 import { ChartCard } from "@/components/charts/ChartCard";
 import { LinkBars } from "@/components/site/LinkBars";
 import { Delta } from "@/components/Card";
@@ -66,11 +67,8 @@ export default async function Pages({ searchParams }: { searchParams: SP }) {
 
   return (
     <Shell path="/site/pages" sp={searchParams}>
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="page">Pages</h1>
-        <span className="muted text-sm">What visitors do on every kind of page · {fmtRange(f.range)}</span>
-      </div>
-      <SiteTabs f={f} active="/site/pages" device={device} keep={{ view: keep.view, sort: keep.sort, q: keep.q }} />
+      <PageHead title="Pages" sub={<>What visitors do on every kind of page · {fmtRange(f.range)}</>} actions={<DeviceSwitch f={f} base="/site/pages" device={device} keep={{ view: keep.view, sort: keep.sort, q: keep.q }} />} />
+      <SiteTabs f={f} active="/site/pages" dev={device} />
       {!list.types.length ? <Empty title="No page views recorded for these dates">Pick a wider date range. Tracking started when the store script was installed on Dec 9, 2026.</Empty> : (
         <>
           <div className="grid items-start gap-3 lg:grid-cols-2">
@@ -92,7 +90,7 @@ export default async function Pages({ searchParams }: { searchParams: SP }) {
               </div>
               <form action="/site/pages" className="flex items-center gap-2" role="search">
                 {Object.entries(Object.fromEntries(new URLSearchParams(qs(f, { ...keep, q: null }).slice(1)))).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
-                <input name="q" defaultValue={q} placeholder={each ? "Find a page (name or address)" : "Find a page type"} className="input h-8 w-56 text-[13px]" aria-label="Find a page" />
+                <input name="q" defaultValue={q} placeholder={each ? "Find a page (name or address)" : "Find a page type"} className="input w-56" aria-label="Find a page" />
               </form>
             </div>
             <div className="overflow-x-auto">
@@ -101,7 +99,7 @@ export default async function Pages({ searchParams }: { searchParams: SP }) {
                   <tr>
                     <th>{each ? "Page" : "Page type"}</th>
                     {COLS.map((c) => (
-                      <th key={c.key} className="num" data-sort-start={sort === c.key ? "desc" : undefined}><InfoTip term={c.term} />{c.label}</th>
+                      <th key={c.key} className="num" data-sort-start={sort === c.key ? "desc" : undefined}>{c.label}<InfoTip term={c.term} /></th>
                     ))}
                   </tr>
                 </thead>
@@ -115,9 +113,9 @@ export default async function Pages({ searchParams }: { searchParams: SP }) {
                       return (
                         <td key={k} className="num whitespace-nowrap">
                           {k === "share" && v != null ? <span className="inline-flex items-center gap-2"><MiniBar v={Math.min(1, v * 3)} color="var(--series-2)" w={44} />{shown}</span> : shown}
-                          {k === "visits" && <div className="muted text-[11.5px]">{r.visits.toLocaleString()} visits</div>}
-                          {f.compareRange && v != null && was != null && k !== "visits" && (v !== 0 || was !== 0) && <div className="text-[11.5px]"><Delta value={v} prev={was} pts={k !== "time"} good={COLS.find((c) => c.key === k)!.good} /></div>}
-                          {f.compareRange && k === "visits" && p && <div className="text-[11.5px]"><Delta value={r.people} prev={p.people} /></div>}
+                          {k === "visits" && <div className="muted text-xs">{r.visits.toLocaleString()} visits</div>}
+                          {f.compareRange && v != null && was != null && k !== "visits" && (v !== 0 || was !== 0) && <div className="text-xs"><Delta value={v} prev={was} pts={k !== "time"} good={COLS.find((c) => c.key === k)!.good} /></div>}
+                          {f.compareRange && k === "visits" && p && <div className="text-xs"><Delta value={r.people} prev={p.people} /></div>}
                         </td>
                       );
                     };
@@ -125,7 +123,7 @@ export default async function Pages({ searchParams }: { searchParams: SP }) {
                       <tr key={each ? r.topPath : r.key}>
                         <td className="min-w-[14rem] max-w-[22rem]">
                           <Link href={detail(r)} className="font-medium hover:underline">{r.label}</Link>
-                          <div className="muted truncate text-[11.5px]">{each ? r.topPath : r.pages > 1 ? `${r.pages.toLocaleString()} different pages` : r.topPath}</div>
+                          <div className="muted truncate text-xs">{each ? r.topPath : r.pages > 1 ? `${r.pages.toLocaleString()} different pages` : r.topPath}</div>
                         </td>
                         {COLS.map((c) => cell(c.key))}
                       </tr>

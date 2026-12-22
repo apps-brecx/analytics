@@ -1,3 +1,4 @@
+import { PageHead } from "@/components/ui/PageHead";
 import { DataTable } from "@/components/ui/DataTable";
 import Link from "next/link";
 import { SelectAll, SelectBox } from "@/components/lists/SelectBox";
@@ -35,10 +36,7 @@ export default async function ReorderPage({ searchParams }: { searchParams: SP }
 
   return (
     <Shell path="/customers/reorder" sp={searchParams}>
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="page">Due to reorder</h1>
-        <span className="muted text-sm">Selected sales channels · all orders on record</span>
-      </div>
+      <PageHead title="Due to reorder" sub="Selected sales channels · all orders on record" />
       <CustomerTabs f={f} active="/customers/reorder" />
 
       <section className="kpis grid-cols-2 md:grid-cols-4">
@@ -52,12 +50,12 @@ export default async function ReorderPage({ searchParams }: { searchParams: SP }
         <DataTable className="wide">
           <thead><tr>
             <th>Product</th><th className="num">Customers</th><th className="num">Reorders seen</th>
-            <th className="num"><InfoTip term="daysToReorder" />Days to reorder</th>
-            <th className="num"><InfoTip term="usualRange" />Usual range</th>
-            <th className="num"><InfoTip term="daysPerUnit" />Days per unit</th>
-            <th className="num"><InfoTip term="usualQty" />Usual quantity</th>
-            <th className="num"><InfoTip term="rebuy180" />Bought again within 180 days</th>
-            <th className="num"><InfoTip term="nextAny" />Next order of anything</th>
+            <th className="num">Days to reorder<InfoTip term="daysToReorder" /></th>
+            <th className="num">Usual range<InfoTip term="usualRange" /></th>
+            <th className="num">Days per unit<InfoTip term="daysPerUnit" /></th>
+            <th className="num">Usual quantity<InfoTip term="usualQty" /></th>
+            <th className="num">Bought again within 180 days<InfoTip term="rebuy180" /></th>
+            <th className="num">Next order of anything<InfoTip term="nextAny" /></th>
           </tr></thead>
           <tbody>
             {stats.map((s) => (
@@ -105,7 +103,7 @@ export default async function ReorderPage({ searchParams }: { searchParams: SP }
           </DataTable></MoreRows>
         </Panel>
       ) : (
-        <Note>The list of customers due to reorder needs a signed-in browser. <a href="/signin" className="underline">Sign in</a></Note>
+        <Note>The list of customers due to reorder needs a signed-in browser. <a href="/signin" className="link">Sign in</a></Note>
       )}
 
       <Note>

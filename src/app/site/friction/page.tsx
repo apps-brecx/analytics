@@ -1,8 +1,9 @@
+import { PageHead } from "@/components/ui/PageHead";
 import { DataTable } from "@/components/ui/DataTable";
 import Link from "next/link";
 import { Shell } from "@/components/Shell";
 import { TrendChart } from "@/components/TrendChart";
-import { Empty, Note, SiteTabs, Tile } from "@/components/site/Bits";
+import { Empty, Note, SiteTabs, DeviceSwitch, Tile } from "@/components/site/Bits";
 import { getFilters, qs } from "@/lib/filters";
 import { clock, deviceOf, elementLabel, rate } from "@/lib/site/common";
 import { errorGroups, frictionDaily, frictionGroups, overview } from "@/lib/site/queries";
@@ -40,9 +41,9 @@ export default async function Friction({ searchParams }: { searchParams: SP }) {
             <div className="truncate font-medium" title={g.el}>{elementLabel(g.text, g.el)}</div>
             <div className="muted truncate text-xs" title={g.path}>on {g.path}{g.pages > 1 ? ` and ${g.pages - 1} more page${g.pages > 2 ? "s" : ""}` : ""}</div>
           </div>
-          <div className="shrink-0 text-right"><div className="text-xl font-semibold tabular-nums">{g.sessions.toLocaleString()}</div><div className="muted text-xs">visits</div></div>
+          <div className="shrink-0 text-right"><div className="kpi-v">{g.sessions.toLocaleString()}</div><div className="muted text-xs">visits</div></div>
         </div>
-        <div className="h-2 rounded bg-[var(--grid)]" title={`${pct(rate(g.sessions, o.sessions))} of all visits`}><div className="h-2 rounded" style={{ width: `${Math.max(1.5, Math.min(1, rate(g.sessions, Math.max(...groups.filter((x) => x.type === g.type).map((x) => x.sessions)))) * 100)}%`, background: color }} /></div>
+        <div className="h-1.5 rounded bg-[var(--grid)]" title={`${pct(rate(g.sessions, o.sessions))} of all visits`}><div className="h-1.5 rounded" style={{ width: `${Math.max(1.5, Math.min(1, rate(g.sessions, Math.max(...groups.filter((x) => x.type === g.type).map((x) => x.sessions)))) * 100)}%`, background: color }} /></div>
         <div className="muted flex flex-wrap gap-x-3 gap-y-0.5 text-xs">
           <span>{g.hits.toLocaleString()} times</span>
           <span>{pct(rate(g.mobile, g.hits))} on phones</span>
@@ -50,8 +51,8 @@ export default async function Friction({ searchParams }: { searchParams: SP }) {
           <span className={g.sessions >= 10 && bought < cvr * 0.7 ? "font-semibold text-[var(--bad-text)]" : ""}>{pct(bought)} of these visits bought (site average {pct(cvr)})</span>
         </div>
         <div className="mt-auto flex gap-3 text-xs">
-          <Link className="underline" href={watch}>▶ Watch {g.recorded ? `${g.recorded} recording${g.recorded === 1 ? "" : "s"}` : "these visits"}</Link>
-          <Link className="underline" href={`/site/heatmaps${qs(f, { page: g.path, mode: g.type, dev: g.mobile > g.hits / 2 ? "mobile" : null })}`}>See it on the page</Link>
+          <Link className="link" href={watch}>▶ Watch {g.recorded ? `${g.recorded} recording${g.recorded === 1 ? "" : "s"}` : "these visits"}</Link>
+          <Link className="link" href={`/site/heatmaps${qs(f, { page: g.path, mode: g.type, dev: g.mobile > g.hits / 2 ? "mobile" : null })}`}>See it on the page</Link>
         </div>
       </div>
     );
@@ -59,17 +60,14 @@ export default async function Friction({ searchParams }: { searchParams: SP }) {
 
   return (
     <Shell path="/site/friction" sp={searchParams}>
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="page">Problems</h1>
-        <span className="muted text-sm">{fmtRange(f.range)}</span>
-      </div>
-      <SiteTabs f={f} active="/site/friction" device={device} />
+      <PageHead title="Problems" sub={fmtRange(f.range)} actions={<DeviceSwitch f={f} base="/site/friction" device={device} />} />
+      <SiteTabs f={f} active="/site/friction" dev={device} />
       <div className="muted flex flex-wrap gap-x-3 text-sm">
         <span>Jump to:</span>
-        <a className="underline" href="#rage">Rage clicks</a>
-        <a className="underline" href="#dead">Dead clicks</a>
-        <a className="underline" href="#errors">Script errors</a>
-        <a className="underline" href="#speed">Speed</a>
+        <a className="link" href="#rage">Rage clicks</a>
+        <a className="link" href="#dead">Dead clicks</a>
+        <a className="link" href="#errors">Script errors</a>
+        <a className="link" href="#speed">Speed</a>
       </div>
       {!o.sessions ? <Empty title="No visits recorded for these dates" /> : (
         <>
@@ -112,12 +110,12 @@ export default async function Friction({ searchParams }: { searchParams: SP }) {
                       <div className="muted truncate text-xs">{e.file ? `in ${e.file}` : "source hidden by the browser"}{e.afterClick ? ` · ${e.afterClick}× right after a click${e.clickEl ? ` on ${elementLabel("", e.clickEl)}` : ""}` : ""}</div>
                     </td>
                     <td className="whitespace-nowrap">
-                      <span className="inline-block h-2 w-32 rounded bg-[var(--grid)] align-middle"><span className="block h-2 rounded" style={{ width: `${Math.min(1, rate(e.sessions, o.sessions)) * 100}%`, background: "var(--series-5)" }} /></span>
+                      <span className="inline-block h-1.5 w-32 rounded bg-[var(--grid)] align-middle"><span className="block h-1.5 rounded" style={{ width: `${Math.min(1, rate(e.sessions, o.sessions)) * 100}%`, background: "var(--series-5)" }} /></span>
                       <span className="ml-2">{e.sessions.toLocaleString()}</span> <span className="muted text-xs">{pct(Math.min(1, rate(e.sessions, o.sessions)))}</span>
                     </td>
                     <td className="num">{e.pages}</td>
                     <td className="whitespace-nowrap">{clock(e.first)}</td>
-                    <td className="whitespace-nowrap text-xs"><Link className="underline" href={`/site/sessions${qs(f, { dev, type: "js_error", msg: e.msg })}`}>▶ Watch</Link></td>
+                    <td className="whitespace-nowrap text-xs"><Link className="link" href={`/site/sessions${qs(f, { dev, type: "js_error", msg: e.msg })}`}>▶ Watch</Link></td>
                   </tr>
                 ))}
                 {!errors.length && <tr><td colSpan={5} className="muted">No script errors recorded.</td></tr>}

@@ -13,7 +13,7 @@ export function BotBadge({ score, why, full = false }: { score: number | null | 
   const title = `${score}% chance this is a bot (${label.toLowerCase()}).${score >= BOT_AT ? " Left out of all numbers." : ""}${reasons.length ? `\n\nWhy:\n• ${reasons.join("\n• ")}` : ""}`;
   return (
     <span className="inline-flex items-center gap-1.5">
-      <span className="chip" title={title} aria-label={title}>
+      <span className="tag" title={title} aria-label={title}>
         <span className="dot" style={{ background: tone }} />
         <span className="tabular-nums">Bot {score}%</span>
       </span>

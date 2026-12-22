@@ -1,3 +1,4 @@
+import { PageHead } from "@/components/ui/PageHead";
 import { DataTable } from "@/components/ui/DataTable";
 import Link from "next/link";
 import { BackLink } from "@/components/back/BackLink";
@@ -58,13 +59,7 @@ export default async function ListPage({ params, searchParams }: { params: { id:
 
   return (
     <Shell path="/lists" sp={searchParams}>
-      <BackLink parent={["Lists", `/lists${keep}`]} here={`List: ${list.name}`} />
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h1 className="page">{list.name}</h1>
-          <span className="muted text-xs">{kindWord(list.kind, ids.length)} · {list.mine ? (list.shared ? "Shared with the team" : "Only you can see it") : `Shared by ${list.ownerName ?? "a teammate"}`}</span>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
+      <PageHead back={<BackLink parent={["Lists", `/lists${keep}`]} here={`List: ${list.name}`} />} title={list.name} sub={<>{kindWord(list.kind, ids.length)} · {list.mine ? (list.shared ? "Shared with the team" : "Only you can see it") : `Shared by ${list.ownerName ?? "a teammate"}`}</>} actions={<>
           {list.mine && (
             <form action={setListShared}>
               <input type="hidden" name="list" value={list.id} />
@@ -72,12 +67,11 @@ export default async function ListPage({ params, searchParams }: { params: { id:
               <SubmitButton className="btn">{list.shared ? "Stop sharing" : "Share with the team"}</SubmitButton>
             </form>
           )}
-          {list.kind === "session" && lastGroup && <Link className="muted text-xs hover:underline" href={`/site/analyses/${lastGroup.id}`}>Last breakdown ({dayFmt.format(lastGroup.createdAt)})</Link>}
+          {list.kind === "session" && lastGroup && <Link className="link text-xs" href={`/site/analyses/${lastGroup.id}`}>Last breakdown ({dayFmt.format(lastGroup.createdAt)})</Link>}
           {list.kind === "session" && ids.length >= 2 && <AnalyzeTogether ids={ids.slice(0, GROUP_MAX)} listId={list.id} />}
           <a className="btn" href={`/api/lists/${list.id}/csv`} download>Download</a>
           {list.mine && <ListMenu id={list.id} name={list.name} many={k.many} rename={renameList} remove={deleteList} />}
-        </div>
-      </div>
+      </>} />
 
       {ids.length > 0 && (
         <section className="card">
@@ -92,7 +86,7 @@ export default async function ListPage({ params, searchParams }: { params: { id:
                 <div key={r.label} className="kpi has-corner relative flex flex-col gap-0.5 bg-[var(--surface-1)] px-3.5 py-2.5">
                   <InfoTip corner text={r.info} label={r.label} />
                   <span className="corner-gap muted truncate text-xs">{r.label}</span>
-                  <span className="text-[22px] font-semibold leading-tight tabular-nums">{show(r.list, r.fmt)}</span>
+                  <span className="kpi-v">{show(r.list, r.fmt)}</span>
                   <span className="text-xs">
                     {d && <b className="tabular-nums" style={{ color: d.tone }}>{d.text} </b>}
                     {r.all != null ? <span className="muted">vs {show(r.all, r.fmt)} for everyone</span> : <span className="muted">of the whole store</span>}
@@ -124,7 +118,7 @@ export default async function ListPage({ params, searchParams }: { params: { id:
                         <form action={removeFromList}>
                           <input type="hidden" name="list" value={list.id} />
                           <input type="hidden" name="ref" value={r.id} />
-                          <button type="submit" className="ui-icon-btn !h-6 !w-6" aria-label={`Take ${r.title} off this list`} title="Take off this list">
+                          <button type="submit" className="ui-icon-btn" aria-label={`Take ${r.title} off this list`} title="Take off this list">
                             <svg width="12" height="12" viewBox="0 0 14 14" aria-hidden><path d="M2 2l10 10M12 2L2 12" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
                           </button>
                         </form>

@@ -10,21 +10,22 @@ export const SITE_TABS: [string, string][] = [
   ["/site/friction", "Problems"], ["/funnel", "Funnel details"],
 ];
 
-/** Sub-navigation for the website health section, with the device switch every page shares. */
-export function SiteTabs({ f, active, device, keep = {}, showDevice = true }: { f: Filters; active: string; device: Device; keep?: Record<string, string | null>; showDevice?: boolean }) {
-  const dev = device === "all" ? null : device;
+/** Sub-navigation for the website section (hidden while the side menu shows the same pages). Keeps the device you picked. */
+export function SiteTabs({ f, active, dev = "all" }: { f: Filters; active: string; dev?: Device }) {
   return (
-    <div className="sec-tabrow flex flex-wrap items-end justify-between gap-x-4 gap-y-2 border-b border-[var(--border)]">
-      <div className="tabs sec-tabs border-b-0">
-        {SITE_TABS.map(([href, label]) => <Link key={href} href={`${href}${qs(f, href === "/funnel" ? {} : { dev })}`} className={`tab ${href === active ? "on" : ""}`}>{label}</Link>)}
-      </div>
-      {showDevice && (
-        <div className="seg mb-1.5" role="group" aria-label="Device">
-          {(["all", "mobile", "desktop"] as Device[]).map((d) => (
-            <Link key={d} href={`${active}${qs(f, { ...keep, dev: d === "all" ? null : d })}`} className={d === device ? "on" : ""} aria-current={d === device ? "true" : undefined}>{d === "all" ? "All devices" : d === "mobile" ? "Phone and tablet" : "Desktop"}</Link>
-          ))}
-        </div>
-      )}
+    <nav className="tabs sec-tabs" aria-label="Website pages">
+      {SITE_TABS.map(([href, label]) => <Link key={href} href={`${href}${qs(f, href === "/funnel" ? {} : { dev: dev === "all" ? null : dev })}`} className={`tab ${href === active ? "on" : ""}`}>{label}</Link>)}
+    </nav>
+  );
+}
+
+/** The device switch at the top of the website pages. */
+export function DeviceSwitch({ f, base, device, keep = {} }: { f: Filters; base: string; device: Device; keep?: Record<string, string | null> }) {
+  return (
+    <div className="seg" role="group" aria-label="Device">
+      {(["all", "mobile", "desktop"] as Device[]).map((d) => (
+        <Link key={d} href={`${base}${qs(f, { ...keep, dev: d === "all" ? null : d })}`} className={d === device ? "on" : ""} aria-current={d === device ? "true" : undefined}>{d === "all" ? "All devices" : d === "mobile" ? "Phone and tablet" : "Desktop"}</Link>
+      ))}
     </div>
   );
 }
@@ -47,9 +48,9 @@ export function Tile({ label, value, sub, status, series, href, statusLabel, inf
         <span className="muted truncate text-xs">{label}</span>
         {st && <span className="inline-flex items-center gap-1 text-xs font-semibold" style={{ color: st.c }}><span style={{ fontSize: 8 }} aria-hidden>{st.i}</span>{statusLabel ?? st.l}</span>}
       </div>
-      <div className="text-[22px] font-semibold leading-tight tracking-[-0.01em] tabular-nums">{value}</div>
+      <div className="kpi-v">{value}</div>
       <VsLine c={vs} />
-      <div className="mt-auto flex items-end justify-between gap-2">
+      <div className="flex items-end justify-between gap-2">
         <span className="muted text-xs">{sub}</span>
         {series && series.length > 1 && <Spark values={series} />}
       </div>
@@ -78,7 +79,7 @@ export function DeviceIcon({ device }: { device: string | null }) {
 }
 
 export function Chip({ color, children, title }: { color?: string; children: React.ReactNode; title?: string }) {
-  return <span className="chip" title={title}>{color && <span className="dot" style={{ background: color }} />}{children}</span>;
+  return <span className="tag" title={title}>{color && <span className="dot" style={{ background: color }} />}{children}</span>;
 }
 
 /** What this page can and cannot show yet, in one calm line. */
@@ -107,8 +108,8 @@ export function Pager({ base, f, keep, page, total, per }: { base: string; f: Fi
   );
 }
 
-/** Two-letter country code in a small box (in place of flag emoji). */
+/** Two-letter country code in a small tag (in place of flag emoji). */
 export function CountryTag({ c }: { c: string | null | undefined }) {
   const code = c && /^[A-Za-z]{2}$/.test(c) ? c.toUpperCase() : "··";
-  return <span title={c ?? "Unknown country"} className="inline-block min-w-[22px] rounded-[3px] border border-[var(--border)] px-1 text-center text-[10.5px] font-semibold leading-[15px] text-[var(--text-secondary)]">{code}</span>;
+  return <span title={c ?? "Unknown country"} className="tag">{code}</span>;
 }

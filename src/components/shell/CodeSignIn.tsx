@@ -26,7 +26,7 @@ export function CodeSignIn({ next, ready }: { next: string; ready: boolean }) {
   return sent ? (
     <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); check(); }}>
       <p className="text-sm">If <b>{email}</b> is on the dashboard&apos;s list, a 6-digit code is on its way. It works for 10 minutes.</p>
-      <input className="input w-full text-center text-lg tracking-[0.4em]" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+      <input className="input w-full text-center tracking-[0.4em]" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
         inputMode="numeric" autoComplete="one-time-code" placeholder="000000" aria-label="Code from the email" autoFocus />
       {err && <p role="alert" className="text-xs text-[var(--bad-text)]">{err}</p>}
       <button type="submit" className="btn btn-primary w-full" disabled={pending || code.length !== 6}>{pending ? "Checking…" : "Sign in"}</button>

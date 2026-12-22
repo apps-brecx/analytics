@@ -40,8 +40,8 @@ export function PeopleSettings({ people, meId, required, mailer, google, brecx }
                 <td><input className="input w-full" type="email" value={edit.email} onChange={(e) => setEdit({ ...edit, email: e.target.value })} aria-label="Email" /></td>
                 <td />
                 <td className="whitespace-nowrap text-right"><span className="inline-flex gap-1.5">
-                  <button type="button" className="btn btn-sm btn-primary" disabled={pending} onClick={() => run(() => updatePerson(p.id, edit.name, edit.email), () => setEdit(null))}>Save</button>
-                  <button type="button" className="btn btn-sm" onClick={() => setEdit(null)}>Cancel</button>
+                  <button type="button" className="btn btn-primary" disabled={pending} onClick={() => run(() => updatePerson(p.id, edit.name, edit.email), () => setEdit(null))}>Save</button>
+                  <button type="button" className="btn" onClick={() => setEdit(null)}>Cancel</button>
                 </span></td>
               </tr>
             ) : (
@@ -50,8 +50,8 @@ export function PeopleSettings({ people, meId, required, mailer, google, brecx }
                 <td className="text-xs">{p.email}{p.brecx && <span className="muted"> · {p.brecx}, from Brecx</span>}</td>
                 <td className="muted text-xs">{p.lastSeen}</td>
                 <td className="whitespace-nowrap text-right"><span className="inline-flex gap-1.5">
-                  <button type="button" className="btn btn-sm" disabled={pending} onClick={() => setEdit({ id: p.id, name: p.name, email: p.email })}>Edit</button>
-                  <button type="button" className="btn btn-sm" disabled={pending} onClick={() => { if (confirm(p.brecx ? `Remove ${p.name}'s saved dates and home screen? To stop them signing in, take Analytics away on the Brecx Team page: until then they can sign in again.` : `Remove ${p.name}? They can't sign in any more, and their saved dates and home screen are deleted. Nothing else changes.`)) run(() => removePerson(p.id)); }}>Remove</button>
+                  <button type="button" className="btn" disabled={pending} onClick={() => setEdit({ id: p.id, name: p.name, email: p.email })}>Edit</button>
+                  <button type="button" className="btn" disabled={pending} onClick={() => { if (confirm(p.brecx ? `Remove ${p.name}'s saved dates and home screen? To stop them signing in, take Analytics away on the Brecx Team page: until then they can sign in again.` : `Remove ${p.name}? They can't sign in any more, and their saved dates and home screen are deleted. Nothing else changes.`)) run(() => removePerson(p.id)); }}>Remove</button>
                 </span></td>
               </tr>
             ))}

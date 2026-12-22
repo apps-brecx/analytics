@@ -1,3 +1,4 @@
+import { PageHead } from "@/components/ui/PageHead";
 import { DataTable } from "@/components/ui/DataTable";
 import { safeDecode } from "@/lib/clean";
 import Link from "next/link";
@@ -51,16 +52,13 @@ export default async function CustomerPage({ params, searchParams }: { params: {
 
   return (
     <Shell path="/customers" sp={searchParams}>
-      <BackLink parent={["Customers", `/customers${qs(f, {})}`]} here={[c.firstName, c.lastName].filter(Boolean).join(" ") || c.email || `Customer ${c.id}`} />
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <h1 className="page">{[c.firstName, c.lastName].filter(Boolean).join(" ") || c.email || <>Customer <span className="rec-id !text-[18px]">{c.id}</span></>}</h1>
+      <PageHead back={<BackLink parent={["Customers", `/customers${qs(f, {})}`]} here={[c.firstName, c.lastName].filter(Boolean).join(" ") || c.email || `Customer ${c.id}`} />} title={[c.firstName, c.lastName].filter(Boolean).join(" ") || c.email || <>Customer <span className="rec-id">{c.id}</span></>} actions={<AddToList kind="customer" id={c.id} />} tags={<>
         <Tag>{t.orders > 1 ? "Repeat customer" : t.orders === 1 ? "One order" : "No orders"}</Tag>
         {d.place && <Tag>{d.place}</Tag>}
         {c.tags.map((g) => <Tag key={g}>{g}</Tag>)}
-        <span className="ml-auto"><AddToList kind="customer" id={c.id} small /></span>
-      </div>
+      </>} />
 
-      <section className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+      <section className="kpis grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
         <Tile label="Orders" infoText="Orders this customer placed that were not cancelled, on every sales channel, all time." value={fmt(t.orders, "int")} sub={t.first ? `first on ${dateShort(t.first)}` : undefined} />
         <Tile label="Lifetime net sales" info="lifetimeNet" value={usd(t.net)} sub={t.orders ? `${usd(t.net / t.orders)} per order` : undefined} />
         <Tile label="Lifetime profit" info="lifetimeProfit" value={usd(t.profit)} sub="before ad spend and overheads" />

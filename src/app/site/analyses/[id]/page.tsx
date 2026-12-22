@@ -1,5 +1,6 @@
 // One breakdown across several recorded visits: the main reasons people left, which visits each applies to,
 // what to fix first, and a line per visit that links to its recording.
+import { PageHead } from "@/components/ui/PageHead";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BackLink } from "@/components/back/BackLink";
@@ -34,24 +35,19 @@ export default async function GroupPage({ params, searchParams }: { params: { id
   const title = `Breakdown of ${n} visits`;
   const visitLink = (num: number) => {
     const v = byN.get(num);
-    return v ? <Link key={num} href={`/site/sessions/${v.id}`} className="muted rounded border border-[var(--border)] px-1.5 py-px text-xs tabular-nums hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]">Visit {num}</Link> : null;
+    return v ? <Link key={num} href={`/site/sessions/${v.id}`} className="link text-xs tabular-nums">Visit {num}</Link> : null;
   };
 
   return (
     <Shell path="/site/sessions" sp={searchParams}>
-      <BackLink parent={["Recordings", "/site/sessions"]} here={title} />
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h1 className="page">{title}</h1>
-        <InfoTip term="groupBreakdown" />
-        <span className="muted text-xs">{fmtWhen(g.createdAt)}{g.requestedBy ? ` · ${g.requestedBy}` : ""}{g.costUsd != null ? ` · ${Math.max(1, Math.round(g.costUsd * 100))}¢` : ""}</span>
-      </div>
+      <PageHead back={<BackLink parent={["Recordings", "/site/sessions"]} here={title} />} title={title} tags={<InfoTip term="groupBreakdown" />} sub={<>{fmtWhen(g.createdAt)}{g.requestedBy ? ` · ${g.requestedBy}` : ""}{g.costUsd != null ? ` · ${Math.max(1, Math.round(g.costUsd * 100))}¢` : ""}</>} />
 
       <section className="card">
         {g.status === "running" && <GroupWaiting id={g.id} count={n} />}
         {g.status === "failed" && <div className="px-4 py-3 text-sm text-[var(--bad-text)]">{g.error ?? "The breakdown failed. Try again."}</div>}
         {rep && (
           <div className="max-w-[78ch] px-4 pb-4 pt-3 text-sm leading-relaxed">
-            <div className="space-y-2 text-[14.5px] leading-relaxed">{rep.story.split(/\n\s*\n/).map((p, i) => <p key={i}>{p}</p>)}</div>
+            <div className="space-y-2 text-sm leading-relaxed">{rep.story.split(/\n\s*\n/).map((p, i) => <p key={i}>{p}</p>)}</div>
             {rep.reasons.length > 0 && (
               <>
                 <h3 className="muted mb-1.5 mt-4 text-xs font-semibold">Common reasons</h3>

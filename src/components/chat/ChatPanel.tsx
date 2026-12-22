@@ -256,7 +256,7 @@ export function ChatPanel() {
         <header className="ask-head">
           <span className="ask-avatar" aria-hidden><ChatIcon /></span>
           <div className="min-w-0 flex-1">
-            <h2 className="text-[14px] font-semibold leading-5">Ask about this page</h2>
+            <h2 className="text-sm font-semibold leading-5">Ask about this page</h2>
             {pageName && <div className="muted truncate text-xs leading-4">{pageName}</div>}
           </div>
           {msgs.length > 0 && (
@@ -269,10 +269,10 @@ export function ChatPanel() {
           </button>
         </header>
 
-        <div ref={scroller} className="ask-body min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-4 text-[13.5px]">
+        <div ref={scroller} className="ask-body min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-4 text-sm">
           {info && !info.owner && (
             <Notice title="This browser can't ask questions yet">
-              Questions cost money on the store&apos;s Claude account, so they need you to sign in. <Link href="/signin" className="underline">Sign in</Link> to ask here.
+              Questions cost money on the store&apos;s Claude account, so they need you to sign in. <Link href="/signin" className="link">Sign in</Link> to ask here.
             </Notice>
           )}
           {info?.owner && !info.enabled && <KeyForm onSaved={setInfo} />}
@@ -312,7 +312,7 @@ export function ChatPanel() {
             <div role="status" className="ask-pickbar">
               <span className="ask-pulse" aria-hidden />
               <span className="min-w-0 flex-1">{picked.length ? `${picked.length} picked. Click more on the page, or finish.` : "Click a number, chart, table or row on the page."}</span>
-              <button type="button" onClick={donePicking} className="btn btn-sm">{picked.length ? "Done" : "Cancel"}</button>
+              <button type="button" onClick={donePicking} className="btn">{picked.length ? "Done" : "Cancel"}</button>
             </div>
           )}
           {msgs.length > 0 && picksBlock}
@@ -323,15 +323,15 @@ export function ChatPanel() {
               placeholder={picked.length ? "Ask about what you picked…" : "Ask about this page or any number…"} aria-label="Your question" />
             <div className="flex items-center gap-1">
               {!picking && pickBtn}
-              <Select ariaLabel="Claude model" options={MODEL_OPTIONS} value={prefs.model} onChange={(model) => setPrefs((p) => ({ ...p, model }))} disabled={busy} wide className="ui-sm" />
-              <Select ariaLabel="Effort" prefix="Effort" options={EFFORT_OPTIONS} value={prefs.effort} onChange={(effort) => setPrefs((p) => ({ ...p, effort }))} disabled={busy} wide className="ui-sm" />
+              <Select ariaLabel="Claude model" options={MODEL_OPTIONS} value={prefs.model} onChange={(model) => setPrefs((p) => ({ ...p, model }))} disabled={busy} wide />
+              <Select ariaLabel="Effort" prefix="Effort" options={EFFORT_OPTIONS} value={prefs.effort} onChange={(effort) => setPrefs((p) => ({ ...p, effort }))} disabled={busy} wide />
               <span className="flex-1" />
               {busy
                 ? <button type="button" onClick={() => abort.current?.abort()} className="ask-send" aria-label="Stop" title="Stop"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden><rect width="10" height="10" rx="2" fill="currentColor" /></svg></button>
                 : <button type="submit" disabled={!input.trim() || Boolean(blocked)} className="ask-send" aria-label="Send" title="Send (Enter)"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M8 13V3M3.5 7.5L8 3l4.5 4.5" /></svg></button>}
             </div>
           </div>
-          <p className="muted text-center text-[11px]">Read-only: it looks at your data but can&apos;t change anything.{info && info.enabled && info.owner && info.left <= 20 ? ` ${info.left} questions left today.` : ""}</p>
+          <p className="muted text-center text-xs">Read-only: it looks at your data but can&apos;t change anything.{info && info.enabled && info.owner && info.left <= 20 ? ` ${info.left} questions left today.` : ""}</p>
         </form>
       </aside>
       {launcher}
@@ -365,12 +365,12 @@ function KeyForm({ onSaved }: { onSaved: (i: Info) => void }) {
   return (
     <form onSubmit={save} className="ask-note space-y-2">
       <div className="font-medium">One step left: a Claude API key</div>
-      <p className="muted text-[13px]">Answers come from Claude, which is billed by use on your own Claude account. Create a key in the <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener" className="underline">Claude Console</a>, paste it here, and you can start asking.</p>
+      <p className="muted text-sm">Answers come from Claude, which is billed by use on your own Claude account. Create a key in the <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener" className="link">Claude Console</a>, paste it here, and you can start asking.</p>
       <div className="flex gap-2">
         <input type="password" value={key} onChange={(e) => setKey(e.target.value)} placeholder="sk-ant-..." autoComplete="off" spellCheck={false} aria-label="Claude API key" className="input min-w-0 flex-1" />
         <button type="submit" disabled={saving || !key.trim()} className="btn btn-primary disabled:opacity-50">{saving ? "Checking…" : "Save"}</button>
       </div>
-      {err && <p role="alert" className="text-[13px] text-[var(--bad-text)]">{err}</p>}
+      {err && <p role="alert" className="text-sm text-[var(--bad-text)]">{err}</p>}
     </form>
   );
 }
@@ -379,7 +379,7 @@ function Notice({ title, children }: { title: string; children: React.ReactNode 
   return (
     <div className="ask-note">
       <div className="font-medium">{title}</div>
-      <p className="muted mt-1 text-[13px]">{children}</p>
+      <p className="muted mt-1 text-sm">{children}</p>
     </div>
   );
 }

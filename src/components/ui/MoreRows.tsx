@@ -10,7 +10,7 @@ export function MoreButton({ shown, total, onMore }: { shown: number; total: num
   return (
     <div className="flex items-center justify-center gap-3 border-t border-[var(--grid)] px-4 py-2.5 text-xs text-[var(--text-secondary)]">
       <span>Showing {shown.toLocaleString("en-US")} of {total.toLocaleString("en-US")}</span>
-      <button type="button" className="btn btn-sm" onClick={onMore}>Show {Math.min(PAGE_ROWS, total - shown).toLocaleString("en-US")} more</button>
+      <button type="button" className="btn" onClick={onMore}>Show {Math.min(PAGE_ROWS, total - shown).toLocaleString("en-US")} more</button>
     </div>
   );
 }

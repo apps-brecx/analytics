@@ -1,3 +1,4 @@
+import { PageHead } from "@/components/ui/PageHead";
 import { DataTable } from "@/components/ui/DataTable";
 import { Prisma } from "@prisma/client";
 import { channelHref, emailCampaignName, sourceHref } from "@/lib/marketing-links";
@@ -64,7 +65,7 @@ export default async function Email({ searchParams }: { searchParams: SP }) {
   if (!rows.length) {
     return (
       <Shell path="/email" sp={searchParams}>
-        <h1 className="page">Email & SMS</h1>
+        <PageHead title={<>Email & SMS</>} />
         <div className="card p-4 text-sm">
           {sync?.ok === false ? <>The Klaviyo sync failed: {sync.message}</> : <>No Klaviyo data for these dates yet. Add a read-only Klaviyo private API key (KLAVIYO_API_KEY) and the sync fills this page every 3 hours.</>}
         </div>
@@ -74,10 +75,7 @@ export default async function Email({ searchParams }: { searchParams: SP }) {
 
   return (
     <Shell path="/email" sp={searchParams}>
-      <div className="flex items-baseline justify-between">
-        <h1 className="page">Email & SMS</h1>
-        <span className="muted text-sm">Klaviyo · credit by {byModel(f.model)}, {f.window}-day window</span>
-      </div>
+      <PageHead title={<>Email & SMS</>} sub={<>Klaviyo · credit by {byModel(f.model)}, {f.window}-day window</>} />
 
       {(["email", "sms"] as const).map((c) => {
         const rec = sum(c, "recipients"), kRev = sum(c, "platRevenue"), hRev = credit(c), p = was(c);
@@ -108,7 +106,7 @@ export default async function Email({ searchParams }: { searchParams: SP }) {
         <section key={title as string} className="card overflow-x-auto p-4">
           <h2 className="section mb-2">{title as string}</h2>
           <DataTable className="wide">
-            <thead><tr><th>Name</th><th>Type</th>{title === "Campaigns" && <th>Sent</th>}<th className="num"><InfoTip term="sends" />Sends</th><th className="num"><InfoTip term="openRate" />Open rate</th><th className="num"><InfoTip term="clickRate" />Click rate</th><th className="num"><InfoTip term="unsubRate" />Unsub rate</th><th className="num"><InfoTip term="klaviyoOrders" />Orders (Klaviyo says)</th><th className="num"><InfoTip term="klaviyoRevenue" />Sales (Klaviyo says)</th><th className="num"><InfoTip term="klaviyoPer1000" />Per 1,000 sends</th></tr></thead>
+            <thead><tr><th>Name</th><th>Type</th>{title === "Campaigns" && <th>Sent</th>}<th className="num">Sends<InfoTip term="sends" /></th><th className="num">Open rate<InfoTip term="openRate" /></th><th className="num">Click rate<InfoTip term="clickRate" /></th><th className="num">Unsub rate<InfoTip term="unsubRate" /></th><th className="num">Orders (Klaviyo says)<InfoTip term="klaviyoOrders" /></th><th className="num">Sales (Klaviyo says)<InfoTip term="klaviyoRevenue" /></th><th className="num">Per 1,000 sends<InfoTip term="klaviyoPer1000" /></th></tr></thead>
             <tbody>
               {(list as typeof rows).map((r) => (
                 <tr key={r.kind + r.externalId + r.channel}>

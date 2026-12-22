@@ -75,15 +75,15 @@ export async function AdsPanel({ platform, choice, o }: { platform: AdsPlatform;
             <thead>
               <tr>
                 <th>{single}</th>
-                <th className="num"><InfoTip term="spend" />Spend</th>
-                <th className="num"><InfoTip label="Impressions" text="How many times the ads were shown, as the platform reports it." />Impressions</th>
-                <th className="num"><InfoTip term="ctr" />CTR</th>
-                <th className="num"><InfoTip term="cpc" />CPC</th>
-                <th className="num"><InfoTip term="creditedOrders" />Orders</th>
-                <th className="num"><InfoTip term="cpa" />Cost per order</th>
-                <th className="num"><InfoTip term="creditedRevenue" />Sales</th>
-                <th className="num"><InfoTip term="roas" />ROAS</th>
-                <th className="num"><InfoTip term="platformRoas" />ROAS ({name} says)</th>
+                <th className="num">Spend<InfoTip term="spend" /></th>
+                <th className="num">Impressions<InfoTip label="Impressions" text="How many times the ads were shown, as the platform reports it." /></th>
+                <th className="num">CTR<InfoTip term="ctr" /></th>
+                <th className="num">CPC<InfoTip term="cpc" /></th>
+                <th className="num">Orders<InfoTip term="creditedOrders" /></th>
+                <th className="num">Cost per order<InfoTip term="cpa" /></th>
+                <th className="num">Sales<InfoTip term="creditedRevenue" /></th>
+                <th className="num">ROAS<InfoTip term="roas" /></th>
+                <th className="num">ROAS ({name} says)<InfoTip term="platformRoas" /></th>
               </tr>
             </thead>
             <tbody>
@@ -122,9 +122,9 @@ function Group({ label, rows, rank, keep, parentShown, tone }: { label: string; 
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
                   <Link className="rec-link truncate" href={`${adHref(r.id!)}${keep}`} title={r.name}>{r.name}</Link>
-                  {r.status && !ACTIVE.test(r.status) && <span className="muted shrink-0 text-[11px]">{statusWord(r.status)}</span>}
+                  {r.status && !ACTIVE.test(r.status) && <span className="muted shrink-0 text-xs">{statusWord(r.status)}</span>}
                 </div>
-                {parentShown && r.parent && <div className="muted truncate text-[11px]" title={r.parent}>{r.parent}</div>}
+                {parentShown && r.parent && <div className="muted truncate text-xs" title={r.parent}>{r.parent}</div>}
               </div>
             </div>
           </td>

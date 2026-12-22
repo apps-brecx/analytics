@@ -1,7 +1,8 @@
+import { PageHead } from "@/components/ui/PageHead";
 import Link from "next/link";
 import { SelectAll } from "@/components/lists/SelectBox";
 import { Shell } from "@/components/Shell";
-import { Empty, Pager, SiteTabs } from "@/components/site/Bits";
+import { Empty, Pager, SiteTabs, DeviceSwitch } from "@/components/site/Bits";
 import { RecordingSettings } from "@/components/site/RecordingSettings";
 import { TeamTraffic } from "@/components/site/TeamTraffic";
 import { SessionRow } from "@/components/site/SessionRow";
@@ -65,29 +66,20 @@ export default async function Sessions({ searchParams }: { searchParams: SP }) {
 
   return (
     <Shell path="/site/sessions" sp={searchParams}>
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="page">Recordings</h1>
-        <span className="muted text-sm">{total.toLocaleString()} visits · {recorded.toLocaleString()} with a recording · {fmtRange(f.range)}</span>
-      </div>
-      <SiteTabs f={f} active="/site/sessions" device={device} keep={keep} />
+      <PageHead title="Recordings" sub={<>{total.toLocaleString()} visits · {recorded.toLocaleString()} with a recording · {fmtRange(f.range)}</>} actions={<DeviceSwitch f={f} base="/site/sessions" device={device} keep={keep} />} />
+      <SiteTabs f={f} active="/site/sessions" dev={device} />
 
-      <div className="flex flex-wrap items-center gap-1.5">
-        <span className="seg seg-wrap" role="group" aria-label="Show">{SHOW.map(([k, label]) => <Link key={label} href={`/site/sessions${qs(f, { ...keep, show: k, p: null })}`} className={show === k ? "on" : ""} aria-current={show === k ? "true" : undefined}>{label}</Link>)}</span>
-        <span className="muted ml-auto text-xs">Sort</span>
-        <span className="seg" role="group" aria-label="Sort">{SORT.map(([k, label]) => <Link key={label} href={`/site/sessions${qs(f, { ...keep, sort: k, p: null })}`} className={sort === k ? "on" : ""} aria-current={sort === k ? "true" : undefined}>{label}</Link>)}</span>
-      </div>
-
-      <RecordingFilters main={MAIN.map(def)} more={MORE.map(def)} current={rp}
+      <RecordingFilters views={SHOW.map(([k, label]) => ({ value: k ?? "", label }))} view={show ?? ""} sorts={SORT.map(([k, label]) => ({ value: k ?? "", label }))} sort={sort ?? ""} main={MAIN.map(def)} more={MORE.map(def)} current={rp}
         mainRanges={[rangeDef("len", rf.ranges.len)]} moreRanges={[rangeDef("pv", rf.ranges.pv), rangeDef("val", rf.ranges.val)]} />
 
       {show === "suggested" && (
-        <div className="muted flex items-center gap-1 text-[13px]">Recorded visits where something probably went wrong, most telling first. Open one and press Analyze for a full breakdown. <InfoTip term="worthAnalyzing" /></div>
+        <div className="muted flex items-center gap-1 text-sm">Recorded visits where something probably went wrong, most telling first. Open one and press Analyze for a full breakdown. <InfoTip term="worthAnalyzing" /></div>
       )}
 
       {narrowed.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[var(--accent)] bg-[var(--surface-1)] px-3 py-2 text-sm">
           <span>Showing visits that {narrowed.join(" and ")}.</span>
-          <Link className="underline" href={`/site/sessions${qs(f, { dev: keep.dev, show, sort, ...rp })}`}>Clear</Link>
+          <Link className="link" href={`/site/sessions${qs(f, { dev: keep.dev, show, sort, ...rp })}`}>Clear</Link>
         </div>
       )}
 

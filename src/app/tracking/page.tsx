@@ -1,3 +1,4 @@
+import { PageHead } from "@/components/ui/PageHead";
 import { DataTable } from "@/components/ui/DataTable";
 import { Shell, ago } from "@/components/Shell";
 import { Panel } from "@/components/Panel";
@@ -18,9 +19,9 @@ const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : "0%
 
 function Kpi({ label, value, note, info }: { label: string; value: string; note?: string; info?: TermKey }) {
   return (
-    <div className={`kpi bg-[var(--surface-1)] px-4 py-3 ${info ? "has-corner" : ""}`}>
+    <div className={`kpi bg-[var(--surface-1)] px-3.5 py-2.5 ${info ? "has-corner" : ""}`}>
       <div className="muted label-row text-xs"><span className="lbl">{label}</span>{info && <InfoTip corner term={info} />}</div>
-      <div className="mt-0.5 text-lg font-semibold tabular-nums">{value}</div>
+      <div className="mt-0.5 kpi-v">{value}</div>
       {note && <div className="muted mt-0.5 text-xs">{note}</div>}
     </div>
   );
@@ -49,10 +50,7 @@ export default async function Tracking({ searchParams }: { searchParams: SP }) {
 
   return (
     <Shell path="/tracking" sp={searchParams}>
-      <div className="page-head">
-        <h1 className="page">Tracking</h1>
-        <span className="muted">Our own script on syruvia.com sends every visit to our own server (t.syruvia.com) and database. Shopify signals and Klaviyo are optional, below.</span>
-      </div>
+      <PageHead title="Tracking" sub="Our own script on syruvia.com sends every visit to our own server (t.syruvia.com) and database. Shopify signals and Klaviyo are optional, below." />
 
       <div className="kpis grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
         <Kpi info="eventsReceived" label="Events received, last 24 h" value={fmt(st.events.site + st.events.checkout)} note={st.events.last ? `last ${ago(st.events.last)}` : "none yet"} />
@@ -103,7 +101,7 @@ export default async function Tracking({ searchParams }: { searchParams: SP }) {
       </Panel>
 
       <form action={saveTracking} className="grid gap-3 xl:grid-cols-2">
-        <Panel title="Shopify signals (optional)" pad right={canEdit ? <button className="btn btn-primary btn-sm">Save</button> : owner.isOwner ? <span className="muted">View access</span> : <a href="/signin?next=/tracking" className="underline">Sign in to change these</a>}>
+        <Panel title="Shopify signals (optional)" pad right={canEdit ? <button className="btn btn-primary">Save</button> : owner.isOwner ? <span className="muted">View access</span> : <a href="/signin?next=/tracking" className="link">Sign in to change these</a>}>
           <div className="text-sm">
             <Switch name="shopifyBrowserId" on={cfg.shopifyBrowserId} title="Shopify's browser id" disabled={!canEdit}>
               Safari and every iPhone browser delete our ID after 7 days without a visit. Shopify&apos;s own browser ID lasts longer there, so with this on, a returning iPhone shopper is recognized as the same person. With it off, they count as a new visitor until they give an email, sign in or click a Klaviyo email. Then their earlier visits are joined back up.
@@ -117,7 +115,7 @@ export default async function Tracking({ searchParams }: { searchParams: SP }) {
           </div>
         </Panel>
 
-        <Panel title="Klaviyo sync" pad right={canEdit ? <button className="btn btn-primary btn-sm">Save</button> : undefined}>
+        <Panel title="Klaviyo sync" pad right={canEdit ? <button className="btn btn-primary">Save</button> : undefined}>
           <div className="text-sm">
             <Switch name="sendVisits" on={cfg.klaviyo.sendVisits} title={`Send visits to Klaviyo as "${VISIT_METRIC}"`} disabled={!canEdit}>
               One event per visit, only for shoppers Klaviyo already has a profile for (matched by hashed email; no new profiles are created). Visits where the shopper refused marketing are never sent. Klaviyo&apos;s own tracking already sends product views, so we don&apos;t send those again. What you do with the data in Klaviyo is up to you.
@@ -135,7 +133,7 @@ export default async function Tracking({ searchParams }: { searchParams: SP }) {
             </fieldset>
             <label className="flex items-center gap-2 py-3 text-xs">
               When a shopper is first recognized, also send their earlier visits from
-              <select name="backfillDays" defaultValue={String(cfg.klaviyo.backfillDays)} disabled={!canEdit} className="rounded border border-[var(--border)] bg-[var(--surface-1)] px-1 py-0.5">
+              <select name="backfillDays" defaultValue={String(cfg.klaviyo.backfillDays)} disabled={!canEdit} className="input">
                 {BACKFILL_CHOICES.map((d) => <option key={d} value={d}>{d === 0 ? "no earlier visits" : `the last ${d} days`}</option>)}
               </select>
             </label>

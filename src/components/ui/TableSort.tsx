@@ -340,7 +340,7 @@ function filterCell(r: HTMLTableRowElement, col: number): FilterCell {
   const c = cellAt(r, col);
   if (!c) return readCell("");
   const tidy = (s: string) => s.replace(/\s+/g, " ").trim();
-  const chips = Array.from(c.querySelectorAll<HTMLElement>(".chip")).map((x) => tidy(readText(x))).filter(Boolean);
+  const chips = Array.from(c.querySelectorAll<HTMLElement>(".tag")).map((x) => tidy(readText(x))).filter(Boolean);
   // A cell made only of chips offers each chip; a chip beside a name is just part of that row's small print.
   const onlyChips = chips.length > 0 && tidy(readText(c)).replace(/\s/g, "").length === chips.join("").replace(/\s/g, "").length;
   return readCell(readText(c), onlyChips ? chips : undefined, c.dataset.sort);
@@ -363,7 +363,7 @@ function addFunnel(t: HTMLTableElement, th: HTMLTableCellElement, col: number) {
   btn.title = `Filter ${name}`;
   btn.setAttribute("aria-label", btn.title);
   btn.setAttribute("aria-haspopup", "dialog");
-  btn.innerHTML = `<svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="${FUNNEL}"/></svg>`;
+  btn.innerHTML = `<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="${FUNNEL}"/></svg>`;
   btn.addEventListener("click", () => openFilter({ t, col, name, btn }));
   th.appendChild(btn);
 }

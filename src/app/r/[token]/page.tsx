@@ -10,6 +10,7 @@ import { toEngine } from "@/lib/reports/blocks";
 import { runReport, type Result } from "@/lib/reports/engine";
 import { linkCookie, linkPass } from "@/lib/reports/link";
 import { blocksOf } from "@/lib/reports/store";
+import { PageHead } from "@/components/ui/PageHead";
 import { SharedReport } from "@/components/reports/Shared";
 import { unlockLink } from "./actions";
 
@@ -53,10 +54,8 @@ export default async function SharedPage({ params, searchParams }: { params: { t
   const href = (p: string) => `/r/${token}?range=${p}${compare === "none" ? "&compare=none" : ""}`;
   return (
     <main className="mx-auto max-w-[1200px] space-y-4 p-4 sm:p-6">
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="flex-1"><h1 className="page">{r.name}</h1><div className="muted text-xs">Shared by {r.ownerName ?? "Syruvia"} · read only · {PRESET_LABELS[preset as Preset]}</div></div>
-        <div className="flex flex-wrap gap-1" role="group" aria-label="Dates">{CHOICES.map((p) => <Link key={p} href={href(p)} className={`btn btn-sm ${p === preset ? "btn-primary" : ""}`}>{PRESET_LABELS[p]}</Link>)}</div>
-      </div>
+      <PageHead title={r.name} sub={<>Shared by {r.ownerName ?? "Syruvia"} · read only · {PRESET_LABELS[preset as Preset]}</>}
+        actions={<div className="seg" role="group" aria-label="Dates">{CHOICES.map((p) => <Link key={p} href={href(p)} className={p === preset ? "on" : ""} aria-current={p === preset ? "true" : undefined}>{PRESET_LABELS[p]}</Link>)}</div>} />
       <SharedReport blocks={blocks} results={results} />
     </main>
   );

@@ -3,6 +3,8 @@
 // Every case here is something that broke a page or lost data before, or the same kind of thing.
 import { prisma } from "../../src/lib/db";
 import { ingest } from "../../src/lib/collector";
+import { TEMPLATES } from "../../src/lib/reports/templates";
+import { LOOK_CARD, LOOK_LINK, LOOK_REPORT, LOOK_VIEWER } from "./addresses";
 
 if (/render\.com|onrender|amazonaws/.test(process.env.DATABASE_URL ?? "")) { console.error("Refusing: this is for a local test database."); process.exit(1); }
 
@@ -56,6 +58,13 @@ async function main() {
   if (p) await prisma.product.create({ data: { id: "hostile-product-1", title: "100% Pure 🍁 Maple %E0%A4%A", handle: "100%-pure-maple", productType: null, vendor: null, status: "ACTIVE" } }).catch(() => {});
   const c = await prisma.customer.findMany({ take: 3 });
   for (const x of c) await prisma.customer.update({ where: { id: x.id }, data: { firstName: "Zoë 🎄", lastName: "O'Brien %20 <b>" } });
+  // A full report, a saved card and a share link, so the Reports screens are opened with something in them.
+  const blocks = TEMPLATES[0].blocks(), ownerId = `b_${LOOK_VIEWER}`;
+  const report = { ownerId, name: "Weekly sales review", team: "edit", linkToken: LOOK_LINK, blocks };
+  await prisma.report.upsert({ where: { id: LOOK_REPORT }, create: { id: LOOK_REPORT, ...report }, update: report });
+  const card = { ownerId, name: "Net sales by sales channel", block: blocks.find((b) => b.kind === "chart" && b.w > 6)! };
+  await prisma.savedCard.upsert({ where: { id: LOOK_CARD }, create: { id: LOOK_CARD, ...card }, update: card });
+  await prisma.savedList.upsert({ where: { id: "pagechecklist1" }, create: { id: "pagechecklist1", ownerId, name: "Orders to check", kind: "order", shared: true, items: { create: orders.slice(0, 5).map((o) => ({ refId: o.id })) } }, update: { ownerId } });
   console.log(`hostile data added: ${LINKS.length} visits, ${orders.length} orders, ${c.length} customers`);
   await prisma.$disconnect();
 }

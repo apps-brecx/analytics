@@ -1,3 +1,4 @@
+import { PageHead } from "@/components/ui/PageHead";
 import { CellBar, DataTable, TableNote } from "@/components/ui/DataTable";
 import { TableTools } from "@/components/ui/TableTools";
 import Link from "next/link";
@@ -34,15 +35,12 @@ export default async function Channels({ searchParams }: { searchParams: SP }) {
   const Chg = ({ v, p, good = "up" }: { v: number; p: number | null | undefined; good?: Good }) => (prevRows && p ? <div className="cell-chg"><Delta value={v} prev={p} good={good} /></div> : null);
   return (
     <Shell path="/marketing" sp={searchParams}>
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="page">Marketing channels</h1>
-        <span className="muted text-sm">{fmtRange(f.range)} · {MODEL_LABELS[f.model]}, {f.window}-day window</span>
-      </div>
+      <PageHead title="Marketing channels" sub={<>{fmtRange(f.range)} · {MODEL_LABELS[f.model]}, {f.window}-day window</>} />
       <Panel title="Every marketing channel" infoText="Each channel's spend, visits and the share of real orders the model picked at the top gives it. Orders and new customers can be fractions: an order shared by two channels counts half for each." right={<><TableTools table="mkt-channels" name="Marketing channels" cols={["Channel", "Spend", "Visits", "Orders", "New customers", "Cost per new customer", "Sales", "ROAS", "Platform says", "Profit after ads"]} change={prevRows ? "on" : undefined} /><ModelPick value={f.model} /></>}>
         <DataTable className="wide" id="mkt-channels">
           <thead><tr>
-            <th>Channel</th><th className="num" data-sort-start="desc"><InfoTip term="spend" />Spend</th><th className="num"><InfoTip term="visits" />Visits</th><th className="num"><InfoTip term="creditedOrders" />Orders</th><th className="num"><InfoTip term="newOrdersCredited" />New customers</th><th className="num"><InfoTip term="costPerNewCustomer" />Cost per new customer</th>
-            <th className="num"><InfoTip term="creditedRevenue" />Sales</th><th className="num"><InfoTip term="roas" />ROAS</th><th className="num"><InfoTip term="platformClaim" />Platform says</th><th className="num"><InfoTip term="profitAfterAds" />Profit after ads</th>
+            <th>Channel</th><th className="num" data-sort-start="desc">Spend<InfoTip term="spend" /></th><th className="num">Visits<InfoTip term="visits" /></th><th className="num">Orders<InfoTip term="creditedOrders" /></th><th className="num">New customers<InfoTip term="newOrdersCredited" /></th><th className="num">Cost per new customer<InfoTip term="costPerNewCustomer" /></th>
+            <th className="num">Sales<InfoTip term="creditedRevenue" /></th><th className="num">ROAS<InfoTip term="roas" /></th><th className="num">Platform says<InfoTip term="platformClaim" /></th><th className="num">Profit after ads<InfoTip term="profitAfterAds" /></th>
           </tr></thead>
           <tbody>
             {rows.map((r) => {

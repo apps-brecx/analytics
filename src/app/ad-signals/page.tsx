@@ -1,3 +1,4 @@
+import { PageHead } from "@/components/ui/PageHead";
 import { DataTable } from "@/components/ui/DataTable";
 import { ViewOnly } from "@/components/shell/ViewOnly";
 import { Shell, ago } from "@/components/Shell";
@@ -17,7 +18,7 @@ type Preview = { at: string; channels: string[]; segments: { key: string; count:
 const n = (x: number) => x.toLocaleString("en-US");
 const Ok = ({ ok, yes = "Yes", no = "No" }: { ok: boolean | undefined; yes?: string; no?: string }) =>
   <span className={ok ? "text-[var(--good-text)]" : "text-[var(--bad-text)]"}>{ok ? yes : no}</span>;
-const input = "rounded border border-[var(--border)] bg-[var(--surface-1)] px-2 py-1";
+const input = "input";
 
 const FEED_TEXT: Record<Feed, { name: string; sends: string; warn?: string }> = {
   meta_audiences: { name: "Audiences to Meta", sends: "The ticked audiences as customer lists in the ticked Meta ad accounts, updated every hour. Sends email fingerprints only." },
@@ -49,10 +50,7 @@ export default async function AdSignals({ searchParams }: { searchParams: SP }) 
 
   return (
     <Shell path="/ad-signals" sp={searchParams}>
-      <div className="flex items-center justify-between">
-        <h1 className="page">Ad signals</h1>
-        {owner.canEdit && <form action={checkAdSignals}><SubmitButton label="Check now" pending="Checking…" className="btn" /></form>}
-      </div>
+      <PageHead title="Ad signals" actions={owner.canEdit && <form action={checkAdSignals}><SubmitButton label="Check now" pending="Checking…" className="btn" /></form>} />
       <p className="muted max-w-3xl text-sm">
         Feeds from this dashboard&apos;s own data to Meta and Google: audiences built from our orders and our own pixel, and purchases sent from our own server.
         Only email fingerprints (SHA-256, the format both platforms require) and order details leave the database: never names, emails, addresses or phone numbers.
@@ -69,7 +67,7 @@ export default async function AdSignals({ searchParams }: { searchParams: SP }) 
               <SubmitButton label="Save" pending="Saving…" />
             </div>
             {owner.isOwner && !owner.canEdit && <ViewOnly />}
-            {!owner.isOwner && <p className="mb-2 text-xs text-[var(--bad-text)]"><a href="/signin?next=/ad-signals" className="underline">Sign in</a> to change these.</p>}
+            {!owner.isOwner && <p className="mb-2 text-xs text-[var(--bad-text)]"><a href="/signin?next=/ad-signals" className="link">Sign in</a> to change these.</p>}
             <DataTable>
               <thead><tr><th>On</th><th>Feed</th><th>What it sends</th></tr></thead>
               <tbody>
@@ -85,7 +83,7 @@ export default async function AdSignals({ searchParams }: { searchParams: SP }) 
             {!cfg.googleTermsAt && (
               <label className="mt-3 flex items-start gap-2 text-xs">
                 <input type="checkbox" name="google_terms" className="mt-0.5" />
-                <span>Needed for audiences to Google: I accept Google&apos;s <a className="underline" href="https://support.google.com/adspolicy/answer/6299717" target="_blank" rel="noreferrer">Customer Match policy</a> for this account, and the store&apos;s privacy policy tells customers their data may be shared with ad platforms.</span>
+                <span>Needed for audiences to Google: I accept Google&apos;s <a className="link" href="https://support.google.com/adspolicy/answer/6299717" target="_blank" rel="noreferrer">Customer Match policy</a> for this account, and the store&apos;s privacy policy tells customers their data may be shared with ad platforms.</span>
               </label>
             )}
             {cfg.googleTermsAt && <p className="muted mt-2 text-xs">Google Customer Match policy accepted {ago(new Date(cfg.googleTermsAt))}.</p>}

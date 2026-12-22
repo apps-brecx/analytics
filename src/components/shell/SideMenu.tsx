@@ -51,7 +51,7 @@ export function SideMenu({ main, setup, on, initial, mine }: { main: NavSection[
     <div className={`sb relative hidden shrink-0 md:block ${mini && !editing ? "mini" : ""} ${drag ? "dragging" : ""} ${editing ? "editing" : ""}`} style={{ width: w }}>
       <nav className="sticky top-0 flex h-screen flex-col overflow-y-auto overflow-x-hidden px-2 pb-3 pt-3" aria-label="Pages">
         <Link href="/" className="sb-logo" title="Syruvia Analytics">
-          <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-[var(--accent)] text-[12px] font-bold text-white" aria-hidden>S</span>
+          <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-[var(--accent)] text-xs font-bold text-white" aria-hidden>S</span>
           <span className="sb-label text-sm font-semibold">Syruvia Analytics</span>
         </Link>
         {editing && mine ? <MenuEditor start={mine} onClose={() => setEditing(false)} /> : (

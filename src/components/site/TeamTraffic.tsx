@@ -17,7 +17,7 @@ export async function TeamTraffic() {
   return (
     <section className="card space-y-3 p-4 text-sm" id="team-visits">
       <div>
-        <h2 className="font-medium">Your team&apos;s visits</h2>
+        <h2 className="section">Your team&apos;s visits</h2>
         <div className="muted text-xs">Left out of recordings and of every visit number (Live now, Visitors, conversion rates). Orders still count.</div>
       </div>
 
@@ -36,7 +36,7 @@ export async function TeamTraffic() {
                 {owner.canEdit && (
                   <form action={removeTeamAddress} className="ml-auto">
                     <input type="hidden" name="ip" value={x.ip} />
-                    <SubmitButton className="btn btn-sm">Remove</SubmitButton>
+                    <SubmitButton className="btn">Remove</SubmitButton>
                   </form>
                 )}
               </li>

@@ -12,9 +12,9 @@ const G = { good: { c: "var(--st-good)", i: "●", l: "Good" }, mid: { c: "var(-
 
 function Split({ good, mid, poor }: { good: number; mid: number; poor: number }) {
   const t = good + mid + poor;
-  if (!t) return <div className="h-2.5 rounded bg-[var(--grid)]" />;
+  if (!t) return <div className="h-1.5 rounded bg-[var(--grid)]" />;
   return (
-    <div className="flex h-2.5 gap-[2px] overflow-hidden rounded" title={`${pct(good / t)} good, ${pct(mid / t)} needs work, ${pct(poor / t)} poor`}>
+    <div className="flex h-1.5 gap-[2px] overflow-hidden rounded" title={`${pct(good / t)} good, ${pct(mid / t)} needs work, ${pct(poor / t)} poor`}>
       {good > 0 && <div style={{ width: `${(good / t) * 100}%`, background: G.good.c }} />}
       {mid > 0 && <div style={{ width: `${(mid / t) * 100}%`, background: G.mid.c }} />}
       {poor > 0 && <div style={{ width: `${(poor / t) * 100}%`, background: G.poor.c }} />}
@@ -33,7 +33,7 @@ export async function SpeedSection({ f, device }: { f: Filters; device: Device }
   return (
     <section id="speed" className="scroll-mt-20 space-y-4 border-t border-[var(--border)] pt-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-[15px] font-semibold">Speed</h2>
+        <h2 className="text-base font-semibold">Speed</h2>
         <span className="muted text-sm">Measured in real visitors&apos; browsers · {d.samples.toLocaleString()} page loads</span>
       </div>
       {!d.samples ? <Empty title="No speed measurements for these dates" /> : (
@@ -43,8 +43,8 @@ export async function SpeedSection({ f, device }: { f: Filters; device: Device }
               const v = d.all[k], g = grade(k, v.p75);
               return (
                 <div key={k} className="card has-corner flex flex-col gap-2 p-4">
-                  <InfoTip corner term={VITAL_TERM[k]} /><div className="corner-gap flex items-center justify-between gap-2"><span className="muted truncate text-xs">{VITALS[k].label}</span>{g && <span className="chip"><span style={{ color: G[g].c, fontSize: 9 }} aria-hidden>{G[g].i}</span>{G[g].l}</span>}</div>
-                  <div className="text-2xl font-semibold tabular-nums">{show(k, v.p75)}</div>
+                  <InfoTip corner term={VITAL_TERM[k]} /><div className="corner-gap flex items-center justify-between gap-2"><span className="muted truncate text-xs">{VITALS[k].label}</span>{g && <span className="tag"><span style={{ color: G[g].c, fontSize: 9 }} aria-hidden>{G[g].i}</span>{G[g].l}</span>}</div>
+                  <div className="kpi-v">{show(k, v.p75)}</div>
                   <Split {...v} />
                   <div className="muted text-xs">3 in 4 page loads are this good or better. Target: under {show(k, VITALS[k].good)}.</div>
                 </div>
@@ -78,8 +78,8 @@ export async function SpeedSection({ f, device }: { f: Filters; device: Device }
                 {d.buckets.map((b) => (
                   <div key={b.label} className="contents">
                     <span>{b.label}</span>
-                    <span className="flex items-center gap-2"><span className="h-3 flex-1 rounded bg-[var(--grid)]"><span className="block h-3 rounded" style={{ width: `${(rate(b.bounces, b.sessions) / maxBounce) * 100}%`, background: "var(--series-2)" }} /></span><span className="w-9 text-right text-xs tabular-nums">{b.sessions ? pct(rate(b.bounces, b.sessions)) : "–"}</span></span>
-                    <span className="flex items-center gap-2"><span className="h-3 flex-1 rounded bg-[var(--grid)]"><span className="block h-3 rounded" style={{ width: `${(rate(b.carts, b.sessions) / maxCart) * 100}%`, background: "var(--series-1)" }} /></span><span className="w-9 text-right text-xs tabular-nums">{b.sessions ? pct(rate(b.carts, b.sessions)) : "–"}</span></span>
+                    <span className="flex items-center gap-2"><span className="h-1.5 flex-1 rounded bg-[var(--grid)]"><span className="block h-1.5 rounded" style={{ width: `${(rate(b.bounces, b.sessions) / maxBounce) * 100}%`, background: "var(--series-2)" }} /></span><span className="w-9 text-right text-xs tabular-nums">{b.sessions ? pct(rate(b.bounces, b.sessions)) : "–"}</span></span>
+                    <span className="flex items-center gap-2"><span className="h-1.5 flex-1 rounded bg-[var(--grid)]"><span className="block h-1.5 rounded" style={{ width: `${(rate(b.carts, b.sessions) / maxCart) * 100}%`, background: "var(--series-1)" }} /></span><span className="w-9 text-right text-xs tabular-nums">{b.sessions ? pct(rate(b.carts, b.sessions)) : "–"}</span></span>
                     <span className="muted text-right text-xs tabular-nums">{b.sessions.toLocaleString()}</span>
                   </div>
                 ))}
@@ -94,7 +94,7 @@ export async function SpeedSection({ f, device }: { f: Filters; device: Device }
                 {d.pages.map((p) => { const g = grade("lcp", p.lcp)!; return (
                   <div key={p.path} className="grid grid-cols-[minmax(0,18rem)_1fr_9rem_5rem] items-center gap-3 text-sm">
                     <Link className="truncate hover:underline" href={`/site/sessions${qs(f, { page: p.path })}`} title={p.path}>{p.path}</Link>
-                    <span className="h-3 rounded bg-[var(--grid)]"><span className="block h-3 rounded" style={{ width: `${(p.lcp / maxLcp) * 100}%`, background: G[g].c }} /></span>
+                    <span className="h-1.5 rounded bg-[var(--grid)]"><span className="block h-1.5 rounded" style={{ width: `${(p.lcp / maxLcp) * 100}%`, background: G[g].c }} /></span>
                     <span className="tabular-nums">{show("lcp", p.lcp)} <span className="muted text-xs">{G[g].i} {G[g].l}</span></span>
                     <span className="muted text-right text-xs tabular-nums">{p.samples.toLocaleString()} loads</span>
                   </div>

@@ -1,3 +1,4 @@
+import { PageHead } from "@/components/ui/PageHead";
 import { DataTable, TableNote } from "@/components/ui/DataTable";
 import Link from "next/link";
 import { ModelPick } from "@/components/ui/ModelPick";
@@ -40,11 +41,8 @@ export default async function Customers({ searchParams }: { searchParams: SP }) 
 
   return (
     <Shell path="/customers" sp={searchParams}>
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h1 className="page">Customers</h1>
-        <span className="muted text-sm">Selected sales channels · {fmtRange(f.range)}</span>
-      </div>
-      <CustomerTabs f={f} active="/customers" right={<PageSearch kind="customer" placeholder="Search customers by name, email or phone" label="Search customers" className="sm:w-80" />} />
+      <PageHead title="Customers" sub={<>Selected sales channels · {fmtRange(f.range)}</>} actions={<PageSearch kind="customer" placeholder="Search customers by name, email or phone" label="Search customers" className="sm:w-80" />} />
+      <CustomerTabs f={f} active="/customers" />
 
       <section className="kpis grid-cols-2 md:grid-cols-4">
         <Stat label="Customers who ordered" v={fmt(s.customers, "int")} info="customersOrdered" vs={vs(s.customers, ps?.customers, "int")} />

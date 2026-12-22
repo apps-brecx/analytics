@@ -1,3 +1,4 @@
+import { PageHead } from "@/components/ui/PageHead";
 import { TableTools } from "@/components/ui/TableTools";
 import { DataTable, TableNote } from "@/components/ui/DataTable";
 import Link from "next/link";
@@ -51,7 +52,7 @@ export default async function Creative({ searchParams }: { searchParams: SP }) {
   if (!all.length) {
     return (
       <Shell path="/creative" sp={searchParams}>
-        <h1 className="page">Ads</h1>
+        <PageHead title="Ads" />
         <div className="card p-4 text-sm">No ad data yet. Connect Meta, Google Ads and TikTok (see Connections) and every ad shows here with its real, credited results.</div>
       </Shell>
     );
@@ -59,10 +60,7 @@ export default async function Creative({ searchParams }: { searchParams: SP }) {
 
   return (
     <Shell path="/creative" sp={searchParams}>
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <h1 className="page">Ads</h1>
-        <span className="muted text-sm">Every ad, credited by {byModel(f.model)} · {fmtRange(f.range)}</span>
-      </div>
+      <PageHead title="Ads" sub={<>Every ad, credited by {byModel(f.model)} · {fmtRange(f.range)}</>} />
 
       <section className="kpis grid-cols-2 md:grid-cols-6">
         <Stat label="Ads with spend" v={fmt(withSpend, "int")} info="adsWithSpend" vs={vs(withSpend, was?.withSpend, "int", { good: "neutral" })} />
@@ -75,13 +73,13 @@ export default async function Creative({ searchParams }: { searchParams: SP }) {
 
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <span className="section mr-1">Platform</span>
-        <span className="seg seg-wrap" role="group" aria-label="Platform">
+        <span className="seg" role="group" aria-label="Platform">
         {[null, "meta", "google", "tiktok"].map((p) => (
           <Link key={p ?? "all"} href={`/creative${qs(f, { platform: p, sort })}`} className={p === platform ? "on" : ""} aria-current={p === platform ? "true" : undefined}>{p ? PLATFORM[p] : "All"}</Link>
         ))}
         </span>
         <span className="section ml-4 mr-1">Top 12 cards by</span>
-        <span className="seg seg-wrap" role="group" aria-label="Top 12 cards by">
+        <span className="seg" role="group" aria-label="Top 12 cards by">
         {Object.entries(SORTS).map(([k, [label]]) => (
           <Link key={k} href={`/creative${qs(f, { platform, sort: k })}`} className={k === sort ? "on" : ""} aria-current={k === sort ? "true" : undefined}>{label}</Link>
         ))}
@@ -109,8 +107,8 @@ export default async function Creative({ searchParams }: { searchParams: SP }) {
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h2 className="section">All ads</h2><div className="table-tools"><TableTools table="ads-all" name="Ads" lock={2} cols={["", "Ad", "Platform", "Spend", "CPM", "CTR", "Hook rate", "Watched to end", "Orders", "Sales", "ROAS", "New-customer ROAS", "ROAS (platform says)", "Verdict"]} off={["CPM", "Watched to end", "New-customer ROAS"]} /><ModelPick value={f.model} /></div></div>
         <DataTable id="ads-all">
           <thead>
-            <tr><th className="sel-cell"><SelectAll kind="ad" ids={rows.filter((r) => r.platform && r.key !== "(unknown)").map((r) => `${r.platform}:ad:${r.key}`)} label="Tick every ad in the table" /></th><th>Ad</th><th>Platform</th><th className="num"><InfoTip term="spend" />Spend</th><th className="num"><InfoTip term="cpm" />CPM</th><th className="num"><InfoTip term="ctr" />CTR</th><th className="num"><InfoTip term="hookRate" />Hook rate</th><th className="num"><InfoTip term="watchedToEnd" />Watched to end</th>
-              <th className="num"><InfoTip term="creditedOrders" />Orders</th><th className="num"><InfoTip term="creditedRevenue" />Sales</th><th className="num"><InfoTip term="roas" />ROAS</th><th className="num"><InfoTip term="ncRoas" />New-customer ROAS</th><th className="num"><InfoTip term="platformRoas" />ROAS (platform says)</th><th><InfoTip term="verdict" />Verdict</th></tr>
+            <tr><th className="sel-cell"><SelectAll kind="ad" ids={rows.filter((r) => r.platform && r.key !== "(unknown)").map((r) => `${r.platform}:ad:${r.key}`)} label="Tick every ad in the table" /></th><th>Ad</th><th>Platform</th><th className="num">Spend<InfoTip term="spend" /></th><th className="num">CPM<InfoTip term="cpm" /></th><th className="num">CTR<InfoTip term="ctr" /></th><th className="num">Hook rate<InfoTip term="hookRate" /></th><th className="num">Watched to end<InfoTip term="watchedToEnd" /></th>
+              <th className="num">Orders<InfoTip term="creditedOrders" /></th><th className="num">Sales<InfoTip term="creditedRevenue" /></th><th className="num">ROAS<InfoTip term="roas" /></th><th className="num">New-customer ROAS<InfoTip term="ncRoas" /></th><th className="num">ROAS (platform says)<InfoTip term="platformRoas" /></th><th>Verdict<InfoTip term="verdict" /></th></tr>
           </thead>
           <tbody>
             {rows.map((r, i) => (

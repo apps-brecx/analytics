@@ -1,3 +1,4 @@
+import { PageHead } from "@/components/ui/PageHead";
 import { DataTable } from "@/components/ui/DataTable";
 import { ownerState } from "@/lib/connect/owner";
 import { ViewOnly } from "@/components/shell/ViewOnly";
@@ -80,7 +81,7 @@ export default async function Costs({ searchParams }: { searchParams: SP }) {
 
   return (
     <Shell path="/costs" sp={searchParams}>
-      <h1 className="page">Costs</h1>
+      <PageHead title="Costs" />
       {!canEdit && <ViewOnly />}
       <p className="muted text-sm">Unit costs come from Inventory Hub every hour{hub?.ranAt ? ` (last pull ${hub.ranAt.toISOString().slice(0, 16).replace("T", " ")} UTC)` : " (not connected yet)"}. Change a cost in Inventory Hub so the P&amp;L and this dashboard stay the same; use an override here only for edge cases like free gifts.</p>
 
@@ -102,11 +103,11 @@ export default async function Costs({ searchParams }: { searchParams: SP }) {
               return (
                 <tr key={s.sku ?? s.title}>
                   <td className="font-mono text-xs">{s.sku ?? "–"}</td>
-                  <td className="max-w-[205px] truncate">{s.sku ? <Link className="rec-link" href={productHref({ sku: s.sku })}>{s.title}</Link> : s.title}</td>
+                  <td className="max-w-[230px] truncate">{s.sku ? <Link className="rec-link" href={productHref({ sku: s.sku })}>{s.title}</Link> : s.title}</td>
                   <td className="num">{s.units}</td>
                   <td className="num">{fmt(rev, "money")}</td>
                   <td className="num">{c ? fmt(Number(c.cost), "money") : <span className="text-[var(--bad-text)]">missing</span>}</td>
-                  <td className="muted whitespace-nowrap text-[11px]">{c ? <>{c.source === "manual" ? "Override" : "Inventory Hub"}<br />from {c.effectiveFrom.toISOString().slice(0, 10)}</> : ""}</td>
+                  <td className="muted whitespace-nowrap text-xs">{c ? <>{c.source === "manual" ? "Override" : "Inventory Hub"}<br />from {c.effectiveFrom.toISOString().slice(0, 10)}</> : ""}</td>
                   <td className="num">{fmt(cogs, "money")}</td>
                   <td className="num">{rev && cogs ? fmt(1 - cogs / rev, "pct") : "–"}</td>
                   <td>
@@ -132,7 +133,7 @@ export default async function Costs({ searchParams }: { searchParams: SP }) {
           <p className="muted text-xs">
             {veeqoOn
               ? <>The price paid for each label is read from Veeqo itself{veeqoSync?.ranAt ? ` (last read ${veeqoSync.ranAt.toISOString().slice(0, 16).replace("T", " ")} UTC)` : ""}. {veeqoLoaded ? "" : `Veeqo's 24-month history is still loading${veeqoSync?.message ? ` (${veeqoSync.message.replace("Loading history: ", "")})` : ""}; until it finishes, older orders show Inventory Hub's figure. `}</>
-              : <>Veeqo is not connected yet, so label costs are the ones Inventory Hub reports. <a className="underline" href="/connections#veeqo">Connect Veeqo</a> to read them first-hand. </>}
+              : <>Veeqo is not connected yet, so label costs are the ones Inventory Hub reports. <a className="link" href="/connections#veeqo">Connect Veeqo</a> to read them first-hand. </>}
             What the carriers billed above or below those label prices (re-weighs, address corrections, surcharges, credits) is added from the carrier invoices saved in FBM; see the table by month below.
           </p>
         </div>
@@ -174,10 +175,10 @@ export default async function Costs({ searchParams }: { searchParams: SP }) {
           <div className="space-y-2">
             <h3 className="text-sm font-medium">Cross-check: Veeqo against Inventory Hub (all time)</h3>
             <div className="kpis grid-cols-2 md:grid-cols-4">
-              <div className="card has-corner p-3"><div className="muted label-row text-xs"><span className="lbl">Orders both report</span><InfoTip corner term="veeqoBoth" /></div><div className="text-xl font-semibold">{check.both.toLocaleString()}</div><div className="muted text-xs">{check.same.toLocaleString()} agree to the cent, {check.differ.toLocaleString()} differ</div></div>
-              <div className="card has-corner p-3"><div className="muted label-row text-xs"><span className="lbl">Total on those orders</span><InfoTip corner term="veeqoTotal" /></div><div className="text-xl font-semibold">{fmt(check.veeqoTotal, "money")}</div><div className="muted text-xs">Inventory Hub says {fmt(check.hubTotal, "money")} ({check.hubTotal ? `${check.veeqoTotal >= check.hubTotal ? "+" : ""}${(((check.veeqoTotal - check.hubTotal) / check.hubTotal) * 100).toFixed(2)}%` : "–"})</div></div>
-              <div className="card has-corner p-3"><div className="muted label-row text-xs"><span className="lbl">Only Veeqo has a cost</span><InfoTip corner term="onlyVeeqo" /></div><div className="text-xl font-semibold">{check.onlyVeeqo.toLocaleString()}</div><div className="muted text-xs">{fmt(check.onlyVeeqoTotal, "money")} of labels the hub did not report</div></div>
-              <div className="card has-corner p-3"><div className="muted label-row text-xs"><span className="lbl">Only Inventory Hub has a cost</span><InfoTip corner term="onlyHub" /></div><div className="text-xl font-semibold">{check.onlyHub.toLocaleString()}</div><div className="muted text-xs">{fmt(check.onlyHubTotal, "money")}{veeqoLoaded ? "" : " (shrinks as the history loads)"}</div></div>
+              <div className="card has-corner px-3.5 py-2.5"><div className="muted label-row text-xs"><span className="lbl">Orders both report</span><InfoTip corner term="veeqoBoth" /></div><div className="kpi-v">{check.both.toLocaleString()}</div><div className="muted text-xs">{check.same.toLocaleString()} agree to the cent, {check.differ.toLocaleString()} differ</div></div>
+              <div className="card has-corner px-3.5 py-2.5"><div className="muted label-row text-xs"><span className="lbl">Total on those orders</span><InfoTip corner term="veeqoTotal" /></div><div className="kpi-v">{fmt(check.veeqoTotal, "money")}</div><div className="muted text-xs">Inventory Hub says {fmt(check.hubTotal, "money")} ({check.hubTotal ? `${check.veeqoTotal >= check.hubTotal ? "+" : ""}${(((check.veeqoTotal - check.hubTotal) / check.hubTotal) * 100).toFixed(2)}%` : "–"})</div></div>
+              <div className="card has-corner px-3.5 py-2.5"><div className="muted label-row text-xs"><span className="lbl">Only Veeqo has a cost</span><InfoTip corner term="onlyVeeqo" /></div><div className="kpi-v">{check.onlyVeeqo.toLocaleString()}</div><div className="muted text-xs">{fmt(check.onlyVeeqoTotal, "money")} of labels the hub did not report</div></div>
+              <div className="card has-corner px-3.5 py-2.5"><div className="muted label-row text-xs"><span className="lbl">Only Inventory Hub has a cost</span><InfoTip corner term="onlyHub" /></div><div className="kpi-v">{check.onlyHub.toLocaleString()}</div><div className="muted text-xs">{fmt(check.onlyHubTotal, "money")}{veeqoLoaded ? "" : " (shrinks as the history loads)"}</div></div>
             </div>
             <p className="muted text-xs">
               {check.labels.toLocaleString()} labels read from Veeqo{check.first && check.last ? ` (${check.first.toISOString().slice(0, 10)} to ${check.last.toISOString().slice(0, 10)})` : ""}; {check.matchedLabels.toLocaleString()} belong to a Shopify order here.
@@ -232,7 +233,7 @@ export default async function Costs({ searchParams }: { searchParams: SP }) {
                 <td className="num">{r.kind.endsWith("pct") || r.kind === "pct_revenue" ? `${Number(r.amount)}%${Number(r.fixedAdd) ? ` + ${fmt(Number(r.fixedAdd), "money")}` : ""}` : fmt(Number(r.amount), "money")}</td>
                 <td className="text-xs">{r.channelKeys.length ? r.channelKeys.join(", ") : "All"}</td>
                 <td>{r.startDate.toISOString().slice(0, 10)}</td><td>{r.endDate?.toISOString().slice(0, 10) ?? "–"}</td>
-                <td>{canEdit && <form action={deleteExpense}><input type="hidden" name="id" value={r.id} /><button className="text-xs underline">Delete</button></form>}</td>
+                <td>{canEdit && <form action={deleteExpense}><input type="hidden" name="id" value={r.id} /><button className="link text-xs">Delete</button></form>}</td>
               </tr>
             ))}
             {!rules.length && <tr><td colSpan={8} className="muted">No expenses yet.</td></tr>}
@@ -261,7 +262,7 @@ export default async function Costs({ searchParams }: { searchParams: SP }) {
           <tbody>
             {spends.map((s) => (
               <tr key={s.id}><td>{s.date.toISOString().slice(0, 10)}</td><td><ChannelLink channel={s.channel} /></td><td>{s.label}</td><td className="num">{fmt(Number(s.amount), "money")}</td>
-                <td>{canEdit && <form action={deleteManualSpend}><input type="hidden" name="id" value={s.id} /><button className="text-xs underline">Delete</button></form>}</td></tr>
+                <td>{canEdit && <form action={deleteManualSpend}><input type="hidden" name="id" value={s.id} /><button className="link text-xs">Delete</button></form>}</td></tr>
             ))}
             {!spends.length && <tr><td colSpan={5} className="muted">None yet.</td></tr>}
           </tbody>

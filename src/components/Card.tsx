@@ -43,7 +43,7 @@ export function Card({ def, value, prev, series, target }: { def: CardDef; value
     <div className="card has-corner group flex flex-col gap-0.5 px-3.5 py-2.5">
       <div className="label-row text-xs text-[var(--text-secondary)]"><span className="lbl">{def.label}</span>{isTerm(def.key) ? <InfoTip corner term={def.key} /> : <InfoTip corner label={def.label} text={def.formula} />}</div>
       <div className="flex items-end justify-between gap-2">
-        <span className="text-[22px] font-semibold leading-tight tracking-[-0.01em] tabular-nums">{fmt(value, def.fmt)}</span>
+        <span className="kpi-v">{fmt(value, def.fmt)}</span>
         {series && series.length > 1 && <Spark values={series} />}
       </div>
       <div className="text-xs tabular-nums">

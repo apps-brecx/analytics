@@ -85,7 +85,7 @@ export function VisitBreakdown({ sessionId, sessionStart, initial, reasons, reco
       <h2 className="section">Visit breakdown</h2>
       <InfoTip term="visitBreakdown" />
       {rep && data && <span className="muted ml-auto text-xs">{fmtDate(data.createdAt)}{data.requestedBy ? ` · ${data.requestedBy}` : ""}{data.costUsd != null ? ` · ${data.costUsd < 0.01 ? "<1¢" : `${Math.round(data.costUsd * 100)}¢`}` : ""}
-        {canRun && enabled && !busy && <> · <button type="button" className="underline hover:text-[var(--text-primary)]" onClick={run}>Run again</button></>}</span>}
+        {canRun && enabled && !busy && <> · <button type="button" className="link" onClick={run}>Run again</button></>}</span>}
     </div>
   );
 
@@ -107,14 +107,14 @@ export function VisitBreakdown({ sessionId, sessionStart, initial, reasons, reco
       <section id="visit-breakdown" className="card scroll-mt-4">
         {header}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3.5">
-          <div className="min-w-0 flex-1 text-sm">
+          <div className="min-w-[240px] flex-1 text-sm">
             {reasons.length ? (
               <>
                 <div className="font-medium">Worth analyzing: {reasons.map((r) => r.label.toLowerCase()).join(", ")}</div>
-                <div className="muted mt-0.5 text-[13px]">{reasons[0].why}</div>
+                <div className="muted mt-0.5 text-sm">{reasons[0].why}</div>
               </>
             ) : (
-              <div className="muted text-[13px]">{canRun && enabled ? "Press Analyze (top right) for" : "Get"} a plain-language account of this visit: what they did, what got in their way, and what to fix.</div>
+              <div className="muted text-sm">{canRun && enabled ? "Press Analyze (top right) for" : "Get"} a plain-language account of this visit: what they did, what got in their way, and what to fix.</div>
             )}
             {!recorded && <div className="muted mt-1 text-xs">No video for this visit, so the breakdown uses the step list and their history only.</div>}
           </div>
@@ -131,7 +131,7 @@ export function VisitBreakdown({ sessionId, sessionStart, initial, reasons, reco
     <section id="visit-breakdown" className="card scroll-mt-4">
       {header}
       <div ref={body} className="relative max-w-[75ch] overflow-hidden px-4 pb-4 pt-3 text-sm leading-relaxed" style={long && !all ? { maxHeight: CLAMP } : undefined}>
-        <div className="space-y-2 text-[14.5px] leading-relaxed">{rep.story.split(/\n\s*\n/).map((para, i) => <p key={i}>{para}</p>)}</div>
+        <div className="space-y-2 text-sm leading-relaxed">{rep.story.split(/\n\s*\n/).map((para, i) => <p key={i}>{para}</p>)}</div>
         {rep.points.length > 0 && (
           <>
             <h3 className="muted mb-1.5 mt-4 text-xs font-semibold">Key points</h3>
@@ -153,7 +153,7 @@ export function VisitBreakdown({ sessionId, sessionStart, initial, reasons, reco
         )}
         {long && !all && <div className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-[var(--surface-1)] to-transparent" />}
       </div>
-      {long && <div className="border-t border-[var(--border)] px-4 py-1.5"><button type="button" className="text-sm text-[var(--accent)] hover:underline" onClick={() => setAll((a) => !a)}>{all ? "Show less" : "Read the whole breakdown"}</button></div>}
+      {long && <div className="border-t border-[var(--border)] px-4 py-1.5"><button type="button" className="link text-sm" onClick={() => setAll((a) => !a)}>{all ? "Show less" : "Read the whole breakdown"}</button></div>}
     </section>
   );
 }

@@ -20,7 +20,7 @@ function inline(raw: string, key: string): ReactNode[] {
     const link = /^\[([^\]]+)\]\(([^)\s]+)\)$/.exec(part);
     if (link) {
       const href = link[2];
-      return href.startsWith("/") && !href.startsWith("//") ? <Link key={k} href={href} className="text-[var(--accent)] underline">{link[1]}</Link> : <span key={k}>{link[1]}</span>;
+      return href.startsWith("/") && !href.startsWith("//") ? <Link key={k} href={href} className="link">{link[1]}</Link> : <span key={k}>{link[1]}</span>;
     }
     return part;
   });
