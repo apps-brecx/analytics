@@ -6,7 +6,9 @@ import { orderPayments, shopifyGql } from "./integrations/shopify";
 import { AD_NAME_COLS, AD_NAME_JOIN, sessionStrips, type SessionRow, type StripEvent } from "./site/queries";
 import { dayOf } from "./site/common";
 import { classifyLanding, platformOf } from "./channels";
-import { eachDay, utcBounds, type Range } from "./tz";
+import { dayKey, eachDay, utcBounds, type Range } from "./tz";
+import { channelCredits } from "./marketing";
+import { CHANNEL_PAGES } from "./marketing-links";
 
 const DAY = 86_400_000;
 const n = (v: unknown) => (v == null ? 0 : Number(v));
@@ -227,46 +229,52 @@ export async function adDetail(id: string, range: Range, channels: string[], mod
   const ent = await prisma.adEntity.findUnique({ where: { id } });
   if (!ent || !(ent.level in AD_COL)) return null;
   const col = Prisma.raw(`"${AD_COL[ent.level as keyof typeof AD_COL]}"`);
-  const b = utcBounds(range);
   const from = new Date(range.from), to = new Date(range.to);
-  const ch = channels.length ? Prisma.sql`AND o."channelKey" IN (${Prisma.join(channels)})` : Prisma.sql`AND false`;
   const childLevel = ent.level === "campaign" ? "adset" : ent.level === "adset" ? "ad" : null;
   const childCol = childLevel ? Prisma.raw(`"${AD_COL[childLevel]}"`) : null;
-  const [daily, creditDaily, orders, parents, childStats, childCredits, [account]] = await Promise.all([
+  const page = CHANNEL_PAGES.find((p) => p.platform === ent.platform);
+  const lvl = AD_COL[ent.level as keyof typeof AD_COL];
+  const [daily, credit, parents, childStats, [account]] = await Promise.all([
     prisma.$queryRaw<Row[]>`
       SELECT to_char(s.date, 'YYYY-MM-DD') AS day, SUM(s.spend)::float8 spend, SUM(s.impressions)::int impressions, SUM(s.clicks)::int clicks, SUM(s."platPurchases")::float8 purchases, SUM(s."platValue")::float8 value
         FROM "AdStatDaily" s WHERE s.platform = ${ent.platform} AND s.${col} = ${ent.externalId} AND s.date >= ${from} AND s.date <= ${to} GROUP BY 1`,
-    prisma.$queryRaw<Row[]>`
-      SELECT ${dayOf(Prisma.sql`o."processedAt"`)} AS day, SUM(c.weight)::float8 orders, SUM(c.revenue)::float8 revenue, COALESCE(SUM(c.profit), 0)::float8 profit, COALESCE(SUM(c.weight) FILTER (WHERE c."isNewCustomer"), 0)::float8 "newOrders"
-        FROM "AttributionCredit" c JOIN "Order" o ON o.id = c."orderId"
-       WHERE c.model = ${model} AND c.window = ${window} AND c.platform = ${ent.platform} AND c.${col} = ${ent.externalId} AND o."processedAt" >= ${b.gte} AND o."processedAt" < ${b.lt} AND o."cancelledAt" IS NULL ${ch} GROUP BY 1`,
-    prisma.$queryRaw<Row[]>`
-      SELECT o.id, o.name, o."processedAt", o."channelName", o."netSales"::float8 net, o."isFirstOrder", SUM(c.weight)::float8 weight, SUM(c.revenue)::float8 revenue
-        FROM "AttributionCredit" c JOIN "Order" o ON o.id = c."orderId"
-       WHERE c.model = ${model} AND c.window = ${window} AND c.platform = ${ent.platform} AND c.${col} = ${ent.externalId} AND o."processedAt" >= ${b.gte} AND o."processedAt" < ${b.lt} AND o."cancelledAt" IS NULL ${ch}
-       GROUP BY o.id ORDER BY o."processedAt" DESC LIMIT 25`,
+    // Credit tied to this campaign / ad group / ad the way the channel pages tie it (stored ids + the visit's
+    // link + Google's click report). The stored credit alone has no Google ad group or ad.
+    page ? channelCredits(page, { range, channels, model, window }) : Promise.resolve(null),
     prisma.adEntity.findMany({ where: { platform: ent.platform, OR: [...(ent.campaignId && ent.level !== "campaign" ? [{ level: "campaign", externalId: ent.campaignId }] : []), ...(ent.adsetId && ent.level === "ad" ? [{ level: "adset", externalId: ent.adsetId }] : []), { id: "-" }] }, select: { id: true, name: true, level: true } }),
     childCol ? prisma.$queryRaw<Row[]>`
       SELECT s.${childCol} id, SUM(s.spend)::float8 spend, SUM(s.clicks)::int clicks, SUM(s."platPurchases")::float8 purchases, SUM(s."platValue")::float8 value
         FROM "AdStatDaily" s WHERE s.platform = ${ent.platform} AND s.${col} = ${ent.externalId} AND s.date >= ${from} AND s.date <= ${to} AND s.${childCol} IS NOT NULL GROUP BY 1` : Promise.resolve([] as Row[]),
-    childCol ? prisma.$queryRaw<Row[]>`
-      SELECT c.${childCol} id, SUM(c.weight)::float8 orders, SUM(c.revenue)::float8 revenue
-        FROM "AttributionCredit" c JOIN "Order" o ON o.id = c."orderId"
-       WHERE c.model = ${model} AND c.window = ${window} AND c.platform = ${ent.platform} AND c.${col} = ${ent.externalId} AND c.${childCol} IS NOT NULL AND o."processedAt" >= ${b.gte} AND o."processedAt" < ${b.lt} AND o."cancelledAt" IS NULL ${ch} GROUP BY 1` : Promise.resolve([] as Row[]),
     prisma.$queryRaw<Row[]>`SELECT name FROM "AdAccount" WHERE id = ${`${ent.platform}:${ent.accountId}`} OR "externalId" = ${ent.accountId} LIMIT 1`,
   ]);
+  const mine = (credit?.credits ?? []).filter((c) => c[lvl] === ent.externalId);
+  const creditDaily = new Map<string, { revenue: number }>();
+  const byOrder = new Map<string, { weight: number; revenue: number }>();
+  const childCredits: Row[] = [];
+  const cAgg = new Map<string, { orders: number; revenue: number }>();
+  for (const c of mine) {
+    const o = credit!.orders.get(c.orderId);
+    if (o) { const d = dayKey(o.processedAt); creditDaily.set(d, { revenue: (creditDaily.get(d)?.revenue ?? 0) + c.revenue }); }
+    const bo = byOrder.get(c.orderId) ?? { weight: 0, revenue: 0 }; bo.weight += c.weight; bo.revenue += c.revenue; byOrder.set(c.orderId, bo);
+    const cid = childLevel ? c[AD_COL[childLevel]] : null;
+    if (cid) { const x = cAgg.get(cid) ?? { orders: 0, revenue: 0 }; x.orders += c.weight; x.revenue += c.revenue; cAgg.set(cid, x); }
+  }
+  for (const [id, x] of cAgg) childCredits.push({ id, ...x });
+  const orders = [...byOrder.entries()].map(([id, x]) => ({ id, o: credit!.orders.get(id), ...x })).filter((r) => r.o)
+    .sort((a, b) => b.o!.processedAt.getTime() - a.o!.processedAt.getTime()).slice(0, 25)
+    .map((r) => ({ id: r.id, name: r.o!.name, processedAt: r.o!.processedAt, channelName: r.o!.salesChannel, net: r.o!.net, isFirstOrder: r.o!.isFirstOrder, weight: r.weight, revenue: r.revenue }));
   const childIds = [...new Set([...childStats, ...childCredits].map((r) => String(r.id)))];
   const childEnts = childLevel && childIds.length ? await prisma.adEntity.findMany({ where: { platform: ent.platform, level: childLevel, externalId: { in: childIds } }, select: { id: true, externalId: true, name: true, status: true } }) : [];
   const cs = new Map(childStats.map((r) => [String(r.id), r])), cc = new Map(childCredits.map((r) => [String(r.id), r]));
-  const sd = new Map(daily.map((r) => [String(r.day), r])), cd = new Map(creditDaily.map((r) => [String(r.day), r]));
+  const sd = new Map(daily.map((r) => [String(r.day), r])), cd = creditDaily;
   const series = eachDay(range.from, range.to).map((d) => ({ day: d, spend: n(sd.get(d)?.spend), revenue: n(cd.get(d)?.revenue) }));
   const sum = (rows: Row[], k: string) => rows.reduce((a, r) => a + n(r[k]), 0);
   return {
     ent, account: (account?.name as string | undefined) ?? null, series, childLevel,
     parents: parents.sort((a, b) => (a.level === "campaign" ? -1 : 1) - (b.level === "campaign" ? -1 : 1)),
-    totals: { spend: sum(daily, "spend"), impressions: sum(daily, "impressions"), clicks: sum(daily, "clicks"), platPurchases: sum(daily, "purchases"), platValue: sum(daily, "value"), orders: sum(creditDaily, "orders"), revenue: sum(creditDaily, "revenue"), profit: sum(creditDaily, "profit"), newOrders: sum(creditDaily, "newOrders") },
+    totals: { spend: sum(daily, "spend"), impressions: sum(daily, "impressions"), clicks: sum(daily, "clicks"), platPurchases: sum(daily, "purchases"), platValue: sum(daily, "value"), orders: mine.reduce((a, c) => a + c.weight, 0), revenue: mine.reduce((a, c) => a + c.revenue, 0), profit: mine.reduce((a, c) => a + c.profit, 0), newOrders: mine.reduce((a, c) => a + (c.isNew ? c.weight : 0), 0) },
     children: childIds.map((x) => { const e = childEnts.find((c) => c.externalId === x); return { id: e?.id ?? null, name: e?.name ?? x, status: e?.status ?? null, spend: n(cs.get(x)?.spend), clicks: n(cs.get(x)?.clicks), platValue: n(cs.get(x)?.value), orders: n(cc.get(x)?.orders), revenue: n(cc.get(x)?.revenue) }; }).sort((a, b) => b.spend - a.spend || b.revenue - a.revenue),
-    orders: orders.map((r) => ({ id: String(r.id), name: String(r.name), processedAt: r.processedAt as Date, channelName: String(r.channelName), net: n(r.net), isFirstOrder: Boolean(r.isFirstOrder), weight: n(r.weight), revenue: n(r.revenue) })),
+    orders,
   };
 }
 

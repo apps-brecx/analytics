@@ -26,6 +26,7 @@ import { allChannels as channelPages } from "./marketing";
 import { orderPaths } from "./journeys";
 import { dueToReorder } from "./reorder";
 import { creatives } from "./creative";
+import { adDetail } from "./records";
 import { verdict } from "./ad-verdict";
 import { CHANNEL_PAGES } from "./marketing-links";
 import { adTable, channelCredits } from "./marketing";
@@ -550,6 +551,11 @@ export async function checkPagesAgree(): Promise<{ checks: Check[]; note: string
       // The platform says these ads sold; ours must credit at least one of them when the channel has credited sales.
       const claimed = mine.filter((r) => r.platPurchases >= 1).length, ours = mine.filter((r) => r.orders > 0).length;
       out.push({ area, label: `${page.label}: ads with credited sales (the platform claims sales on ${claimed})`, period, unit: "int", ours, theirs: claimed, ok: claimed < 3 || credited < 100 || ours > 0 });
+      // Each ad's own page must show what the Ads page shows for it (top 3 ads by credited sales).
+      for (const r of [...mine].sort((x, z) => z.revenue - x.revenue).slice(0, 3)) {
+        const d = await adDetail(`${plat}:ad:${r.key}`, range, ch, "house", 30);
+        if (d) out.push(check(area, `Ad page vs Ads page (${r.name.slice(0, 40)}): credited sales`, period, "money", d.totals.revenue, r.revenue, 0.001));
+      }
       const avg = spend ? sumOf(mine, (r) => r.revenue) / spend : 0;
       out.push(check(area, `${page.label}: ads called "Winner" with no credited sales`, period, "int", mine.filter((r) => verdict(r, avg).tone === "good" && !(r.orders >= 1)).length, 0));
     }
