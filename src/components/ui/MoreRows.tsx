@@ -17,24 +17,25 @@ export function MoreButton({ shown, total, onMore }: { shown: number; total: num
 
 /**
  * Wraps a server-rendered table and lists its body rows a page at a time, so a long list doesn't make the page
- * dozens of screens tall. Rows past the limit stay in the page (search and sorting still see them), just hidden.
+ * dozens of screens tall. Rows past the limit stay in the page (search, sorting and column filters still see them), just hidden.
+ * `first` = how many to show before "Show more", for lists meant to be short.
  */
-export function MoreRows({ children }: { children: React.ReactNode }) {
+export function MoreRows({ children, first = PAGE_ROWS }: { children: React.ReactNode; first?: number }) {
   const box = useRef<HTMLDivElement>(null);
-  const [limit, setLimit] = useState(PAGE_ROWS);
+  const [limit, setLimit] = useState(first);
   const [total, setTotal] = useState(0);
   useEffect(() => {
     const el = box.current;
     if (!el) return;
     const apply = () => {
-      const rows = [...el.querySelectorAll<HTMLTableRowElement>("table > tbody > tr")];
+      const rows = [...el.querySelectorAll<HTMLTableRowElement>("table > tbody > tr:not([data-col-hide])")];
       rows.forEach((r, i) => { r.style.display = i < limit ? "" : "none"; });
       setTotal(rows.length);
     };
     apply();
-    // Sorting by a column heading reorders the rows: keep showing the first ones.
+    // Sorting by a column heading reorders the rows: keep showing the first ones. Column filters mark rows data-col-hide: count only the rest.
     const watch = new MutationObserver(apply);
-    el.querySelectorAll("table > tbody").forEach((b) => watch.observe(b, { childList: true }));
+    el.querySelectorAll("table > tbody").forEach((b) => watch.observe(b, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-col-hide"] }));
     return () => watch.disconnect();
   }, [limit]);
   return <div ref={box}>{children}<MoreButton shown={Math.min(limit, total)} total={total} onMore={() => setLimit(limit + PAGE_ROWS)} /></div>;

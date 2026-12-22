@@ -2,7 +2,7 @@
 // The Orders page: every order in the picked dates and sales channels, with its items, a few plain filters,
 // and (when a product or promotion is picked) what else was in those orders.
 import Link from "next/link";
-import React, { Fragment, useMemo, useRef, useState } from "react";
+import React, { Fragment, useCallback, useMemo, useRef, useState } from "react";
 import { MoreButton, PAGE_ROWS } from "@/components/ui/MoreRows";
 import { Chevron, Popover } from "@/components/ui/Popover";
 import { Select } from "@/components/ui/Select";
@@ -18,6 +18,8 @@ import {
   ITEM_BANDS, NO_FILTER, NTH_BANDS, SALE, STORE_TZ, TIME_BANDS, VALUE_BANDS, boughtWith, breakdown, hourLabel, unitsSold, filterOrders, inFocus, isFiltered, isOnSale, linePromos, orderPromos,
   productOptions, promoOptions, totals, type Breakdown, type BreakdownDim, type OrderFilter, type OrderLine, type OrderRow, type ValueBand,
 } from "@/lib/order-list";
+import { matches, readCell, type ColumnFilter, type FilterCell } from "@/lib/table-filter";
+import { ColumnFilterPop, FilterButton } from "@/components/ui/ColumnFilter";
 
 const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 const $ = (v: number) => usd.format(v);
@@ -32,6 +34,14 @@ type Sort = { col: SortCol; dir: "asc" | "desc" };
 const SORT_VALUE: Record<SortCol, (o: OrderRow) => number | string> = {
   order: (o) => Date.parse(o.at), time: (o) => Date.parse(o.at), customer: (o) => (o.customerName ?? "~").toLowerCase(), source: (o) => (o.sourceLabel ?? "~").toLowerCase(),
   items: (o) => o.units, discounts: (o) => orderPromos(o).join(", ").toLowerCase() || "~", total: (o) => o.total,
+};
+/** What each column's filter reads. Items offers the product names; Discounts each code or sale. */
+const COL_NAME: Record<SortCol, string> = { order: "Order", time: "Time", customer: "Customer", source: "Source", items: "Items", discounts: "Discounts", total: "Total" };
+const FILTER_CELL: Record<SortCol, (o: OrderRow, time: (iso: string) => string) => FilterCell> = {
+  order: (o) => readCell(`${o.name}\n${o.channel === "online_store" ? "" : o.channelName}`), time: (o, time) => readCell(time(o.at)),
+  customer: (o) => readCell(`${o.customerId ? o.customerName ?? "Customer" : "Guest"}\n${o.isNew ? "New" : `${ord(o.nth)} order`} ${o.state ?? ""}`),
+  source: (o) => readCell(o.sourceLabel ?? "Not known"), items: (o) => readCell(o.lines.map((l) => l.title).join("\n"), o.lines.map((l) => short(l.title))),
+  discounts: (o) => readCell(orderPromos(o).join("\n"), orderPromos(o)), total: (o) => readCell($(o.total)),
 };
 /** Words sort A to Z first; numbers and times biggest / newest first. */
 const FIRST_DIR: Record<SortCol, "asc" | "desc"> = { order: "desc", time: "desc", customer: "asc", source: "asc", items: "desc", discounts: "asc", total: "desc" };
@@ -61,6 +71,11 @@ export function OrdersBoard({ rows, codes, keep = "", multiDay = false, initial 
     tabIndex: 0, title: "Click to sort", onClick: (e: React.MouseEvent) => { if (!(e.target as Element).closest("a,button,input")) sortBy(col); },
     onKeyDown: (e: React.KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); sortBy(col); } },
   });
+  // Filters from the column headings: they narrow the list only, not the figures and charts above it.
+  const [cols, setCols] = useState<Partial<Record<SortCol, ColumnFilter>>>({});
+  const [filtering, setFiltering] = useState<{ col: SortCol; anchor: { current: HTMLElement } } | null>(null);
+  const setCol = (col: SortCol, x: ColumnFilter | null) => setCols((o) => { const n = { ...o }; if (x) n[col] = x; else delete n[col]; return n; });
+  const heading = (col: SortCol) => <>{COL_NAME[col]}<FilterButton name={COL_NAME[col]} on={!!cols[col]} onOpen={(el) => setFiltering((o) => (o?.col === col ? null : { col, anchor: { current: el } }))} /></>;
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [show, setShow] = useState<"all" | "other" | "only">("all");
   const [allOthers, setAllOthers] = useState(false);
@@ -81,16 +96,19 @@ export function OrdersBoard({ rows, codes, keep = "", multiDay = false, initial 
   const earlier = store ? Math.round((store.total - own.total) * 100) / 100 : 0;
   const matched = useMemo(() => filterOrders(rows, f), [rows, f]);
   const bw = useMemo(() => boughtWith(matched, f), [matched, f]);
+  const time = useCallback((iso: string) => new Date(iso).toLocaleString("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit", ...(multiDay ? { month: "short", day: "numeric" } : {}) }), [multiDay]);
+  const listable = useMemo(() => (bw && show !== "all" ? matched.filter((o) => { const other = o.lines.some((l) => !inFocus(l, f)); return show === "other" ? other : !other; }) : matched), [matched, bw, show, f]);
   const shown = useMemo(() => {
-    let r = matched;
-    if (bw && show !== "all") r = r.filter((o) => { const other = o.lines.some((l) => !inFocus(l, f)); return show === "other" ? other : !other; });
+    const by = Object.entries(cols) as [SortCol, ColumnFilter][];
+    const r = by.length ? listable.filter((o) => by.every(([c, x]) => matches(FILTER_CELL[c](o, time), x))) : listable;
     const v = SORT_VALUE[sort.col], t = (o: OrderRow) => Date.parse(o.at);
     return [...r].sort((a, b) => {
       const x = v(a), y = v(b);
       const c = typeof x === "number" ? x - (y as number) : String(x).localeCompare(String(y), undefined, { numeric: true });
       return (sort.dir === "asc" ? c : -c) || t(b) - t(a);
     });
-  }, [matched, bw, show, f, sort]);
+  }, [listable, sort, cols, time]);
+  const filterCells = useMemo(() => (filtering ? listable.map((o) => FILTER_CELL[filtering.col](o, time)) : []), [filtering, listable, time]);
   const filtered = isFiltered(f);
   const mine = useMemo(() => totals(matched), [matched]);
   const ownUnits = useMemo(() => unitsSold(rows), [rows]);
@@ -130,7 +148,6 @@ export function OrdersBoard({ rows, codes, keep = "", multiDay = false, initial 
   const vs = (now: number, before: number | undefined, show: (n: number) => string) => (prev && !filtered && before != null ? <><Change def={UP} value={now} prev={before} /> <span className="muted" title={`Compared with ${prev.label}`}>vs {show(before)}</span></> : undefined);
 
   const toggleRow = (id: string) => setOpen((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
-  const time = (iso: string) => new Date(iso).toLocaleString("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit", ...(multiDay ? { month: "short", day: "numeric" } : {}) });
 
   return (
     <div className="space-y-4">
@@ -224,7 +241,7 @@ export function OrdersBoard({ rows, codes, keep = "", multiDay = false, initial 
                       <td className="num">{int(p.orders)}</td><td className="num">{int(p.units)}</td><td className="num">{$(p.sales)}</td><td className="num muted">{pct(p.sales, bw.otherSales)}</td>
                     </tr>
                   ))}
-                  {bw.others.length > 12 && <tr><td colSpan={5}><button type="button" className="ui-link text-sm" onClick={() => setAllOthers(!allOthers)}>{allOthers ? "Show the top 12" : `Show all ${bw.others.length} products`}</button></td></tr>}
+                  {bw.others.length > 12 && <tr><td colSpan={5}><button type="button" className="ui-link text-sm" data-show-all={allOthers ? undefined : ""} onClick={() => setAllOthers(!allOthers)}>{allOthers ? "Show the top 12" : `Show all ${bw.others.length} products`}</button></td></tr>}
                 </tbody>
               </table>
             </div>
@@ -249,7 +266,7 @@ export function OrdersBoard({ rows, codes, keep = "", multiDay = false, initial 
           <table className="data ord-table" data-nosort="">
             <thead><tr>
               <th className="w-8"><SelectAll kind="order" ids={shown.map((o) => o.id)} /></th>
-              <th {...head("order")}>Order</th><th {...head("time")}>Time</th><th {...head("customer")}>Customer</th><th className="hidden lg:table-cell" {...head("source")}>Source</th><th {...head("items")}>Items</th><th className="hidden md:table-cell" {...head("discounts")}>Discounts</th><th className="num" {...head("total")}>Total</th>
+              <th {...head("order")}>{heading("order")}</th><th {...head("time")}>{heading("time")}</th><th {...head("customer")}>{heading("customer")}</th><th className="hidden lg:table-cell" {...head("source")}>{heading("source")}</th><th {...head("items")}>{heading("items")}</th><th className="hidden md:table-cell" {...head("discounts")}>{heading("discounts")}</th><th className="num" {...head("total")}>{heading("total")}</th>
             </tr></thead>
             <tbody>
               {shown.slice(0, limit).map((o) => {
@@ -292,9 +309,11 @@ export function OrdersBoard({ rows, codes, keep = "", multiDay = false, initial 
                   </Fragment>
                 );
               })}
-              {!shown.length && <tr><td colSpan={8} className="muted">{rows.length ? "No orders match these filters." : "No orders in these dates and sales channels."}</td></tr>}
+              {!shown.length && <tr><td colSpan={8} className="muted">{rows.length ? <>No orders match these filters.{Object.keys(cols).length > 0 && <> <button type="button" className="ui-link" onClick={() => setCols({})}>Clear column filters</button></>}</> : "No orders in these dates and sales channels."}</td></tr>}
             </tbody>
           </table>
+          {Object.keys(cols).length > 0 && shown.length > 0 && <div className="col-note"><span>{int(shown.length)} of {int(listable.length)} orders match.</span><button type="button" className="ui-link" onClick={() => setCols({})}>Clear filters</button></div>}
+          {filtering && <ColumnFilterPop key={filtering.col} anchor={filtering.anchor} name={COL_NAME[filtering.col]} cells={filterCells} value={cols[filtering.col] ?? null} shown={shown.length} total={listable.length} onClose={() => setFiltering(null)} onChange={(x) => setCol(filtering.col, x)} />}
           <MoreButton shown={Math.min(limit, shown.length)} total={shown.length} onMore={() => setLimit(limit + PAGE_ROWS)} />
         </div>}
       </section>
