@@ -143,7 +143,7 @@ function TableView({ spec, view, onPoint }: { spec: ChartSpec; view: View; onPoi
   const q = effective(spec);
   return (
     <div className="rb-table-wrap">
-      <table className="rb-table">
+      <table className="rb-table" data-nosort>
         <thead><tr>{head(-2, first || (q.x ? fieldLabel(q.x) : ""))}{cols.map((s, i) => <React.Fragment key={s.id}>{head(i, s.label)}{showChg && <th className="rb-th num muted">Change</th>}</React.Fragment>)}</tr></thead>
         <tbody>{rows.map((r) => (
           <tr key={`${r.i}`} onClick={() => onPoint?.({ i: r.i, label: r.l, x: view.keys[r.i], split: null })} className={onPoint ? "rb-click" : ""}>
