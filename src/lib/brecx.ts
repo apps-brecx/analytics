@@ -1,10 +1,11 @@
 // Sign-in with the Brecx account (auth.brecx.com): one login for every company app, given and taken away on
-// the Brecx Team page. Off until its three settings are on the web service; until then nothing here runs and
+// the Brecx Team page. Off until its two settings are on the web service; until then nothing here runs and
 // the dashboard's own sign-in works as before.
 //
 //   BRECX_AUTH_URL       https://auth.brecx.com
 //   BRECX_CLIENT_ID      analytics
-//   BRECX_CLIENT_SECRET  printed once when the app is added there
+//   BRECX_CLIENT_SECRET  only if the app was given one there. Without it the sign-in rests on PKCE, the one-time
+//                        code and the exact return address, so there is no shared secret to keep.
 //
 // It is OpenID Connect's code flow with PKCE. After signing in, the dashboard keeps its own cookie and asks
 // Brecx about once a minute whether the person may still use it, so taking access away, removing someone or
@@ -19,8 +20,9 @@ function config() {
   const url = (process.env.BRECX_AUTH_URL ?? "").trim().replace(/\/+$/, "");
   const id = (process.env.BRECX_CLIENT_ID ?? "").trim();
   const secret = (process.env.BRECX_CLIENT_SECRET ?? "").trim();
-  return url && id && secret ? { url, id, secret } : null;
+  return url && id ? { url, id, secret } : null;
 }
+const secretOf = (c: { secret: string }): Record<string, string> => (c.secret ? { client_secret: c.secret } : {});
 export const brecxEnabled = () => config() !== null;
 
 /** Anything but "editor" can only look: a level this app doesn't know must never open more than that. */
@@ -55,7 +57,7 @@ const post = (url: string, body: Record<string, string>, ms: number) =>
 export async function brecxFinish(origin: string, code: string, kept: { nonce: string; verifier: string }): Promise<BrecxPerson> {
   const c = config();
   if (!c) throw new Error("Brecx sign-in isn't set up yet.");
-  const r = await post(`${c.url}/oauth/token`, { grant_type: "authorization_code", code, redirect_uri: redirectUri(origin), code_verifier: kept.verifier, client_id: c.id, client_secret: c.secret }, 10_000);
+  const r = await post(`${c.url}/oauth/token`, { grant_type: "authorization_code", code, redirect_uri: redirectUri(origin), code_verifier: kept.verifier, client_id: c.id, ...secretOf(c) }, 10_000);
   const j = await r.json().catch(() => ({}));
   if (!r.ok || typeof j.id_token !== "string") throw new Error("Brecx didn't sign you in. Try again.");
   const t = await verifyIdToken(j.id_token, c);
@@ -91,7 +93,7 @@ async function ask(sub: string, sid: string): Promise<Known | null> {
   const c = config();
   if (!c) return null;
   try {
-    const r = await post(`${c.url}/oauth/session`, { client_id: c.id, client_secret: c.secret, sub, sid }, 4000);
+    const r = await post(`${c.url}/oauth/session`, { client_id: c.id, ...secretOf(c), sub, sid }, 4000);
     if (!r.ok) throw new Error(`Brecx answered ${r.status}`);
     const j = await r.json();
     if (typeof j.active !== "boolean") throw new Error("Brecx's answer made no sense");

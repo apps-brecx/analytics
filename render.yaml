@@ -46,12 +46,10 @@ services:
       # Read-only token for /api/bot/*. Paste it in the Render dashboard; blueprint sync will not overwrite it.
       - key: ANALYTICS_BOT_TOKEN
         sync: false
-      # Sign-in with the Brecx account (src/lib/brecx.ts). All three, or it stays off.
+      # Sign-in with the Brecx account (src/lib/brecx.ts). Both, or it stays off.
       - key: BRECX_AUTH_URL
         sync: false
       - key: BRECX_CLIENT_ID
-        sync: false
-      - key: BRECX_CLIENT_SECRET
         sync: false
       - fromGroup: syruvia-analytics-secrets
 

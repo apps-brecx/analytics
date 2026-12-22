@@ -91,9 +91,19 @@ describe("signed in with Brecx", () => {
     rows[1].brecxId = "b-2"; // moves to Brecx in another browser: this older session ends
     expect(await currentUser()).toBeNull();
   });
+  it("works without a secret, and sends one only when there is one", async () => {
+    const sent = () => new URLSearchParams((brecx.mock.lastCall as unknown as [string, { body: URLSearchParams }])[1].body);
+    await startBrecxSession(person);
+    await currentUser();
+    expect(sent().get("client_secret")).toBe("s3cret");
+    vi.stubEnv("BRECX_CLIENT_SECRET", ""); later(61_000);
+    expect(await currentUser()).not.toBeNull();
+    expect(sent().has("client_secret")).toBe(false);
+    expect(sent().get("client_id")).toBe("analytics");
+  });
   it("switched off again: only the older ways count", async () => {
     await startBrecxSession(person);
-    vi.stubEnv("BRECX_CLIENT_SECRET", "");
+    vi.stubEnv("BRECX_CLIENT_ID", "");
     expect(await currentUser()).toBeNull();
     await startSession("new0");
     expect(await currentUser()).not.toBeNull();
