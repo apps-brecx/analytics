@@ -93,7 +93,7 @@ export function CardView({ card, edit, reports }: { card: (SavedCardRow & { dele
         <h2 className="section">Saved to My cards</h2>
         <p className="muted text-sm">Put it in a report with other cards, or on your Home. You can add the same card to as many reports as you like.</p>
         <div className="flex flex-wrap gap-2">
-          <AddToReport cardId={card.id} reports={reports} className="btn btn-primary" label={<>Add to a report <Chevron /></>} />
+          <AddToReport cardId={card.id} reports={reports} className="btn btn-primary" label="Add to a report" />
           <button className="btn" onClick={() => addCardToHome(card.id)}>Add to Home</button>
           <button className="btn" onClick={() => router.push(`/reports/cards/new?${qs}`)}>Make another card</button>
         </div>

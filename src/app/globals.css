@@ -1250,3 +1250,4 @@ th:hover > .col-filter, th:focus-visible > .col-filter, .col-filter:focus-visibl
 .rb-ccard-link{display:block;color:inherit}
 .rb-pick{list-style:none;margin:0;padding:0;max-height:340px;overflow-y:auto;display:flex;flex-direction:column;gap:2px}
 .rb-pick .ui-option{width:100%;text-align:left}
+.rb-thumb.one .rb-thumb-b{height:70px;padding:8px}

@@ -20,8 +20,8 @@ export function ReportsList({ reports, deleted, cards, deletedCards }: { reports
   const { ctx, canAi } = useReports();
   const router = useRouter(), sp = useSearchParams();
   const top = useTopBar();
-  const [tab, setTabState] = useState<Tab>(() => { const t = sp.get("tab"); return t === "cards" || t === "shared" || t === "templates" ? t : "mine"; });
-  const setTab = (t: Tab) => { setTabState(t); const u = new URLSearchParams(sp.toString()); if (t === "mine") u.delete("tab"); else u.set("tab", t); history.replaceState(history.state, "", `?${u.toString()}`); };
+  const [tab, setTabState] = useState<Tab>(() => { const t = sp.get("tab"); return t === "cards" || t === "shared" || t === "templates" || t === "mine" ? t : cards.length ? "cards" : "mine"; });
+  const setTab = (t: Tab) => { setTabState(t); const u = new URLSearchParams(sp.toString()); u.set("tab", t); history.replaceState(history.state, "", `?${u.toString()}`); };
   const [q, setQ] = useState(""); const [folder, setFolder] = useState("");
   const [busy, setBusy] = useState(false);
   const [stars, setStars] = useState<Record<string, boolean>>({});
@@ -69,7 +69,7 @@ export function ReportsList({ reports, deleted, cards, deletedCards }: { reports
       {canAi && <AiBar busy={busy} placeholder='Describe a report and AI builds it: "sales of my top 4 products over the last 7 days, together and apart"' onAsk={fromSentence}
         examples={["sales of my 4 best sellers over the last 7 days, together and apart", "build me a Monday morning report", "ad spend vs ROAS by platform, last 30 days", "conversion by device this month"]} />}
       <div className="rb-toolbar">
-        <div className="tabs" role="tablist">{([["mine", `My reports (${mine.length})`], ["cards", `My cards (${cards.length})`], ["shared", `Shared with me (${shared.length})`], ["templates", `Templates (${TEMPLATES.length + teamTemplates.length})`]] as const).map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={`tab ${tab === k ? "on" : ""}`} onClick={() => setTab(k)}>{l}</button>)}</div>
+        <div className="tabs" role="tablist">{([["cards", `My cards (${cards.length})`], ["mine", `My reports (${mine.length})`], ["shared", `Shared with me (${shared.length})`], ["templates", `Templates (${TEMPLATES.length + teamTemplates.length})`]] as const).map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={`tab ${tab === k ? "on" : ""}`} onClick={() => setTab(k)}>{l}</button>)}</div>
         <div className="ml-auto flex items-center gap-2">
           {tab !== "templates" && <input className="input" placeholder={tab === "cards" ? "Search cards" : "Search reports"} value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 200 }} aria-label={tab === "cards" ? "Search cards" : "Search reports"} />}
           <button className="btn" onClick={newReport}>{Icon.plus} New report</button>
@@ -78,7 +78,7 @@ export function ReportsList({ reports, deleted, cards, deletedCards }: { reports
       </div>
       {tab === "mine" && folders.length > 0 && <div className="flex flex-wrap gap-2"><button className={`rb-pill btn ${!folder ? "on" : ""}`} onClick={() => setFolder("")}>All</button>{folders.map((f) => <button key={f} className={`rb-pill btn ${folder === f ? "on" : ""}`} onClick={() => setFolder(f)}>{f}</button>)}</div>}
       {tab === "cards" ? (cardList.length ? <div className="rb-cards">{cardList.map((c) => <div key={c.id} className="card rb-rcard rb-ccard">
-          <Link href={`/reports/cards/${c.id}?${keep()}`} className="rb-ccard-link"><Thumb blocks={[{ ...c.block, w: 12 }]} /></Link>
+          <Link href={`/reports/cards/${c.id}?${keep()}`} className="rb-ccard-link"><Thumb one blocks={[{ ...c.block, w: 12 }]} /></Link>
           <div className="rb-rcard-b">
             <div className="flex items-center gap-1"><Link href={`/reports/cards/${c.id}?${keep()}`} className="truncate flex-1"><b>{c.name}</b></Link>
               <Menu label={Icon.dots} btn="Card options" className="ui-icon-btn">{(close) => <>
@@ -109,6 +109,6 @@ export function ReportsList({ reports, deleted, cards, deletedCards }: { reports
 const KIND: Record<string, string> = { line: "Line chart", area: "Area chart", bars: "Bar chart", stacked: "Stacked bars", combo: "Bars and line", pie: "Pie chart", number: "Number", table: "Table" };
 const kindName = (b: Block) => KIND[b.spec?.chart ?? ""] ?? "Chart";
 
-export function Thumb({ blocks }: { blocks: Block[] }) {
-  return <div className="rb-thumb">{blocks.slice(0, 8).map((b, i) => <div key={i} className={`rb-thumb-b ${b.kind}`} style={{ gridColumn: `span ${b.w}` }}>{b.kind === "chart" && <svg viewBox="0 0 40 16" preserveAspectRatio="none" aria-hidden><path d={b.spec?.chart === "number" ? "M6 9h14" : b.spec?.chart === "table" ? "M3 5h34M3 9h34M3 13h34" : b.spec?.chart === "bars" || b.spec?.chart === "stacked" || b.spec?.chart === "combo" ? "M6 15V8M13 15V5M20 15V9M27 15V4M34 15V7" : "M2 13L10 8L17 10L25 4L32 6L38 3"} stroke="var(--series-1)" strokeWidth={b.spec?.chart === "bars" || b.spec?.chart === "stacked" || b.spec?.chart === "combo" ? 3 : 1.4} fill="none" /></svg>}</div>)}</div>;
+export function Thumb({ blocks, one }: { blocks: Block[]; one?: boolean }) {
+  return <div className={`rb-thumb ${one ? "one" : ""}`}>{blocks.slice(0, 8).map((b, i) => <div key={i} className={`rb-thumb-b ${b.kind}`} style={{ gridColumn: `span ${b.w}` }}>{b.kind === "chart" && <svg viewBox="0 0 40 16" preserveAspectRatio="none" aria-hidden><path d={b.spec?.chart === "number" ? "M6 9h14" : b.spec?.chart === "table" ? "M3 5h34M3 9h34M3 13h34" : b.spec?.chart === "bars" || b.spec?.chart === "stacked" || b.spec?.chart === "combo" ? "M6 15V8M13 15V5M20 15V9M27 15V4M34 15V7" : "M2 13L10 8L17 10L25 4L32 6L38 3"} stroke="var(--series-1)" strokeWidth={b.spec?.chart === "bars" || b.spec?.chart === "stacked" || b.spec?.chart === "combo" ? 3 : 1.4} fill="none" /></svg>}</div>)}</div>;
 }
