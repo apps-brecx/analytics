@@ -44,7 +44,7 @@ export default async function Tracking({ searchParams }: { searchParams: SP }) {
   ]);
   const v = st.visitors;
   const keyOf = new Map(st.keys.map((k) => [k.kind, k]));
-  const canEdit = owner.isOwner;
+  const canEdit = owner.canEdit;
 
   return (
     <Shell path="/tracking" sp={searchParams}>
@@ -102,7 +102,7 @@ export default async function Tracking({ searchParams }: { searchParams: SP }) {
       </Panel>
 
       <form action={saveTracking} className="grid gap-3 xl:grid-cols-2">
-        <Panel title="Shopify signals (optional)" pad right={canEdit ? <button className="btn btn-primary btn-sm">Save</button> : <a href="/signin?next=/tracking" className="underline">Sign in to change these</a>}>
+        <Panel title="Shopify signals (optional)" pad right={canEdit ? <button className="btn btn-primary btn-sm">Save</button> : owner.isOwner ? <span className="muted">View access</span> : <a href="/signin?next=/tracking" className="underline">Sign in to change these</a>}>
           <div className="text-sm">
             <Switch name="shopifyBrowserId" on={cfg.shopifyBrowserId} title="Shopify's browser id" disabled={!canEdit}>
               Safari and every iPhone browser delete our ID after 7 days without a visit. Shopify&apos;s own browser ID lasts longer there, so with this on, a returning iPhone shopper is recognized as the same person. With it off, they count as a new visitor until they give an email, sign in or click a Klaviyo email. Then their earlier visits are joined back up.

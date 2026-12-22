@@ -1,12 +1,12 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { requireOwner } from "@/lib/connect/owner";
+import { requireEditor } from "@/lib/connect/owner";
 import { KLAVIYO_FIELDS, saveTrackingConfig, trackingConfig, type KlaviyoField } from "@/lib/tracking-config";
 import { ensureWebhooks } from "@/lib/live/webhooks";
 
 /** Save the switches on the Tracking page. Owner's browser only. */
 export async function saveTracking(form: FormData) {
-  await requireOwner();
+  await requireEditor();
   const before = await trackingConfig();
   const on = (k: string) => form.get(k) === "on";
   const cfg = await saveTrackingConfig({

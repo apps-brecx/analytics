@@ -27,6 +27,7 @@ customers and LTV, creative, email/SMS, and AI insights.
 
 - Settings > People lists who may sign in (name + email). Sign-in is "Continue with Google" (the Google Ads OAuth client, Internal consent screen, so syruvia.com accounts) or a 6-digit code emailed through a Gmail mailbox connected on that page. No passwords. Sessions last 400 days (cookie `sa_session`).
 - "Require sign-in" is off by default (dashboard open, as before) and can only be turned on from a signed-in browser.
+- **Brecx account** (`src/lib/brecx.ts`, off until set up): one login for every company app. Set `BRECX_AUTH_URL` and `BRECX_CLIENT_ID` on the web service (`BRECX_CLIENT_SECRET` only if the Brecx auth service gave this app one; its return address here is `https://analytics.syruvia.com/api/auth/brecx/callback`). The Brecx Team page then decides who gets in: Viewer sees everything and keeps their own home screen, lists and reports; Editor also changes what everyone sees, and may send reports out. Taking it away there closes the dashboard within about a minute. People are matched to this list by email the first time; after that the older sign-ins don't work for them. "Require sign-in" must be on for any of this to keep someone out.
 - Emergency: set `SIGNIN_OFF=1` on the web service and the dashboard opens up again.
 
 ## Read-only bot API

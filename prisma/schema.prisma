@@ -28,6 +28,9 @@ model TeamMember {
   createdAt  DateTime  @default(now())
   lastSeenAt DateTime?
   signOutAt  DateTime? // "Sign out everywhere": sessions made before this stop working
+  brecxId        String?   @unique // their Brecx account; once set, only Brecx signs them in (lib/brecx.ts)
+  brecxRole      String? // viewer | editor, as Brecx last said
+  brecxCheckedAt DateTime? // when it last said so
 }
 
 // Saved lists: a person's named group of orders, customers, products, ads, visitors or recordings.
