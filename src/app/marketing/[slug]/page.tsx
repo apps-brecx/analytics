@@ -54,7 +54,7 @@ export default async function ChannelPageView({ params, searchParams }: { params
   const src = one(searchParams.src), row = one(searchParams.row), rowLevel = (["campaign", "adset", "ad"] as AdLevel[]).includes(one(searchParams.rl) as AdLevel) ? (one(searchParams.rl) as AdLevel) : null;
   const pg = Math.max(1, Number(one(searchParams.page)) || 1);
 
-  const [{ totals: t, series, platformReports }, prev, data, { isOwner }, conn] = await Promise.all([
+  const [{ totals: t, series, platformReports }, prev, data, { isOwner, canEdit }, conn] = await Promise.all([
     channelOverview(page, opts), f.compareRange ? channelOverview(page, { ...opts, range: f.compareRange }) : null, channelCredits(page, opts), ownerState(),
     page.platform && PROVIDER[page.platform] ? connStatus(PROVIDER[page.platform]).then((s) => s.state).catch(() => "off") : Promise.resolve(null),
   ]);
@@ -124,7 +124,7 @@ export default async function ChannelPageView({ params, searchParams }: { params
         </Panel>
       ) : (
         <Panel title={SOURCE_WORDS[page.kind]?.[0] ?? "Sources"} right={<>{page.kind === "affiliate" && <span>Impact only puts a partner number in its links. Name a partner once and it shows everywhere.</span>}<ModelPick value={f.model} /></>}>
-          <SourceTableView rows={sources} kind={page.kind} channel={page.channel} keep={keep} on={src} isOwner={isOwner} />
+          <SourceTableView rows={sources} kind={page.kind} channel={page.channel} keep={keep} on={src} canEdit={canEdit} />
         </Panel>
       )}
 
@@ -215,7 +215,7 @@ function AdTableView({ rows, level, words, keep, rowHref, showParent, platform }
   );
 }
 
-function SourceTableView({ rows, kind, channel, keep, on, isOwner }: { rows: SourceRow[]; kind: string; channel: string; keep: string; on: string | null; isOwner: boolean }) {
+function SourceTableView({ rows, kind, channel, keep, on, canEdit }: { rows: SourceRow[]; kind: string; channel: string; keep: string; on: string | null; canEdit: boolean }) {
   if (!rows.length) return <p className="panel-body muted text-sm">Nothing for these dates.</p>;
   const grouped = rows.some((r) => r.group);
   return (
@@ -231,7 +231,7 @@ function SourceTableView({ rows, kind, channel, keep, on, isOwner }: { rows: Sou
             <td className="max-w-[22rem]">
               <div className="flex flex-wrap items-center gap-x-2">
                 {r.orders > 0 ? <Link className="rec-link truncate" href={`${sourceHref(channel, r.key, keep)}#orders`}>{r.label}</Link> : <span className="truncate">{r.label}</span>}
-                {kind === "affiliate" && /^impact:\d+$/.test(r.key) && isOwner && <NameSource k={r.key} current={r.label} />}
+                {kind === "affiliate" && /^impact:\d+$/.test(r.key) && canEdit && <NameSource k={r.key} current={r.label} />}
               </div>
               {r.note && <div className="muted text-xs">{r.note}</div>}
             </td>

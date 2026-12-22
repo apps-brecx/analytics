@@ -1,7 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
-import { requireOwner } from "@/lib/connect/owner";
+import { requireEditor, requireOwner } from "@/lib/connect/owner";
 import { CARDS } from "@/lib/metrics";
 import { LAYOUT_KEY, MAX_LINES, chartLinesKey, cleanLayout, isDaily, personalLayoutKey } from "@/lib/home-layout";
 import { ensureViewerId, viewerId } from "@/lib/viewer";
@@ -14,6 +14,7 @@ type Result = { ok: true } | { ok: false; error: string };
  */
 export async function saveHomeLayout(raw: unknown, scope: "me" | "everyone" = "me"): Promise<Result> {
   await requireOwner();
+  if (scope === "everyone") await requireEditor();
   const layout = cleanLayout(raw, new Set(CARDS.map((c) => c.key)));
   if (!layout) return { ok: false, error: "That layout could not be read, so nothing was saved." };
   const me = await ensureViewerId();

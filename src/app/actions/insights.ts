@@ -1,5 +1,5 @@
 "use server";
-import { requireOwner } from "@/lib/connect/owner";
+import { requireEditor, requireOwner } from "@/lib/connect/owner";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { getFilters } from "@/lib/filters";
@@ -27,13 +27,13 @@ export async function ask(form: FormData) {
 }
 
 export async function runNow() {
-  await requireOwner();
+  await requireEditor();
   await runInsights({});
   revalidatePath("/insights");
 }
 
 export async function setAnomalyStatus(form: FormData) {
-  await requireOwner();
+  await requireEditor();
   await prisma.anomaly.update({ where: { id: String(form.get("id")) }, data: { status: String(form.get("status")) === "resolved" ? "resolved" : "dismissed" } });
   revalidatePath("/insights");
 }

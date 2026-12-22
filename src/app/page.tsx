@@ -13,6 +13,7 @@ import { getFilters, qs } from "@/lib/filters";
 import { CARDS, SECTIONS, adAgg, attributedByChannel, computeTotals } from "@/lib/metrics";
 import { homeSeries } from "@/lib/home-data";
 import { LAYOUT_KEY, chartLinesKey, cleanLayout, defaultLayout, personalLayoutKey, withChartLines, withNewBlocks } from "@/lib/home-layout";
+import { ownerState } from "@/lib/connect/owner";
 import { viewerId } from "@/lib/viewer";
 import { fmtRange } from "@/lib/days";
 import { MODEL_LABELS, OVERLAPPING_MODELS } from "@/lib/attribution";
@@ -24,7 +25,7 @@ type SP = Record<string, string | string[] | undefined>;
 
 /** Summary: a page of blocks (number tiles, charts, tables) that each person can rearrange for themselves with Customize. */
 export default async function Summary({ searchParams }: { searchParams: SP }) {
-  const [f, me] = await Promise.all([getFilters(searchParams), viewerId()]);
+  const [f, me, { canEdit }] = await Promise.all([getFilters(searchParams), viewerId(), ownerState()]);
   const mine = me ? personalLayoutKey(me) : null;
   const lines = me ? chartLinesKey(me) : null;
   const [cur, prev, daily, attr, ads, settings] = await Promise.all([
@@ -130,7 +131,7 @@ export default async function Summary({ searchParams }: { searchParams: SP }) {
 
   return (
     <Shell path="/" sp={searchParams}>
-      <HomeBoard
+      <HomeBoard canEdit={canEdit}
         layout={shown} chartBase={chartBase} standard={teamDefault ?? standard} personal={Boolean(own)}
         cards={CARDS} sections={SECTIONS} sectionTitles={SECTION_TITLES}
         cur={cur} prev={prev} daily={daily} targets={tgt} keep={qs(f)}

@@ -1,3 +1,4 @@
+import { ViewOnly } from "@/components/shell/ViewOnly";
 import { Shell, ago } from "@/components/Shell";
 import { SubmitButton } from "@/components/SubmitButton";
 import { SyncPanel } from "@/components/SyncPanel";
@@ -48,8 +49,10 @@ export default async function Connections({ searchParams }: { searchParams: SP }
         </div>
       )}
 
+      {owner.isOwner && !owner.canEdit && <ViewOnly />}
+
       <div className="grid gap-4 xl:grid-cols-2">
-        {facing.map(({ p, s, appReady }) => <ProviderCard key={p.id} p={p} s={s} base={base} canEdit={owner.isOwner} appReady={appReady} setupMode={setupMode} />)}
+        {facing.map(({ p, s, appReady }) => <ProviderCard key={p.id} p={p} s={s} base={base} canEdit={owner.canEdit} appReady={appReady} setupMode={setupMode} />)}
       </div>
 
       <section className="card p-4">
@@ -61,7 +64,7 @@ export default async function Connections({ searchParams }: { searchParams: SP }
             ))}
           </tbody>
         </table>
-        {setupMode && owner.isOwner && <div className="mt-3 grid gap-4 xl:grid-cols-2">{internal.map(({ p, s }) => <section key={p.id} id={p.id} className="card scroll-mt-20 space-y-2 p-4"><h2 className="section">{p.name}</h2><SetupForm p={p} s={s} fill={(t) => t} /></section>)}</div>}
+        {setupMode && owner.canEdit && <div className="mt-3 grid gap-4 xl:grid-cols-2">{internal.map(({ p, s }) => <section key={p.id} id={p.id} className="card scroll-mt-20 space-y-2 p-4"><h2 className="section">{p.name}</h2><SetupForm p={p} s={s} fill={(t) => t} /></section>)}</div>}
       </section>
 
       <SyncPanel />

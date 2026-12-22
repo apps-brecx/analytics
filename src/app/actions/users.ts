@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
-import { requireOwner } from "@/lib/connect/owner";
+import { requireEditor } from "@/lib/connect/owner";
 import { checkCode, sendCode } from "@/lib/signin";
 import { personalLayoutKey } from "@/lib/home-layout";
 import { SESSION_COOKIE, cleanEmail, cleanName, currentUser, safeNext, signinRequired, startSession } from "@/lib/users";
@@ -13,7 +13,7 @@ const fail = (error: string): Result => ({ ok: false, error });
 
 /** Add someone to the list. They can then sign in with Google or an emailed code. */
 export async function addPerson(nameIn: string, emailIn: string): Promise<Result> {
-  await requireOwner();
+  await requireEditor();
   const name = cleanName(nameIn), email = cleanEmail(emailIn);
   if (!name) return fail("Type a name.");
   if (!email) return fail("Type a full email address.");
@@ -25,7 +25,7 @@ export async function addPerson(nameIn: string, emailIn: string): Promise<Result
 }
 
 export async function updatePerson(id: string, nameIn: string, emailIn: string): Promise<Result> {
-  await requireOwner();
+  await requireEditor();
   const name = cleanName(nameIn), email = cleanEmail(emailIn);
   if (!name) return fail("Type a name.");
   if (!email) return fail("Type a full email address.");
@@ -38,7 +38,7 @@ export async function updatePerson(id: string, nameIn: string, emailIn: string):
 
 /** Remove a person and their saved dates and home screen. Their browsers are signed out. */
 export async function removePerson(id: string): Promise<Result> {
-  await requireOwner();
+  await requireEditor();
   id = String(id);
   const me = await currentUser();
   if (me?.id === id && (await signinRequired())) return fail("You can't remove yourself while sign-in is required. Turn it off first, or ask someone else.");
@@ -52,7 +52,7 @@ export async function removePerson(id: string): Promise<Result> {
 
 /** Turn "Require sign-in" on or off. Turning it on only works from a signed-in browser, so it can't lock you out. */
 export async function setSigninRequired(on: boolean): Promise<Result> {
-  await requireOwner();
+  await requireEditor();
   if (on && !(await currentUser())) return fail("Sign in on this browser first, so turning this on can't lock you out.");
   await prisma.setting.upsert({ where: { key: "signin_required" }, create: { key: "signin_required", value: on }, update: { value: on } });
   revalidatePath("/", "layout");
@@ -72,7 +72,7 @@ export async function signInWithCode(emailIn: string, code: string, next: string
   const email = cleanEmail(emailIn);
   const id = email ? await checkCode(email, String(code ?? "")) : null;
   if (!id) return fail("That code isn't right or has expired. Check the newest email, or send a new code.");
-  await startSession(id);
+  try { await startSession(id); } catch (e) { return fail((e as Error).message); }
   redirect(safeNext(next));
 }
 

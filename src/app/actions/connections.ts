@@ -2,7 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { disconnect, getConn, saveConn, type Secrets } from "@/lib/connect/store";
-import { requireOwner } from "@/lib/connect/owner";
+import { requireEditor } from "@/lib/connect/owner";
 import { check, provider, refreshAccounts, type ProviderId } from "@/lib/connect/providers";
 
 const done = (id: string, q: string) => redirect(`/connections?${q}#${id}`);
@@ -14,7 +14,7 @@ export async function saveSetup(fd: FormData) {
   const p = provider(id);
   if (!p) return;
   try {
-    await requireOwner();
+    await requireEditor();
     const secrets: Secrets = {};
     for (const f of p.fields) {
       const v = String(fd.get(f.key) ?? "").trim();
@@ -34,7 +34,7 @@ export async function saveSetup(fd: FormData) {
 export async function chooseAccounts(fd: FormData) {
   const id = String(fd.get("provider"));
   try {
-    await requireOwner();
+    await requireEditor();
     const c = await getConn(id);
     const known = new Set((c.meta.accounts ?? []).map((a) => a.id));
     const selected = fd.getAll("account").map(String).filter((a) => known.has(a));
@@ -46,7 +46,7 @@ export async function chooseAccounts(fd: FormData) {
 
 export async function runCheck(fd: FormData) {
   const id = String(fd.get("provider")) as ProviderId;
-  try { await requireOwner(); await check(id); } catch (e) { err(id, e); }
+  try { await requireEditor(); await check(id); } catch (e) { err(id, e); }
   revalidatePath("/connections");
   done(id, `checked=${id}`);
 }
@@ -55,7 +55,7 @@ export async function disconnectProvider(fd: FormData) {
   const id = String(fd.get("provider"));
   const p = provider(id);
   if (!p) return;
-  try { await requireOwner(); await disconnect(id, p.keep); } catch (e) { err(id, e); }
+  try { await requireEditor(); await disconnect(id, p.keep); } catch (e) { err(id, e); }
   revalidatePath("/connections");
   done(id, `disconnected=${id}`);
 }

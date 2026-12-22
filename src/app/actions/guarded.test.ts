@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 
 const DIR = join(__dirname);
 const PUBLIC = new Set(["emailMeACode", "signInWithCode", "signOut", "signOutEverywhere"]);
-const GUARD = /await requireOwner\(\)|await myList\(|await canView\(\)/;
+const GUARD = /await require(Owner|Editor)\(\)|await myList\(|await canView\(\)/;
 
 describe("server actions", () => {
   for (const file of readdirSync(DIR).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"))) {
@@ -20,7 +20,7 @@ describe("server actions", () => {
       it(`${file} ${name} checks sign-in before doing anything`, () => {
         // The check comes in the first lines, before anything is read or written.
         const head = body.split("\n").slice(1, 7).join("\n");
-        const g = head.search(GUARD), work = body.search(/prisma\.|await (?!requireOwner|myList|canView)/);
+        const g = head.search(GUARD), work = body.search(/prisma\.|await (?!requireOwner|requireEditor|myList|canView)/);
         expect(g >= 0 && (work < 0 || body.indexOf(head) + g < work), `${name} in ${file} must start with await requireOwner()`).toBe(true);
       });
     }
