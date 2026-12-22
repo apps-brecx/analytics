@@ -1,10 +1,10 @@
-// "Connect a mailbox" (Settings > People): the Gmail account that sends sign-in codes.
+// "Connect a mailbox" (Settings > People): the Gmail account that sends the reports.
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { token } from "@/lib/connect/crypto";
 import { origin } from "@/lib/connect/origin";
 import { requireEditor } from "@/lib/connect/owner";
-import { MAILER_STATE_COOKIE, mailerUrl } from "@/lib/signin";
+import { MAILER_STATE_COOKIE, mailerUrl } from "@/lib/mailer";
 
 export const dynamic = "force-dynamic";
 

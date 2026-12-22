@@ -3,7 +3,7 @@
 // and emails once when it crosses the line (then waits for the number to come back before it can email again).
 import { prisma } from "../db";
 import { fmt, delta } from "../format";
-import { sendMailMessage } from "../signin";
+import { sendMailMessage } from "../mailer";
 import { addDayKey, presetRange, previousPeriod, todayKey, STORE_TZ, type Preset } from "../tz";
 import { toEngine, type Block } from "./blocks";
 import { METRIC } from "./catalog";

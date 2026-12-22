@@ -18,12 +18,6 @@ export async function POST(req: Request) {
   const secrets: Record<string, string> = {};
   for (const [k, v] of Object.entries(body.secrets)) if (ALLOWED.has(k) && typeof v === "string" && v.trim() && v.length < 500) secrets[k] = v.trim();
   if (!Object.keys(secrets).length) return NextResponse.json({ ok: false, error: "nothing to save" }, { status: 400 });
-  // The Google sign-in app (External, any Google account) is not a data platform, so it has its own row.
-  if (body.provider === "google_signin") {
-    if (!secrets.clientId || !secrets.clientSecret) return NextResponse.json({ ok: false, error: "clientId and clientSecret needed" }, { status: 400 });
-    await saveConn("google_signin", { secrets: { clientId: secrets.clientId, clientSecret: secrets.clientSecret }, meta: { connectedAt: new Date().toISOString() } });
-    return NextResponse.json({ ok: true, provider: "google_signin", saved: ["clientId", "clientSecret"] });
-  }
   const p = provider(body.provider ?? "");
   if (!p) return NextResponse.json({ ok: false, error: "bad request" }, { status: 400 });
   await saveConn(p.id, { secrets });

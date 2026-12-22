@@ -1,17 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { cleanDates, cleanEmail, readSession, safeNext, sessionValue } from "./users";
+import { cleanDates, readSession, safeNext, sessionValue } from "./users";
 
 describe("sessions", () => {
   it("accepts its own cookie and rejects edits", () => {
-    const v = sessionValue("abc123");
+    const v = sessionValue("abc123", Date.now(), "s1");
     expect(readSession(v)?.userId).toBe("abc123");
     expect(readSession(v.replace("abc123", "xyz789"))).toBeNull();
     expect(readSession("abc123.1.zzz")).toBeNull();
+    expect(readSession("abc123.1.s1.zzz")).toBeNull();
     expect(readSession("")).toBeNull();
   });
   it("expires after 400 days", () => {
-    expect(readSession(sessionValue("abc", Date.now() - 401 * 86400_000))).toBeNull();
-    expect(readSession(sessionValue("abc", Date.now() - 399 * 86400_000))).not.toBeNull();
+    expect(readSession(sessionValue("abc", Date.now() - 401 * 86400_000, "s1"))).toBeNull();
+    expect(readSession(sessionValue("abc", Date.now() - 399 * 86400_000, "s1"))).not.toBeNull();
   });
 });
 
@@ -33,10 +34,6 @@ describe("inputs", () => {
     expect(safeNext("//evil.com")).toBe("/");
     expect(safeNext("https://evil.com")).toBe("/");
     expect(safeNext("/\\evil.com")).toBe("/");
-  });
-  it("normalizes emails", () => {
-    expect(cleanEmail("  Duvy@Example.COM ")).toBe("duvy@example.com");
-    expect(cleanEmail("not an email")).toBe("");
   });
 });
 
