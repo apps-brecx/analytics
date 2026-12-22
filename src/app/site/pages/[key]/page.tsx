@@ -1,3 +1,4 @@
+import { MoreRows } from "@/components/ui/MoreRows";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Shell } from "@/components/Shell";
@@ -184,10 +185,10 @@ export default async function PageInsights({ params, searchParams }: { params: {
         <div className="grid items-start gap-3 xl:grid-cols-[1.6fr_1fr]">
           <Panel title="What they clicked" infoText="Every click on this page, grouped by what was clicked (the button or link text). Visits = how many different visits clicked it." right={<span>{pct(share(d.clickedViews, s.visits))} of visits clicked something here</span>}>
             {d.clicks.length ? (
-              <table className="data">
+              <MoreRows first={15}><table className="data">
                 <thead><tr><th>Clicked</th><th className="num">Clicks</th><th className="num">Visits</th><th className="num">Of all visits</th></tr></thead>
                 <tbody>
-                  {d.clicks.slice(0, 15).map((c) => (
+                  {d.clicks.map((c) => (
                     <tr key={`${c.el}|${c.text}`}>
                       <td className="max-w-[24rem] truncate" title={c.text || c.el}>{c.label}</td>
                       <td className="num">{c.clicks.toLocaleString()}</td>
@@ -196,7 +197,7 @@ export default async function PageInsights({ params, searchParams }: { params: {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></MoreRows>
             ) : <div className="panel-body muted text-sm">No clicks recorded on this page in these dates.</div>}
           </Panel>
           <Panel title="Frustration on this page" infoText="Rage clicks (clicking the same spot again and again) and dead clicks (clicking something that does nothing). Click a row to watch those visits." right={d.errors ? <Link href={`/site/friction${qs(f, { dev })}#errors`} className="hover:underline">{d.errors.toLocaleString()} script errors</Link> : undefined}>
@@ -219,26 +220,26 @@ export default async function PageInsights({ params, searchParams }: { params: {
 
       {d.searches.length > 0 && (
         <Panel title="What they searched for" infoText="Searches typed into the store's search box. No results = the search showed nothing.">
-          <table className="data">
+          <MoreRows first={20}><table className="data">
             <thead><tr><th>Search</th><th className="num">Visits</th><th className="num">No results</th></tr></thead>
-            <tbody>{d.searches.slice(0, 20).map((q) => <tr key={q.q}><td>{q.q}</td><td className="num">{q.n.toLocaleString()}</td><td className="num">{q.zero ? <span className="text-[var(--bad-text)]">{q.zero.toLocaleString()}</span> : "–"}</td></tr>)}</tbody>
-          </table>
+            <tbody>{d.searches.map((q) => <tr key={q.q}><td>{q.q}</td><td className="num">{q.n.toLocaleString()}</td><td className="num">{q.zero ? <span className="text-[var(--bad-text)]">{q.zero.toLocaleString()}</span> : "–"}</td></tr>)}</tbody>
+          </table></MoreRows>
         </Panel>
       )}
 
       {!path && d.pages.length > 1 && (
         <Panel title={`Each ${type.one.toLowerCase()} on its own`} infoText="The same numbers for every page of this type, most visited first. Click a page to see all of its details." right={<span>{d.pages.length.toLocaleString()} pages</span>}>
-          <table className="data">
+          <MoreRows first={60}><table className="data">
             <Heads first="Page" exitShare />
             <tbody>
-              {d.pages.slice(0, 60).map((p) => (
+              {d.pages.map((p) => (
                 <tr key={p.topPath}>
                   <td className="min-w-[14rem] max-w-[22rem]"><Link className="font-medium hover:underline" href={`/site/pages/${key}${qs(f, { dev, path: p.topPath })}`}>{p.label}</Link><div className="muted truncate text-[11.5px]">{p.topPath}</div></td>
                   <Cells s={p} nobuy={nobuy} />
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></MoreRows>
           {d.pages.length > 60 && <div className="panel-body muted text-xs">Showing the 60 most visited. Pick any page from the Page menu at the top.</div>}
         </Panel>
       )}

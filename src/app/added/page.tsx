@@ -1,3 +1,4 @@
+import { MoreRows } from "@/components/ui/MoreRows";
 import Link from "next/link";
 import { VsLine, vs, type Vs } from "@/components/Card";
 import { Shell, ago } from "@/components/Shell";
@@ -55,7 +56,7 @@ export default async function TrackingAdded({ searchParams }: { searchParams: SP
   ]);
   const s = summarize(ol.rows);
   const ps = pol ? summarize(pol.rows) : null; // the same counts for the comparison dates
-  const listed = ol.rows.filter((o) => o.extraSourced.length || o.foundSource || o.browsers > 1 || o.partner || o.extraVisits).slice(0, 100);
+  const listed = ol.rows.filter((o) => o.extraSourced.length || o.foundSource || o.browsers > 1 || o.partner || o.extraVisits);
   const accName = new Map(accounts.map((a) => [a.id, a.name]));
   const startDay = start ? dayKey(start) : null;
   const beforeStart = startDay && f.range.from < startDay;
@@ -180,8 +181,8 @@ export default async function TrackingAdded({ searchParams }: { searchParams: SP
         </Panel>
       </div>
 
-      <Panel title="Orders" right={<span>{listed.length === 100 ? "latest 100" : `${listed.length} orders`} · click an order to see every visit</span>}>
-        <table className="data">
+      <Panel title="Orders" right={<span>{listed.length.toLocaleString("en-US")} orders · click an order to see every visit</span>}>
+        <MoreRows><table className="data">
           <thead><tr><th>Order</th><th>Date</th><th className="num">Sales</th><th>Shopify&apos;s record</th><th className="num">Our visits</th><th className="num">Browsers</th><th>Marketing visits Shopify left out</th><th>Partner</th></tr></thead>
           <tbody>
             {listed.map((o) => (
@@ -196,7 +197,7 @@ export default async function TrackingAdded({ searchParams }: { searchParams: SP
             ))}
             {!listed.length && <tr><td colSpan={8} className="muted">No orders in these dates where our tracking saw more than Shopify&apos;s record.</td></tr>}
           </tbody>
-        </table>
+        </table></MoreRows>
       </Panel>
       {lift?.errors.length ? <p className="muted text-xs">Last read had problems: {lift.errors.join("; ")}</p> : null}
     </Shell>

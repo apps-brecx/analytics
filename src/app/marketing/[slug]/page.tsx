@@ -1,3 +1,4 @@
+import { MoreRows } from "@/components/ui/MoreRows";
 import Link from "next/link";
 import { ModelPick } from "@/components/ui/ModelPick";
 import { ServerColumns } from "@/components/charts/ServerColumns";
@@ -26,7 +27,7 @@ export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? null;
 const rate = (a: number, b: number) => (b ? a / b : 0);
-const PER = 50;
+const PER = 1000; // orders sent to the page at a time; MoreRows shows them 50 by 50, so the column filters see them all
 const ordinal = (k: number) => `${k}${k % 100 >= 11 && k % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][k % 10] ?? "th"}`;
 /** 0.3 -> "same day", 2.6 -> "3 days" (days from first visit to order). */
 const daysWord = (d: number | null, exact = false) => (d == null ? "–" : d < 1 ? "same day" : `${exact ? d.toFixed(1) : Math.round(d)} day${!exact && Math.round(d) === 1 ? "" : "s"}`);
@@ -145,7 +146,7 @@ export default async function ChannelPageView({ params, searchParams }: { params
               items={jList.buckets.map((b) => ({ key: b.label, label: b.label, value: b.n, tip: [`${fmt(b.n, "int")} orders · ${Math.round((b.n / jList.known) * 100)}%`] }))} />
           </div>
         )}
-        {isOwner ? <OrdersView rows={shown} page={page} keep={keep} entName={entName} /> : <p className="panel-body muted text-sm"><Link href="/signin" className="rec-link">Sign in</Link> to see single orders and customers.</p>}
+        {isOwner ? <MoreRows><OrdersView rows={shown} page={page} keep={keep} entName={entName} /></MoreRows> : <p className="panel-body muted text-sm"><Link href="/signin" className="rec-link">Sign in</Link> to see single orders and customers.</p>}
         {isOwner && orders.length > PER && (
           <div className="panel-body flex items-center gap-3 text-sm">
             {pg > 1 && <Link className="rec-link" href={here({ page: String(pg - 1) }) + "#orders"}>Newer</Link>}
