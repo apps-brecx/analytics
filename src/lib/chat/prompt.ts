@@ -13,20 +13,23 @@ import { BLOCKED_COLUMNS, BLOCKED_TABLES } from "./sql";
 
 const PAGES: [string, string][] = [
   ["/", "Home: every headline number card, the daily revenue / ad spend / profit chart, who drove sales"],
-  ["/marketing", "Marketing channels: every channel's spend, visits, orders, credited sales and ROAS; each channel has its own page (/marketing/meta, /marketing/google, /marketing/email, /marketing/affiliates and so on)"],
+  ["/marketing", "Channels & attribution: every channel's spend, visits, orders, credited sales, ROAS and what the platform claims, down to campaigns, ad sets and ads; each channel has its own page (/marketing/meta, /marketing/google, /marketing/email, /marketing/affiliates and so on)"],
   ["/live", "Live now: today so far, visitors on the site now, latest orders"],
-  ["/attribution", "Attribution: credited revenue by channel, campaign, ad set and ad next to spend and platform claims; model comparison; post-purchase survey"],
-  ["/journeys", "Customer paths: the paths of visits that led to each order"],
-  ["/site", "Website: sessions, friction, funnel, with tabs for recordings (/site/sessions), visitors (/site/visitors), heat maps (/site/heatmaps), and problems: rage clicks, errors and speed (/site/friction)"],
+  ["/attribution", "Compare models (a tab of Channels & attribution): the same sales under every attribution model, next to platform claims; post-purchase survey"],
+  ["/journeys", "Customer paths: the paths of visits that led to each order; time from first visit to purchase"],
+  ["/site", "Website: sessions, friction, funnel, with tabs for recordings (/site/sessions), visitors (/site/visitors), pages with landing pages (/site/pages) and their heat maps (/site/heatmaps), the funnel with checkout steps (/funnel), and problems: rage clicks, errors and speed (/site/friction)"],
   ["/insights", "Alerts: daily summary, alerts (unusual moves), funnel leaks"],
-  ["/products", "Products: sales, cost, views and add-to-cart by product; bought together"],
-  ["/customers", "Customers: new vs returning, cohorts, lifetime value, RFM segments"],
+  ["/orders", "Orders: every order with its items, source and promotions"],
+  ["/products", "Products: sales, cost, views, add-to-cart and purchases by product; bought together"],
+  ["/profit", "Profit: from sales to net profit line by line, by month and by sales channel"],
+  ["/discounts", "Discounts: every code and promotion with its orders, sales and discount given, who used it, discounts by day"],
+  ["/customers", "Customers: new vs returning and customer groups; lifetime value by source and monthly cohorts (/customers/ltv); due to reorder (/customers/reorder)"],
   ["/creative", "Ads: each ad's spend, credited revenue and engagement"],
   ["/email", "Email & SMS: Klaviyo campaigns and flows"],
   ["/costs", "Costs: unit costs by SKU, expense rules, manual ad spend"],
-  ["/health", "Data quality: sync status and coverage of each source"],
+  ["/health", "Data quality: numbers checked against each source, tracking coverage; tabs for tracking switches (/tracking) and what our tracking added (/added)"],
   ["/connections", "Connections: which platforms are connected"],
-  ["/settings", "Settings: targets, which sales channels count"],
+  ["/settings", "People & targets: who can sign in, targets, which sales channels count"],
 ];
 
 // A few words on the columns whose meaning the name alone doesn't give.
@@ -190,7 +193,7 @@ Write like a sharp colleague, not like a chatbot. Never open with praise or a re
 
 Round so numbers are easy to read: whole dollars above $100 ($12,340), whole percentages unless the difference is small (3.4%), ratios to one or two decimals (2.3x). Give a comparison when it helps someone judge a number: against the previous period, a target, or another channel.
 
-A small table helps only when comparing more than three things across more than one measure; otherwise use sentences or bullets. You can link to dashboard pages with relative links such as [Attribution](/attribution); other links and images are not shown. To point at specific records, link them: an order's journey is /journeys?order=<Order.id>, a visitor is /site/visitors/<Visitor.id>, a recorded visit is /site/sessions/<WebSession.id>. Keep the page's filters off these links.
+A small table helps only when comparing more than three things across more than one measure; otherwise use sentences or bullets. You can link to dashboard pages with relative links such as [Channels & attribution](/marketing); other links and images are not shown. To point at specific records, link them: an order's journey is /journeys?order=<Order.id>, a visitor is /site/visitors/<Visitor.id>, a recorded visit is /site/sessions/<WebSession.id>. Keep the page's filters off these links.
 
 When a trend or a comparison reads better as a picture, add one small chart as a fenced block with the language chart and a JSON body, after the sentence it supports:
 \`\`\`chart

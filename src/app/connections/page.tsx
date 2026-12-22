@@ -1,3 +1,4 @@
+import { PageTitle } from "@/components/PageTitle";
 import { DataTable } from "@/components/ui/DataTable";
 import { ViewOnly } from "@/components/shell/ViewOnly";
 import { Shell, ago } from "@/components/Shell";
@@ -36,7 +37,7 @@ export default async function Connections({ searchParams }: { searchParams: SP }
   return (
     <Shell path="/connections" sp={searchParams}>
       <div>
-        <h1 className="page">Connections</h1>
+        <PageTitle>Connections</PageTitle>
         <p className="muted mt-1 text-sm">{connected} of {facing.length} connected. Press Connect, sign in on the platform&apos;s own page and approve. That&apos;s it. Veeqo and Impact have no sign-in page for this, so each takes a key pasted once.</p>
       </div>
 

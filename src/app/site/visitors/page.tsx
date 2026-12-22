@@ -1,3 +1,4 @@
+import { PageTitle } from "@/components/PageTitle";
 import { Shell } from "@/components/Shell";
 import { Empty, SiteTabs } from "@/components/site/Bits";
 import { VisitorsBoard } from "@/components/site/VisitorsBoard";
@@ -21,7 +22,7 @@ export default async function Visitors({ searchParams }: { searchParams: SP }) {
   return (
     <Shell path="/site/visitors" sp={searchParams}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="page">Visitors</h1>
+        <PageTitle>Visitors</PageTitle>
         <span className="muted text-sm">Every person who came to the site · {fmtRange(f.range)}</span>
       </div>
       <SiteTabs f={f} active="/site/visitors" device={vf.dev} keep={filterParams(vf)} />

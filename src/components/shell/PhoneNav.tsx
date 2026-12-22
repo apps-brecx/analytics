@@ -3,16 +3,20 @@ import { NavLink as Link } from "./NavLink";
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { NavIcon } from "./NavIcon";
-import type { NavSection } from "../Shell";
-
-const inside = (sec: NavSection, on: string) => sec.href === on || Boolean(sec.subs?.some(([h]) => h === on));
+import { StarredRows } from "./Stars";
+import { AlertCount, Chevron, SubRows, useHere } from "./SideMenu";
+import { GROUPS, PHONE_BAR, inSection, type Menu } from "@/lib/side-menu";
 
 /**
- * The phone menu (below 768px, where the side menu is hidden): the five main sections along the bottom, and
- * "More" for every page, Setup included.
+ * The phone menu (below 768px, where the side menu is hidden): the always-there pages along the bottom, and
+ * "Menu" for the starred pages and every other group.
  */
-export function PhoneNav({ main, setup, on }: { main: NavSection[]; setup: NavSection[]; on: string }) {
+export function PhoneNav({ menu, on: menuPage, alerts }: { menu: Menu; on: string; alerts: number }) {
+  const on = useHere(menu, menuPage);
   const [open, setOpen] = useState(false);
+  const bar = menu.main.filter((s) => PHONE_BAR.includes(s.href));
+  const groups = [...menu.main.filter((s) => !bar.includes(s)), ...menu.setup];
+  const [shown, setShown] = useState<string[]>(() => groups.filter((s) => inSection(s, on)).map((s) => s.href));
   const path = usePathname();
   useEffect(() => setOpen(false), [path]);
   useEffect(() => {
@@ -22,47 +26,47 @@ export function PhoneNav({ main, setup, on }: { main: NavSection[]; setup: NavSe
     window.addEventListener("keydown", esc);
     return () => { window.removeEventListener("keydown", esc); document.documentElement.classList.remove("pn-open"); };
   }, [open]);
-  const inSetup = [...setup, ...main.filter((s) => s.phoneMore)].some((s) => inside(s, on));
+  const inTop = bar.some((s) => inSection(s, on));
   return (
     <>
       {open && (
-        <div className="pn-sheet md:hidden" role="dialog" aria-modal="true" aria-label="All pages" onClick={() => setOpen(false)}>
+        <div className="pn-sheet md:hidden" role="dialog" aria-modal="true" aria-label="Menu" onClick={() => setOpen(false)}>
           <nav className="pn-panel" onClick={(e) => e.stopPropagation()}>
-            {[...main, ...setup].map((sec, i) => (
-              <div key={sec.href}>
-                {i === main.length && <div className="pn-group">Setup</div>}
-                <Link href={sec.href} className={`pn-row ${inside(sec, on) ? "on" : ""}`}><NavIcon name={sec.icon} />{sec.label}</Link>
-                {(sec.subs?.length ?? 0) > 1 && (
-                  <div className="pn-subs">
-                    {sec.subs!.map(([href, label]) => <Link key={href} href={href} className={href === on ? "on" : ""}>{label}</Link>)}
-                  </div>
-                )}
-              </div>
-            ))}
+            <div className="pn-group first">Starred</div>
+            <StarredRows on={on} shown={[]} rowClass="pn-row" />
+            <div className="pn-gap" />
+            {groups.map((s) => {
+              const is = shown.includes(s.href);
+              return (
+                <div key={s.href}>
+                  <button type="button" className={`pn-row w-full ${inSection(s, on) ? "in" : ""}`} aria-expanded={is} onClick={() => setShown((l) => (is ? l.filter((x) => x !== s.href) : [...l, s.href]))}><NavIcon name={s.icon} /><span className="sb-text">{s.label}</span><Chevron /></button>
+                  {is && s.subs && <div className="pn-subs"><SubRows s={s} on={on} rowClass="pn-row" /></div>}
+                </div>
+              );
+            })}
           </nav>
         </div>
       )}
-      <nav className="pn md:hidden" aria-label="Pages">
-        {main.filter((sec) => !sec.phoneMore).map((sec) => (
-          <Link key={sec.href} href={sec.href} className={inside(sec, on) ? "on" : ""} aria-current={inside(sec, on) ? "page" : undefined}>
-            <NavIcon name={sec.icon} /><span>{sec.label}</span>
-          </Link>
-        ))}
-        <button type="button" className={open || inSetup ? "on" : ""} onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden><path d="M2.5 4h11M2.5 8h11M2.5 12h11" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>
-          <span>More</span>
+      <nav className="pn md:hidden" aria-label="Pages" style={{ gridTemplateColumns: `repeat(${bar.length + 1}, 1fr)` }}>
+        {bar.map((s) => {
+          const lit = !open && inSection(s, on);
+          return <Link key={s.href} href={s.subs?.[0][0] ?? s.href} className={lit ? "on" : ""} aria-current={lit ? "page" : undefined}><span className="pn-ico"><NavIcon name={s.icon} />{s.href === "/" && <AlertCount n={alerts} />}</span><span className="pn-lab">{s.label}</span></Link>;
+        })}
+        <button type="button" className={open || !inTop ? "on" : ""} onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+          <span className="pn-ico"><NavIcon name="menu" /></span><span className="pn-lab">Menu</span>
         </button>
       </nav>
     </>
   );
 }
 
-/** Sections whose pages already show their own tabs. */
+/** Sections whose pages already show their own tabs on phones. */
 const OWN_TABS = new Set(["/customers", "/site"]);
 
 /** On phones, the pages of the section you're in, as a row of links above the page (unless the page has tabs). */
-export function PhoneSubs({ main, setup, on }: { main: NavSection[]; setup: NavSection[]; on: string }) {
-  const sec = [...main, ...setup].find((s) => inside(s, on));
+export function PhoneSubs({ menu, on: menuPage }: { menu: Menu; on: string }) {
+  const on = useHere(menu, menuPage);
+  const sec = GROUPS.flatMap((g) => menu[g]).find((s) => inSection(s, on));
   if (!sec || OWN_TABS.has(sec.href) || (sec.subs?.length ?? 0) < 2) return null;
   return (
     <div className="pn-chips md:hidden" aria-label={`${sec.label} pages`}>

@@ -1,3 +1,4 @@
+import { PageTitle } from "@/components/PageTitle";
 // A report shared by link with someone outside the team: read-only charts and tables, nothing about single
 // orders or shoppers, and the dates the viewer picks. Works without signing in.
 import type { Metadata } from "next";
@@ -54,7 +55,7 @@ export default async function SharedPage({ params, searchParams }: { params: { t
   return (
     <main className="mx-auto max-w-[1200px] space-y-4 p-4 sm:p-6">
       <div className="flex flex-wrap items-end gap-3">
-        <div className="flex-1"><h1 className="page">{r.name}</h1><div className="muted text-xs">Shared by {r.ownerName ?? "Syruvia"} · read only · {PRESET_LABELS[preset as Preset]}</div></div>
+        <div className="flex-1"><PageTitle>{r.name}</PageTitle><div className="muted text-xs">Shared by {r.ownerName ?? "Syruvia"} · read only · {PRESET_LABELS[preset as Preset]}</div></div>
         <div className="flex flex-wrap gap-1" role="group" aria-label="Dates">{CHOICES.map((p) => <Link key={p} href={href(p)} className={`btn btn-sm ${p === preset ? "btn-primary" : ""}`}>{PRESET_LABELS[p]}</Link>)}</div>
       </div>
       <SharedReport blocks={blocks} results={results} />

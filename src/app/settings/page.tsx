@@ -1,3 +1,4 @@
+import { PageTitle } from "@/components/PageTitle";
 import { ownerState } from "@/lib/connect/owner";
 import { ViewOnly } from "@/components/shell/ViewOnly";
 import { Shell, ago } from "@/components/Shell";
@@ -45,7 +46,7 @@ export default async function Settings({ searchParams }: { searchParams: SP }) {
 
   return (
     <Shell path="/settings" sp={searchParams}>
-      <h1 className="page">Settings</h1>
+      <PageTitle>People &amp; targets</PageTitle>
       {!canEdit && <ViewOnly />}
       <fieldset disabled={!canEdit} className="min-w-0 space-y-4">
 

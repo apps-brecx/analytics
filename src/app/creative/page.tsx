@@ -1,3 +1,4 @@
+import { PageTitle } from "@/components/PageTitle";
 import { TableTools } from "@/components/ui/TableTools";
 import { DataTable, TableNote } from "@/components/ui/DataTable";
 import Link from "next/link";
@@ -51,7 +52,7 @@ export default async function Creative({ searchParams }: { searchParams: SP }) {
   if (!all.length) {
     return (
       <Shell path="/creative" sp={searchParams}>
-        <h1 className="page">Ads</h1>
+        <PageTitle>Ads</PageTitle>
         <div className="card p-4 text-sm">No ad data yet. Connect Meta, Google Ads and TikTok (see Connections) and every ad shows here with its real, credited results.</div>
       </Shell>
     );
@@ -60,7 +61,7 @@ export default async function Creative({ searchParams }: { searchParams: SP }) {
   return (
     <Shell path="/creative" sp={searchParams}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <h1 className="page">Ads</h1>
+        <PageTitle>Ads</PageTitle>
         <span className="muted text-sm">Every ad, credited by {byModel(f.model)} · {fmtRange(f.range)}</span>
       </div>
 

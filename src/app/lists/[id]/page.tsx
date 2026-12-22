@@ -1,3 +1,4 @@
+import { PageTitle } from "@/components/PageTitle";
 import { DataTable } from "@/components/ui/DataTable";
 import Link from "next/link";
 import { BackLink } from "@/components/back/BackLink";
@@ -61,7 +62,7 @@ export default async function ListPage({ params, searchParams }: { params: { id:
       <BackLink parent={["Lists", `/lists${keep}`]} here={`List: ${list.name}`} />
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h1 className="page">{list.name}</h1>
+          <PageTitle>{list.name}</PageTitle>
           <span className="muted text-xs">{kindWord(list.kind, ids.length)} · {list.mine ? (list.shared ? "Shared with the team" : "Only you can see it") : `Shared by ${list.ownerName ?? "a teammate"}`}</span>
         </div>
         <div className="flex flex-wrap items-center gap-2">

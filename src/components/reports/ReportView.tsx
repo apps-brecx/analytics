@@ -1,4 +1,5 @@
 "use client";
+import { PageTitle } from "@/components/PageTitle";
 // One report: a 12-column grid of blocks (charts, tables, notes, section titles) that all follow the top bar's
 // dates, comparison and sales channels. Drag blocks to move them; the builder opens to add or change a chart.
 import React, { useEffect, useRef, useState } from "react";
@@ -141,7 +142,7 @@ export function ReportView({ report, edit }: { report: ReportFull; edit: string 
     <div className="space-y-3">
       <div className="rb-rhead">
         <Link href={`/reports?${withoutEdit(sp)}&tab=mine`} className="muted rb-crumb">Reports</Link><span className="muted">/</span>
-        {ro ? <h1 className="page">{name}</h1> : <input className="rb-name-in" value={name} aria-label="Report name" autoFocus={!blocks.length && name === "Untitled report"} onFocus={(e) => { if (name === "Untitled report") e.currentTarget.select(); }}
+        {ro ? <PageTitle>{name}</PageTitle> : <input className="rb-name-in" value={name} aria-label="Report name" autoFocus={!blocks.length && name === "Untitled report"} onFocus={(e) => { if (name === "Untitled report") e.currentTarget.select(); }}
           onChange={(e) => { const v = e.target.value; setName(v); clearTimeout(nameT.current); nameT.current = setTimeout(() => { if (v.trim()) saveReport(report.id, { name: v }); }, 700); }} />}
         <button className="ui-icon-btn rb-noprint" aria-label={starred ? "Unstar" : "Star"} onClick={() => { setStarred(!starred); markReport(report.id, { starred: !starred }); }}>{Icon.star(starred)}</button>
         <div className="ml-auto flex flex-wrap items-center gap-2 rb-noprint">

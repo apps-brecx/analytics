@@ -1,12 +1,13 @@
+import { PageTitle } from "@/components/PageTitle";
 import { DataTable } from "@/components/ui/DataTable";
 import Link from "next/link";
-import { productHref } from "@/lib/search";
 import { ChannelLink } from "@/components/marketing/ChannelLink";
 import { Shell } from "@/components/Shell";
 import { Stat } from "@/components/Stat";
 import { TrendChart } from "@/components/TrendChart";
 import { getFilters, qs } from "@/lib/filters";
 import { HOPS, SEGMENTS, dailyConversion, findLeaks, friction, funnel, landingPages, productFunnel, searches, visitorsVsBuyers, worstDrop, type Segment } from "@/lib/funnel";
+import { checkoutSteps } from "@/lib/site/queries";
 import { FUNNEL } from "@/lib/events";
 import { fmt } from "@/lib/format";
 import { SiteTabs } from "@/components/site/Bits";
@@ -20,24 +21,27 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) 
 const rate = (a: number, b: number) => (b ? a / b : 0);
 
 
+/** A share of checkouts, with a decimal when it is small. */
+const share = (v: number) => `${(v * 100).toFixed(v < 0.1 ? 1 : 0)}%`;
 const cap = (t: string) => (t ? t[0].toUpperCase() + t.slice(1) : t);
 
 export default async function Funnel({ searchParams }: { searchParams: SP }) {
   const f = await getFilters(searchParams);
   const by = (one(searchParams.by) as Segment) in SEGMENTS ? (one(searchParams.by) as Segment) : "device";
-  const [[all], prevAll, pvb, seg, vb, daily, products, landing, search, fric] = await Promise.all([
+  const [[all], prevAll, pvb, seg, vb, daily, products, landing, search, fric, co] = await Promise.all([
     funnel(f.range), f.compareRange ? funnel(f.compareRange) : Promise.resolve([]), f.compareRange ? visitorsVsBuyers(f.compareRange) : Promise.resolve(null), funnel(f.range, by),
-    visitorsVsBuyers(f.range), dailyConversion(f.range), productFunnel(f.range), landingPages(f.range), searches(f.range), friction(f.range),
+    visitorsVsBuyers(f.range), dailyConversion(f.range), productFunnel(f.range), landingPages(f.range), searches(f.range), friction(f.range), checkoutSteps(f.range),
   ]);
   const prev = prevAll[0];
   if (!all || !all.steps[0]) {
     return (
       <Shell path="/funnel" sp={searchParams}>
-        <h1 className="page">Funnel details</h1>
+        <PageTitle>Funnel</PageTitle>
         <div className="card p-4 text-sm">No visits recorded for these dates. The funnel fills once the storefront and checkout pixels are installed (see Data quality).</div>
       </Shell>
     );
   }
+  const coTop = Math.max(1, co.started);
   const top = all.steps[0];
   const drop = worstDrop(all.steps);
   const cvr = rate(all.steps[9], top);
@@ -47,7 +51,7 @@ export default async function Funnel({ searchParams }: { searchParams: SP }) {
   return (
     <Shell path="/funnel" sp={searchParams}>
       <div className="flex items-baseline justify-between">
-        <h1 className="page">Funnel details</h1>
+        <PageTitle>Funnel</PageTitle>
         <span className="muted text-sm">Online store visits (bots removed) · {fmtRange(f.range)}</span>
       </div>
       <SiteTabs f={f} active="/funnel" device="all" showDevice={false} />
@@ -89,6 +93,33 @@ export default async function Funnel({ searchParams }: { searchParams: SP }) {
           })}
         </div>
         <p className="muted mt-2 text-xs">Each bar is sessions that reached at least that step. Checkout steps come from the Shopify checkout pixel.</p>
+      </section>
+
+      <section className="card p-4">
+        <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="section">Inside checkout<InfoTip term="checkoutSteps" /></h2>
+          <span className="muted text-xs">Shopify only lets us see the steps here, not clicks or recordings.</span>
+        </div>
+        {co.started ? (
+          <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
+            <div className="space-y-1.5">
+              {([["Started checkout", co.started], ["Entered contact details", co.contact], ["Entered address", co.address], ["Chose shipping", co.shipping], ["Entered payment", co.payment], ["Order placed", co.completed]] as [string, number][]).map(([label, v]) => (
+                <div key={label} className="grid grid-cols-[11rem_1fr_7rem] items-center gap-3 text-sm">
+                  <span>{label}</span>
+                  <div className="h-5 rounded bg-[var(--grid)]"><div className="h-5 rounded" style={{ width: `${Math.max(0.5, Math.min(1, v / coTop) * 100)}%`, background: label === "Order placed" ? "var(--st-good)" : "var(--series-1)" }} /></div>
+                  <span className="text-right tabular-nums">{v.toLocaleString()} <span className="muted text-xs">{share(Math.min(1, v / coTop))}</span></span>
+                </div>
+              ))}
+              <p className="muted pt-1 text-xs">Shoppers using Shop Pay, Apple Pay or PayPal skip the middle steps, so those bars can be lower than &quot;Order placed&quot;.</p>
+            </div>
+            <div>
+              <div className="muted mb-1 text-xs">Error messages shoppers saw in checkout</div>
+              {co.alerts.length ? co.alerts.map((a) => (
+                <div key={a.msg} className="flex justify-between gap-3 border-b border-[var(--grid)] py-1 text-sm"><span className="truncate" title={a.msg}>{a.msg || "(no text)"}</span><span className="muted tabular-nums">{a.sessions}</span></div>
+              )) : <div className="muted text-sm">None recorded.</div>}
+            </div>
+          </div>
+        ) : <div className="muted text-sm">No checkouts started in these dates.</div>}
       </section>
 
       {leaks.length > 0 && (
@@ -140,46 +171,6 @@ export default async function Funnel({ searchParams }: { searchParams: SP }) {
       </section>
 
       <div className="grid gap-6 2xl:grid-cols-2">
-        <section className="card overflow-x-auto p-4">
-          <h2 className="section mb-2">Products: viewed vs added vs bought<InfoTip term="productInterest" /></h2>
-          <DataTable>
-            <thead><tr><th>Product</th><th className="num">Viewed</th><th className="num">Add to cart rate</th><th className="num">View → purchase</th></tr></thead>
-            <tbody>
-              {products.map((p) => {
-                const atc = rate(p.atc, p.views), avg = rate(products.reduce((s, x) => s + x.atc, 0), products.reduce((s, x) => s + x.views, 0));
-                return (
-                  <tr key={p.productId}>
-                    <td className="max-w-[18rem] truncate" title={p.title}><Link className="rec-link" href={productHref({ productId: p.productId, title: p.title })}>{p.title}</Link></td>
-                    <td className="num">{fmt(p.views, "int")}</td>
-                    <td className={`num ${p.views >= 30 && atc < avg * 0.6 ? "font-semibold text-[var(--bad-text)]" : ""}`}>{fmt(atc, "pct")}</td>
-                    <td className="num">{fmt(rate(p.purchases, p.views), "pct")}</td>
-                  </tr>
-                );
-              })}
-              {!products.length && <tr><td colSpan={4} className="muted">No product views recorded yet.</td></tr>}
-            </tbody>
-          </DataTable>
-        </section>
-
-        <section className="card overflow-x-auto p-4">
-          <h2 className="section mb-2">Landing pages<InfoTip term="landingPages" /></h2>
-          <DataTable>
-            <thead><tr><th>Page</th><th className="num">Visits</th><th className="num">Left after one page</th><th className="num">Add to cart</th><th className="num">Conversion</th><th className="num">Sales</th></tr></thead>
-            <tbody>
-              {landing.map((l) => (
-                <tr key={l.page}>
-                  <td className="max-w-[16rem] truncate" title={l.page}>{l.page}</td>
-                  <td className="num">{fmt(l.sessions, "int")}</td>
-                  <td className="num">{fmt(rate(l.bounces, l.sessions), "pct")}</td>
-                  <td className="num">{fmt(rate(l.atc, l.sessions), "pct")}</td>
-                  <td className="num">{fmt(rate(l.purchases, l.sessions), "pct")}</td>
-                  <td className="num">{fmt(l.revenue, "money")}</td>
-                </tr>
-              ))}
-            </tbody>
-          </DataTable>
-        </section>
-
         <section className="card overflow-x-auto p-4">
           <h2 className="section mb-2">Site search<InfoTip term="siteSearch" /></h2>
           <DataTable>

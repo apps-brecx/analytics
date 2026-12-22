@@ -1,3 +1,4 @@
+import { PageTitle } from "@/components/PageTitle";
 import { DataTable } from "@/components/ui/DataTable";
 import { safeDecode } from "@/lib/clean";
 import { ModelPick } from "@/components/ui/ModelPick";
@@ -42,7 +43,7 @@ export default async function AdPage({ params, searchParams }: { params: { id: s
 
   const platformName = PLATFORM[e.platform] ? `${PLATFORM[e.platform]}${e.platform === "google" ? "" : " Ads"}` : e.platform;
   return (
-    <Shell path="/attribution" sp={searchParams}>
+    <Shell path="/creative" sp={searchParams}>
       <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
         <BackLink parent={d.parents.length ? [d.parents[d.parents.length - 1].name, `${adHref(d.parents[d.parents.length - 1].id)}${keep}`] : [platformName, channelHref(e.platform, keep) ?? `/marketing${keep}`]} here={e.name} />
         {d.parents.length > 0 && <Crumbs items={[[platformName, channelHref(e.platform, keep)], ...d.parents.map((p) => [p.name, `${adHref(p.id)}${keep}`] as [string, string])]} />}
@@ -50,7 +51,7 @@ export default async function AdPage({ params, searchParams }: { params: { id: s
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {e.thumbnail && <img src={e.thumbnail} alt="" width={44} height={44} className="h-11 w-11 rounded-md border border-[var(--border)] object-cover" />}
-        <h1 className="page">{e.name}</h1>
+        <PageTitle>{e.name}</PageTitle>
         <Tag>{PLATFORM[e.platform] ?? e.platform} {LEVEL[e.level]?.toLowerCase()}</Tag>
         {st && <Tag tone={/^(active|enabled|enable)$/i.test(e.status ?? "") ? "good" : undefined}>{st}</Tag>}
         {e.format && <Tag>{e.format}</Tag>}

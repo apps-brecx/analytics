@@ -6,6 +6,8 @@ import { utcBounds, STORE_TZ, type Range } from "./tz";
 import { FUNNEL } from "./events";
 import { channelLabel } from "./channels";
 import { fmt } from "./format";
+import { HUMAN, deviceSql, type Device } from "./site/common";
+import { NP } from "./site/pages";
 
 // Key hops shown in the segment table (indexes into FUNNEL / steps arrays).
 export const HOPS: [number, number, string][] = [[0, 2, "Visit → product"], [2, 3, "Product → cart"], [3, 5, "Cart → checkout"], [5, 9, "Checkout → purchase"]];
@@ -82,25 +84,26 @@ export async function productFunnel(range: Range) {
   const b = utcBounds(range);
   const rows = await prisma.$queryRaw<{ productId: string; title: string | null; imageUrl: string | null; viewSessions: unknown; atcSessions: unknown; purchaseSessions: unknown }[]>`
     WITH v AS (
-      SELECT e.props->>'productId' pid, e."sessionId", bool_or(e.type = 'add_to_cart') atc
+      SELECT e.props->>'productId' pid, e."sessionId", bool_or(e.type = 'add_to_cart') atc, bool_or(e.type = 'product_viewed') viewed
         FROM "Event" e WHERE e.ts >= ${b.gte} AND e.ts < ${b.lt} AND e.type IN ('product_viewed','add_to_cart') AND e.props->>'productId' IS NOT NULL
        GROUP BY 1, 2
     )
-    SELECT v.pid "productId", p.title, p."imageUrl", COUNT(*) FILTER (WHERE true) "viewSessions", COUNT(*) FILTER (WHERE v.atc) "atcSessions",
+    SELECT v.pid "productId", p.title, p."imageUrl", COUNT(*) FILTER (WHERE v.viewed) "viewSessions", COUNT(*) FILTER (WHERE v.atc) "atcSessions",
            COUNT(*) FILTER (WHERE s."maxStep" >= 10) "purchaseSessions"
       FROM v LEFT JOIN "Product" p ON p.id = v.pid LEFT JOIN "WebSession" s ON s.id = v."sessionId"
      GROUP BY 1, 2, 3 ORDER BY 4 DESC LIMIT 40`;
   return rows.map((r) => ({ productId: r.productId, title: r.title ?? `Product ${r.productId}`, imageUrl: r.imageUrl, views: n(r.viewSessions), atc: n(r.atcSessions), purchases: n(r.purchaseSessions) }));
 }
 
-export async function landingPages(range: Range) {
+/** How visits did by the page they started on, that page named as on Website > Pages (no query, a product opened from a collection is the product). */
+export async function landingPages(range: Range, device: Device = "all") {
   const b = utcBounds(range);
   const rows = await prisma.$queryRaw<Record<string, unknown>[]>`
-    SELECT COALESCE(split_part(s."landingPage", '?', 1), '/') page, COUNT(*) sessions,
+    SELECT ${NP(Prisma.sql`regexp_replace(s."landingPage", '^https?://[^/]+', '')`)} page, COUNT(*) sessions,
            COUNT(*) FILTER (WHERE s.pageviews <= 1 AND s."engagedMs" < 10000) bounces,
            COUNT(*) FILTER (WHERE s."maxStep" >= 4) atc, COUNT(*) FILTER (WHERE s."maxStep" >= 10) purchases,
            COALESCE(SUM(COALESCE(s.revenue, o."netSales")), 0) revenue, AVG(s."engagedMs") engaged
-      FROM "WebSession" s LEFT JOIN "Order" o ON o.id = s."orderId" WHERE s."startedAt" >= ${b.gte} AND s."startedAt" < ${b.lt} AND NOT s."isBot"
+      FROM "WebSession" s LEFT JOIN "Order" o ON o.id = s."orderId" WHERE s."startedAt" >= ${b.gte} AND s."startedAt" < ${b.lt} AND ${HUMAN} ${deviceSql(device)}
      GROUP BY 1 ORDER BY 2 DESC LIMIT 30`;
   return rows.map((r) => ({ page: String(r.page), sessions: n(r.sessions), bounces: n(r.bounces), atc: n(r.atc), purchases: n(r.purchases), revenue: n(r.revenue), engagedMs: n(r.engaged) }));
 }

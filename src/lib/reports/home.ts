@@ -39,7 +39,7 @@ export async function reportsOnHome(blocks: HomeBlock[], ctx: Ctx, keep: string)
   }), ...cards.map(async (b) => {
     const c = cardById.get(b.cardId);
     const spec = c ? ReportBlock.safeParse(c.block).data?.spec : undefined;
-    if (!c || !spec) { out[b.id] = { title: "Saved card", href: "/reports?tab=cards", open: "", spec: null, result: null, error: "This card was deleted. Remove it with Customize." }; return; }
+    if (!c || !spec) { out[b.id] = { title: "Saved card", href: "/reports/cards", open: "", spec: null, result: null, error: "This card was deleted. Remove it with Customize." }; return; }
     await work(b.id, spec, `/reports/cards/${c.id}${keep}`, "Open card");
   })]);
   return out;
