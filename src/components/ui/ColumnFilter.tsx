@@ -29,15 +29,18 @@ const SORTS: Record<"text" | "number" | "date", [SortDir, string][]> = {
 
 /** What opens from a heading's funnel: the two ways to sort, then ticks for words or a range to drag for numbers and dates.
  *  Changes apply as you make them. */
-export function ColumnFilterPop({ anchor, name, cells, value, onChange, onClose, shown, total, sort, onSort }: {
+export function ColumnFilterPop({ anchor, name, cells, value, onChange, onClose, shown, total, sort, onSort, about }: {
   anchor: React.RefObject<HTMLElement>; name: string; cells: FilterCell[]; value: ColumnFilter | null;
   onChange: (f: ColumnFilter | null) => void; onClose: () => void; shown: number; total: number;
   /** How this column is sorted now (null = by another column). */
   sort?: SortDir | null; onSort?: (d: SortDir) => void;
+  /** What the column means: shown here on touch screens, which can't point at the heading. */
+  about?: string;
 }) {
   const kind = useMemo(() => (value?.type === "range" ? value.kind : value?.type === "values" ? "text" : cellsKind(cells)), [cells, value]);
   return (
     <Popover open onClose={onClose} anchor={anchor} label={name} className="col-pop">
+      {about && <p className="col-about">{about}</p>}
       {onSort && <><div className="col-pop-head"><b>Sort {name}</b></div><div className="col-sort" role="group" aria-label={`Sort ${name}`}>
         {SORTS[kind].map(([d, label]) => <button key={d} type="button" className="btn" aria-pressed={sort === d} onClick={() => onSort(d)}>{label}</button>)}
       </div></>}

@@ -66,8 +66,9 @@ export function TableSort() {
   const now = useMemo(() => (open ? { cells: dataRows(open.t).map((r) => filterCell(r, open.col)), ...counts(open.t) } : null), [open, version]);
   if (!open || !now) return null;
   const sorted = sortNow(open.t);
+  const about = open.btn.parentElement?.querySelector<HTMLElement>(".info-tip")?.dataset.about;
   return (
-    <ColumnFilterPop key={`${open.name}:${open.col}`} anchor={anchor} name={open.name} cells={now.cells} value={filters.get(open.t)?.get(open.col) ?? null}
+    <ColumnFilterPop about={about} key={`${open.name}:${open.col}`} anchor={anchor} name={open.name} cells={now.cells} value={filters.get(open.t)?.get(open.col) ?? null}
       shown={now.shown} total={now.total} onClose={() => setOpen(null)} onChange={(f) => { setFilter(open.t, open.col, f); redraw(); }}
       sort={sorted?.col === open.col ? sorted.dir : null} onSort={(dir) => { sortBy(open.t, { col: open.col, dir }); redraw(); }} />
   );
@@ -169,7 +170,9 @@ function wireHeads(t: HTMLTableElement) {
     th.dataset.sortWired = "1";
     th.dataset.sortable = "";
     th.tabIndex = 0;
-    if (!th.title) th.title = "Click to sort";
+    const about = th.querySelector<HTMLElement>(".info-tip")?.dataset.about;
+    if (about) th.setAttribute("aria-description", about);
+    else if (!th.title && !th.querySelector(".info-tip")) th.title = "Click to sort"; // a heading with an explanation shows that instead
     const go = () => {
       const cur = sortNow(t);
       const kind = kindOf(t, col);

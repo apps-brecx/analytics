@@ -52,7 +52,7 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
             <thead>
               <tr>
                 <th>Channel</th>
-                <th className="num" style={CLAIM_COL} ><InfoTip term="platformClaim" />Platform says</th>
+                <th className="num" style={CLAIM_COL} >Platform says<InfoTip term="platformClaim" /></th>
                 {ALL_MODELS.map((m) => <th key={m} className="num" style={OVERLAPPING_MODELS.includes(m) ? OVERLAP_COL : undefined}><Tip text={<><b>{MODEL_LABELS[m]}</b>{MODEL_HELP[m]}</>}><span className={m === f.model ? "font-semibold text-[var(--text-primary)]" : ""}>{MODEL_LABELS[m]}</span></Tip></th>)}
               </tr>
             </thead>
