@@ -30,8 +30,7 @@ export function ReportsList({ reports, deleted }: { reports: ReportCard[]; delet
   const starOf = (r: ReportCard) => stars[r.id] ?? r.starred;
   const list = (tab === "mine" ? mine : shared).filter((r) => (!q || r.name.toLowerCase().includes(q.toLowerCase())) && (!folder || r.folder === folder)).sort((a, b) => Number(starOf(b)) - Number(starOf(a)));
 
-  // A new report opens as an empty page with buttons to add cards, so it's clear it holds many of them.
-  const newReport = async () => { const r = await createReport({}); if (r.ok) open(r.id); else say(r.error); };
+  const newReport = async () => { const r = await createReport({}); if (r.ok) open(r.id, `&edit=${uid()}`); else say(r.error); };
   const fromTemplate = async (key: string) => { const r = await createReport({ template: key }); if (r.ok) open(r.id); else say(r.error); };
   const copy = async (id: string) => { const r = await duplicateReport(id); if (r.ok) open(r.id); else say(r.error); };
   async function fromSentence(text: string) {
@@ -68,7 +67,6 @@ export function ReportsList({ reports, deleted }: { reports: ReportCard[]; delet
         <div className="tabs" role="tablist">{([["mine", `My reports (${mine.length})`], ["shared", `Shared with me (${shared.length})`], ["templates", `Templates (${TEMPLATES.length + teamTemplates.length})`]] as const).map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={`tab ${tab === k ? "on" : ""}`} onClick={() => setTab(k)}>{l}</button>)}</div>
         <div className="ml-auto flex items-center gap-2">
           {tab !== "templates" && <input className="input" placeholder="Search reports" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 200 }} aria-label="Search reports" />}
-          {tab !== "templates" && <button className="btn" onClick={() => setTab("templates")}>Start from a template</button>}
           <button className="btn btn-primary" onClick={newReport}>{Icon.plus} New report</button>
         </div>
       </div>
@@ -83,7 +81,7 @@ export function ReportsList({ reports, deleted }: { reports: ReportCard[]; delet
             <div className="muted text-xs">{r.mine ? "You" : r.ownerName ?? "A teammate"} · {day(r.updatedAt)} · {r.blocks.length} block{r.blocks.length === 1 ? "" : "s"}</div>
             <div className="rb-tags">{r.pinned && <span className="rb-tag">In my menu</span>}{r.team !== "none" && <span className="rb-tag">Team can {r.team}</span>}{!r.mine && r.role === "edit" && <span className="rb-tag">You can edit</span>}{r.link && <span className="rb-tag">Link on</span>}{r.schedules.length > 0 && <span className="rb-tag">Emailed {r.schedules[0]}</span>}{r.alerts > 0 && <span className="rb-tag">{r.alerts} alert{r.alerts > 1 ? "s" : ""}</span>}{r.folder && <span className="rb-tag">Folder: {r.folder}</span>}</div>
           </div></Link>)}</div>
-        : <div className="card panel-body muted">{tab === "mine" ? (q ? "No report matches." : "No reports yet. A report is a page of charts, tables and numbers. Press New report to start an empty one and add cards, pick a ready-made one under Templates, or describe one in the AI box above.") : "Nothing shared with you yet."}</div>}
+        : <div className="card panel-body muted">{tab === "mine" ? (q ? "No report matches." : "No reports here yet. Start one with New report, a template, or a sentence above.") : "Nothing shared with you yet."}</div>}
       {tab === "mine" && deleted.length > 0 && <div className="muted text-xs">Deleted in the last 30 days: {deleted.map((d, i) => <React.Fragment key={d.id}>{i ? ", " : ""}<Link className="ui-link" href={`/reports/${d.id}?${keep()}`}>{d.name}</Link></React.Fragment>)}</div>}
     </div>
   );
