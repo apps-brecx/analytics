@@ -101,9 +101,8 @@
   saveSess();
 
   var queue = [];
-  var PROOF = { moved: 1, add_to_cart: 1, checkout_started: 1, identify: 1 };
   function track(t, p) {
-    if (PROOF[t]) sess.hp = true;
+    if (t === "moved") sess.hp = true; // only a real (trusted) mouse move, touch, wheel or key: see below
     queue.push({ t: t, ts: Date.now(), url: location.href, ref: document.referrer || null, p: p || undefined });
     sess.last = Date.now(); saveSess();
     if (queue.length >= 10) flush();
@@ -128,13 +127,16 @@
   // Does this send renew the ID cookie through the store's own site? Once per visit for a person,
   // again if the cookie lost our ID (e.g. the browser database brought back an older one); never
   // more than 3 sends a visit, so a browser that refuses cookies or a route that is down costs little.
+  // Some headless browsers fake input events and keep no storage between pages, so also: one try a
+  // page, and only where cookies work at all (else there is nothing to renew).
+  var pageTry = 0;
   function viaStore() {
-    return STORE && sess.hp && (sess.ct || 0) < 3 && (!sess.ck || getCookie(VID) !== vid);
+    return STORE && sess.hp && !pageTry && (sess.ct || 0) < 2 && navigator.cookieEnabled && !!(getCookie(VBAK) || getCookie(VID)) && (!sess.ck || getCookie(VID) !== vid);
   }
   function send(batch, useBeacon) {
     delete batch.nc;
     if (viaStore()) {
-      sess.ct = (sess.ct || 0) + 1; saveSess();
+      pageTry = 1; sess.ct = (sess.ct || 0) + 1; saveSess();
       post(STORE_E, JSON.stringify(batch)).then(function () { sess.ck = 1; saveSess(); }, function () { direct(batch, false, true); });
       return;
     }
@@ -162,7 +164,7 @@
 
   window.__sa = { track: track, flush: flush, vid: vid, sid: function () { return sess.id; }, origin: ORIGIN, page: sess.pi, recUrl: PLAIN ? REC_BASE + "/re" : ORIGIN + "/api/rec",
     // used by the recorder when the first upload address fails (blocked or down)
-    recUrl2: PLAIN ? (SAME_SITE ? ORIGIN + "/sv/re" : (ORIGIN === SUB ? RENDER : SUB) + "/sv/re") : null };
+    recUrl2: PLAIN ? (SAME_SITE ? RENDER + "/sv/re" : (ORIGIN === SUB ? RENDER : SUB) + "/sv/re") : null };
 
   // ---- consent (Shopify Customer Privacy API): skip if analytics is declined
   function allowed() {
@@ -304,7 +306,7 @@
   // The first real mouse move, touch, wheel or key of the visit (only people do this; bots load the page and sit).
   if (!sess.moved) {
     var moved = function (ev) {
-      if (sess.moved || (ev && ev.isTrusted === false)) return;
+      if (sess.moved || !ev || ev.isTrusted !== true) return;
       sess.moved = true; saveSess(); track("moved", { by: ev ? ev.type : "" });
       ["pointermove", "touchstart", "wheel", "keydown"].forEach(function (t) { window.removeEventListener(t, moved, true); });
     };
@@ -444,7 +446,7 @@
     window.__sa.recStage = "wait";
     // First choice our server's own address; if a blocker or a network fault stops it, the store's
     // own address (through our Cloudflare route), then the Render address.
-    var REC_URLS = PLAIN ? (SAME_SITE ? [SUB + "/sv/r.js", ORIGIN + "/sv/r.js", RENDER + "/sv/r.js"] : [BASE + "/r.js", (ORIGIN === SUB ? RENDER : SUB) + "/sv/r.js"]) : [ORIGIN + "/rec.js"];
+    var REC_URLS = PLAIN ? (SAME_SITE ? [SUB + "/sv/r.js", RENDER + "/sv/r.js"] : [BASE + "/r.js", (ORIGIN === SUB ? RENDER : SUB) + "/sv/r.js"]) : [ORIGIN + "/rec.js"];
     // Later pages of a visit that is already being recorded start as soon as the page's content is in.
     var again = false; try { again = sessionStorage.getItem("_sa_rs") === "1"; } catch (x) {}
     // Fetch the recorder early (low priority) so starting it doesn't wait on the network.
