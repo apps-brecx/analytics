@@ -158,7 +158,7 @@ export async function savedDates(): Promise<Record<string, string> | null> {
 export async function startSession(userId: string) {
   if (brecxEnabled()) {
     const u = await prisma.teamMember.findUnique({ where: { id: userId }, select: { brecxId: true } });
-    if (u?.brecxId) throw new Error("Use Continue with your Brecx account.");
+    if (u?.brecxId) throw new Error("Use Continue with Google or your Brecx account at the top.");
   }
   cookies().set(SESSION_COOKIE, sessionValue(userId), sessionCookieOpts());
   await prisma.teamMember.update({ where: { id: userId }, data: { lastSeenAt: new Date() } });

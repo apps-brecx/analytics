@@ -15,6 +15,7 @@ export default async function SignIn({ searchParams }: { searchParams: SP }) {
   const next = safeNext(one(searchParams.next));
   const err = one(searchParams.err);
   const brecx = brecxEnabled();
+  const brecxHref = `/api/auth/brecx?next=${encodeURIComponent(next)}${one(searchParams.choose) === "1" ? "&choose=1" : ""}`;
   const out = one(searchParams.out) === "1";
 
   return (
@@ -44,11 +45,16 @@ export default async function SignIn({ searchParams }: { searchParams: SP }) {
             </div>
             {out && <p className="text-sm text-[var(--good-text)]" role="status">Signed out.</p>}
             {err && <p className="text-sm text-[var(--bad-text)]" role="alert">{err}</p>}
-            {brecx && <a href={`/api/auth/brecx?next=${encodeURIComponent(next)}${one(searchParams.choose) === "1" ? "&choose=1" : ""}`} className="btn btn-primary w-full py-2">Continue with your Brecx account</a>}
+            {brecx && <>
+              <a href={`${brecxHref}&google=1`} className="btn btn-primary w-full gap-2 py-2">
+                <span className="rounded-full bg-white p-0.5"><GoogleIcon /></span> Continue with Google
+              </a>
+              <a href={brecxHref} className="btn w-full py-2">Continue with your Brecx account</a>
+            </>}
             <OtherWays folded={brecx}>
               {google && (
                 <a href={`/api/auth/google?next=${encodeURIComponent(next)}`} className="btn w-full gap-2 py-2">
-                  <GoogleIcon /> Continue with Google
+                  <GoogleIcon /> {brecx ? "Google, without a Brecx account" : "Continue with Google"}
                 </a>
               )}
               {google && <div className="signin-or"><span>or</span></div>}
