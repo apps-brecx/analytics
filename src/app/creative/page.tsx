@@ -109,8 +109,8 @@ export default async function Creative({ searchParams }: { searchParams: SP }) {
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h2 className="section">All ads</h2><div className="table-tools"><TableTools table="ads-all" name="Ads" lock={2} cols={["", "Ad", "Platform", "Spend", "CPM", "CTR", "Hook rate", "Watched to end", "Orders", "Sales", "ROAS", "New-customer ROAS", "ROAS (platform says)", "Verdict"]} off={["CPM", "Watched to end", "New-customer ROAS"]} /><ModelPick value={f.model} /></div></div>
         <DataTable id="ads-all">
           <thead>
-            <tr><th className="sel-cell"><SelectAll kind="ad" ids={rows.filter((r) => r.platform && r.key !== "(unknown)").map((r) => `${r.platform}:ad:${r.key}`)} label="Tick every ad in the table" /></th><th>Ad</th><th>Platform</th><th className="num">Spend<InfoTip term="spend" /></th><th className="num">CPM<InfoTip term="cpm" /></th><th className="num">CTR<InfoTip term="ctr" /></th><th className="num">Hook rate<InfoTip term="hookRate" /></th><th className="num">Watched to end<InfoTip term="watchedToEnd" /></th>
-              <th className="num">Orders<InfoTip term="creditedOrders" /></th><th className="num">Sales<InfoTip term="creditedRevenue" /></th><th className="num">ROAS<InfoTip term="roas" /></th><th className="num">New-customer ROAS<InfoTip term="ncRoas" /></th><th className="num">ROAS (platform says)<InfoTip term="platformRoas" /></th><th>Verdict<InfoTip term="verdict" /></th></tr>
+            <tr><th className="sel-cell"><SelectAll kind="ad" ids={rows.filter((r) => r.platform && r.key !== "(unknown)").map((r) => `${r.platform}:ad:${r.key}`)} label="Tick every ad in the table" /></th><th>Ad</th><th>Platform</th><th className="num"><InfoTip term="spend" />Spend</th><th className="num"><InfoTip term="cpm" />CPM</th><th className="num"><InfoTip term="ctr" />CTR</th><th className="num"><InfoTip term="hookRate" />Hook rate</th><th className="num"><InfoTip term="watchedToEnd" />Watched to end</th>
+              <th className="num"><InfoTip term="creditedOrders" />Orders</th><th className="num"><InfoTip term="creditedRevenue" />Sales</th><th className="num"><InfoTip term="roas" />ROAS</th><th className="num"><InfoTip term="ncRoas" />New-customer ROAS</th><th className="num"><InfoTip term="platformRoas" />ROAS (platform says)</th><th><InfoTip term="verdict" />Verdict</th></tr>
           </thead>
           <tbody>
             {rows.map((r, i) => (
@@ -128,7 +128,7 @@ export default async function Creative({ searchParams }: { searchParams: SP }) {
                 <td className="num">{r.spend ? fmt(rate(r.revenue, r.spend), "ratio") : "–"}</td>
                 <td className="num">{r.spend ? fmt(rate(r.newRevenue, r.spend), "ratio") : "–"}</td>
                 <td className="num">{r.spend && r.platValue ? fmt(rate(r.platValue, r.spend), "ratio") : "–"}</td>
-                <td className={`text-xs ${toneClass(verdicts[i].tone)}`}>{verdicts[i].text}</td>
+                <td className={`whitespace-nowrap text-xs ${toneClass(verdicts[i].tone)}`}>{verdicts[i].text}</td>
               </tr>
             ))}
           </tbody>

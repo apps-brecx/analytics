@@ -6,8 +6,8 @@ import { ColumnFilterPop, FUNNEL } from "./ColumnFilter";
 
 /**
  * Makes every column of every table in the dashboard sortable and filterable, on every page, including tables added later:
- * click a heading to sort by it (numbers, dates and times biggest/newest first, words A to Z), click again to flip it,
- * a third click puts the table back in its own order. Works by keyboard too (Tab to a heading, Enter or Space).
+ * click a heading to sort by it (numbers, dates and times biggest/newest first, words A to Z), click again to flip it.
+ * Works by keyboard too (Tab to a heading, Enter or Space).
  *
  * Mounted once in the root layout and works on the page as drawn, so no table needs code of its own. Rules:
  * - The heading row is the last row of <thead>. Tables with no <thead> (label/value lists) are left alone.
@@ -25,7 +25,7 @@ import { ColumnFilterPop, FUNNEL } from "./ColumnFilter";
  * When the page redraws the table (new dates, the minute refresh, typing in a table's search box) the chosen sort is
  * put back.
  *
- * Filters: a funnel shows in a heading when you point at it (always, on touch screens) and opens ColumnFilterPop. Rows that
+ * Filters: a funnel at the right edge of every heading opens ColumnFilterPop (which also sorts, in words). Rows that
  * don't match get `data-col-hide` (hidden in globals.css; MoreRows counts only the rest). Rows attached to a hidden row and
  * headings of empty groups are hidden with them; "Total" rows stay, and the line under the table says they count every row.
  * `data-show-all` on a button that reveals the rest of a shortened list: pressed before filtering, so every row is searched.
@@ -65,9 +65,11 @@ export function TableSort() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const now = useMemo(() => (open ? { cells: dataRows(open.t).map((r) => filterCell(r, open.col)), ...counts(open.t) } : null), [open, version]);
   if (!open || !now) return null;
+  const sorted = sortNow(open.t);
   return (
     <ColumnFilterPop key={`${open.name}:${open.col}`} anchor={anchor} name={open.name} cells={now.cells} value={filters.get(open.t)?.get(open.col) ?? null}
-      shown={now.shown} total={now.total} onClose={() => setOpen(null)} onChange={(f) => { setFilter(open.t, open.col, f); redraw(); }} />
+      shown={now.shown} total={now.total} onClose={() => setOpen(null)} onChange={(f) => { setFilter(open.t, open.col, f); redraw(); }}
+      sort={sorted?.col === open.col ? sorted.dir : null} onSort={(dir) => { sortBy(open.t, { col: open.col, dir }); redraw(); }} />
   );
 }
 
@@ -86,7 +88,7 @@ function sortNow(t: HTMLTableElement): State {
   const h = headCells(t).find(({ th }) => th.dataset.sortStart);
   return h ? { col: h.col, dir: h.th.dataset.sortStart === "asc" ? "asc" : "desc" } : null;
 }
-/** First order each row was seen in, so a third click can put the table back. */
+/** First order each row was seen in: equal rows keep it. */
 const firstSeen = new WeakMap<HTMLTableRowElement, number>();
 let seenCounter = 0;
 /** Tables whose rows are being moved right now (their own observer ignores those moves). */
@@ -172,14 +174,7 @@ function wireHeads(t: HTMLTableElement) {
       const cur = sortNow(t);
       const kind = kindOf(t, col);
       const first: "asc" | "desc" = kind === "text" ? "asc" : "desc";
-      let next: State;
-      if (!cur || cur.col !== col) next = { col, dir: first };
-      else if (cur.dir === first) next = { col, dir: first === "asc" ? "desc" : "asc" };
-      else next = null;
-      // The page's own order is this one already: flip it rather than seem to do nothing.
-      if (!next && !states.get(t)) next = { col, dir: first };
-      states.set(t, next);
-      apply(t, next);
+      sortBy(t, { col, dir: cur?.col === col ? (cur.dir === "asc" ? "desc" : "asc") : first });
     };
     th.addEventListener("click", (e) => {
       const el = e.target as Element;
@@ -194,6 +189,11 @@ function wireHeads(t: HTMLTableElement) {
     });
   }
   paint(t);
+}
+
+function sortBy(t: HTMLTableElement, s: State) {
+  states.set(t, s);
+  apply(t, s);
 }
 
 function noteRows(t: HTMLTableElement) {
@@ -363,7 +363,7 @@ function addFunnel(t: HTMLTableElement, th: HTMLTableCellElement, col: number) {
   btn.title = `Filter ${name}`;
   btn.setAttribute("aria-label", btn.title);
   btn.setAttribute("aria-haspopup", "dialog");
-  btn.innerHTML = `<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="${FUNNEL}"/></svg>`;
+  btn.innerHTML = `<svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="${FUNNEL}"/></svg>`;
   btn.addEventListener("click", () => openFilter({ t, col, name, btn }));
   th.appendChild(btn);
 }
