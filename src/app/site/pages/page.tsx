@@ -101,8 +101,8 @@ export default async function Pages({ searchParams }: { searchParams: SP }) {
           <section className="card flush min-w-0">
             <div className="panel-head flex-wrap gap-2">
               <div className="seg" role="group" aria-label="Show">
-                <Link href={link({ view: null, q: null })} className={!each ? "on" : ""} aria-current={!each ? "true" : undefined}>By page type</Link>
-                <Link href={link({ view: "each" })} className={each ? "on" : ""} aria-current={each ? "true" : undefined}>Every page</Link>
+                <Link prefetch={false} href={link({ view: null, q: null })} className={!each ? "on" : ""} aria-current={!each ? "true" : undefined}>By page type</Link>
+                <Link prefetch={false} href={link({ view: "each" })} className={each ? "on" : ""} aria-current={each ? "true" : undefined}>Every page</Link>
               </div>
               <form action="/site/pages" className="flex items-center gap-2" role="search">
                 {Object.entries(Object.fromEntries(new URLSearchParams(qs(f, { ...keep, q: null }).slice(1)))).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
@@ -116,7 +116,7 @@ export default async function Pages({ searchParams }: { searchParams: SP }) {
                     <th>{each ? "Page" : "Page type"}</th>
                     {COLS.map((c) => (
                       <th key={c.key} className="num whitespace-nowrap">
-                        <Link href={link({ sort: c.key === "visits" ? null : c.key })} className={sort === c.key ? "font-semibold text-[var(--text-primary)] underline" : "hover:underline"} title={`Sort by ${c.label.toLowerCase()}`}>{c.label}</Link>
+                        <Link prefetch={false} href={link({ sort: c.key === "visits" ? null : c.key })} className={sort === c.key ? "font-semibold text-[var(--text-primary)] underline" : "hover:underline"} title={`Sort by ${c.label.toLowerCase()}`}>{c.label}</Link>
                         <InfoTip term={c.term} />
                       </th>
                     ))}

@@ -19,7 +19,7 @@ export function CustomerTabs({ f, active, right }: { f: Filters; active: string;
 export function Seg({ label, options, on, href }: { label: string; options: [string, string][]; on: string; href: (v: string) => string }) {
   return (
     <div className="seg" role="group" aria-label={label}>
-      {options.map(([v, l]) => <Link key={v} href={href(v)} className={v === on ? "on" : ""} aria-current={v === on ? "true" : undefined}>{l}</Link>)}
+      {options.map(([v, l]) => <Link prefetch={false} key={v} href={href(v)} className={v === on ? "on" : ""} aria-current={v === on ? "true" : undefined}>{l}</Link>)}
     </div>
   );
 }
