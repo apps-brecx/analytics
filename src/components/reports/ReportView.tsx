@@ -13,7 +13,7 @@ import { AiBar, BehindDrawer, Builder, type AiNote } from "./Builder";
 import { ChartView, type PointClick } from "./charts";
 import { askAi, runChart, useChart } from "./data";
 import { compareName, useReports, useTopBar } from "./ctx";
-import { Icon, Item, Menu, Modal, downloadPng, downloadText, say, uid } from "./bits";
+import { Icon, Item, Menu, Modal, downloadPng, downloadText, say, uid, useShow } from "./bits";
 import { ShareDialog } from "./Share";
 import { toView } from "@/lib/reports/view";
 
@@ -24,6 +24,7 @@ export function ReportView({ report, edit }: { report: ReportFull; edit: string 
   const { ctx, canAi } = useReports();
   const router = useRouter(), path = usePathname(), sp = useSearchParams();
   const top = useTopBar();
+  useShow("rb-");
   const [blocks, setBlocks] = useState<Block[]>(report.blocks);
   const [name, setName] = useState(report.name);
   const [starred, setStarred] = useState(report.starred);
@@ -56,7 +57,7 @@ export function ReportView({ report, edit }: { report: ReportFull; edit: string 
     const b: Block = existing ?? { id: edit === "new" ? uid() : edit, kind: "chart", w: blocks.length ? 6 : 12, spec: emptySpec() };
     const aiText = sp.get("ai");
     const startAi: AiNote | null = aiText ? { text: aiText, steps: [], ask: [], prev: null } : readNote(edit);
-    return <Builder key={edit} backLabel={blocks.length ? name : "Reports"} block={b} startAi={startAi} onDone={async (nb) => {
+    return <Builder key={edit} backLabel={blocks.length ? name : "Reports"} block={b} startAi={startAi} onDone={async (nb, then) => {
       if (nb) {
         const isNew = !blocks.some((y) => y.id === nb.id);
         const next = isNew ? [...blocks, nb] : blocks.map((y) => (y.id === nb.id ? nb : y));
@@ -65,6 +66,11 @@ export function ReportView({ report, edit }: { report: ReportFull; edit: string 
         if (!r.ok) { say(r.error); return; }
         setBlocks(next);
         if (!blocks.length && name === "Untitled report") setName(title);
+        if (then?.to === "home") {
+          const h = await addToHome(report.id, nb.id);
+          if (h.ok) { say(h.already ? "Saved. It's already on your Home." : "Added to your Home. It's also saved in this report."); router.push(`/?${withoutEdit(sp)}&show=${h.homeId}`); return; }
+          say(`Saved in the report, but not added to Home: ${h.error}`);
+        }
         go(null);
         return;
       }
@@ -77,7 +83,7 @@ export function ReportView({ report, edit }: { report: ReportFull; edit: string 
   async function toHome(blockId: string) {
     const r = await addToHome(report.id, blockId);
     if (!r.ok) { say(r.error); return; }
-    say(r.already ? "It's already on your Home." : "Added to the bottom of your Home. Move or resize it there with Customize.");
+    say(r.already ? "It's already on your Home." : "Added to your Home.", { text: "See it on Home", go: () => router.push(`/?${withoutEdit(sp)}&show=${r.homeId}`) });
   }
 
   async function toCards(blockId: string) {
@@ -163,7 +169,7 @@ export function ReportView({ report, edit }: { report: ReportFull; edit: string 
       <div className="rb-grid">
         {blocks.map((b) => <BlockCard key={b.id} b={b} ro={ro} onHome={() => toHome(b.id)} onSaveCard={() => toCards(b.id)} dragging={dragging} setDragging={setDragging} onEdit={() => (ro ? say("You can view this report. Make your own copy to change it.") : go(b.id))}
           onChange={(fn, note) => save(fn(blocks), note)} />)}
-        {!ro && blocks.length > 0 && <button className="rb-addblock rb-noprint" style={{ gridColumn: "span 12" }} onClick={() => add("chart")}>{Icon.plus} Add a card</button>}
+        {!ro && blocks.length > 0 && <div className="rb-noprint" style={{ gridColumn: "span 12" }}><button className="btn" onClick={() => add("chart")}>{Icon.plus} Add a card</button></div>}
         {!ro && !blocks.length && <div className="card rb-start rb-noprint" style={{ gridColumn: "span 12" }}>
           <h2 className="section">Start your report</h2>
           <p className="muted text-sm">A report is a page of cards: charts, tables, single numbers, notes and section titles. Add as many as you like, then drag them into place and change their widths.</p>
@@ -197,7 +203,7 @@ function PresentKeys() {
   return null;
 }
 
-const withoutEdit = (sp: URLSearchParams | ReturnType<typeof useSearchParams>) => { const u = new URLSearchParams(sp.toString()); u.delete("edit"); u.delete("ai"); u.delete("new"); return u.toString(); };
+const withoutEdit = (sp: URLSearchParams | ReturnType<typeof useSearchParams>) => { const u = new URLSearchParams(sp.toString()); u.delete("edit"); u.delete("ai"); u.delete("new"); u.delete("tab"); u.delete("show"); return u.toString(); };
 // AI questions handed from the report page to the builder (kept in this tab only).
 const keepNote = (id: string, n: AiNote) => { try { sessionStorage.setItem(`rb-ai:${id}`, JSON.stringify(n)); } catch { /* private mode */ } };
 function readNote(id: string): AiNote | null {
@@ -230,11 +236,11 @@ function BlockCard({ b, ro, onEdit, dragging, setDragging, onChange, onHome, onS
       <Item onClick={() => { c(); downloadPng(box.current, title); }}>Download picture</Item></>}
     {!ro && <Item danger onClick={() => { c(); onChange((bs) => bs.filter((x) => x.id !== b.id), `Removed "${b.kind === "chart" ? title : b.text?.slice(0, 40) ?? "block"}"`); say("Block removed. Version history has the old layout."); }}>Remove</Item>}</>}</Menu>;
   const saveText = () => { onChange((bs) => bs.map((x) => (x.id === b.id ? { ...x, text: draft } : x)), "Changed a note"); setEditing(false); };
-  const editor = <div className="flex flex-col gap-2"><textarea className="input rb-textarea" autoFocus value={draft} onChange={(e) => setDraft(e.target.value)} rows={b.kind === "heading" ? 1 : 3} /><div className="flex gap-2"><button className="btn btn-primary btn-sm" onClick={saveText}>Save</button><button className="btn btn-sm" onClick={() => { setDraft(b.text ?? ""); setEditing(false); }}>Cancel</button></div></div>;
+  const editor = <div className="flex flex-col gap-2"><textarea className="input rb-textarea" autoFocus value={draft} onChange={(e) => setDraft(e.target.value)} rows={b.kind === "heading" ? 1 : 3} /><div className="flex gap-2"><button className="btn btn-primary" onClick={saveText}>Save</button><button className="btn" onClick={() => { setDraft(b.text ?? ""); setEditing(false); }}>Cancel</button></div></div>;
   const grip = !ro && <span className="rb-bgrip" draggable onDragStart={(e) => { e.dataTransfer.setData("text/plain", b.id); setDragging(b.id); }} onDragEnd={() => setDragging(null)} title="Drag to move">{Icon.grip}</span>;
   if (b.kind === "heading") return <div className={`rb-block heading ${over ? "over" : ""}`} style={{ gridColumn: `span ${b.w}` }} {...dnd}>{grip}{editing ? <div className="flex-1">{editor}</div> : <h2 className="rb-h2" onDoubleClick={() => !ro && setEditing(true)}>{b.text}</h2>}{menu}</div>;
   return (
-    <div ref={box} className={`rb-block card ${over ? "over" : ""} ${dragging === b.id ? "moving" : ""}`} style={{ gridColumn: `span ${b.w}` }} {...dnd}>
+    <div ref={box} id={`rb-${b.id}`} className={`rb-block card ${over ? "over" : ""} ${dragging === b.id ? "moving" : ""}`} style={{ gridColumn: `span ${b.w}` }} {...dnd}>
       <div className="rb-block-h">
         {grip}
         <div className="min-w-0 flex-1">{b.kind === "chart" ? <button className="rb-btitle truncate" onClick={onEdit} title={ro ? title : "Edit this chart"}>{title}</button> : <span className="rb-btitle muted">Note</span>}</div>
@@ -255,7 +261,7 @@ function Versions({ id, canRestore, onClose, onRestored }: { id: string; canRest
   useEffect(() => { listVersions(id).then((r) => (r.ok ? setV(r.versions) : say(r.error))); }, [id]);
   return <Modal title="Version history" onClose={onClose}><div className="panel-body">
     {!v ? <div className="rb-skel" style={{ height: 120 }} /> : <ul className="rb-versions">{v.map((x, i) => <li key={x.id}><div><b>{x.note}</b><div className="muted text-xs">{when(x.at)} · {x.by}</div></div>
-      {i > 0 && canRestore ? <button className="btn btn-sm" onClick={async () => { const r = await restoreVersion(id, x.id); if (r.ok) { say(`Went back to the version from ${when(x.at)}. The newer one is still in history.`); onRestored(); } else say(r.error); }}>Go back to this</button> : i === 0 ? <span className="muted text-xs">Current</span> : null}</li>)}</ul>}
+      {i > 0 && canRestore ? <button className="btn" onClick={async () => { const r = await restoreVersion(id, x.id); if (r.ok) { say(`Went back to the version from ${when(x.at)}. The newer one is still in history.`); onRestored(); } else say(r.error); }}>Go back to this</button> : i === 0 ? <span className="muted text-xs">Current</span> : null}</li>)}</ul>}
   </div></Modal>;
 }
 

@@ -12,7 +12,8 @@ import { Block, Blocks } from "@/lib/reports/blocks";
 import { METRIC } from "@/lib/reports/catalog";
 import { blocksOf, people, roleOf, type Person } from "@/lib/reports/store";
 import { TEMPLATES } from "@/lib/reports/templates";
-import { homeWidth, putOnHome } from "@/lib/reports/home-add";
+import { homeWidth } from "@/lib/home-layout";
+import { putOnHome } from "@/lib/reports/home-add";
 
 type Fail = { ok: false; error: string };
 const fail = (error: string): Fail => ({ ok: false, error });
@@ -299,7 +300,7 @@ export async function removeAlert(id: string, alertId: string): Promise<{ ok: tr
  * Put one of a report's charts on this person's Home, at the end. Home draws it live from the report, so later
  * changes to the chart show there too. Starts from the layout they see now (their own, the team's, or the standard).
  */
-export async function addToHome(id: string, blockId: string): Promise<{ ok: true; already: boolean } | Fail> {
+export async function addToHome(id: string, blockId: string): Promise<{ ok: true; already: boolean; homeId: string } | Fail> {
   try {
     await requireOwner();
     const { r } = await viewable(id);
@@ -307,7 +308,7 @@ export async function addToHome(id: string, blockId: string): Promise<{ ok: true
     if (!b || b.kind !== "chart") return fail("That chart isn't on this report any more.");
     const done = await putOnHome(await ensureViewerId(), { type: "report", w: homeWidth(b.w), reportId: r.id, blockId }, (x) => x.type === "report" && x.reportId === r.id && x.blockId === blockId);
     revalidatePath("/");
-    return { ok: true, already: done === "already" };
+    return { ok: true, ...done };
   } catch (e) { return fail((e as Error).message); }
 }
 
@@ -374,7 +375,7 @@ export async function listCards(): Promise<{ ok: true; cards: { id: string; name
 }
 
 /** Put a copy of a saved card at the bottom of a report you can change, or of a new report (reportId null). */
-export async function cardToReport(cardId: string, reportId: string | null): Promise<{ ok: true; reportId: string; name: string } | Fail> {
+export async function cardToReport(cardId: string, reportId: string | null): Promise<{ ok: true; reportId: string; name: string; blockId: string } | Fail> {
   try {
     await requireOwner();
     const { b, c, m } = await myCard(cardId);
@@ -383,7 +384,7 @@ export async function cardToReport(cardId: string, reportId: string | null): Pro
       const r = await prisma.report.create({ data: { ownerId: m.viewer, ownerName: m.name === "You" ? null : m.name, name: c.name, blocks: [copy] } });
       await version(r.id, m.name, `Started with the card "${c.name}"`, r.name, [copy]);
       touched();
-      return { ok: true, reportId: r.id, name: r.name };
+      return { ok: true, reportId: r.id, name: r.name, blockId: copy.id };
     }
     const { r } = await load(reportId, "edit");
     const blocks = blocksOf(r.blocks);
@@ -392,7 +393,7 @@ export async function cardToReport(cardId: string, reportId: string | null): Pro
     await prisma.report.update({ where: { id: r.id }, data: { blocks: next } });
     await version(r.id, m.name, `Added the card "${c.name}"`, r.name, next);
     touched(r.id);
-    return { ok: true, reportId: r.id, name: r.name };
+    return { ok: true, reportId: r.id, name: r.name, blockId: copy.id };
   } catch (e) { return fail((e as Error).message); }
 }
 
@@ -408,12 +409,12 @@ export async function blockToCard(reportId: string, blockId: string): Promise<{ 
 }
 
 /** Put one of your cards on your Home. It stays in step with the card. */
-export async function cardToHome(cardId: string): Promise<{ ok: true; already: boolean } | Fail> {
+export async function cardToHome(cardId: string): Promise<{ ok: true; already: boolean; homeId: string } | Fail> {
   try {
     await requireOwner();
     const { c, b, m } = await myCard(cardId);
     const done = await putOnHome(m.viewer, { type: "card", w: homeWidth(b.w), cardId: c.id }, (x) => x.type === "card" && x.cardId === c.id);
     revalidatePath("/");
-    return { ok: true, already: done === "already" };
+    return { ok: true, ...done };
   } catch (e) { return fail((e as Error).message); }
 }

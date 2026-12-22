@@ -5,13 +5,18 @@ import { createPortal } from "react-dom";
 import { Popover } from "@/components/ui/Popover";
 
 let toastT: ReturnType<typeof setTimeout> | undefined;
-/** A short message at the bottom of the screen. */
-export function say(m: string) {
+/** A short message at the bottom of the screen, with a link to where the thing went if there is one. */
+export function say(m: string, link?: { text: string; go: () => void }) {
   if (typeof document === "undefined") return;
   let el = document.getElementById("rb-toast");
   if (!el) { el = document.createElement("div"); el.id = "rb-toast"; el.className = "rb-toast"; el.setAttribute("role", "status"); document.body.appendChild(el); }
-  el.textContent = m; el.classList.add("on");
-  clearTimeout(toastT); toastT = setTimeout(() => el!.classList.remove("on"), 3200);
+  el.textContent = m; el.classList.add("on"); el.classList.toggle("has-link", !!link);
+  if (link) {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = link.text; b.onclick = () => { el!.classList.remove("on"); link.go(); };
+    el.append(b);
+  }
+  clearTimeout(toastT); toastT = setTimeout(() => el!.classList.remove("on"), link ? 7000 : 3200);
 }
 
 export const Icon = {
@@ -25,13 +30,35 @@ export const Icon = {
   redo: <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M11 4l3 3-3 3" /><path d="M14 7H6.5a4 4 0 000 8H9" /></svg>,
 };
 
-export function Menu({ label, children, className = "btn", btn }: { label: React.ReactNode; children: (close: () => void) => React.ReactNode; className?: string; btn?: string }) {
+export function Menu({ label, children, className = "btn", btn, disabled, title }: { label: React.ReactNode; children: (close: () => void) => React.ReactNode; className?: string; btn?: string; disabled?: boolean; title?: string }) {
   const ref = useRef<HTMLButtonElement>(null); const [open, setOpen] = useState(false);
-  return (<><button ref={ref} type="button" className={className} aria-label={btn} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>{label}</button>
+  return (<><button ref={ref} type="button" className={className} disabled={disabled} title={title} aria-label={btn} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>{label}</button>
     <Popover open={open} onClose={() => setOpen(false)} anchor={ref} label={btn ?? "Menu"} role="menu" className="ui-menu-pop rb-menu">{children(() => setOpen(false))}</Popover></>);
 }
 export const Item = ({ onClick, children, danger }: { onClick: () => void; children: React.ReactNode; danger?: boolean }) =>
   <button type="button" role="menuitem" className={`ui-option ${danger ? "rb-danger" : ""}`} onClick={onClick}>{children}</button>;
+
+/** Every report a card can go into, with a new one first. */
+export const ReportItems = ({ reports, pick }: { reports: { id: string; name: string }[]; pick: (id: string | null) => void }) => <>
+  <Item onClick={() => pick(null)}>{Icon.plus} New report with this card</Item>
+  {reports.length > 0 && <div className="rb-sep" />}
+  <div className="rb-menu-list">{reports.map((r) => <Item key={r.id} onClick={() => pick(r.id)}>{r.name}</Item>)}</div>
+</>;
+
+/** After something was added to a page (?show=its id), bring it into view and light it up once. */
+export function useShow(prefix: string) {
+  useEffect(() => {
+    const u = new URLSearchParams(window.location.search), id = u.get("show");
+    if (!id) return;
+    u.delete("show");
+    window.history.replaceState(window.history.state, "", `${window.location.pathname}${u.size ? `?${u}` : ""}`);
+    const el = () => document.getElementById(prefix + id);
+    const go = () => el()?.scrollIntoView({ block: "center" });
+    // Again once the charts above have drawn and pushed it down.
+    const t = [setTimeout(() => { go(); el()?.classList.add("just-added"); }, 60), setTimeout(go, 700), setTimeout(() => el()?.classList.remove("just-added"), 3500)];
+    return () => t.forEach(clearTimeout);
+  }, [prefix]);
+}
 
 export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
   useEffect(() => { const k = (e: KeyboardEvent) => e.key === "Escape" && onClose(); addEventListener("keydown", k); return () => removeEventListener("keydown", k); }, [onClose]);
