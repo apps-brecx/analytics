@@ -23,7 +23,7 @@ export function ReportsList({ reports, deleted }: { reports: ReportCard[]; delet
   const [q, setQ] = useState(""); const [folder, setFolder] = useState("");
   const [busy, setBusy] = useState(false);
   const [stars, setStars] = useState<Record<string, boolean>>({});
-  const keep = () => { const u = new URLSearchParams(sp.toString()); u.delete("edit"); u.delete("ai"); return u.toString(); };
+  const keep = () => { const u = new URLSearchParams(sp.toString()); u.delete("edit"); u.delete("ai"); u.delete("new"); return u.toString(); };
   const open = (id: string, extra = "") => router.push(`/reports/${id}?${keep()}${extra}`);
   const mine = reports.filter((r) => r.mine && !r.isTemplate), shared = reports.filter((r) => !r.mine && !r.isTemplate), teamTemplates = reports.filter((r) => r.isTemplate);
   const folders = [...new Set(mine.map((r) => r.folder).filter(Boolean))];
@@ -50,7 +50,7 @@ export function ReportsList({ reports, deleted }: { reports: ReportCard[]; delet
         const c = await createReport({ name: b.spec!.title, blocks: [b], note: `AI built it from: "${text}"`.slice(0, 200) });
         if (!c.ok) { say(c.error); return; }
         try { sessionStorage.setItem(`rb-ai:${b.id}`, JSON.stringify({ text, steps: r.steps, ask: r.ask, prev: null })); } catch { /* private mode */ }
-        top({ ...dates, path: `/reports/${c.id}`, extra: { edit: b.id, ai: null } });
+        top({ ...dates, path: `/reports/${c.id}`, extra: { edit: b.id, ai: null, new: "1" } });
         return;
       }
       if (r.dates || r.compare) top(dates);
