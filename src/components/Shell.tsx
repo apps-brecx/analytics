@@ -14,6 +14,7 @@ import { BackTrail } from "./back/BackTrail";
 import { currentUser, signinRequired } from "@/lib/users";
 import { viewerId } from "@/lib/viewer";
 import { myMenu, sideMenuKey, visible } from "@/lib/side-menu";
+import { pinnedReports } from "@/lib/reports/store";
 import { redirect } from "next/navigation";
 import { GlobalSearch } from "./search/GlobalSearch";
 import { SelectionBar } from "./lists/SelectionBar";
@@ -31,6 +32,7 @@ export const NAV_MAIN: NavSection[] = [
   { href: "/customers", label: "Customers", icon: "customers", subs: [["/customers", "Overview"], ["/customers/ltv", "Lifetime value"], ["/customers/reorder", "Due to reorder"], ["/customers/after", "After they buy"]] },
   { href: "/site", label: "Website", icon: "site", subs: [["/site", "Overview"], ["/site/sessions", "Recordings"], ["/site/visitors", "Visitors"], ["/site/pages", "Pages"], ["/site/heatmaps", "Heat maps"], ["/site/friction", "Problems"], ["/funnel", "Funnel details"]] },
   { href: "/lists", label: "Lists", icon: "lists", phoneMore: true },
+  { href: "/reports", label: "Reports", icon: "reports", phoneMore: true },
 ];
 export const NAV_SETUP: NavSection[] = [
   { href: "/costs", label: "Costs", icon: "costs" },
@@ -87,6 +89,9 @@ export async function Shell({ path, sp, children }: { path: string; sp: SP; chil
   ]);
   // This person's own menu (order, hidden pages, names), else the standard one. Search and back buttons keep the standard names.
   const mine = myMenu(NAV_MAIN, NAV_SETUP, savedMenu?.value);
+  // Reports this person pinned show under Reports in their menu.
+  const pins = await pinnedReports(viewer);
+  if (pins.length) for (const sec of mine.main) if (sec.href === "/reports") sec.subs = [{ href: "/reports", label: "All reports", hidden: false, std: "All reports" }, ...pins.map((r) => ({ href: `/reports/${r.id}`, label: r.name.slice(0, 40), hidden: false, std: r.name.slice(0, 40) }))];
   const [main, setup] = [visible(mine.main), visible(mine.setup)];
   const newest = last.reduce<Date | null>((m, x) => (x.at && (!m || x.at > m) ? x.at : m), null);
   const synced = <SyncStatus items={last.map((x) => ({ key: x.key, label: x.label, state: x.state, age: x.at ? ago(x.at) : "nothing yet", note: x.note }))} newest={newest ? ago(newest) : "–"} />;

@@ -4,6 +4,9 @@ set -euo pipefail
 case "${DATABASE_URL:-}" in *render.com*|*onrender*|*amazonaws*|"") echo "Set DATABASE_URL to a local test database."; exit 1;; esac
 npx tsx scripts/seed-demo.ts
 npx tsx scripts/page-check/hostile.ts
+# Custom reports must show the same numbers as the pages, on demo data plus the awkward data (credit worked out first).
+npx tsx scripts/run.ts attribution > /dev/null
+npx tsx scripts/reports-check.ts
 npm run build
 PORT=${PORT:-3999} LIVE_SYNC=off npx next start -p "${PORT:-3999}" > page-check-server.log 2>&1 &
 SERVER=$!

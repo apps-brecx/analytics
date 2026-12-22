@@ -195,6 +195,9 @@ const TASKS: Task[] = [
   // The first run scores every visit since tracking began, once.
   { name: "bot-score", everyMs: every("BOT_SCORE", 5), firstMs: 90_000, run: async () => ({ ...(await backfillBotScores()), ...(await rescoreVisits()) }) },
   { name: "klaviyo-visits", everyMs: every("KLAVIYO_VISITS", 15), firstMs: 225_000, run: klaviyoVisits },
+  // Custom reports: scheduled emails (sent once their hour comes, store time) and alerts on report numbers.
+  { name: "report-emails", everyMs: 5 * MIN, firstMs: 150_000, run: async () => (await import("../reports/send")).sendDueReports() },
+  { name: "report-alerts", everyMs: 30 * MIN, firstMs: 330_000, run: async () => (await import("../reports/send")).checkAlerts() },
   { name: "search-index", everyMs: every("SEARCH", 5), firstMs: 20_000, run: () => searchIndexPass() },
   { name: "contacts", everyMs: every("CONTACTS", 5), firstMs: 40_000, run: () => syncContacts() },
   { name: "first-visits", everyMs: every("FIRST_VISITS", 5), firstMs: 195_000, run: firstVisits },

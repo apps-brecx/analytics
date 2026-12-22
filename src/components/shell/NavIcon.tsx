@@ -19,6 +19,7 @@ const PATHS: Record<string, React.ReactNode> = {
   signals: <><circle cx="8" cy="9" r="1.3" /><path d="M8 10.3V15M5.2 6.6a4 4 0 015.6 0M3 4.4a7 7 0 0110 0" /></>,
   settings: <><path d="M2 5h7M13 5h1M2 11h1M7 11h7" /><circle cx="11" cy="5" r="2" /><circle cx="5" cy="11" r="2" /></>,
   orders: <path d="M3.5 1.5h9v13l-1.8-1.2-1.7 1.2-1.5-1.2-1.5 1.2-1.7-1.2-1.8 1.2zM6 5h4M6 8h4M6 11h2" />,
+  reports: <path d="M2.5 13.5h11M4 11V8M7 11V4.5M10 11V6.5M13 11V3" />,
   lists: <path d="M5.5 4h8.5M5.5 8h8.5M5.5 12h8.5M2 4h.01M2 8h.01M2 12h.01" />,
   ask: <path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z" />,
   pick: <><circle cx="8" cy="8" r="4.5" /><path d="M8 1v3M8 12v3M1 8h3M12 8h3" /></>,
