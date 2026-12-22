@@ -1,3 +1,4 @@
+import { DataTable } from "@/components/ui/DataTable";
 import Link from "next/link";
 import { SelectAll, SelectBox } from "@/components/lists/SelectBox";
 import { productHref } from "@/lib/search";
@@ -48,7 +49,7 @@ export default async function ReorderPage({ searchParams }: { searchParams: SP }
       </section>
 
       <Panel title="How long each product lasts" right={<span>Products bought by at least 20 customers</span>}>
-        <table className="data wide">
+        <DataTable className="wide tall-heads">
           <thead><tr>
             <th>Product</th><th className="num">Customers</th><th className="num">Reorders seen</th>
             <th className="num">Days to reorder<InfoTip term="daysToReorder" /></th>
@@ -74,13 +75,13 @@ export default async function ReorderPage({ searchParams }: { searchParams: SP }
             ))}
             {!stats.length && <tr><td colSpan={9} className="muted">No product has 20 customers yet in the selected sales channels.</td></tr>}
           </tbody>
-        </table>
+        </DataTable>
       </Panel>
 
       {due ? (
         <Panel title={`Customers due to reorder (${fmt(due.length, "int")}${due.length >= 500 ? ", first 500" : ""})`}
           right={<Seg label="Due within" options={[["7", "Next 7 days"], ["14", "Next 14 days"], ["30", "Next 30 days"]]} on={String(ahead)} href={(v) => `/customers/reorder${qs(f, { ...keep, ahead: v === "14" ? null : v })}`} />}>
-          <MoreRows><table className="data wide">
+          <MoreRows><DataTable className="wide">
             <thead><tr><th className="sel-cell"><SelectAll kind="customer" ids={due.map((d) => d.customerId)} label="Tick every customer shown" /></th><th>Customer</th><th>Product</th><th>Last bought</th><th className="num">Qty</th><th className="num">Usual days</th><th>Due</th><th>Ordered since</th><th className="num">Other products due</th></tr></thead>
             <tbody>
               {due.map((d) => {
@@ -101,7 +102,7 @@ export default async function ReorderPage({ searchParams }: { searchParams: SP }
               })}
               {!due.length && <tr><td colSpan={9} className="muted">Nobody is due in this window.</td></tr>}
             </tbody>
-          </table></MoreRows>
+          </DataTable></MoreRows>
         </Panel>
       ) : (
         <Note>The list of customers due to reorder needs a signed-in browser. <a href="/signin" className="underline">Sign in</a></Note>

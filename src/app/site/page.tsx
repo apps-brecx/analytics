@@ -1,3 +1,4 @@
+import { DataTable } from "@/components/ui/DataTable";
 import Link from "next/link";
 import { Shell } from "@/components/Shell";
 import { Empty, MiniBar, Note, SiteTabs, Tile, type Status } from "@/components/site/Bits";
@@ -120,7 +121,7 @@ export default async function SiteHealth({ searchParams }: { searchParams: SP })
 
         <section className="card overflow-x-auto p-4">
           <h2 className="section mb-3">Page by page<InfoTip term="pageByPage" /></h2>
-          <table className="data">
+          <DataTable>
             <thead><tr><th>Page</th><th>Visits</th><th>Left from here</th><th>How far they scroll</th><th className="num">Rage</th><th className="num">Dead</th><th className="num">Loads in</th></tr></thead>
             <tbody>
               {pages.map((p) => (
@@ -138,7 +139,7 @@ export default async function SiteHealth({ searchParams }: { searchParams: SP })
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
         </section>
       </div>
 

@@ -1,3 +1,4 @@
+import { DataTable } from "@/components/ui/DataTable";
 import { ago } from "@/components/Shell";
 import { prisma } from "@/lib/db";
 import { JOBS } from "@/lib/jobs";
@@ -27,7 +28,7 @@ export async function SyncPanel() {
       <div className="grid gap-4 xl:grid-cols-2">
         <section className="card overflow-x-auto p-4">
           <h2 className="section mb-2">Scheduled syncs</h2>
-          <table className="data">
+          <DataTable>
             <thead><tr><th>Job</th><th>Runs</th><th>Last run</th><th>Result</th></tr></thead>
             <tbody>
               {Object.entries(JOBS).map(([name, j]) => {
@@ -41,15 +42,15 @@ export async function SyncPanel() {
                 );
               })}
             </tbody>
-          </table>
+          </DataTable>
         </section>
         <section className="card overflow-x-auto p-4">
           <h2 className="section mb-2">How live each source is</h2>
-          <table className="data">
+          <DataTable>
             <tbody>
               {CADENCE.map((c) => <tr key={c.source}><td className="whitespace-nowrap align-top">{c.label}</td><td className="muted">{c.how}</td></tr>)}
             </tbody>
-          </table>
+          </DataTable>
         </section>
       </div>
       <details className="card p-4 text-sm">

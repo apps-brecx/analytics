@@ -1,3 +1,5 @@
+import { TableTools } from "@/components/ui/TableTools";
+import { DataTable, TableNote } from "@/components/ui/DataTable";
 import Link from "next/link";
 import { ModelPick } from "@/components/ui/ModelPick";
 import { SelectAll, SelectBox } from "@/components/lists/SelectBox";
@@ -104,8 +106,8 @@ export default async function Creative({ searchParams }: { searchParams: SP }) {
       </section>
 
       <section className="card overflow-x-auto p-4">
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h2 className="section">All ads</h2><ModelPick value={f.model} /></div>
-        <table className="data">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h2 className="section">All ads</h2><div className="table-tools"><TableTools table="ads-all" name="Ads" lock={2} cols={["", "Ad", "Platform", "Spend", "CPM", "CTR", "Hook rate", "Watched to end", "Orders", "Sales", "ROAS", "New-customer ROAS", "ROAS (platform says)", "Verdict"]} off={["CPM", "Watched to end", "New-customer ROAS"]} /><ModelPick value={f.model} /></div></div>
+        <DataTable id="ads-all">
           <thead>
             <tr><th className="sel-cell"><SelectAll kind="ad" ids={rows.filter((r) => r.platform && r.key !== "(unknown)").map((r) => `${r.platform}:ad:${r.key}`)} label="Tick every ad in the table" /></th><th>Ad</th><th>Platform</th><th className="num">Spend<InfoTip term="spend" /></th><th className="num">CPM<InfoTip term="cpm" /></th><th className="num">CTR<InfoTip term="ctr" /></th><th className="num">Hook rate<InfoTip term="hookRate" /></th><th className="num">Watched to end<InfoTip term="watchedToEnd" /></th>
               <th className="num">Orders<InfoTip term="creditedOrders" /></th><th className="num">Sales<InfoTip term="creditedRevenue" /></th><th className="num">ROAS<InfoTip term="roas" /></th><th className="num">New-customer ROAS<InfoTip term="ncRoas" /></th><th className="num">ROAS (platform says)<InfoTip term="platformRoas" /></th><th>Verdict<InfoTip term="verdict" /></th></tr>
@@ -130,8 +132,8 @@ export default async function Creative({ searchParams }: { searchParams: SP }) {
               </tr>
             ))}
           </tbody>
-        </table>
-        <p className="muted mt-2 text-xs">Hook rate = 3-second video views / impressions. Watched to end = full views / 3-second views. &quot;Tiring&quot; = CTR in its last 7 days is 30%+ below its first 7. Winner / losing = credited ROAS vs the average of these ads ({fmt(avgRoas, "ratio")}).</p>
+        </DataTable>
+        <TableNote>Hook rate = 3-second video views / impressions. Watched to end = full views / 3-second views. &quot;Tiring&quot; = CTR in its last 7 days is 30%+ below its first 7. Winner / losing = credited ROAS vs the average of these ads ({fmt(avgRoas, "ratio")}).</TableNote>
         {Object.entries(all.untied).filter(([p]) => !platform || p === platform).map(([p, u]) => (
           <p key={p} className="muted mt-1 text-xs">{PLATFORM[p] ?? p}: {fmt(u.revenue, "money")} of credited sales ({fmtCredit(u.orders)} orders) can&apos;t be tied to one ad, so they are in no row above{p === "google" ? " (Performance Max and Shopping clicks, or a visit our tracking didn't see with Google's click id)" : " (the ad link didn't say which ad)"}. They still count on the {PLATFORM[p] ?? p} channel totals.</p>
         ))}

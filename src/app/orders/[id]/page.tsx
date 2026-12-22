@@ -1,3 +1,4 @@
+import { DataTable } from "@/components/ui/DataTable";
 import { safeDecode } from "@/lib/clean";
 import { ModelPick } from "@/components/ui/ModelPick";
 import Link from "next/link";
@@ -87,7 +88,7 @@ export default async function OrderPage({ params, searchParams }: { params: { id
         <div className="space-y-6 xl:col-span-2">
           <section className="card overflow-x-auto p-4">
             <h2 className="section mb-2">Items</h2>
-            <table className="data">
+            <DataTable className="wide tall-heads">
               <thead><tr><th>Product</th><th>SKU</th><th className="num">Qty</th><th className="num">Price</th><th className="num">Discount</th><th className="num">Sales</th><th className="num">Unit cost</th><th className="num">Cost</th><th className="num">Profit before ads</th><th className="num">Margin</th></tr></thead>
               <tbody>
                 {o.lines.map((l) => {
@@ -108,7 +109,7 @@ export default async function OrderPage({ params, searchParams }: { params: { id
                   );
                 })}
               </tbody>
-            </table>
+            </DataTable>
             {o.uncostedLines > 0 && <p className="muted mt-2 text-xs">{o.uncostedLines} item{o.uncostedLines === 1 ? " has" : "s have"} no cost in Inventory Hub for this date, so profit here is overstated. Add the cost on the <Link href="/costs" className="rec-link">Costs</Link> page.</p>}
           </section>
 
@@ -153,7 +154,7 @@ export default async function OrderPage({ params, searchParams }: { params: { id
               <span className="flex items-center gap-2"><span className="muted text-xs">{f.window}-day window</span><ModelPick value={f.model} /></span>
             </div>
             {credits.length ? (
-              <table className="data">
+              <DataTable>
                 <thead><tr><th>Channel</th><th>Campaign</th><th>Ad</th><th>Share of credit</th><th className="num">Sales credited</th></tr></thead>
                 <tbody>
                   {credits.map((c, i) => (
@@ -166,7 +167,7 @@ export default async function OrderPage({ params, searchParams }: { params: { id
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </DataTable>
             ) : <p className="muted text-sm">{o.cancelledAt || o.test ? "Cancelled and test orders are not given credit." : "No credit worked out for this order yet. New orders are credited within a few minutes; orders older than the tracking history keep Shopify's own source below."}</p>}
             <div className="mt-3 grid gap-x-10 md:grid-cols-2">
               <Facts rows={[

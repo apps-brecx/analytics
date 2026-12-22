@@ -1,3 +1,4 @@
+import { DataTable, TableNote } from "@/components/ui/DataTable";
 import Link from "next/link";
 import { ModelPick } from "@/components/ui/ModelPick";
 import { ServerColumns } from "@/components/charts/ServerColumns";
@@ -71,7 +72,7 @@ export default async function Customers({ searchParams }: { searchParams: SP }) 
           <Link href={`/customers${qs(f, { cohort: "retention" })}`} className={view === "retention" ? "on" : ""} aria-current={view === "retention" ? "true" : undefined}>% who bought that month</Link>
           </span>
         </div>
-        <table className="data">
+        <DataTable>
           <thead><tr><th>First order</th><th className="num">Customers</th>{Array.from({ length: maxM + 1 }, (_, m) => <th key={m} className="num">M{m}</th>)}</tr></thead>
           <tbody>
             {coh.map((c) => {
@@ -93,13 +94,13 @@ export default async function Customers({ searchParams }: { searchParams: SP }) 
             })}
             {!coh.length && <tr><td colSpan={3} className="muted">No customers yet.</td></tr>}
           </tbody>
-        </table>
+        </DataTable>
       </section>
 
       <div className="grid gap-6 2xl:grid-cols-2">
         <section className="card overflow-x-auto p-4">
           <h2 className="section mb-2">Customer groups<InfoTip term="customerGroups" /></h2>
-          <table className="data">
+          <DataTable>
             <thead><tr><th>Group</th><th>Who</th><th className="num">Customers</th><th className="num">Share</th><th className="num">Lifetime sales</th><th className="num">Avg orders</th><th className="num">Days since last</th></tr></thead>
             <tbody>
               {seg.map((r) => (
@@ -114,13 +115,13 @@ export default async function Customers({ searchParams }: { searchParams: SP }) 
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
           <p className="muted mt-2 text-xs">&quot;At risk&quot; and &quot;Needs a nudge&quot; are the best win-back audiences for Klaviyo.</p>
         </section>
 
         <section className="card overflow-x-auto p-4">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h2 className="section">Which channels bring customers worth the most<InfoTip term="channelValue" /></h2><ModelPick value={f.model} /></div>
-          <table className="data">
+          <DataTable>
             <thead><tr><th>Channel that won them</th><th className="num">New customers</th><th className="num">First order</th><th className="num">90-day sales</th><th className="num">Ordered again in 90 days</th></tr></thead>
             <tbody>
               {byCh.map((r) => (
@@ -134,8 +135,8 @@ export default async function Customers({ searchParams }: { searchParams: SP }) 
               ))}
               {!byCh.length && <tr><td colSpan={5} className="muted">Needs customers whose first order is at least 90 days old, with attribution.</td></tr>}
             </tbody>
-          </table>
-          <p className="muted mt-2 text-xs">Credited by {byModel(f.model)}. Customers whose first order was 90 days to 15 months ago. For every order on record, by campaign and by first product, see <Link className="rec-link" href={`/customers/ltv${qs(f, {})}`}>Lifetime value by source</Link>.</p>
+          </DataTable>
+          <TableNote>Credited by {byModel(f.model)}. Customers whose first order was 90 days to 15 months ago. For every order on record, by campaign and by first product, see <Link className="rec-link" href={`/customers/ltv${qs(f, {})}`}>Lifetime value by source</Link>.</TableNote>
         </section>
       </div>
     </Shell>

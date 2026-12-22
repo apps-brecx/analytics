@@ -1,3 +1,4 @@
+import { DataTable } from "@/components/ui/DataTable";
 import Link from "next/link";
 import { BackLink } from "@/components/back/BackLink";
 import { notFound } from "next/navigation";
@@ -110,7 +111,7 @@ export default async function ListPage({ params, searchParams }: { params: { id:
         </div>
         {table.rows.length ? (
           <div className="overflow-x-auto">
-            <table className="data">
+            <DataTable>
               <thead><tr><th>{table.head[0]}</th>{table.head.slice(1).map((h) => <th key={h}>{h}</th>)}<th>Added</th>{list.mine && <th><span className="sr-only">Remove</span></th>}</tr></thead>
               <tbody>
                 {table.rows.map((r) => (
@@ -132,7 +133,7 @@ export default async function ListPage({ params, searchParams }: { params: { id:
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </DataTable>
           </div>
         ) : <p className="muted panel-body text-sm">Nothing on this list yet.</p>}
         {gone > 0 && <p className="muted panel-body text-xs">{gone.toLocaleString()} {gone === 1 ? `${k.one} on this list no longer exists` : `${k.many} on this list no longer exist`} (for example a deleted order), so {gone === 1 ? "it is" : "they are"} not shown.</p>}

@@ -1,3 +1,4 @@
+import { DataTable } from "@/components/ui/DataTable";
 import Link from "next/link";
 import { Panel } from "@/components/Panel";
 import { Stat } from "@/components/Stat";
@@ -70,7 +71,7 @@ export async function AdsPanel({ platform, choice, o }: { platform: AdsPlatform;
               <Stat label="Impressions" v={fmt(t.impressions, "int")} infoText="How many times the ads were shown, as the platform reports it." vs={vs(t.impressions, p?.impressions, "int")} />
               <Stat label="CTR" v={t.impressions ? fmt(rate(t.clicks, t.impressions), "pct") : "–"} info="ctr" vs={t.impressions && p?.impressions ? vs(rate(t.clicks, t.impressions), rate(p.clicks, p.impressions), "pct") : undefined} />
           </section>
-          <table className="data min-w-[1040px]">
+          <DataTable className="min-w-[1040px]">
             <thead>
               <tr>
                 <th>{single}</th>
@@ -92,7 +93,7 @@ export async function AdsPanel({ platform, choice, o }: { platform: AdsPlatform;
               {s.ranked.ranked > 2 * PER_SIDE && <Group label={`Worst ${PER_SIDE} by ${labels[s.choice.rank]}`} rows={s.ranked.worst} rank={s.choice.rank} keep={withModel({})} parentShown={level !== "campaign"} tone="bad" />}
               {!s.ranked.ranked && <tr><td colSpan={10} className="muted">No {plural.toLowerCase()} with at least {usd(s.ranked.min)} spend in these dates.</td></tr>}
             </tbody>
-          </table>
+          </DataTable>
           <p className="muted border-t border-[var(--grid)] px-3.5 py-2 text-xs">
             {s.ranked.ranked} {plural.toLowerCase()} ranked{s.ranked.ranked > 2 * PER_SIDE ? `, showing the top and bottom ${PER_SIDE}` : ""}.
             {s.ranked.small > 0 && <> {s.ranked.small} with less than {usd(s.ranked.min)} spend each ({fmt(s.ranked.smallSpend, "money")} together) are left out: too little spend to judge.</>}

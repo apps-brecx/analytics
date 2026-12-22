@@ -1,3 +1,4 @@
+import { DataTable, TableNote } from "@/components/ui/DataTable";
 import { Shell, ago } from "@/components/Shell";
 import { BarList } from "@/components/charts/Bars";
 import { ServerColumns } from "@/components/charts/ServerColumns";
@@ -52,10 +53,10 @@ export default async function Health({ searchParams }: { searchParams: SP }) {
         <h2 className="section mb-1">Checked against the source</h2>
         <details className="note-fold mb-2 text-xs text-[var(--text-secondary)]"><summary>What gets checked every hour</summary><p className="mt-1">Every hour the dashboard&apos;s numbers are compared with figures asked for separately from each source: the Home sales cards by month and sales by channel against Shopify&apos;s sales report, 25 random orders field by field against Shopify, the Products and Customers pages against Shopify, Meta by account and month and 20 random ads, Klaviyo campaigns (once a day), Inventory Hub&apos;s cost for every order of the last 7 days and every SKU, and 15 random orders&apos; label cost against Veeqo. It also checks our own pages: with no sales channel picked every page must show no sales; the same figure on two pages (Home chart and cards, Customers, Attribution, Live now) must be the same number; recent website orders&apos; &quot;Nth order&quot; and landing page against Shopify; and whether tracking is working (our line on the live theme, events against a usual hour, share of visits recorded, visits against Shopify&apos;s sessions, website orders matched to a visit). When a figure doesn&apos;t match, the records behind it are read again from the source (orders from Shopify, ads from Meta, costs from Inventory Hub) and the check runs again. Money must match to the cent (Meta and Klaviyo purchase claims within 2%, because they keep adding late conversions).{run ? ` Last checked ${ago(new Date(run.ranAt))}.` : ""}</p></details>
         {run?.connections && (
-          <table className="data mb-3">
+          <DataTable className="mb-3">
             <thead><tr><th>Connection</th><th>Works</th><th>Detail</th></tr></thead>
             <tbody>{run.connections.map((c) => <tr key={c.name}><td>{c.name}</td><td className={c.ok ? "" : "text-[var(--bad-text)]"}>{c.ok ? "✓" : "✕"}</td><td className="muted">{c.detail}</td></tr>)}</tbody>
-          </table>
+          </DataTable>
         )}
         {!run && <p className="muted text-sm">No check has run yet.</p>}
         {run?.note && <p className="mb-2 text-sm text-[var(--bad-text)]">{run.note}</p>}
@@ -65,7 +66,7 @@ export default async function Health({ searchParams }: { searchParams: SP }) {
         )}
         {run && Object.entries(run.errors).map(([k, v]) => <p key={k} className="mb-2 text-sm text-[var(--bad-text)]">Could not check {k}: {v}</p>)}
         {run && areas.length > 0 && (
-          <table className="data">
+          <DataTable>
             <thead><tr><th>Source</th><th>Result</th><th>Figure</th><th>Period</th><th className="num">Dashboard</th><th className="num">Source</th><th className="num">Difference</th></tr></thead>
             <tbody>
               {areas.map((a) => {
@@ -78,7 +79,7 @@ export default async function Health({ searchParams }: { searchParams: SP }) {
                 ];
               })}
             </tbody>
-          </table>
+          </DataTable>
         )}
       </section>
 
@@ -90,13 +91,13 @@ export default async function Health({ searchParams }: { searchParams: SP }) {
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         <section className="card overflow-x-auto p-4">
           <h2 className="section mb-2">Our sessions vs Shopify&apos;s</h2>
-          <table className="data">
+          <DataTable>
             <thead><tr><th>Day</th><th className="num">Our pixel</th><th className="num">Shopify</th><th className="num">Gap</th></tr></thead>
             <tbody>
               {ours.map((o) => { const s = shop.find((x) => x.day === o.day)?.sessions; return <tr key={o.day}><td>{fmtDay(o.day, false)}</td><td className="num">{o.n.toLocaleString()}</td><td className="num">{s?.toLocaleString() ?? "–"}</td><td className="num">{s ? fmt(o.n / s - 1, "pct") : "–"}</td></tr>; })}
             </tbody>
-          </table>
-          <p className="muted mt-2 text-xs">Our count leaves out known bots and one-page visits from unrecognised browsers that never scrolled or clicked (scrapers). Shopify filters bots its own way and also misses visitors who block its tracking, so the two never match exactly; within about 15% is expected.</p>
+          </DataTable>
+          <TableNote>Our count leaves out known bots and one-page visits from unrecognised browsers that never scrolled or clicked (scrapers). Shopify filters bots its own way and also misses visitors who block its tracking, so the two never match exactly; within about 15% is expected.</TableNote>
         </section>
         <section className="card overflow-x-auto p-4">
           <h2 className="section mb-2">Event types (7 days)</h2>

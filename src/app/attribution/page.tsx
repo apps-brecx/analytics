@@ -1,10 +1,12 @@
+import { CellBar, DataTable, TableNote } from "@/components/ui/DataTable";
+import { TableTools } from "@/components/ui/TableTools";
 import Link from "next/link";
 import { ModelPick } from "@/components/ui/ModelPick";
 import { ServerColumns } from "@/components/charts/ServerColumns";
 import { ChannelLink } from "@/components/marketing/ChannelLink";
 import { Shell } from "@/components/Shell";
 import { Stat } from "@/components/Stat";
-import { vs } from "@/components/Card";
+import { Delta, vs, type Good } from "@/components/Card";
 import { getFilters, qs } from "@/lib/filters";
 import { attributionTable, channelPlatform, claimCell, PARTIAL_CLAIM, connectionStates, modelComparison, pendingModels, platformClaims, surveyComparison, timeToConvert, LEVELS, type ClaimCell, type Level, type AttrRow, type PlatformClaim } from "@/lib/attribution-report";
 import { ALL_MODELS, MODEL_HELP, MODEL_LABELS, OVERLAPPING_MODELS, modelTitle } from "@/lib/attribution";
@@ -87,21 +89,21 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
       </section>
 
       <section className="card overflow-x-auto p-4">
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h2 className="section">{level === "channel" ? "By channel" : `${channelLabel(channel!)} by ${level === "adset" ? "ad set" : level}`}</h2><ModelPick value={f.model} /></div>
-        <AttrTable rows={rows} level={level} keep={qs(f)} drill={(r) => (level === "channel" && r.platform ? link({ channel: r.channel, level: "campaign" }) : null)} />
-        <p className="muted mt-2 text-xs">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h2 className="section">{level === "channel" ? "By channel" : `${channelLabel(channel!)} by ${level === "adset" ? "ad set" : level}`}<span className="muted ml-2 font-normal">{fmt(rows.length, "int")}</span></h2><div className="table-tools">{rows.length > 0 && <TableTools table="attr-main" name={level === "channel" ? "Attribution by channel" : `${channelLabel(channel!)} by ${level === "adset" ? "ad set" : level}`} cols={attrCols(level)} off={ATTR_OFF} change={prevRows ? "off" : undefined} />}<ModelPick value={f.model} /></div></div>
+        <AttrTable rows={rows} prev={prevRows} level={level} keep={qs(f)} drill={(r) => (level === "channel" && r.platform ? link({ channel: r.channel, level: "campaign" }) : null)} />
+        <TableNote>
           {OVERLAPPING_MODELS.includes(f.model)
             ? <><b>{MODEL_LABELS[f.model]}</b> gives the whole order to every channel the customer clicked, like the ad platforms do, so one order can count for several channels and the totals are more than real sales. Pick another model for numbers that add up to real sales. </>
             : <>Credited sales are split so every order counts once: the columns add up to real net sales. </>}
           &quot;Platform says&quot; is what Meta, Google or TikTok say they drove; Over-claim = their claim ÷ what we credit them. Email shows Klaviyo&apos;s number, which only counts Klaviyo emails (most email sales come from Shopify Email, which reports nothing), so it gets no over-claim.
-          NC = new customers. CPA = spend per credited order. Profit after ads = credited revenue minus COGS, shipping, fees and the spend.
-        </p>
+          Profit after ads = credited sales minus product cost, shipping, fees and the spend.
+        </TableNote>
       </section>
 
       {gridRows.length > 0 && (
         <section className="card overflow-x-auto p-4">
           <h2 className="section mb-2">Same sales, every model<InfoTip term="modelColumns" /></h2>
-          <table className="data wide">
+          <DataTable className="wide tall-heads">
             <thead>
               <tr>
                 <th>Channel</th>
@@ -131,14 +133,14 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
                 {ALL_MODELS.map((m) => <td key={m} className="num font-medium" style={OVERLAPPING_MODELS.includes(m) ? OVERLAP_COL : undefined}>{pending.includes(m) ? PENDING : fmt(gridRows.reduce((s, r) => s + (r.by[m] ?? 0), 0), "money")}</td>)}
               </tr>
             </tbody>
-          </table>
-          <p className="muted mt-2 text-xs">
+          </DataTable>
+          <TableNote>
             Platform says = the sales each platform says it drove on these dates, by its own count (Meta, Google Ads and TikTok include people who only saw an ad; Klaviyo counts opens).
             Platforms don&apos;t know about each other, so one order can be claimed more than once and their total can be higher than real sales. Their numbers cover every sales channel. Our model columns each add up to real net sales, except Triple Attribution (last column), which counts the way the platforms do.
             &quot;–&quot; = no platform reports on that channel.
             {sameAsMarkov && <><b>Our model</b> and <b>Data-driven</b> show the same numbers for now: our model only adjusts Data-driven with post-purchase survey answers and lift tests, and there are none yet. </>}
             Bold = the model that gives this channel the most credit. A channel that only looks good under first click starts journeys; one that only looks good under last click closes them.
-          </p>
+          </TableNote>
         </section>
       )}
 
@@ -146,7 +148,7 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
         <section className="card overflow-x-auto p-4">
           <h2 className="section mb-1">What customers say vs what clicks show<InfoTip label="What customers say vs what clicks show" text="For orders with a post-purchase survey answer: the share of answers naming each channel, next to the share of the same orders that Last click and our model credit to it." /></h2>
           <p className="muted mb-2 text-xs">{fmt(answered, "int")} survey answers ({survey!.webOrders ? fmt(answered / survey!.webOrders, "pct") : "–"} of online orders). Same orders in every column.</p>
-          <table className="data">
+          <DataTable>
             <thead><tr><th>Channel</th><th>Answers</th><th className="num">Customers say</th><th className="num">Last click</th><th className="num">Our model</th><th>Read</th></tr></thead>
             <tbody>
               {[...sv.entries()].sort((a, b) => b[1].said - a[1].said).map(([c, r]) => {
@@ -164,7 +166,7 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
                 );
               })}
             </tbody>
-          </table>
+          </DataTable>
         </section>
       )}
 
@@ -191,7 +193,7 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
 }
 
 const OVERLAP_COL = { borderLeft: "1px solid var(--border)" } as const;
-const CLAIM_COL = { borderRight: "1px solid var(--border)", background: "color-mix(in srgb, var(--text-secondary) 6%, transparent)" } as const;
+const CLAIM_COL = { borderRight: "1px solid var(--border)", background: "color-mix(in srgb, var(--text-secondary) 6%, var(--surface-1))" } as const;
 
 /** One "Platform reports" cell: the platform's own number, or why there is none. */
 function Claim({ cell }: { cell: ClaimCell }) {
@@ -212,38 +214,47 @@ function Claim({ cell }: { cell: ClaimCell }) {
   );
 }
 
-function AttrTable({ rows, level, drill, keep }: { rows: AttrRow[]; level: Level; drill: (r: AttrRow) => string | null; keep: string }) {
+const attrCols = (level: Level) => [level === "channel" ? "Channel" : "Name", "Spend", "Orders", "New customers", "Sales", "ROAS", "New-customer ROAS", "Cost per order", "Cost per new customer", "Profit after ads", "Platform says", "Over-claim", "CTR"];
+/** Turned on from the table's Columns button. */
+const ATTR_OFF = ["New-customer ROAS", "Cost per new customer", "Over-claim", "CTR"];
+
+function AttrTable({ rows, prev, level, drill, keep }: { rows: AttrRow[]; prev: AttrRow[] | null; level: Level; drill: (r: AttrRow) => string | null; keep: string }) {
   if (!rows.length) return <p className="muted text-sm">Nothing yet for these dates. Attribution runs nightly once orders, pixel and ad data exist.</p>;
+  const max = Math.max(...rows.map((r) => r.revenue)), was = new Map((prev ?? []).map((r) => [r.key, r]));
+  const sum = (k: "spend" | "orders" | "newOrders" | "revenue" | "newRevenue" | "profit" | "platValue" | "clicks" | "impressions") => rows.reduce((s, r) => s + r[k], 0);
+  const t = { spend: sum("spend"), orders: sum("orders"), newOrders: sum("newOrders"), revenue: sum("revenue"), newRevenue: sum("newRevenue"), profit: sum("profit"), platValue: sum("platValue"), clicks: sum("clicks"), impressions: sum("impressions") };
+  // Shown by the table's "Show change" button.
+  const Chg = ({ v, p, good }: { v: number; p: number | undefined; good?: Good }) => (p ? <span className="cell-chg"><Delta value={v} prev={p} good={good} /></span> : null);
   return (
-    <table className="data wide">
+    <DataTable className="wide" id="attr-main">
       <thead>
         <tr>
           <th>{level === "channel" ? "Channel" : "Name"}</th>
-          <th className="num">Spend<InfoTip term="spend" /></th><th className="num">Orders<InfoTip term="creditedOrders" /></th><th className="num">New customers<InfoTip term="newOrdersCredited" /></th><th className="num">Sales<InfoTip term="creditedRevenue" /></th>
+          <th className="num">Spend<InfoTip term="spend" /></th><th className="num">Orders<InfoTip term="creditedOrders" /></th><th className="num">New customers<InfoTip term="newOrdersCredited" /></th><th className="num" data-sort-start={rows.every((r, i) => !i || rows[i - 1].revenue >= r.revenue) ? "desc" : undefined}>Sales<InfoTip term="creditedRevenue" /></th>
           <th className="num">ROAS<InfoTip term="roas" /></th><th className="num">New-customer ROAS<InfoTip term="ncRoas" /></th><th className="num">Cost per order<InfoTip term="cpa" /></th><th className="num">Cost per new customer<InfoTip term="ncCpa" /></th><th className="num">Profit after ads<InfoTip term="profitAfterAds" /></th>
           <th className="num">Platform says<InfoTip term="platformClaim" /></th><th className="num">Over-claim<InfoTip term="overClaim" /></th><th className="num">CTR<InfoTip term="ctr" /></th>
         </tr>
       </thead>
       <tbody>
         {rows.map((r) => {
-          const href = drill(r);
+          const href = drill(r), p = was.get(r.key);
           const name = level === "channel" ? channelLabel(r.channel) : r.name;
           return (
             <tr key={r.key}>
               <td className="max-w-[22rem] truncate" title={name}>
                 {level === "channel" ? <ChannelLink channel={r.channel} keep={keep} /> : r.platform && r.key !== "(unknown)" && !r.name.startsWith(`${level} `) ? <Link href={`/ads/${encodeURIComponent(`${r.platform}:${level}:${r.key}`)}${keep}`} className="rec-link">{name}</Link> : name}
-                {href && <Link href={href} className="muted ml-2 text-xs underline">campaigns</Link>}
+                {href && <Link href={href} data-aside="" className="tag ml-2 hover:underline">Campaigns</Link>}
                 {r.status && r.status !== "ACTIVE" && r.status !== "ENABLED" && <span className="muted ml-1 text-xs">({r.status.toLowerCase()})</span>}
               </td>
-              <td className="num">{r.spend ? fmt(r.spend, "money") : "–"}</td>
-              <td className="num">{fmtCredit(r.orders)}</td>
-              <td className="num">{fmtCredit(r.newOrders)}</td>
-              <td className="num">{fmt(r.revenue, "money")}</td>
+              <td className="num">{r.spend ? <>{fmt(r.spend, "money")}<Chg v={r.spend} p={p?.spend} good="neutral" /></> : "–"}</td>
+              <td className="num">{r.orders ? <>{fmtCredit(r.orders)}<Chg v={r.orders} p={p?.orders} /></> : "–"}</td>
+              <td className="num">{r.newOrders ? <>{fmtCredit(r.newOrders)}<Chg v={r.newOrders} p={p?.newOrders} /></> : "–"}</td>
+              <td className="num">{r.revenue ? <>{fmt(r.revenue, "money")}<Chg v={r.revenue} p={p?.revenue} /><CellBar value={r.revenue} max={max} /></> : "–"}</td>
               <td className="num">{r.spend ? fmt(r.revenue / r.spend, "ratio") : "–"}</td>
               <td className="num">{r.spend ? fmt(r.newRevenue / r.spend, "ratio") : "–"}</td>
               <td className="num">{r.spend && r.orders ? fmt(r.spend / r.orders, "money") : "–"}</td>
               <td className="num">{r.spend && r.newOrders ? fmt(r.spend / r.newOrders, "money") : "–"}</td>
-              <td className="num">{fmt(r.profit - r.spend, "money")}</td>
+              <td className="num">{fmt(r.profit - r.spend, "money")}<Chg v={r.profit - r.spend} p={p && p.profit - p.spend} /></td>
               <td className="num">{r.platValue ? (PARTIAL_CLAIM[r.channel] ? <span title={PARTIAL_CLAIM[r.channel]}>{fmt(r.platValue, "money")}<span className="muted block text-xs">Klaviyo only</span></span> : fmt(r.platValue, "money")) : "–"}</td>
               <td className="num">{r.platValue && r.revenue && !PARTIAL_CLAIM[r.channel] ? fmt(r.platValue / r.revenue, "ratio") : "–"}</td>
               <td className="num">{r.impressions ? fmt(r.clicks / r.impressions, "pct") : "–"}</td>
@@ -251,6 +262,11 @@ function AttrTable({ rows, level, drill, keep }: { rows: AttrRow[]; level: Level
           );
         })}
       </tbody>
-    </table>
+      {rows.length > 1 && <tfoot><tr>
+        <td>Total</td><td className="num">{t.spend ? fmt(t.spend, "money") : "–"}</td><td className="num">{fmtCredit(t.orders)}</td><td className="num">{fmtCredit(t.newOrders)}</td><td className="num">{fmt(t.revenue, "money")}</td>
+        <td className="num">{t.spend ? fmt(t.revenue / t.spend, "ratio") : "–"}</td><td className="num">{t.spend ? fmt(t.newRevenue / t.spend, "ratio") : "–"}</td><td className="num">{t.spend && t.orders ? fmt(t.spend / t.orders, "money") : "–"}</td><td className="num">{t.spend && t.newOrders ? fmt(t.spend / t.newOrders, "money") : "–"}</td>
+        <td className="num">{fmt(t.profit - t.spend, "money")}</td><td className="num" title="Platforms overlap: one order can be claimed by more than one">{t.platValue ? fmt(t.platValue, "money") : "–"}</td><td className="num">–</td><td className="num">{t.impressions ? fmt(t.clicks / t.impressions, "pct") : "–"}</td>
+      </tr></tfoot>}
+    </DataTable>
   );
 }

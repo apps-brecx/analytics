@@ -1,3 +1,4 @@
+import { DataTable } from "@/components/ui/DataTable";
 import { ViewOnly } from "@/components/shell/ViewOnly";
 import { Shell, ago } from "@/components/Shell";
 import { SubmitButton } from "@/components/SubmitButton";
@@ -69,7 +70,7 @@ export default async function AdSignals({ searchParams }: { searchParams: SP }) 
             </div>
             {owner.isOwner && !owner.canEdit && <ViewOnly />}
             {!owner.isOwner && <p className="mb-2 text-xs text-[var(--bad-text)]"><a href="/signin?next=/ad-signals" className="underline">Sign in</a> to change these.</p>}
-            <table className="data">
+            <DataTable>
               <thead><tr><th>On</th><th>Feed</th><th>What it sends</th></tr></thead>
               <tbody>
                 {(Object.keys(FEED_TEXT) as Feed[]).map((f) => (
@@ -80,7 +81,7 @@ export default async function AdSignals({ searchParams }: { searchParams: SP }) 
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </DataTable>
             {!cfg.googleTermsAt && (
               <label className="mt-3 flex items-start gap-2 text-xs">
                 <input type="checkbox" name="google_terms" className="mt-0.5" />
@@ -97,7 +98,7 @@ export default async function AdSignals({ searchParams }: { searchParams: SP }) 
               Always left out: {pv ? n(pv.optedOut) : "–"} customers who asked not to have their data sold or shared, and {pv ? n(pv.notCheckedYet) : "–"} whose choice is not checked yet (checked in batches every hour).
               {pv && <> Counted {ago(new Date(pv.at))}.</>}
             </p>
-            <table className="data">
+            <DataTable>
               <thead><tr><th>Send</th><th>Audience</th><th>Who</th><th>Use it for</th><th className="text-right">People</th></tr></thead>
               <tbody>
                 {SEGMENTS.map((s) => (
@@ -108,7 +109,7 @@ export default async function AdSignals({ searchParams }: { searchParams: SP }) 
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </DataTable>
             <p className="muted mt-2 text-xs">Meta and Google need about 100 matched people before an audience can be used, and Google needs 1,000 for Search.</p>
           </section>
 
@@ -148,7 +149,7 @@ export default async function AdSignals({ searchParams }: { searchParams: SP }) 
       <section className="card overflow-x-auto p-4">
         <h2 className="section mb-2">Readiness {check && <span className="muted text-xs font-normal">checked {ago(new Date(check.at))}</span>}</h2>
         {!check ? <p className="muted text-sm">Not checked yet. Press Check now.</p> : (
-          <table className="data">
+          <DataTable>
             <tbody>
               <tr><td>Meta sign-in can manage audiences and send events</td><td>{check.meta.ok ? <Ok ok={check.meta.canManage} no="No: press Connect Meta again on the Connections page" /> : <span className="text-[var(--bad-text)]">{check.meta.error}</span>}</td></tr>
               {(check.meta.accounts ?? []).map((a) => (
@@ -159,14 +160,14 @@ export default async function AdSignals({ searchParams }: { searchParams: SP }) 
                 <tr key={a.id}><td>Google Ads {a.id}</td><td className="text-[var(--bad-text)]">{a.error}</td></tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
         )}
       </section>
 
       <section className="card overflow-x-auto p-4">
         <h2 className="section mb-2">What was sent</h2>
         {audiences.length === 0 && !sent.length ? <p className="muted text-sm">Nothing has been sent.</p> : (
-          <table className="data">
+          <DataTable>
             <thead><tr><th>Platform</th><th>Account</th><th>Audience or feed</th><th className="text-right">People / orders</th><th>Updated</th><th>Problem</th></tr></thead>
             <tbody>
               {audiences.map((a) => (
@@ -177,7 +178,7 @@ export default async function AdSignals({ searchParams }: { searchParams: SP }) 
                 <tr key={s.platform}><td>{s.platform === "meta" ? "Meta" : "Google"}</td><td></td><td>Purchases</td><td className="text-right">{n(s.n)}</td><td>{s.last ? ago(s.last) : ""}</td><td></td></tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
         )}
         {last && <p className="muted mt-2 truncate text-xs" title={JSON.stringify(last)}>Last run {ago(new Date(last.at))}.</p>}
       </section>
@@ -186,7 +187,7 @@ export default async function AdSignals({ searchParams }: { searchParams: SP }) 
         <section key={a.id} className="card overflow-x-auto p-4">
           <h2 className="section mb-1">Google Ads {a.id}: conversion actions today</h2>
           <p className="muted mb-2 text-xs">Read from Google Ads, nothing changed. Last 30 days, all conversions.</p>
-          <table className="data">
+          <DataTable>
             <thead><tr><th>Action</th><th>Id</th><th>Made by</th><th>Category</th><th>Bidding</th><th className="text-right">Conv. 30d</th><th className="text-right">Value 30d</th></tr></thead>
             <tbody>
               {a.actions.map((x) => (
@@ -196,7 +197,7 @@ export default async function AdSignals({ searchParams }: { searchParams: SP }) 
                   <td className="text-right">{x.value30.toLocaleString("en-US", { style: "currency", currency: "USD" })}</td></tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
         </section>
       ))}
     </Shell>

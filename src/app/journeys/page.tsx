@@ -1,3 +1,4 @@
+import { DataTable } from "@/components/ui/DataTable";
 import { MoreRows } from "@/components/ui/MoreRows";
 import Link from "next/link";
 import { ChartCard } from "@/components/charts/ChartCard";
@@ -92,7 +93,7 @@ export default async function Journeys({ searchParams }: { searchParams: SP }) {
 
       <section className="card overflow-x-auto p-4">
         <h2 className="section mb-2">Most common paths to purchase<InfoTip term="paths" /></h2>
-        <MoreRows first={25}><table className="data">
+        <MoreRows first={25}><DataTable>
           <thead><tr><th>Path (repeats merged; click a channel to open it, or the order count to see the orders)</th><th className="num">Orders</th><th className="num">Share</th><th className="num">Sales</th><th className="num">AOV</th><th className="num">New customers</th><th className="num">Avg days</th></tr></thead>
           <tbody>
             {s.top.slice(0, 500).map((t) => (
@@ -108,14 +109,14 @@ export default async function Journeys({ searchParams }: { searchParams: SP }) {
             ))}
             {!s.top.length && <tr><td colSpan={7} className="muted">No journeys yet. They appear once the pixel is installed and orders come in.</td></tr>}
           </tbody>
-        </table></MoreRows>
+        </DataTable></MoreRows>
       </section>
 
       <div className="grid gap-6 xl:grid-cols-2">
         <section className="card overflow-x-auto p-4">
           <h2 className="section mb-1">Who starts journeys and who closes them<InfoTip term="firstLast" /></h2>
           <p className="muted mb-2 text-xs">Rows: first touch. Columns: last touch before buying. Click a number to see those orders.</p>
-          <table className="data">
+          <DataTable>
             <thead><tr><th>First \ Last</th>{lastChannels.map((l) => <th key={l} className="num"><ChannelLink channel={l} keep={keep} /></th>)}</tr></thead>
             <tbody>
               {firstChannels.map((fc) => {
@@ -132,7 +133,7 @@ export default async function Journeys({ searchParams }: { searchParams: SP }) {
                 );
               })}
             </tbody>
-          </table>
+          </DataTable>
         </section>
         <ChartCard title="Touchpoints before buying" info="Orders with a journey, grouped by how many tracked visits came before the order (in the click window)." summary={`${fmt(s.withTouches, "int")} orders`}>
           <ServerColumns ariaLabel="Touchpoints before buying" height={260} format="int" items={s.lengths.map((l) => ({ key: l.touches, label: `${l.touches} touchpoint${l.touches === "1" ? "" : "s"}`, tick: l.touches, value: l.orders, tip: [`${fmt(l.orders, "int")} orders · ${fmt(s.withTouches ? l.orders / s.withTouches : 0, "pct")}`] }))} />
@@ -149,7 +150,7 @@ export default async function Journeys({ searchParams }: { searchParams: SP }) {
           <span className="muted text-sm">{fmt(listed.length, "int")} orders</span>
           {filtered && <Link href={here({ path: null, first: null, last: null, page: null }) + "#orders"} className="rec-link ml-auto text-sm">Show all</Link>}
         </div>
-        <MoreRows><table className="data">
+        <MoreRows><DataTable>
           <thead><tr>{isOwner && <th className="sel-cell"><SelectAll kind="order" ids={shown.map((p) => p.orderId)} label="Tick every order shown" /></th>}<th>Order</th><th>When</th><th className="num">Net sales</th><th>Customer</th><th>Journey</th><th /></tr></thead>
           <tbody>
             {shown.map((p) => {
@@ -171,7 +172,7 @@ export default async function Journeys({ searchParams }: { searchParams: SP }) {
             })}
             {!shown.length && <tr><td colSpan={isOwner ? 7 : 6} className="muted">No orders.</td></tr>}
           </tbody>
-        </table></MoreRows>
+        </DataTable></MoreRows>
         {listed.length > PER && (
           <div className="mt-2 flex items-center gap-3 text-sm">
             {pg > 1 && <Link className="rec-link" href={here({ page: String(pg - 1) }) + "#orders"}>Newer</Link>}

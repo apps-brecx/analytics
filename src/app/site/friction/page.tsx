@@ -1,3 +1,4 @@
+import { DataTable } from "@/components/ui/DataTable";
 import Link from "next/link";
 import { Shell } from "@/components/Shell";
 import { TrendChart } from "@/components/TrendChart";
@@ -101,7 +102,7 @@ export default async function Friction({ searchParams }: { searchParams: SP }) {
           <section id="errors" className="card scroll-mt-20 overflow-x-auto p-4">
             <h2 className="section mb-1">Script errors on the site<InfoTip term="scriptErrors" /></h2>
             <p className="muted mb-3 text-sm">Pieces of the page that failed to run in the visitor&apos;s browser. The bar is the share of all visits that hit it.</p>
-            <table className="data">
+            <DataTable>
               <thead><tr><th>What failed</th><th>Visits affected</th><th className="num">Pages</th><th>First seen</th><th /></tr></thead>
               <tbody>
                 {errors.map((e) => (
@@ -121,7 +122,7 @@ export default async function Friction({ searchParams }: { searchParams: SP }) {
                 ))}
                 {!errors.length && <tr><td colSpan={5} className="muted">No script errors recorded.</td></tr>}
               </tbody>
-            </table>
+            </DataTable>
           </section>
           <Note>Rage and dead clicks recorded before this update used a looser rule (any three fast clicks; any click on plain text), so older days read higher. Positions on the page and &quot;got no reaction&quot; only exist for clicks after the update.</Note>
         </>

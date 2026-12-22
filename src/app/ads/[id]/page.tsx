@@ -1,3 +1,4 @@
+import { DataTable } from "@/components/ui/DataTable";
 import { safeDecode } from "@/lib/clean";
 import { ModelPick } from "@/components/ui/ModelPick";
 import { vs } from "@/components/Card";
@@ -76,7 +77,7 @@ export default async function AdPage({ params, searchParams }: { params: { id: s
           {d.childLevel && (
             <section className="card overflow-x-auto p-4">
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h2 className="section">{CHILD[d.childLevel]} in this {LEVEL[e.level].toLowerCase()}</h2><ModelPick value={f.model} /></div>
-              <table className="data">
+              <DataTable>
                 <thead><tr><th>Name</th><th className="num">Spend<InfoTip term="spend" /></th><th className="num">Clicks<InfoTip term="clicks" /></th><th className="num">Orders credited<InfoTip term="creditedOrders" /></th><th className="num">Sales credited<InfoTip term="creditedRevenue" /></th><th className="num">ROAS<InfoTip term="roas" /></th><th className="num">ROAS (platform says)<InfoTip term="platformRoas" /></th></tr></thead>
                 <tbody>
                   {d.children.map((c) => (
@@ -92,14 +93,14 @@ export default async function AdPage({ params, searchParams }: { params: { id: s
                   ))}
                   {!d.children.length && <tr><td colSpan={7} className="muted">No spend or credited orders for these dates.</td></tr>}
                 </tbody>
-              </table>
+              </DataTable>
             </section>
           )}
 
           <section className="card overflow-x-auto p-4">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h2 className="section">Orders credited to it</h2><ModelPick value={f.model} /></div>
             {isOwner ? (
-              <table className="data">
+              <DataTable>
                 <thead><tr><th>Order</th><th>Date</th><th>Sales channel</th><th>Customer</th><th className="num">Order net sales</th><th className="num">Share</th><th className="num">Credited</th></tr></thead>
                 <tbody>
                   {d.orders.map((o) => (
@@ -107,7 +108,7 @@ export default async function AdPage({ params, searchParams }: { params: { id: s
                   ))}
                   {!d.orders.length && <tr><td colSpan={7} className="muted">No orders credited for these dates.</td></tr>}
                 </tbody>
-              </table>
+              </DataTable>
             ) : <p className="muted text-sm"><Link href="/signin" className="rec-link">Sign in</Link> to see single orders here.</p>}
             {isOwner && d.orders.length >= 25 && <p className="muted mt-2 text-xs">Showing the latest 25.</p>}
           </section>

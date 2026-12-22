@@ -1,5 +1,6 @@
 // The product record page's body: headline numbers, then three tabs (Overview, Profit and pricing, Customers).
 // Takes plain data only (no database calls), so the page and the preview render the same thing.
+import { DataTable } from "@/components/ui/DataTable";
 import Link from "next/link";
 import { TrendChart } from "@/components/TrendChart";
 import { Crumbs, Tag } from "@/components/search/Bits";
@@ -155,7 +156,7 @@ function Overview({ d, read, channels, isOwner, profitHref, ordersHref }: { d: P
         <div className="space-y-6 xl:col-span-2">
           <section className="card overflow-x-auto p-4">
             <h2 className="section mb-2">Where it sells</h2>
-            <table className="data">
+            <DataTable>
               <thead><tr><th>Sales channel</th><th className="num">Units</th><th className="num">Net sales</th><th className="num">Average price paid<InfoTip term="unitNetPrice" /></th><th className="num">Profit per unit<InfoTip term="productProfitUnit" /></th></tr></thead>
               <tbody>
                 {channels.map((c) => (
@@ -163,13 +164,13 @@ function Overview({ d, read, channels, isOwner, profitHref, ordersHref }: { d: P
                 ))}
                 {!channels.length && <tr><td colSpan={5} className="muted">No sales for these dates.</td></tr>}
               </tbody>
-            </table>
+            </DataTable>
           </section>
 
           <section className="card overflow-x-auto p-4">
             <div className="mb-2 flex items-baseline justify-between"><h2 className="section">Latest orders with this product</h2><Link href={ordersHref} className="rec-link text-xs">All {fmt(d.orders.rows.length, "int")} orders and how people buy it</Link></div>
             {isOwner ? (
-              <table className="data">
+              <DataTable>
                 <thead><tr><th>Order</th><th>Date</th><th>Sales channel</th><th className="num">Qty</th><th className="num">Product sales</th></tr></thead>
                 <tbody>
                   {recent.map((o) => (
@@ -177,7 +178,7 @@ function Overview({ d, read, channels, isOwner, profitHref, ordersHref }: { d: P
                   ))}
                   {!recent.length && <tr><td colSpan={5} className="muted">No orders with it in these dates.</td></tr>}
                 </tbody>
-              </table>
+              </DataTable>
             ) : <p className="muted text-sm"><Link href="/signin" className="rec-link">Sign in</Link> to see single orders here.</p>}
           </section>
         </div>
@@ -185,13 +186,13 @@ function Overview({ d, read, channels, isOwner, profitHref, ordersHref }: { d: P
         <div className="space-y-6">
           <section className="card overflow-x-auto p-4">
             <h2 className="section mb-2">Bought together with<InfoTip term="boughtTogether" /></h2>
-            <table className="data">
+            <DataTable>
               <thead><tr><th>Product</th><th className="num">Orders</th></tr></thead>
               <tbody>
                 {d.together.map((x) => <tr key={x.title}><td className="max-w-[16rem] truncate"><Link className="rec-link" href={productLink({ productId: x.productId, sku: x.productId ? null : x.sku, title: x.title })}>{x.title}</Link></td><td className="num">{x.orders}</td></tr>)}
                 {!d.together.length && <tr><td colSpan={2} className="muted">Nothing else in the same orders.</td></tr>}
               </tbody>
-            </table>
+            </DataTable>
           </section>
 
           {p && (
@@ -284,7 +285,7 @@ function Profit({ d, u, total, sel, channels }: { d: ProductView; u: PerUnit; to
       <div className="grid gap-6 xl:grid-cols-5">
         <section className="card overflow-x-auto p-4 xl:col-span-3">
           <div className="flex items-baseline justify-between"><h2 className="section">Where each sale goes<InfoTip term="productProfitUnit" /></h2><span className="muted text-xs">per unit sold · {fmt(u.units, "int")} units · selected sales channels</span></div>
-          <table className="data">
+          <DataTable>
             <thead><tr><th>Per unit</th><th className="w-[38%]"></th><th className="num">Per unit</th><th className="num">In total</th><th className="num">Of price paid</th></tr></thead>
             <tbody>
               {lines.map((l) => (
@@ -299,7 +300,7 @@ function Profit({ d, u, total, sel, channels }: { d: ProductView; u: PerUnit; to
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
           <p className="muted mt-2 text-xs">
             A unit is one item as it sells (a 3-pack is one unit). Shipping and payment fee are what one unit costs when it is the only thing in the order. Marketplace fees are shared by what was paid.
             {d.econ.adSpend > 0 && ` Ad cost is this product's share of ${fmt(d.econ.adSpend, "money")} spent on ads in these dates, by what each channel's credited orders bought.`}
@@ -314,7 +315,7 @@ function Profit({ d, u, total, sel, channels }: { d: ProductView; u: PerUnit; to
 
       <section className="card overflow-x-auto p-4">
         <h2 className="section mb-2">Profit per unit by sales channel<InfoTip term="channelEconomics" /></h2>
-        <table className="data">
+        <DataTable>
           <thead><tr>
             <th>Sales channel</th><th className="num">Units</th><th className="num">Average price paid<InfoTip term="unitNetPrice" /></th><th className="num">Product cost<InfoTip term="unitCost" /></th>
             <th className="num">Shipping<InfoTip term="unitShipping" /></th><th className="num">Fees<InfoTip term="unitChanFee" /></th><th className="num">Ad cost<InfoTip term="unitAds" /></th><th className="num">Profit per unit<InfoTip term="productProfitUnit" /></th><th className="num">Margin</th>
@@ -338,7 +339,7 @@ function Profit({ d, u, total, sel, channels }: { d: ProductView; u: PerUnit; to
             })}
             {!channels.length && <tr><td colSpan={9} className="muted">No sales for these dates.</td></tr>}
           </tbody>
-        </table>
+        </DataTable>
         <p className="muted mt-2 text-xs">Shipping here is the label less what the buyer paid for shipping. Where a cost isn&apos;t loaded yet the profit shown leaves it out, so it reads too high for that channel.</p>
       </section>
 
@@ -351,7 +352,7 @@ function Profit({ d, u, total, sel, channels }: { d: ProductView; u: PerUnit; to
 
         <section className="card overflow-x-auto p-4">
           <h2 className="section mb-2">Variants and SKUs</h2>
-          <table className="data">
+          <DataTable>
             <thead><tr><th>SKU</th><th>Variant</th><th className="num">Price</th><th className="num">Cost today</th><th className="num">Average paid</th><th className="num">Profit per unit</th><th className="num">Stock</th><th className="num">Units</th></tr></thead>
             <tbody>
               {d.variants.map((r, i) => {
@@ -371,15 +372,15 @@ function Profit({ d, u, total, sel, channels }: { d: ProductView; u: PerUnit; to
               })}
               {!d.variants.length && <tr><td colSpan={8} className="muted">No variants on record.</td></tr>}
             </tbody>
-          </table>
+          </DataTable>
           <p className="muted mt-2 text-xs">Cost today is the latest Inventory Hub cost for the SKU, or the one you entered on the Costs page. Wholesale case SKUs sold by the unit are costed per unit on the order.</p>
           {d.costs.length > 0 && (
             <details className="mt-3">
               <summary className="cursor-pointer text-xs font-medium">Cost history ({d.costs.length} changes)</summary>
-              <table className="data mt-2">
+              <DataTable className="mt-2">
                 <thead><tr><th>From</th><th>SKU</th><th className="num">Unit cost</th><th>Source</th></tr></thead>
                 <tbody>{d.costs.slice(0, 14).map((c, i) => <tr key={i}><td>{dateShort(c.from)}</td><td className="rec-id">{c.sku}</td><td className="num">{usd(c.cost)}</td><td>{c.source === "manual" ? "Entered by you" : "Inventory Hub"}</td></tr>)}</tbody>
-              </table>
+              </DataTable>
             </details>
           )}
         </section>
@@ -417,7 +418,7 @@ function CustomersTab({ d }: { d: ProductView }) {
       <div className="grid gap-6 xl:grid-cols-2">
         <section className="card overflow-x-auto p-4">
           <h2 className="section mb-2">Bought it again within<InfoTip term="repeatCurve" /></h2>
-          <table className="data">
+          <DataTable>
             <thead><tr><th>Within</th><th className="num">This product</th><th className="w-[30%]"></th><th className="num">Anything</th><th className="w-[30%]"></th></tr></thead>
             <tbody>
               {c.curve.map((x) => (
@@ -428,14 +429,14 @@ function CustomersTab({ d }: { d: ProductView }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
           <p className="muted mt-2 text-xs">Each row counts only buyers whose first purchase is at least that long ago, so every row is a fair share.</p>
         </section>
 
         <section className="card overflow-x-auto p-4">
           <h2 className="section mb-2">What they buy next<InfoTip term="nextProducts" /></h2>
           {c.next.length ? (
-            <table className="data">
+            <DataTable>
               <thead><tr><th>In their next order</th><th className="num">Buyers</th><th className="w-[30%]"></th></tr></thead>
               <tbody>
                 {c.next.map((x) => (
@@ -446,7 +447,7 @@ function CustomersTab({ d }: { d: ProductView }) {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </DataTable>
           ) : <p className="muted text-sm">No buyer has ordered again yet.</p>}
           {c.nextBase > 0 && <p className="muted mt-2 text-xs">Out of {fmt(c.nextBase, "int")} buyers who placed another order.</p>}
         </section>
@@ -486,13 +487,13 @@ function CustomersTab({ d }: { d: ProductView }) {
       <section className="card overflow-x-auto p-4">
         <h2 className="section mb-2">Top buyers<InfoTip term="topBuyers" /></h2>
         {d.top ? (
-          <table className="data">
+          <DataTable>
             <thead><tr><th>Customer</th><th className="num">Orders with it</th><th className="num">Units</th><th className="num">Spent on it</th><th>Last bought</th></tr></thead>
             <tbody>
               {d.top.map((t) => <tr key={t.id}><td><Link className="rec-link" href={`/customers/${encodeURIComponent(t.id)}`}>{t.name}</Link></td><td className="num">{t.orders}</td><td className="num">{fmt(t.units, "int")}</td><td className="num">{usd(t.spent)}</td><td>{dateShort(t.last)}</td></tr>)}
               {!d.top.length && <tr><td colSpan={5} className="muted">No buyers yet.</td></tr>}
             </tbody>
-          </table>
+          </DataTable>
         ) : <p className="muted text-sm"><Link href="/signin" className="rec-link">Sign in</Link> to see who buys it.</p>}
       </section>
     </div>

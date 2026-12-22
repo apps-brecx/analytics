@@ -1,3 +1,5 @@
+import { CellBar, DataTable } from "@/components/ui/DataTable";
+import { TableTools } from "@/components/ui/TableTools";
 import { MoreRows } from "@/components/ui/MoreRows";
 import Link from "next/link";
 import { ModelPick } from "@/components/ui/ModelPick";
@@ -118,6 +120,7 @@ export default async function ChannelPageView({ params, searchParams }: { params
         <Panel title={words[level][0]} right={<>
           <div className="seg" role="tablist">{(["campaign", "adset", ...(hasAdLevel ? ["ad"] : [])] as AdLevel[]).map((l) => <Link key={l} href={here({ level: l === "campaign" ? null : l, page: null })} className={l === level ? "on" : ""}>{words[l][0]}</Link>)}</div>
           <div className="seg">{(["ran", "active"] as const).map((s) => <Link key={s} href={here({ show: s === "ran" ? null : s, page: null })} className={s === show ? "on" : ""}>{s === "ran" ? "Ran in these dates" : "Active now"}</Link>)}</div>
+          {ads.length > 0 && <TableTools table="ads-level" name={`${page.label} ${words[level][0]}`} cols={adCols(words[level][1], level !== "campaign", page.label.replace(/ Ads$/, ""))} off={["Impressions", "Clicks", "CPC", `${page.label.replace(/ Ads$/, "")} ROAS`]} />}
           <ModelPick value={f.model} />
         </>}>
           <AdTableView rows={ads} level={level} words={words} keep={keep} rowHref={(r) => here({ rl: level, row: r.key, src: null, page: null }) + "#orders"} showParent={level !== "campaign"} platform={page.label.replace(/ Ads$/, "")} />
@@ -165,11 +168,13 @@ export default async function ChannelPageView({ params, searchParams }: { params
   );
 }
 
+const adCols = (name: string, parent: boolean, platform: string) => [name, ...(parent ? ["Campaign"] : []), "Status", "Spend", "Impressions", "Clicks", "CTR", "CPC", "Orders", "New customers", "Cost per new customer", "Sales", "ROAS", `${platform} says`, `${platform} ROAS`];
+
 function AdTableView({ rows, level, words, keep, rowHref, showParent, platform }: { rows: AdRow[]; level: AdLevel; words: Record<AdLevel, [string, string]>; keep: string; rowHref: (r: AdRow) => string; showParent: boolean; platform: string }) {
   if (!rows.length) return <p className="panel-body muted text-sm">Nothing for these dates.</p>;
-  const tot = rows.reduce((s, r) => ({ spend: s.spend + r.spend, revenue: s.revenue + r.revenue, orders: s.orders + r.orders, newOrders: s.newOrders + r.newOrders, platValue: s.platValue + r.platValue, clicks: s.clicks + r.clicks, impressions: s.impressions + r.impressions }), { spend: 0, revenue: 0, orders: 0, newOrders: 0, platValue: 0, clicks: 0, impressions: 0 });
+  const tot = rows.reduce((s, r) => ({ spend: s.spend + r.spend, revenue: s.revenue + r.revenue, orders: s.orders + r.orders, newOrders: s.newOrders + r.newOrders, platValue: s.platValue + r.platValue, clicks: s.clicks + r.clicks, impressions: s.impressions + r.impressions }), { spend: 0, revenue: 0, orders: 0, newOrders: 0, platValue: 0, clicks: 0, impressions: 0 }), most = Math.max(0, ...rows.map((r) => r.revenue));
   return (
-    <table className="data wide">
+    <DataTable className="wide" id="ads-level">
       <thead><tr>
         <th>{words[level][1]}</th>{showParent && <th>Campaign</th>}<th>Status</th>
         <th className="num">Spend<InfoTip term="spend" /></th><th className="num">Impressions<InfoTip label="Impressions" text="How many times the ads were shown, as the platform reports it." /></th><th className="num">Clicks<InfoTip term="clicks" /></th><th className="num">CTR<InfoTip term="ctr" /></th><th className="num">CPC<InfoTip term="cpc" /></th>
@@ -196,7 +201,7 @@ function AdTableView({ rows, level, words, keep, rowHref, showParent, platform }
             <td className="num">{r.orders ? <Link className="rec-link" href={rowHref(r)}>{fmtCredit(r.orders)}</Link> : "0"}</td>
             <td className="num">{fmtCredit(r.newOrders)}</td>
             <td className="num">{r.newOrders >= 0.5 && r.spend ? usd(r.spend / r.newOrders) : "–"}</td>
-            <td className="num">{fmt(r.revenue, "money")}</td>
+            <td className="num">{fmt(r.revenue, "money")}<CellBar value={r.revenue} max={most} /></td>
             <td className="num">{r.spend ? fmt(rate(r.revenue, r.spend), "ratio") : "–"}</td>
             <td className="num">{fmt(r.platValue, "money")}</td>
             <td className="num">{r.spend ? fmt(rate(r.platValue, r.spend), "ratio") : "–"}</td>
@@ -211,15 +216,15 @@ function AdTableView({ rows, level, words, keep, rowHref, showParent, platform }
           <td className="num">{fmt(tot.platValue, "money")}</td><td className="num">{tot.spend ? fmt(rate(tot.platValue, tot.spend), "ratio") : "–"}</td>
         </tr>
       </tbody>
-    </table>
+    </DataTable>
   );
 }
 
 function SourceTableView({ rows, kind, channel, keep, on, canEdit }: { rows: SourceRow[]; kind: string; channel: string; keep: string; on: string | null; canEdit: boolean }) {
   if (!rows.length) return <p className="panel-body muted text-sm">Nothing for these dates.</p>;
-  const grouped = rows.some((r) => r.group);
+  const grouped = rows.some((r) => r.group), most = Math.max(0, ...rows.map((r) => r.revenue));
   return (
-    <table className="data wide">
+    <DataTable className="wide tall-heads">
       <thead><tr>
         <th>{SOURCE_WORDS[kind]?.[1] ?? "Source"}</th>{grouped && <th>{kind === "email" ? "Sent with" : "Network"}</th>}
         {kind !== "direct" && <th className="num">Visits<InfoTip term="visits" /></th>}<th className="num">Orders<InfoTip term="creditedOrders" /></th><th className="num">New customers<InfoTip term="newOrdersCredited" /></th><th className="num">Sales<InfoTip term="creditedRevenue" /></th>
@@ -239,7 +244,7 @@ function SourceTableView({ rows, kind, channel, keep, on, canEdit }: { rows: Sou
             {kind !== "direct" && <td className="num">{fmt(r.visits, "int")}</td>}
             <td className="num">{fmtCredit(r.orders)}</td>
             <td className="num">{fmtCredit(r.newOrders)}</td>
-            <td className="num">{fmt(r.revenue, "money")}</td>
+            <td className="num">{fmt(r.revenue, "money")}<CellBar value={r.revenue} max={most} /></td>
             {kind !== "direct" && <td className="num" title="Orders whose visit our tracking saw ÷ visits our tracking saw">{r.visits ? fmt(rate(r.seenOrders, r.visits), "pct") : "–"}</td>}
             <td className="num whitespace-nowrap">{daysWord(r.medianDays)}</td>
             <td className="num">{fmt(r.profit, "money")}</td>
@@ -247,7 +252,7 @@ function SourceTableView({ rows, kind, channel, keep, on, canEdit }: { rows: Sou
           </tr>
         ))}
       </tbody>
-    </table>
+    </DataTable>
   );
 }
 
@@ -255,7 +260,7 @@ function OrdersView({ rows, page, keep, entName }: { rows: OrderRow[]; page: Cha
   if (!rows.length) return <p className="panel-body muted text-sm">No orders credited for these dates.</p>;
   const ent = (level: string, id: string | null) => (id ? entName.get(`${level}:${id}`) : undefined);
   return (
-    <table className="data wide">
+    <DataTable className="wide">
       <thead><tr>
         <th>Order</th><th>Date</th><th>Customer</th><th className="num">Order net sales</th><th className="num">Credit<InfoTip label="Credit" text="The share of this order the model picked at the top gives this channel." /></th>
         <th>{page.kind === "ads" ? "Campaign › ad set › ad" : "Came from"}</th><th>Visits before the order</th><th>Codes</th>
@@ -303,6 +308,6 @@ function OrdersView({ rows, page, keep, entName }: { rows: OrderRow[]; page: Cha
           );
         })}
       </tbody>
-    </table>
+    </DataTable>
   );
 }

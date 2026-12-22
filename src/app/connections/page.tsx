@@ -1,3 +1,4 @@
+import { DataTable } from "@/components/ui/DataTable";
 import { ViewOnly } from "@/components/shell/ViewOnly";
 import { Shell, ago } from "@/components/Shell";
 import { SubmitButton } from "@/components/SubmitButton";
@@ -57,13 +58,13 @@ export default async function Connections({ searchParams }: { searchParams: SP }
 
       <section className="card p-4">
         <h2 className="section mb-2">Run by Claude behind the scenes</h2>
-        <table className="data">
+        <DataTable>
           <tbody>
             {internal.map(({ p, s }) => (
               <tr key={p.id}><td>{p.name}</td><td className="muted text-xs">{p.brings}</td><td className={`text-xs ${s.state === "connected" ? "text-[var(--good-text)]" : "muted"}`}>{s.state === "connected" ? "Working" : "Claude is setting this up"}</td></tr>
             ))}
           </tbody>
-        </table>
+        </DataTable>
         {setupMode && owner.canEdit && <div className="mt-3 grid gap-4 xl:grid-cols-2">{internal.map(({ p, s }) => <section key={p.id} id={p.id} className="card scroll-mt-20 space-y-2 p-4"><h2 className="section">{p.name}</h2><SetupForm p={p} s={s} fill={(t) => t} /></section>)}</div>}
       </section>
 

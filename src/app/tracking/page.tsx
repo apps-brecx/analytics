@@ -1,3 +1,4 @@
+import { DataTable } from "@/components/ui/DataTable";
 import { Shell, ago } from "@/components/Shell";
 import { Panel } from "@/components/Panel";
 import { prisma } from "@/lib/db";
@@ -63,7 +64,7 @@ export default async function Tracking({ searchParams }: { searchParams: SP }) {
       </div>
 
       <Panel title="What we collect" right={<span>last 24 hours</span>}>
-        <table className="data">
+        <DataTable>
           <thead><tr><th>Source</th><th>What it sends</th><th>Where it goes</th><th className="num">Events</th><th>Status</th></tr></thead>
           <tbody>
             <tr>
@@ -79,11 +80,11 @@ export default async function Tracking({ searchParams }: { searchParams: SP }) {
               <td className="num">{fmt(st.events.checkout)}</td><td className="text-xs text-[var(--good-text)]">Always on</td>
             </tr>
           </tbody>
-        </table>
+        </DataTable>
       </Panel>
 
       <Panel title="How shoppers are recognized" right={<span>a shopper&apos;s browsers join into one person when any of these match</span>}>
-        <table className="data">
+        <DataTable>
           <thead><tr><th>Signal</th><th>Comes from</th><th className="num">People</th><th>Last seen</th></tr></thead>
           <tbody>
             {Object.entries(SIGNALS).map(([kind, s]) => {
@@ -97,7 +98,7 @@ export default async function Tracking({ searchParams }: { searchParams: SP }) {
               );
             })}
           </tbody>
-        </table>
+        </DataTable>
         <p className="muted px-[10px] py-2 text-xs">Emails and phone numbers are stored only as one-way hashes. Two people with different emails are never merged; a shared device follows whoever identified on it last.</p>
       </Panel>
 

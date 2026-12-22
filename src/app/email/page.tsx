@@ -1,3 +1,4 @@
+import { DataTable } from "@/components/ui/DataTable";
 import { Prisma } from "@prisma/client";
 import { channelHref, emailCampaignName, sourceHref } from "@/lib/marketing-links";
 import Link from "next/link";
@@ -106,7 +107,7 @@ export default async function Email({ searchParams }: { searchParams: SP }) {
       {[["Campaigns", campaigns], ["Flows", flows]].map(([title, list]) => (
         <section key={title as string} className="card overflow-x-auto p-4">
           <h2 className="section mb-2">{title as string}</h2>
-          <table className="data">
+          <DataTable>
             <thead><tr><th>Name</th><th>Type</th>{title === "Campaigns" && <th>Sent</th>}<th className="num">Sends<InfoTip term="sends" /></th><th className="num">Open rate<InfoTip term="openRate" /></th><th className="num">Click rate<InfoTip term="clickRate" /></th><th className="num">Unsub rate<InfoTip term="unsubRate" /></th><th className="num">Orders (Klaviyo says)<InfoTip term="klaviyoOrders" /></th><th className="num">Sales (Klaviyo says)<InfoTip term="klaviyoRevenue" /></th><th className="num">Per 1,000 sends<InfoTip term="klaviyoPer1000" /></th></tr></thead>
             <tbody>
               {(list as typeof rows).map((r) => (
@@ -124,7 +125,7 @@ export default async function Email({ searchParams }: { searchParams: SP }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
         </section>
       ))}
     </Shell>
