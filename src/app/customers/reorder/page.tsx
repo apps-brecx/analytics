@@ -50,15 +50,15 @@ export default async function ReorderPage({ searchParams }: { searchParams: SP }
       </section>
 
       <Panel title="How long each product lasts" right={<span>Products bought by at least 20 customers</span>}>
-        <DataTable className="wide tall-heads">
+        <DataTable className="wide">
           <thead><tr>
             <th>Product</th><th className="num">Customers</th><th className="num">Reorders seen</th>
-            <th className="num">Days to reorder<InfoTip term="daysToReorder" /></th>
-            <th className="num">Usual range<InfoTip term="usualRange" /></th>
-            <th className="num">Days per unit<InfoTip term="daysPerUnit" /></th>
-            <th className="num">Usual quantity<InfoTip term="usualQty" /></th>
-            <th className="num">Bought again within 180 days<InfoTip term="rebuy180" /></th>
-            <th className="num">Next order of anything<InfoTip term="nextAny" /></th>
+            <th className="num"><InfoTip term="daysToReorder" />Days to reorder</th>
+            <th className="num"><InfoTip term="usualRange" />Usual range</th>
+            <th className="num"><InfoTip term="daysPerUnit" />Days per unit</th>
+            <th className="num"><InfoTip term="usualQty" />Usual quantity</th>
+            <th className="num"><InfoTip term="rebuy180" />Bought again within 180 days</th>
+            <th className="num"><InfoTip term="nextAny" />Next order of anything</th>
           </tr></thead>
           <tbody>
             {stats.map((s) => (

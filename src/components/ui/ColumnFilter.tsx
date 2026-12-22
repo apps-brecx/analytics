@@ -4,30 +4,47 @@ import { Popover, useNarrow } from "./Popover";
 import { RangeSlider } from "./RangeSlider";
 import { cellsKind, isOff, rangeStops, valueOptions, type ColumnFilter, type FilterCell } from "@/lib/table-filter";
 
-/** The funnel in a column heading. Quiet until you point at the heading; stays lit while the column is filtered. */
-export const FUNNEL = "M1.5 2h9L7 6.2V10L5 9V6.2z";
+/** The filter icon at the right edge of every column heading; blue while the column is filtered. */
+export const FUNNEL = "M2 4.2h12M4.4 8h7.2M6.6 11.8h2.8";
 
 /** For tables that draw their own headings (the Orders list). Every other table gets the same button from TableSort. */
 export function FilterButton({ name, on, onOpen }: { name: string; on: boolean; onOpen: (el: HTMLButtonElement) => void }) {
   return (
     <button type="button" className="col-filter" data-on={on ? "" : undefined} aria-label={`Filter ${name}`} title={`Filter ${name}`} aria-haspopup="dialog"
       onClick={(e) => { e.stopPropagation(); onOpen(e.currentTarget); }}>
-      <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden><path d={FUNNEL} /></svg>
+      <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden><path d={FUNNEL} /></svg>
     </button>
   );
 }
 
 const MOST = 200; // options drawn at once; typing narrows the rest
 
-/** What opens from a heading's funnel: tick values for words, drag a range for numbers and dates. Changes apply as you make them. */
-export function ColumnFilterPop({ anchor, name, cells, value, onChange, onClose, shown, total }: {
+export type SortDir = "asc" | "desc";
+/** Sorting said in words, first the way a click on the heading sorts. */
+const SORTS: Record<"text" | "number" | "date", [SortDir, string][]> = {
+  text: [["asc", "A to Z"], ["desc", "Z to A"]],
+  number: [["desc", "Highest first"], ["asc", "Lowest first"]],
+  date: [["desc", "Newest first"], ["asc", "Oldest first"]],
+};
+
+/** What opens from a heading's funnel: the two ways to sort, then ticks for words or a range to drag for numbers and dates.
+ *  Changes apply as you make them. */
+export function ColumnFilterPop({ anchor, name, cells, value, onChange, onClose, shown, total, sort, onSort, about }: {
   anchor: React.RefObject<HTMLElement>; name: string; cells: FilterCell[]; value: ColumnFilter | null;
   onChange: (f: ColumnFilter | null) => void; onClose: () => void; shown: number; total: number;
+  /** How this column is sorted now (null = by another column). */
+  sort?: SortDir | null; onSort?: (d: SortDir) => void;
+  /** What the column means: shown here on touch screens, which can't point at the heading. */
+  about?: string;
 }) {
   const kind = useMemo(() => (value?.type === "range" ? value.kind : value?.type === "values" ? "text" : cellsKind(cells)), [cells, value]);
   return (
-    <Popover open onClose={onClose} anchor={anchor} label={`Filter ${name}`} className="col-pop">
-      <div className="col-pop-head"><b>{name}</b>{!isOff(value) && <button type="button" className="ui-link" onClick={() => onChange(null)}>Clear</button>}</div>
+    <Popover open onClose={onClose} anchor={anchor} label={name} className="col-pop">
+      {about && <p className="col-about">{about}</p>}
+      {onSort && <><div className="col-pop-head"><b>Sort {name}</b></div><div className="col-sort" role="group" aria-label={`Sort ${name}`}>
+        {SORTS[kind].map(([d, label]) => <button key={d} type="button" className="btn" aria-pressed={sort === d} onClick={() => onSort(d)}>{label}</button>)}
+      </div></>}
+      <div className="col-pop-head"><b>Filter {name}</b>{!isOff(value) && <button type="button" className="ui-link" onClick={() => onChange(null)}>Clear</button>}</div>
       {kind === "text" ? <Values cells={cells} on={value?.type === "values" ? value.on : []} onChange={onChange} />
         : <Range name={name} cells={cells} kind={kind} value={value?.type === "range" ? value : null} onChange={onChange} />}
       <div className="col-pop-foot" role="status">{shown.toLocaleString("en-US")} of {total.toLocaleString("en-US")} rows</div>
