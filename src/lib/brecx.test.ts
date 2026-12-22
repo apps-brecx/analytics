@@ -136,6 +136,10 @@ describe("the trip to Brecx and back", () => {
     vi.stubGlobal("fetch", async (u: string) => Response.json(u.endsWith("jwks.json") ? { keys: [{ ...publicKey.export({ format: "jwk" }), kid: "k" }] } : { id_token: make(kept.nonce) }));
     return brecxFinish("https://a.test", "code", kept);
   };
+  it("goes straight to Google only from the Google button", () => {
+    const idp = (google: boolean) => new URL(brecxStart("https://a.test", "/", false, google).url).searchParams.get("idp");
+    expect([idp(true), idp(false)]).toEqual(["google", null]);
+  });
   it("reads who signed in", async () => {
     expect(await trip((nonce) => idToken({ nonce }))).toEqual(person);
   });
