@@ -101,7 +101,7 @@ export default async function Pages({ searchParams }: { searchParams: SP }) {
                   <tr>
                     <th>{each ? "Page" : "Page type"}</th>
                     {COLS.map((c) => (
-                      <th key={c.key} className="num" data-sort-start={sort === c.key ? "desc" : undefined}>{c.label}<InfoTip term={c.term} /></th>
+                      <th key={c.key} className="num" data-sort-start={sort === c.key ? "desc" : undefined}><InfoTip term={c.term} />{c.label}</th>
                     ))}
                   </tr>
                 </thead>

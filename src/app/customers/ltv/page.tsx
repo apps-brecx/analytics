@@ -66,9 +66,9 @@ export default async function LtvPage({ searchParams }: { searchParams: SP }) {
         <Seg label="Group by" options={Object.entries(LTV_DIMS).map(([k, l]) => [k, l])} on={by} href={(v) => link({ by: v === "source" ? null : v })} /></span>}>
         <DataTable>
           <thead><tr>
-            <th>{LTV_DIMS[by]}</th><th className="num">New customers<InfoTip term="ltvCustomers" /></th><th className="num">First order<InfoTip term="ltvFirstOrder" /></th>
-            <th className="num">Sales by day {win}<InfoTip term="ltvSales" /></th><th className="num">Profit by day {win}<InfoTip term="ltvProfit" /></th><th className="num">Ordered again<InfoTip term="ltvRepeat" /></th><th className="num">Orders each<InfoTip term="ltvOrdersEach" /></th>
-            <th className="num">vs first order<InfoTip term="ltvMultiple" /></th>{showCac && <th className="num">Ad spend per new customer<InfoTip term="ltvCac" /></th>}
+            <th>{LTV_DIMS[by]}</th><th className="num"><InfoTip term="ltvCustomers" />New customers</th><th className="num"><InfoTip term="ltvFirstOrder" />First order</th>
+            <th className="num"><InfoTip term="ltvSales" />Sales by day {win}</th><th className="num"><InfoTip term="ltvProfit" />Profit by day {win}</th><th className="num"><InfoTip term="ltvRepeat" />Ordered again</th><th className="num"><InfoTip term="ltvOrdersEach" />Orders each</th>
+            <th className="num"><InfoTip term="ltvMultiple" />vs first order</th>{showCac && <th className="num"><InfoTip term="ltvCac" />Ad spend per new customer</th>}
           </tr></thead>
           <tbody>
             {r.groups.map((g) => (

@@ -44,13 +44,13 @@ function Heads({ first, exitShare = false }: { first: string; exitShare?: boolea
     <thead>
       <tr>
         <th>{first}</th>
-        <th className="num">Visitors<InfoTip term="pagesVisitors" /></th>
-        <th className="num">Added to cart<InfoTip term="pagesAtc" /></th>
-        <th className="num">Bought<InfoTip term="pagesBought" /></th>
-        <th className="num">Left after<InfoTip term="pagesExitRate" /></th>
-        {exitShare && <th className="num">Share of all who left<InfoTip term="pagesExitShare" /></th>}
-        <th className="num">Time<InfoTip term="pagesTime" /></th>
-        <th className="num">Scroll depth<InfoTip term="pagesScroll" /></th>
+        <th className="num"><InfoTip term="pagesVisitors" />Visitors</th>
+        <th className="num"><InfoTip term="pagesAtc" />Added to cart</th>
+        <th className="num"><InfoTip term="pagesBought" />Bought</th>
+        <th className="num"><InfoTip term="pagesExitRate" />Left after</th>
+        {exitShare && <th className="num"><InfoTip term="pagesExitShare" />Share of all who left</th>}
+        <th className="num"><InfoTip term="pagesTime" />Time</th>
+        <th className="num"><InfoTip term="pagesScroll" />Scroll depth</th>
       </tr>
     </thead>
   );

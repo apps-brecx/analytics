@@ -108,7 +108,7 @@ export default async function Email({ searchParams }: { searchParams: SP }) {
         <section key={title as string} className="card overflow-x-auto p-4">
           <h2 className="section mb-2">{title as string}</h2>
           <DataTable className="wide">
-            <thead><tr><th>Name</th><th>Type</th>{title === "Campaigns" && <th>Sent</th>}<th className="num">Sends<InfoTip term="sends" /></th><th className="num">Open rate<InfoTip term="openRate" /></th><th className="num">Click rate<InfoTip term="clickRate" /></th><th className="num">Unsub rate<InfoTip term="unsubRate" /></th><th className="num">Orders (Klaviyo says)<InfoTip term="klaviyoOrders" /></th><th className="num">Sales (Klaviyo says)<InfoTip term="klaviyoRevenue" /></th><th className="num">Per 1,000 sends<InfoTip term="klaviyoPer1000" /></th></tr></thead>
+            <thead><tr><th>Name</th><th>Type</th>{title === "Campaigns" && <th>Sent</th>}<th className="num"><InfoTip term="sends" />Sends</th><th className="num"><InfoTip term="openRate" />Open rate</th><th className="num"><InfoTip term="clickRate" />Click rate</th><th className="num"><InfoTip term="unsubRate" />Unsub rate</th><th className="num"><InfoTip term="klaviyoOrders" />Orders (Klaviyo says)</th><th className="num"><InfoTip term="klaviyoRevenue" />Sales (Klaviyo says)</th><th className="num"><InfoTip term="klaviyoPer1000" />Per 1,000 sends</th></tr></thead>
             <tbody>
               {(list as typeof rows).map((r) => (
                 <tr key={r.kind + r.externalId + r.channel}>

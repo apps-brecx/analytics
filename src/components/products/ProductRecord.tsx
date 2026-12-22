@@ -157,7 +157,7 @@ function Overview({ d, read, channels, isOwner, profitHref, ordersHref }: { d: P
           <section className="card overflow-x-auto p-4">
             <h2 className="section mb-2">Where it sells</h2>
             <DataTable>
-              <thead><tr><th>Sales channel</th><th className="num">Units</th><th className="num">Net sales</th><th className="num">Average price paid<InfoTip term="unitNetPrice" /></th><th className="num">Profit per unit<InfoTip term="productProfitUnit" /></th></tr></thead>
+              <thead><tr><th>Sales channel</th><th className="num">Units</th><th className="num">Net sales</th><th className="num"><InfoTip term="unitNetPrice" />Average price paid</th><th className="num"><InfoTip term="productProfitUnit" />Profit per unit</th></tr></thead>
               <tbody>
                 {channels.map((c) => (
                   <tr key={c.channelKey}><td>{c.channelName}{!c.picked && <span className="muted ml-2 text-xs">not in totals</span>}</td><td className="num">{fmt(c.p.units, "int")}</td><td className="num">{fmt(c.p.netSales, "money")}</td><td className="num">{c.p.units ? usd(c.p.netPrice) : "–"}</td><td className={`num ${c.p.profit < 0 ? "text-[var(--bad-text)]" : ""}`}>{c.p.units ? usd(c.p.profit) : "–"}</td></tr>
@@ -317,8 +317,8 @@ function Profit({ d, u, total, sel, channels }: { d: ProductView; u: PerUnit; to
         <h2 className="section mb-2">Profit per unit by sales channel<InfoTip term="channelEconomics" /></h2>
         <DataTable>
           <thead><tr>
-            <th>Sales channel</th><th className="num">Units</th><th className="num">Average price paid<InfoTip term="unitNetPrice" /></th><th className="num">Product cost<InfoTip term="unitCost" /></th>
-            <th className="num">Shipping<InfoTip term="unitShipping" /></th><th className="num">Fees<InfoTip term="unitChanFee" /></th><th className="num">Ad cost<InfoTip term="unitAds" /></th><th className="num">Profit per unit<InfoTip term="productProfitUnit" /></th><th className="num">Margin</th>
+            <th>Sales channel</th><th className="num">Units</th><th className="num"><InfoTip term="unitNetPrice" />Average price paid</th><th className="num"><InfoTip term="unitCost" />Product cost</th>
+            <th className="num"><InfoTip term="unitShipping" />Shipping</th><th className="num"><InfoTip term="unitChanFee" />Fees</th><th className="num"><InfoTip term="unitAds" />Ad cost</th><th className="num"><InfoTip term="productProfitUnit" />Profit per unit</th><th className="num">Margin</th>
           </tr></thead>
           <tbody>
             {channels.map((c) => {

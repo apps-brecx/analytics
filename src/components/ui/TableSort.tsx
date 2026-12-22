@@ -363,7 +363,7 @@ function addFunnel(t: HTMLTableElement, th: HTMLTableCellElement, col: number) {
   btn.title = `Filter ${name}`;
   btn.setAttribute("aria-label", btn.title);
   btn.setAttribute("aria-haspopup", "dialog");
-  btn.innerHTML = `<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="${FUNNEL}"/></svg>`;
+  btn.innerHTML = `<svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="${FUNNEL}"/></svg>`;
   btn.addEventListener("click", () => openFilter({ t, col, name, btn }));
   th.appendChild(btn);
 }
