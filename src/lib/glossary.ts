@@ -49,7 +49,7 @@ const base = {
   adSpend: { label: "Ad spend", what: "Total spent on advertising.", how: "Meta + Google Ads + TikTok spend + Impact affiliate commissions + spend typed in on the Costs page.", from: `${ADS} On a one-day chart, Meta and Google Ads spend goes in the hour each platform reports it; spend only known for the whole day is spread evenly over the hours so far.` },
   cmBeforeAds: { label: "Contribution before ads", what: "Profit from orders before any ad spend.", how: "Gross profit − shipping cost − payment fees − marketplace fees." },
   contribution: { label: "Profit", what: "Profit after the costs that come with every order and after ads, before overheads (the industry calls it contribution margin, or CM3).", how: "Gross profit − shipping cost − payment fees − marketplace fees − ad spend." },
-  expenses: { label: "Custom expenses", what: "Overheads and other costs entered on the Costs page.", how: "Monthly costs spread evenly by day, one-time costs on their date, % of revenue, per-order and per-item costs." },
+  expenses: { label: "Custom expenses", what: "Overheads and other costs entered on the Costs page. Software and platform fees are not counted.", how: "Monthly costs spread evenly by day, one-time costs on their date, % of revenue, per-order and per-item costs." },
   netProfit: { label: "Net profit", what: "What the business kept after every cost the dashboard knows about.", how: "Profit − custom expenses." },
   netMargin: { label: "Net margin", what: "Net profit as a share of net sales.", how: "Net profit ÷ net sales." },
   profitPerOrder: { label: "Net profit per order", what: "Net profit spread over every order.", how: "Net profit ÷ orders." },
