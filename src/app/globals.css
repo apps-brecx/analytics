@@ -1163,6 +1163,7 @@ button.rb-btitle:hover{color:var(--accent)}
 .rb-note{font-size:13px;line-height:1.55;color:var(--text-primary);white-space:pre-wrap}
 .rb-addblock{display:flex;align-items:center;justify-content:center;gap:6px;border:1.5px dashed var(--border-strong);border-radius:var(--radius-lg);padding:14px;color:var(--text-secondary);font-size:13px}
 .rb-addblock:hover{color:var(--accent);border-color:var(--accent)}
+.rb-start{display:flex;flex-direction:column;gap:10px;padding:22px;border-style:dashed}
 .rb-wrow{display:flex;align-items:center;gap:4px;padding:4px 8px}
 .rb-wbtn{font-size:12px;min-width:30px;height:24px;border:1px solid var(--border);border-radius:var(--radius-sm);padding:0 5px}
 .rb-wbtn.on{border-color:var(--accent);color:var(--accent)}

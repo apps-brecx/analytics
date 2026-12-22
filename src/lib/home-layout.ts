@@ -28,6 +28,8 @@ export const BlockSchema = z.discriminatedUnion("type", [
   z.object({ id, type: z.literal("metaAds"), w: width }),
   z.object({ id, type: z.literal("googleAds"), w: width }),
   z.object({ id, type: z.literal("heading"), w: width, title }),
+  // A chart or table from a custom report, drawn live from the report (so changes to it show here too).
+  z.object({ id, type: z.literal("report"), w: width, reportId: z.string().regex(/^[a-z0-9]{8,40}$/i), blockId: id }),
 ]);
 /**
  * `added`: blocks that came out after a layout was saved and were put into it once (see withNewBlocks), so a block the
@@ -40,14 +42,16 @@ export type BlockType = Block["type"];
 export type Layout = z.infer<typeof LayoutSchema>;
 
 /** Narrowest each kind of block may get (in twelfths of the page width). */
-export const MIN_W: Record<BlockType, number> = { metric: 2, chart: 3, table: 3, platforms: 6, attribution: 6, worth: 3, heading: 2, metaAds: 8, googleAds: 8 };
+export const MIN_W: Record<BlockType, number> = { metric: 2, chart: 3, table: 3, platforms: 6, attribution: 6, worth: 3, heading: 2, metaAds: 8, googleAds: 8, report: 3 };
 export const BLOCK_NAMES: Record<BlockType, string> = {
   metric: "Number tile", chart: "Chart", table: "Metric table", platforms: "Ad platforms table", attribution: "Attributed revenue by channel", worth: "Worth a look", heading: "Section title",
-  metaAds: "Meta ads: best and worst", googleAds: "Google Ads: best and worst",
+  metaAds: "Meta ads: best and worst", googleAds: "Google Ads: best and worst", report: "Chart from a report",
 };
 export const WIDTHS: { w: number; label: string }[] = [
   { w: 2, label: "1/6" }, { w: 3, label: "1/4" }, { w: 4, label: "1/3" }, { w: 6, label: "1/2" }, { w: 8, label: "2/3" }, { w: 9, label: "3/4" }, { w: 12, label: "Full" },
 ];
+/** Our six headline numbers, used when nobody has picked their own in Settings. */
+export const DEFAULT_STRIP = ["netSales", "orders", "aov", "adSpend", "mer", "contribution"];
 export const CHART_HEIGHT = { s: 180, m: 260, l: 360 } as const;
 
 /**

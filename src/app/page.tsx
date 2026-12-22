@@ -12,12 +12,13 @@ import { adsChoice, type AdsPlatform } from "@/lib/home-ads";
 import { getFilters, qs } from "@/lib/filters";
 import { CARDS, SECTIONS, adAgg, attributedByChannel, computeTotals } from "@/lib/metrics";
 import { homeSeries } from "@/lib/home-data";
-import { LAYOUT_KEY, chartLinesKey, cleanLayout, defaultLayout, personalLayoutKey, withChartLines, withNewBlocks } from "@/lib/home-layout";
+import { DEFAULT_STRIP, LAYOUT_KEY, chartLinesKey, cleanLayout, defaultLayout, personalLayoutKey, withChartLines, withNewBlocks } from "@/lib/home-layout";
 import { viewerId } from "@/lib/viewer";
 import { fmtRange } from "@/lib/days";
 import { MODEL_LABELS, OVERLAPPING_MODELS } from "@/lib/attribution";
 import { fmt } from "@/lib/format";
 import { prisma } from "@/lib/db";
+import { reportsOnHome } from "@/lib/reports/home";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -65,6 +66,9 @@ export default async function Summary({ searchParams }: { searchParams: SP }) {
   const layout = own ?? teamDefault ?? standard;
   const shown = lines ? withChartLines(layout, get(lines), known) : layout;
   const chartBase = Object.fromEntries(layout.blocks.flatMap((b) => (b.type === "chart" ? [[b.id, b.metrics]] : [])));
+
+  // Charts added from custom reports: worked out here with the same dates, comparison and channels as the page.
+  const reports = await reportsOnHome(shown.blocks, { range: f.range, compare: f.compareRange, channels: f.channels }, qs(f));
 
   // The Meta and Google ad sections stream in on their own; they are only worked out when they are on this person's page.
   const onPage = new Set(shown.blocks.map((b) => b.type));
@@ -133,7 +137,7 @@ export default async function Summary({ searchParams }: { searchParams: SP }) {
       <HomeBoard
         layout={shown} chartBase={chartBase} standard={teamDefault ?? standard} personal={Boolean(own)}
         cards={CARDS} sections={SECTIONS} sectionTitles={SECTION_TITLES}
-        cur={cur} prev={prev} daily={daily} targets={tgt} keep={qs(f)}
+        cur={cur} prev={prev} daily={daily} targets={tgt} keep={qs(f)} reports={reports}
         fixed={{ platforms: platformsPanel, attribution: attributionPanel, worth: <Suspense fallback={<WorthSkeleton />}><WorthPanel keep={qs(f)} /></Suspense>, metaAds: adsPanel("meta", "Meta Ads"), googleAds: adsPanel("google", "Google Ads") }}
         head={
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -149,6 +153,5 @@ export default async function Summary({ searchParams }: { searchParams: SP }) {
   );
 }
 
-const DEFAULT_STRIP = ["netSales", "orders", "aov", "adSpend", "mer", "contribution"];
 const PLATFORMS = [["meta", "Meta"], ["google", "Google Ads"], ["tiktok", "TikTok"]] as const;
 const SECTION_TITLES: Record<string, string> = { Marketing: "Marketing efficiency", "Email & SMS": "Email and SMS" };

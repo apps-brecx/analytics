@@ -12,6 +12,8 @@ import { Blocks, type Block } from "@/lib/reports/blocks";
 import { METRIC } from "@/lib/reports/catalog";
 import { blocksOf, people, roleOf, type Person } from "@/lib/reports/store";
 import { TEMPLATES } from "@/lib/reports/templates";
+import { CARDS } from "@/lib/metrics";
+import { DEFAULT_STRIP, LAYOUT_KEY, cleanLayout, defaultLayout, newId as homeBlockId, personalLayoutKey, withNewBlocks } from "@/lib/home-layout";
 
 type Fail = { ok: false; error: string };
 const fail = (error: string): Fail => ({ ok: false, error });
@@ -291,5 +293,32 @@ export async function removeAlert(id: string, alertId: string): Promise<{ ok: tr
     await prisma.reportAlert.deleteMany({ where: { id: String(alertId), reportId: r.id } });
    
     return { ok: true };
+  } catch (e) { return fail((e as Error).message); }
+}
+
+/**
+ * Put one of a report's charts on this person's Home, at the end. Home draws it live from the report, so later
+ * changes to the chart show there too. Starts from the layout they see now (their own, the team's, or the standard).
+ */
+export async function addToHome(id: string, blockId: string): Promise<{ ok: true; already: boolean } | Fail> {
+  try {
+    await requireOwner();
+    const { r } = await viewable(id);
+    const b = blocksOf(r.blocks).find((x) => x.id === blockId);
+    if (!b || b.kind !== "chart") return fail("That chart isn't on this report any more.");
+    const viewer = await ensureViewerId();
+    const known = new Set(CARDS.map((c) => c.key));
+    const rows = await prisma.setting.findMany({ where: { key: { in: [personalLayoutKey(viewer), LAYOUT_KEY, "board_cards"] } } });
+    const get = (k: string) => rows.find((x) => x.key === k)?.value;
+    const board = ((get("board_cards") ?? []) as string[]).filter((k) => known.has(k));
+    const now = cleanLayout(get(personalLayoutKey(viewer)), known) ?? cleanLayout(get(LAYOUT_KEY), known) ?? defaultLayout(board.length ? board : DEFAULT_STRIP);
+    const layout = withNewBlocks(now);
+    if (layout.blocks.some((x) => x.type === "report" && x.reportId === r.id && x.blockId === blockId)) return { ok: true, already: true };
+    if (layout.blocks.length >= 80) return fail("Home is full (80 blocks). Remove something with Customize first.");
+    layout.blocks.push({ id: homeBlockId("report"), type: "report", w: b.w >= 8 ? 12 : b.w <= 4 ? 4 : 6, reportId: r.id, blockId });
+    const key = personalLayoutKey(viewer);
+    await prisma.setting.upsert({ where: { key }, create: { key, value: layout }, update: { value: layout } });
+    revalidatePath("/");
+    return { ok: true, already: false };
   } catch (e) { return fail((e as Error).message); }
 }
