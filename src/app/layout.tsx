@@ -12,7 +12,7 @@ import { currentUser, safeNext, signinRequired } from "@/lib/users";
 export const metadata: Metadata = { title: "Syruvia Analytics", robots: { index: false, follow: false } };
 
 /** Pages a signed-out browser may open while sign-in is required. */
-const OPEN = ["/signin"];
+const OPEN = ["/signin", "/r"];
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   // Sign-in check before the first byte: the layout runs before any page's loading screen, so a signed-out

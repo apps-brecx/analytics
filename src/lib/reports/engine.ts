@@ -370,3 +370,67 @@ export class ReportError extends Error {
 /** Grains a list of numbers can use together (ad numbers have no hours). */
 export const grainsFor = (metrics: string[]) =>
   GRAINS.filter((g) => metrics.every((m) => { const p = plan(m, [], g.key); return p.ok && Object.values(p.parts).every((a) => AREA_GRAINS[areaOf(a)].includes(g.key)); })).map((g) => g.key);
+
+// ------------------------------------------------------------------ what's behind a point
+
+export type Behind =
+  | { kind: "orders"; total: number; rows: { id: string; name: string; at: string; total: number; isNew: boolean; channel: string }[] }
+  | { kind: "visits"; total: number; rows: { id: string; at: string; landing: string | null; device: string | null; source: string; bought: boolean }[] }
+  | { kind: "none"; why: string };
+
+const tzLocal = (col: Prisma.Sql) => Prisma.sql`((${col} AT TIME ZONE 'UTC') AT TIME ZONE ${Prisma.raw(`'${TZ}'`)})`;
+function timeEq(col: Prisma.Sql, grain: Grain, x: string): Prisma.Sql {
+  const local = tzLocal(col);
+  const v = grain === "week" ? Prisma.sql`date_trunc('week', ${local})` : local;
+  return Prisma.sql`AND to_char(${v}, ${Prisma.raw(`'${PATTERN[grain]}'`)}) = ${x}`;
+}
+
+/**
+ * The orders (or visits) behind one point of a chart: same dates, channels and filters, narrowed to the clicked
+ * time bucket or breakdown value and series. Shopper names are never included; the list links to each order page.
+ */
+export async function behind(input: unknown, ctx: Ctx, at: { x: string | null; split: string | null }): Promise<Behind> {
+  const chk = checkSpec(input);
+  if (!chk.ok) throw new ReportError(chk.problems);
+  const spec = chk.spec;
+  const grain = spec.across && "time" in spec.across ? spec.across.time : undefined;
+  const p = plan(spec.metrics[0], specDims(spec), grain);
+  if (!p.ok) throw new ReportError([p.why]);
+  const area = areaOf(Object.values(p.parts)[0]);
+  if (area === "ads") return { kind: "none", why: "Ad platforms send totals per day and campaign, not single orders. Credited sales and ROAS list the orders they credit." };
+  // Conditions: filters, the clicked breakdown value and the clicked series.
+  const conds: { dim: string; values: string[]; exclude?: boolean }[] = spec.filters.map((f) => ({ ...f }));
+  if (at.x != null && spec.across && "dim" in spec.across) conds.push({ dim: spec.across.dim, values: [at.x] });
+  if (at.split != null && spec.split && !at.split.startsWith("__")) conds.push({ dim: spec.split, values: [at.split] });
+  const b = utcBounds(ctx.range);
+  if (area === "web") {
+    const W = AREAS.web;
+    const where = conds.map((c) => { const k = W.dims[c.dim]?.key; return k ? (c.exclude ? Prisma.sql`AND ${k} NOT IN (${Prisma.join(c.values)})` : Prisma.sql`AND ${k} IN (${Prisma.join(c.values)})`) : Prisma.empty; });
+    const t = grain && at.x != null ? timeEq(Prisma.sql`s."startedAt"`, grain, at.x) : Prisma.empty;
+    const base = Prisma.sql`FROM "WebSession" s JOIN "Visitor" v ON v.id = s."visitorId" WHERE ${HUMAN} AND s."startedAt" >= ${b.gte} AND s."startedAt" < ${b.lt} ${t} ${where.length ? Prisma.join(where, " ") : Prisma.empty}`;
+    const [rows, [cnt]] = await Promise.all([
+      readOnly(Prisma.sql`SELECT s.id, s."startedAt" at, s."landingPage" landing, s.device, s.channel source, s."orderId" IS NOT NULL bought ${base} ORDER BY s."startedAt" DESC LIMIT 50`),
+      readOnly(Prisma.sql`SELECT COUNT(*)::int n ${base}`),
+    ]);
+    return { kind: "visits", total: num(cnt?.n), rows: rows.map((r) => ({ id: String(r.id), at: new Date(r.at as Date).toISOString(), landing: (r.landing as string) ?? null, device: (r.device as string) ?? null, source: String(r.source ?? ""), bought: !!r.bought })) };
+  }
+  // Orders: placed in the range (for sales, returns may sit on another day), narrowed like the chart.
+  const c: Built = { range: ctx.range, b, channels: ctx.channels, spec, cut: null };
+  const where = conds.map((f) => {
+    const vals = Prisma.join(f.values);
+    const not = f.exclude ? Prisma.sql`NOT` : Prisma.empty;
+    if (f.dim === "salesChannel") return Prisma.sql`AND ${not} (o."channelKey" IN (${vals}))`;
+    if (f.dim === "customerType") return Prisma.sql`AND ${not} ((CASE WHEN o."isFirstOrder" THEN 'new' ELSE 'returning' END) IN (${vals}))`;
+    if (f.dim === "product") return Prisma.sql`AND ${not} EXISTS (SELECT 1 FROM "OrderLine" l WHERE l."orderId" = o.id AND COALESCE(l."productId", lower(l.sku), l.title) IN (${vals}))`;
+    const k = AREAS.credit.dims[f.dim]?.key;
+    if (k) return Prisma.sql`AND ${not} EXISTS (SELECT 1 FROM "AttributionCredit" c LEFT JOIN "AdEntity" ce ON false WHERE c."orderId" = o.id AND c.model = ${spec.credit.model} AND c.window = ${spec.credit.window} AND ${k} IN (${vals}))`;
+    return Prisma.empty;
+  });
+  const t = grain && at.x != null ? timeEq(Prisma.sql`o."processedAt"`, grain, at.x) : Prisma.empty;
+  const base = Prisma.sql`FROM "Order" o WHERE NOT o.test AND o."processedAt" >= ${c.b.gte} AND o."processedAt" < ${c.b.lt} ${chan(c)} ${t} ${where.length ? Prisma.join(where, " ") : Prisma.empty}`;
+  const [rows, [cnt]] = await Promise.all([
+    readOnly(Prisma.sql`SELECT o.id, o.name, o."processedAt" at, o."totalSales" total, o."isFirstOrder" "isNew", o."channelName" channel ${base} ORDER BY o."processedAt" DESC LIMIT 50`),
+    readOnly(Prisma.sql`SELECT COUNT(*)::int n ${base}`),
+  ]);
+  return { kind: "orders", total: num(cnt?.n), rows: rows.map((r) => ({ id: String(r.id), name: String(r.name), at: new Date(r.at as Date).toISOString(), total: num(r.total), isNew: !!r.isNew, channel: String(r.channel ?? "") })) };
+}

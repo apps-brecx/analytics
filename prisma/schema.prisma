@@ -981,3 +981,92 @@ model PayoutTxn {
   @@index([orderId])
   @@index([at])
 }
+
+// Custom reports (Reports page): a named page of blocks (charts, tables, notes) built in the report builder.
+// Each chart block holds a report description (src/lib/reports/spec.ts); the numbers are worked out when it is
+// opened, for the dates at the top of the page. Private to its maker until shared with the team, named people or a link.
+model Report {
+  id           String    @id @default(cuid())
+  ownerId      String
+  ownerName    String?
+  name         String
+  folder       String    @default("")
+  blocks       Json      @default("[]")
+  team         String    @default("none") // none | view | edit: everyone who can open the dashboard
+  people       Json      @default("[]")   // [{ id, name, role: "view" | "edit" }] team members picked by name
+  linkToken    String?   @unique          // read-only link for people outside the team
+  linkPassword String?                    // salted hash, or null for no password
+  linkExpires  DateTime?
+  linkFrozen   Json?                      // numbers kept as they were when frozen: { at, range, results }
+  isTemplate   Boolean   @default(false)  // shown under Templates for everyone
+  description  String?
+  deletedAt    DateTime?                  // kept 30 days, then gone
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  marks        ReportMark[]
+  versions     ReportVersion[]
+  schedules    ReportSchedule[]
+  alerts       ReportAlert[]
+
+  @@index([ownerId])
+}
+
+/// Each person's own star and side-menu pin on a report.
+model ReportMark {
+  reportId String
+  report   Report  @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  viewerId String
+  starred  Boolean @default(false)
+  pinned   Boolean @default(false)
+
+  @@id([reportId, viewerId])
+  @@index([viewerId])
+}
+
+model ReportVersion {
+  id       String   @id @default(cuid())
+  reportId String
+  report   Report   @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  at       DateTime @default(now())
+  by       String
+  note     String
+  name     String
+  blocks   Json
+
+  @@index([reportId, at])
+}
+
+/// A report emailed on a schedule (store time zone), with the top-bar dates it was set up with (e.g. "7d").
+model ReportSchedule {
+  id         String    @id @default(cuid())
+  reportId   String
+  report     Report    @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  every      String    // daily | weekly | monthly
+  day        Int       @default(1) // weekly: 1 = Monday .. 7 = Sunday; monthly: day of the month
+  hour       Int       @default(8) // store time, 0-23
+  to         String[]
+  format     String    @default("summary") // summary | csv
+  range      String    @default("7d")
+  channels   String[]  @default([])
+  lastSentAt DateTime?
+  lastError  String?
+  createdBy  String
+  createdAt  DateTime  @default(now())
+}
+
+/// Email when a number on a report crosses a line, checked as new data arrives.
+model ReportAlert {
+  id          String    @id @default(cuid())
+  reportId    String
+  report      Report    @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  metric      String
+  op          String    // below | above | drop_pct
+  value       Float
+  days        Int       @default(1)
+  to          String[]
+  channels    String[]  @default([])
+  lastFiredAt DateTime?
+  lastValue   Float?
+  createdBy   String
+  createdAt   DateTime  @default(now())
+}
