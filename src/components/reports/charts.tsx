@@ -57,6 +57,14 @@ function XY({ spec, view, height, onPoint }: { spec: ChartSpec; view: View; heig
   const data = view.labels.map((l, i) => Object.fromEntries([["x", l], ...view.series.flatMap((s) => [[s.id, round(s.values[i])], ...(showPrev && s.prev ? [[`${s.id}~p`, round(s.prev[i])]] : [])]),
     ...(stackPrev ? [["~total~p", round(stacked.reduce((a, s) => a + (s.prev?.[i] ?? 0), 0))]] : [])]));
   const many = view.labels.length > 14;
+  // A day where a little more was returned than sold dips just below $0; rounding the axis to even steps would
+  // then add a big empty band below zero (e.g. down to -$750 for a -$20 day). Keep the axis at 0 when the dip is
+  // tiny next to the top; the tooltip still shows the exact number.
+  const floor = (u: string) => {
+    const vals = view.series.filter((s) => s.fmt === u).flatMap((s) => s.values).filter((v): v is number => v != null && Number.isFinite(v));
+    const lo = Math.min(0, ...vals), hi = Math.max(0, ...vals);
+    return lo < 0 && -lo < hi * 0.05 ? { domain: [0, "auto"] as [number, string], allowDataOverflow: true } : {};
+  };
   const click = (s: { activeTooltipIndex?: number | string | null } | null) => {
     const i = Number(s?.activeTooltipIndex);
     if (onPoint && Number.isFinite(i) && view.keys[i] != null) onPoint({ i, label: view.labels[i], x: view.keys[i], split: null });
@@ -68,7 +76,7 @@ function XY({ spec, view, height, onPoint }: { spec: ChartSpec; view: View; heig
           <CartesianGrid stroke="var(--grid)" vertical={false} yAxisId={units[0]} />
           <XAxis dataKey="x" padding={{ left: 12, right: 12 }} tick={{ fill: "var(--text-secondary)", fontSize: 11 }} axisLine={false} tickLine={false} minTickGap={many ? 24 : 4} interval={many ? "preserveStartEnd" : 0}
             tickFormatter={(v: string) => (v.length > 18 ? `${v.slice(0, 16)}…` : v)} />
-          {units.map((u, i) => <YAxis key={u} yAxisId={u} orientation={i === 1 ? "right" : "left"} hide={i > 1} tickFormatter={(v: number) => tick(v, u)} {...axis} />)}
+          {units.map((u, i) => <YAxis key={u} yAxisId={u} orientation={i === 1 ? "right" : "left"} hide={i > 1} tickFormatter={(v: number) => tick(v, u)} {...floor(u)} {...axis} />)}
           <Tooltip cursor={kind === "bars" || kind === "stacked" || kind === "combo" ? { fill: "var(--grid)" } : { stroke: "var(--text-secondary)", strokeDasharray: "3 3" }} contentStyle={tipStyle}
             formatter={((v: unknown, name: unknown, item: { dataKey?: unknown }) => { const id = String(item?.dataKey ?? "").replace("~p", ""); const s = view.series.find((x) => x.id === id); return [fmt(Number(v), s?.fmt ?? "money"), name]; }) as never} />
           {(view.series.length > 1 || showPrev) && <Legend itemSorter={null as never} wrapperStyle={{ fontSize: 12 }} iconType={kind === "bars" || kind === "stacked" ? "square" : "plainline"} />}

@@ -8,7 +8,7 @@ import { Chevron } from "@/components/ui/Popover";
 import { autoTitle, emptySpec, isGrain, type Block } from "@/lib/reports/blocks";
 import type { ReportFull } from "@/lib/reports/store";
 import { toCsv } from "@/lib/reports/view";
-import { createReport, deleteReport, duplicateReport, listVersions, markReport, restoreVersion, saveAsTemplate, saveReport } from "@/app/actions/reports";
+import { createReport, deleteReport, discardNewReport, duplicateReport, listVersions, markReport, restoreVersion, saveAsTemplate, saveReport } from "@/app/actions/reports";
 import { AiBar, BehindDrawer, Builder, type AiNote } from "./Builder";
 import { ChartView, type PointClick } from "./charts";
 import { askAi, runChart, useChart } from "./data";
@@ -32,6 +32,8 @@ export function ReportView({ report, edit }: { report: ReportFull; edit: string 
   const [dialog, setDialog] = useState<null | "share" | "versions" | "template">(null);
   const [aiMsg, setAiMsg] = useState<string[] | null>(null);
   const [aiBusy, setAiBusy] = useState(false);
+  // A chart the AI made that still waits for a question to be answered: opened in the builder, kept only if saved.
+  const [pending, setPending] = useState<Block | null>(null);
   useEffect(() => { setBlocks(report.blocks); setName(report.name); setStarred(report.starred); setPinned(report.pinned); }, [report.updatedAt, report.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const ro = report.role === "view";
   const nameT = useRef<ReturnType<typeof setTimeout>>();
@@ -39,7 +41,7 @@ export function ReportView({ report, edit }: { report: ReportFull; edit: string 
   const go = (editId: string | null) => {
     const u = new URLSearchParams(sp.toString());
     if (editId) u.set("edit", editId); else u.delete("edit");
-    u.delete("ai");
+    u.delete("ai"); u.delete("new");
     router.push(`${path}?${u.toString()}`, { scroll: true });
   };
   async function save(next: Block[], note?: string) {
@@ -50,7 +52,7 @@ export function ReportView({ report, edit }: { report: ReportFull; edit: string 
   }
 
   if (edit) {
-    const existing = blocks.find((x) => x.id === edit);
+    const existing = blocks.find((x) => x.id === edit) ?? (pending?.id === edit ? pending : undefined);
     const b: Block = existing ?? { id: edit === "new" ? uid() : edit, kind: "chart", w: blocks.length ? 6 : 12, spec: emptySpec() };
     const aiText = sp.get("ai");
     const startAi: AiNote | null = aiText ? { text: aiText, steps: [], ask: [], prev: null } : readNote(edit);
@@ -66,7 +68,8 @@ export function ReportView({ report, edit }: { report: ReportFull; edit: string 
         go(null);
         return;
       }
-      if (!blocks.length) { await deleteReport(report.id); router.push(`/reports?${withoutEdit(sp)}`); return; }
+      // Cancelled on a report made just for this chart (New report, or the AI on the Reports page): don't keep it.
+      if (!blocks.length || sp.get("new") === "1") { await discardNewReport(report.id); router.push(`/reports?${withoutEdit(sp)}`); return; }
       go(null);
     }} />;
   }
@@ -97,7 +100,7 @@ export function ReportView({ report, edit }: { report: ReportFull; edit: string 
       }
       if (r.action === "chart" && r.spec) {
         const nb: Block = { id: uid(), kind: "chart", w: 6, spec: { ...r.spec, title: r.spec.title || autoTitle(r.spec) } };
-        if (r.ask.length) { keepNote(nb.id, { text, steps: r.steps, ask: r.ask, prev: null }); await save([...blocks, nb], `AI added "${nb.spec!.title}"`); top({ ...dates, extra: { edit: nb.id, ai: null } }); return; }
+        if (r.ask.length) { keepNote(nb.id, { text, steps: r.steps, ask: r.ask, prev: null }); setPending(nb); top({ ...dates, extra: { edit: nb.id, ai: null } }); return; }
         await save([...blocks, nb], `AI added "${nb.spec!.title}"`);
         setAiMsg([`Added "${nb.spec!.title}" at the bottom`, ...r.steps.slice(0, 4)]);
         setTimeout(() => window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" }), 80);
@@ -169,7 +172,7 @@ function PresentKeys() {
   return null;
 }
 
-const withoutEdit = (sp: URLSearchParams | ReturnType<typeof useSearchParams>) => { const u = new URLSearchParams(sp.toString()); u.delete("edit"); u.delete("ai"); return u.toString(); };
+const withoutEdit = (sp: URLSearchParams | ReturnType<typeof useSearchParams>) => { const u = new URLSearchParams(sp.toString()); u.delete("edit"); u.delete("ai"); u.delete("new"); return u.toString(); };
 // AI questions handed from the report page to the builder (kept in this tab only).
 const keepNote = (id: string, n: AiNote) => { try { sessionStorage.setItem(`rb-ai:${id}`, JSON.stringify(n)); } catch { /* private mode */ } };
 function readNote(id: string): AiNote | null {

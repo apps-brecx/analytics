@@ -117,6 +117,19 @@ export async function duplicateReport(id: string): Promise<{ ok: true; id: strin
 }
 
 /** Delete (kept 30 days: it can be brought back from the Reports page until then). */
+/** Throw away a report that was only just made for a chart the person then cancelled (AI or New report), so no
+ *  empty or unwanted report is left behind. Only for a fresh report nobody else can see; otherwise nothing happens. */
+export async function discardNewReport(id: string): Promise<{ ok: true } | Fail> {
+  try {
+    await requireOwner();
+    const { r } = await load(id, "owner");
+    const fresh = Date.now() - r.createdAt.getTime() < 2 * 60 * 60_000 && r.team === "none" && !r.linkToken && !r.isTemplate && people(r.people).length === 0;
+    if (fresh) await prisma.report.delete({ where: { id: r.id } });
+    touched();
+    return { ok: true };
+  } catch (e) { return fail((e as Error).message); }
+}
+
 export async function deleteReport(id: string, undo = false): Promise<{ ok: true } | Fail> {
   try {
     await requireOwner();
