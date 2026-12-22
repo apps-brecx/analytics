@@ -49,6 +49,8 @@ export const BLOCK_NAMES: Record<BlockType, string> = {
   metric: "Number tile", chart: "Chart", table: "Metric table", platforms: "Ad platforms table", attribution: "Attributed revenue by channel", worth: "Worth a look", heading: "Section title",
   metaAds: "Meta ads: best and worst", googleAds: "Google Ads: best and worst", report: "Chart from a report", card: "Saved card",
 };
+/** Blocks that can go in the default for everyone (a saved card is private to whoever saved it). */
+export const SHARED_ONLY = (b: Block) => b.type !== "card";
 export const WIDTHS: { w: number; label: string }[] = [
   { w: 2, label: "1/6" }, { w: 3, label: "1/4" }, { w: 4, label: "1/3" }, { w: 6, label: "1/2" }, { w: 8, label: "2/3" }, { w: 9, label: "3/4" }, { w: 12, label: "Full" },
 ];
@@ -105,6 +107,9 @@ export function metricHref(def: Pick<CardDef, "key" | "section">, keep = ""): st
   return page + keep;
 }
 export const metricPageName = (def: Pick<CardDef, "key" | "section">) => PAGE_NAMES[metricHref(def)] ?? "details";
+
+/** How wide a report chart or saved card starts out on Home. */
+export const homeWidth = (w: number) => (w >= 8 ? 12 : w <= 4 ? 4 : 6);
 
 let n = 0;
 export const newId = (type: string) => `${type}-${Date.now().toString(36)}${(n++).toString(36)}`;

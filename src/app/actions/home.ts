@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { requireEditor, requireOwner } from "@/lib/connect/owner";
 import { CARDS } from "@/lib/metrics";
-import { LAYOUT_KEY, MAX_LINES, chartLinesKey, cleanLayout, isDaily, personalLayoutKey } from "@/lib/home-layout";
+import { SHARED_ONLY, LAYOUT_KEY, MAX_LINES, chartLinesKey, cleanLayout, isDaily, personalLayoutKey } from "@/lib/home-layout";
 import { ensureViewerId, viewerId } from "@/lib/viewer";
 
 type Result = { ok: true } | { ok: false; error: string };
@@ -18,12 +18,16 @@ export async function saveHomeLayout(raw: unknown, scope: "me" | "everyone" = "m
   const layout = cleanLayout(raw, new Set(CARDS.map((c) => c.key)));
   if (!layout) return { ok: false, error: "That layout could not be read, so nothing was saved." };
   const me = await ensureViewerId();
-  const key = scope === "everyone" ? LAYOUT_KEY : personalLayoutKey(me);
-  await prisma.setting.upsert({ where: { key }, create: { key, value: layout }, update: { value: layout } });
+  const save = (key: string, value: typeof layout) => prisma.setting.upsert({ where: { key }, create: { key, value }, update: { value } });
+  // Saved cards are private, so they stay out of everyone's default; this person keeps their own layout with them.
+  const forAll = { ...layout, blocks: layout.blocks.filter(SHARED_ONLY) };
+  const keepsOwn = scope === "me" || forAll.blocks.length < layout.blocks.length;
+  if (scope === "everyone") await save(LAYOUT_KEY, forAll);
+  if (keepsOwn) await save(personalLayoutKey(me), layout);
   // The saved layout already holds the lines ticked on its charts (the editor starts from them), so forget the separate choice.
   await prisma.setting.deleteMany({ where: { key: chartLinesKey(me) } });
   // Saving the default for everyone also puts this person back on it.
-  if (scope === "everyone") await prisma.setting.deleteMany({ where: { key: personalLayoutKey(me) } });
+  if (!keepsOwn) await prisma.setting.deleteMany({ where: { key: personalLayoutKey(me) } });
   revalidatePath("/");
   return { ok: true };
 }

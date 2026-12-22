@@ -23,6 +23,7 @@ import { MODEL_LABELS, OVERLAPPING_MODELS } from "@/lib/attribution";
 import { fmt } from "@/lib/format";
 import { prisma } from "@/lib/db";
 import { reportsOnHome } from "@/lib/reports/home";
+import { myCards } from "@/lib/reports/store";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -72,7 +73,7 @@ export default async function Summary({ searchParams }: { searchParams: SP }) {
   const chartBase = Object.fromEntries(layout.blocks.flatMap((b) => (b.type === "chart" ? [[b.id, b.metrics]] : [])));
 
   // Charts added from custom reports: worked out here with the same dates, comparison and channels as the page.
-  const reports = await reportsOnHome(shown.blocks, { range: f.range, compare: f.compareRange, channels: f.channels }, qs(f));
+  const [reports, savedCards] = await Promise.all([reportsOnHome(shown.blocks, { range: f.range, compare: f.compareRange, channels: f.channels }, qs(f)), myCards(me)]);
 
   // The Meta and Google ad sections stream in on their own; they are only worked out when they are on this person's page.
   const onPage = new Set(shown.blocks.map((b) => b.type));
@@ -142,7 +143,8 @@ export default async function Summary({ searchParams }: { searchParams: SP }) {
       <HomeBoard canEdit={canEdit}
         layout={shown} chartBase={chartBase} standard={teamDefault ?? standard} personal={Boolean(own)}
         cards={CARDS} sections={SECTIONS} sectionTitles={SECTION_TITLES}
-        cur={cur} prev={prev} daily={daily} targets={tgt} keep={qs(f)} reports={reports}
+        cur={cur} prev={prev} daily={daily} targets={tgt} keep={qs(f)} reports={reports} savedCards={savedCards}
+        ctx={{ range: f.range, compare: f.compare === "none" ? null : f.compareRange, compareMode: f.compare, preset: f.preset, channels: f.channels, today: f.today }}
         fixed={{ platforms: platformsPanel, attribution: attributionPanel, worth: <Suspense fallback={<WorthSkeleton />}><WorthPanel keep={qs(f)} /></Suspense>, metaAds: adsPanel("meta", "Meta Ads"), googleAds: adsPanel("google", "Google Ads") }}
         head={
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
