@@ -33,7 +33,7 @@ export async function TeamTraffic() {
                 <span className="font-medium">{x.label}</span>
                 <span className="muted tabular-nums">{showIp(x.ip)}</span>
                 <span className="muted text-xs">added {day(x.at)}{x.by ? ` by ${x.by}` : ""}{ip && ipKey(ip) === ipKey(x.ip) ? " · you're on it now" : ""}</span>
-                {owner.isOwner && (
+                {owner.canEdit && (
                   <form action={removeTeamAddress} className="ml-auto">
                     <input type="hidden" name="ip" value={x.ip} />
                     <SubmitButton className="btn btn-sm">Remove</SubmitButton>
@@ -43,7 +43,7 @@ export async function TeamTraffic() {
             ))}
           </ul>
         ) : <div className="muted mb-2 text-xs">None yet.</div>}
-        {owner.isOwner && ip && !onList && (
+        {owner.canEdit && ip && !onList && (
           <form action={addTeamAddress} className="flex flex-wrap items-center gap-2">
             <input name="label" className="input w-40" placeholder="Name, like Office" maxLength={60} aria-label="Name for this address" />
             <SubmitButton className="btn btn-primary">Add the address I&apos;m on now ({showIp(ip)})</SubmitButton>

@@ -1,3 +1,5 @@
+import { ownerState } from "@/lib/connect/owner";
+import { ViewOnly } from "@/components/shell/ViewOnly";
 import { Shell } from "@/components/Shell";
 import Link from "next/link";
 import { productHref } from "@/lib/search";
@@ -30,7 +32,7 @@ const KIND_LABEL: Record<string, string> = {
 const FEE_SOURCE = (v: string | null) => (v === "faire" ? "Faire, read from each order" : v === "rule" ? "Fee rule (below)" : "No fee known");
 
 export default async function Costs({ searchParams }: { searchParams: SP }) {
-  const f = await getFilters(searchParams);
+  const [f, { canEdit }] = await Promise.all([getFilters(searchParams), ownerState()]);
   const b = utcBounds(f.range);
   const ch = f.channels.length ? Prisma.sql`AND o."channelKey" IN (${Prisma.join(f.channels)})` : Prisma.sql`AND false`;
   const [ship, check, veeqoOn, veeqoSync, veeqoLoaded, adj, invMonths, invSync] = await Promise.all([
@@ -78,6 +80,7 @@ export default async function Costs({ searchParams }: { searchParams: SP }) {
   return (
     <Shell path="/costs" sp={searchParams}>
       <h1 className="page">Costs</h1>
+      {!canEdit && <ViewOnly />}
       <p className="muted text-sm">Unit costs come from Inventory Hub every hour{hub?.ranAt ? ` (last pull ${hub.ranAt.toISOString().slice(0, 16).replace("T", " ")} UTC)` : " (not connected yet)"}. Change a cost in Inventory Hub so the P&amp;L and this dashboard stay the same; use an override here only for edge cases like free gifts.</p>
 
       {missing.length > 0 && (
@@ -106,7 +109,7 @@ export default async function Costs({ searchParams }: { searchParams: SP }) {
                   <td className="num">{fmt(cogs, "money")}</td>
                   <td className="num">{rev && cogs ? fmt(1 - cogs / rev, "pct") : "–"}</td>
                   <td>
-                    {s.sku && (
+                    {canEdit && s.sku && (
                       <form action={setManualCost} className="flex gap-1">
                         <input type="hidden" name="sku" value={s.sku} />
                         <input name="cost" type="number" step="0.0001" min="0" placeholder="$" className="input w-20" aria-label={`Override cost for ${s.sku}`} />
@@ -228,24 +231,26 @@ export default async function Costs({ searchParams }: { searchParams: SP }) {
                 <td className="num">{r.kind.endsWith("pct") || r.kind === "pct_revenue" ? `${Number(r.amount)}%${Number(r.fixedAdd) ? ` + ${fmt(Number(r.fixedAdd), "money")}` : ""}` : fmt(Number(r.amount), "money")}</td>
                 <td className="text-xs">{r.channelKeys.length ? r.channelKeys.join(", ") : "All"}</td>
                 <td>{r.startDate.toISOString().slice(0, 10)}</td><td>{r.endDate?.toISOString().slice(0, 10) ?? "–"}</td>
-                <td><form action={deleteExpense}><input type="hidden" name="id" value={r.id} /><button className="text-xs underline">Delete</button></form></td>
+                <td>{canEdit && <form action={deleteExpense}><input type="hidden" name="id" value={r.id} /><button className="text-xs underline">Delete</button></form>}</td>
               </tr>
             ))}
             {!rules.length && <tr><td colSpan={8} className="muted">No expenses yet.</td></tr>}
           </tbody>
         </table>
-        <form action={addExpense} className="flex flex-wrap items-end gap-2 text-sm">
-          <input name="name" required placeholder="Name, e.g. Payroll" className="input" />
-          <Select name="kind" ariaLabel="Type of cost" wide options={Object.entries(KIND_LABEL).map(([value, label]) => ({ value, label }))} />
-          <Select name="category" ariaLabel="Category" prefix="Category" options={CATEGORIES.map((c) => ({ value: c, label: c[0].toUpperCase() + c.slice(1) }))} />
-          <input name="amount" required type="number" step="0.0001" placeholder="Amount or %" className="input w-32" />
-          <input name="fixedAdd" type="number" step="0.01" placeholder="+ fixed $ (fees)" className="input w-32" />
-          <input name="gateway" placeholder="Gateway (fees), e.g. paypal" className="input w-44" />
-          <input name="channels" placeholder="Channel keys (blank = all)" className="input w-48" />
-          <DateField name="startDate" today={f.today} ariaLabel="Starts on" placeholder="Starts today" />
-          <DateField name="endDate" today={f.today} ariaLabel="Ends on" placeholder="No end date" />
-          <button className="btn btn-primary">Add</button>
-        </form>
+        {canEdit && (
+          <form action={addExpense} className="flex flex-wrap items-end gap-2 text-sm">
+            <input name="name" required placeholder="Name, e.g. Payroll" className="input" />
+            <Select name="kind" ariaLabel="Type of cost" wide options={Object.entries(KIND_LABEL).map(([value, label]) => ({ value, label }))} />
+            <Select name="category" ariaLabel="Category" prefix="Category" options={CATEGORIES.map((c) => ({ value: c, label: c[0].toUpperCase() + c.slice(1) }))} />
+            <input name="amount" required type="number" step="0.0001" placeholder="Amount or %" className="input w-32" />
+            <input name="fixedAdd" type="number" step="0.01" placeholder="+ fixed $ (fees)" className="input w-32" />
+            <input name="gateway" placeholder="Gateway (fees), e.g. paypal" className="input w-44" />
+            <input name="channels" placeholder="Channel keys (blank = all)" className="input w-48" />
+            <DateField name="startDate" today={f.today} ariaLabel="Starts on" placeholder="Starts today" />
+            <DateField name="endDate" today={f.today} ariaLabel="Ends on" placeholder="No end date" />
+            <button className="btn btn-primary">Add</button>
+          </form>
+        )}
       </section>
 
       <section className="card overflow-x-auto p-4">
@@ -255,18 +260,20 @@ export default async function Costs({ searchParams }: { searchParams: SP }) {
           <tbody>
             {spends.map((s) => (
               <tr key={s.id}><td>{s.date.toISOString().slice(0, 10)}</td><td><ChannelLink channel={s.channel} /></td><td>{s.label}</td><td className="num">{fmt(Number(s.amount), "money")}</td>
-                <td><form action={deleteManualSpend}><input type="hidden" name="id" value={s.id} /><button className="text-xs underline">Delete</button></form></td></tr>
+                <td>{canEdit && <form action={deleteManualSpend}><input type="hidden" name="id" value={s.id} /><button className="text-xs underline">Delete</button></form>}</td></tr>
             ))}
             {!spends.length && <tr><td colSpan={5} className="muted">None yet.</td></tr>}
           </tbody>
         </table>
-        <form action={addManualSpend} className="flex flex-wrap items-end gap-2 text-sm">
-          <DateField name="date" today={f.today} required ariaLabel="Date of the spend" />
-          <Select name="channel" ariaLabel="Channel" options={Object.entries(MARKETING_CHANNELS).filter(([k, v]) => !v.platform || k === "email" || k === "sms").map(([k, v]) => ({ value: k, label: v.label }))} />
-          <input name="label" placeholder="e.g. @creator flat fee" className="input" />
-          <input name="amount" type="number" step="0.01" required placeholder="$" className="input w-28" />
-          <button className="btn btn-primary">Add</button>
-        </form>
+        {canEdit && (
+          <form action={addManualSpend} className="flex flex-wrap items-end gap-2 text-sm">
+            <DateField name="date" today={f.today} required ariaLabel="Date of the spend" />
+            <Select name="channel" ariaLabel="Channel" options={Object.entries(MARKETING_CHANNELS).filter(([k, v]) => !v.platform || k === "email" || k === "sms").map(([k, v]) => ({ value: k, label: v.label }))} />
+            <input name="label" placeholder="e.g. @creator flat fee" className="input" />
+            <input name="amount" type="number" step="0.01" required placeholder="$" className="input w-28" />
+            <button className="btn btn-primary">Add</button>
+          </form>
+        )}
       </section>
     </Shell>
   );

@@ -1,3 +1,4 @@
+import { ViewOnly } from "@/components/shell/ViewOnly";
 import { Shell, ago } from "@/components/Shell";
 import { SubmitButton } from "@/components/SubmitButton";
 import { prisma } from "@/lib/db";
@@ -49,7 +50,7 @@ export default async function AdSignals({ searchParams }: { searchParams: SP }) 
     <Shell path="/ad-signals" sp={searchParams}>
       <div className="flex items-center justify-between">
         <h1 className="page">Ad signals</h1>
-        <form action={checkAdSignals}><SubmitButton label="Check now" pending="Checking…" className="btn" /></form>
+        {owner.canEdit && <form action={checkAdSignals}><SubmitButton label="Check now" pending="Checking…" className="btn" /></form>}
       </div>
       <p className="muted max-w-3xl text-sm">
         Feeds from this dashboard&apos;s own data to Meta and Google: audiences built from our orders and our own pixel, and purchases sent from our own server.
@@ -60,12 +61,13 @@ export default async function AdSignals({ searchParams }: { searchParams: SP }) 
       {searchParams.saved && <p className="card p-3 text-sm text-[var(--good-text)]">Saved. Changes are sent at the next hourly run, or press Check now.</p>}
 
       <form action={saveAdSignals} className="flex flex-col gap-4">
-        <fieldset disabled={!owner.isOwner} className="contents">
+        <fieldset disabled={!owner.canEdit} className="contents">
           <section className="card overflow-x-auto p-4">
             <div className="mb-2 flex items-center justify-between">
               <h2 className="section">Feeds</h2>
               <SubmitButton label="Save" pending="Saving…" />
             </div>
+            {owner.isOwner && !owner.canEdit && <ViewOnly />}
             {!owner.isOwner && <p className="mb-2 text-xs text-[var(--bad-text)]"><a href="/signin?next=/ad-signals" className="underline">Sign in</a> to change these.</p>}
             <table className="data">
               <thead><tr><th>On</th><th>Feed</th><th>What it sends</th></tr></thead>

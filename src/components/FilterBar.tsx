@@ -34,7 +34,7 @@ const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayout
 
 const WINDOWS = [1, 7, 30, 90].map((w) => ({ value: String(w), label: w === 1 ? "1 day" : `${w} days`, tip: `${WINDOW_TIP[w]} Applies to every model; the platform columns keep each platform's own window.` }));
 
-export function FilterBar(props: { preset: Preset; range: Range; compare: "previous_period" | "previous_year" | "custom" | "none"; compareRange: Range | null; today: string; model: string; window: number; channels: Ch[]; sets: { id: string; name: string; keys: string[] }[]; showAttribution: boolean; ownDates?: string | null; lead?: React.ReactNode; trail?: React.ReactNode; userId?: string | null }) {
+export function FilterBar(props: { preset: Preset; range: Range; compare: "previous_period" | "previous_year" | "custom" | "none"; compareRange: Range | null; today: string; model: string; window: number; channels: Ch[]; sets: { id: string; name: string; keys: string[] }[]; showAttribution: boolean; ownDates?: string | null; lead?: React.ReactNode; trail?: React.ReactNode; userId?: string | null; /** False for viewers: the counted channels are the same for everyone. */ canEdit?: boolean }) {
   const router = useRouter();
   const path = usePathname();
   const sp = useSearchParams();
@@ -150,16 +150,16 @@ export function FilterBar(props: { preset: Preset; range: Range; compare: "previ
               {props.sets.map((s) => (
                 <span key={s.id} className="flex items-center rounded-md border border-[var(--border)] text-xs">
                   <button type="button" className="px-2 py-1" onClick={() => setSel(s.keys)}>{s.name}</button>
-                  <button type="button" className="px-1 opacity-60" aria-label={`Delete ${s.name}`} onClick={() => start(() => deleteChannelSet(s.id))}>×</button>
+                  {props.canEdit !== false && <button type="button" className="px-1 opacity-60" aria-label={`Delete ${s.name}`} onClick={() => start(() => deleteChannelSet(s.id))}>×</button>}
                 </span>
               ))}
             </div>
           </div>
         )}
-        <div className="mt-3 flex items-center gap-2">
+        {props.canEdit === false ? <p className="muted mt-3 text-xs">These channels count for everyone, so only editors can change them.</p> : <div className="mt-3 flex items-center gap-2">
           <input className="input min-w-0 flex-1" placeholder="Save as set (optional)" aria-label="Save as set (optional)" value={setName} onChange={(e) => setSetName(e.target.value)} />
           <button type="button" className="btn btn-primary" disabled={pending} onClick={() => start(async () => { if (setName) await saveChannelSet(setName, sel); await saveIncludedChannels(sel); setOpen(false); setSetName(""); router.refresh(); })}>Apply</button>
-        </div>
+        </div>}
       </Popover>
 
       {props.showAttribution && (

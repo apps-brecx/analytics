@@ -20,7 +20,7 @@ export async function RecordingSettings() {
         <div className="h-2 rounded bg-[var(--grid)]"><div className="h-2 rounded" style={{ width: `${Math.max(0.5, Math.min(1, used) * 100)}%`, background: used > 0.9 ? "var(--st-warn)" : "var(--series-1)" }} /></div>
         <div className="muted mt-1 text-xs">{size(st.bytes)} of {cfg.maxGb} GB used. When full, the oldest recordings are removed first, so storage cost cannot grow.</div>
       </div>
-      {owner.isOwner ? (
+      {owner.canEdit ? (
         <div className="flex flex-wrap items-center gap-2">
           <form action={setRecording} className="flex items-center gap-1.5">
             <label className="muted text-xs" htmlFor="rec-days">Keep for</label>
@@ -32,7 +32,7 @@ export async function RecordingSettings() {
             <SubmitButton className="btn">{cfg.enabled ? "Pause recording" : "Turn recording on"}</SubmitButton>
           </form>
         </div>
-      ) : <div className="muted text-xs"><a href="/signin" className="underline">Sign in</a> to change these settings.</div>}
+      ) : owner.isOwner ? null : <div className="muted text-xs"><a href="/signin" className="underline">Sign in</a> to change these settings.</div>}
     </section>
   );
 }
