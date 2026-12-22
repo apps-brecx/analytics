@@ -1,3 +1,4 @@
+import { PageTitle } from "@/components/PageTitle";
 import Link from "next/link";
 import { SelectAll } from "@/components/lists/SelectBox";
 import { Shell } from "@/components/Shell";
@@ -66,7 +67,7 @@ export default async function Sessions({ searchParams }: { searchParams: SP }) {
   return (
     <Shell path="/site/sessions" sp={searchParams}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="page">Recordings</h1>
+        <PageTitle>Recordings</PageTitle>
         <span className="muted text-sm">{total.toLocaleString()} visits · {recorded.toLocaleString()} with a recording · {fmtRange(f.range)}</span>
       </div>
       <SiteTabs f={f} active="/site/sessions" device={device} keep={keep} />

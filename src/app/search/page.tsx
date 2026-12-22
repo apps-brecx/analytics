@@ -1,3 +1,4 @@
+import { PageTitle } from "@/components/PageTitle";
 import { DataTable } from "@/components/ui/DataTable";
 import Link from "next/link";
 import { SelectAll, SelectBox } from "@/components/lists/SelectBox";
@@ -37,7 +38,7 @@ export default async function SearchPage({ searchParams }: { searchParams: SP })
   return (
     <Shell path="/search" sp={searchParams}>
       <div>
-        <h1 className="page">Search</h1>
+        <PageTitle>Search</PageTitle>
         <form action="/search" method="get" className="mt-3 flex max-w-3xl gap-2" role="search">
           <input name="q" defaultValue={q} className="input flex-1 !py-2 !text-sm" placeholder="Order number, customer name or email, product, SKU, campaign, discount code" aria-label="Search" autoComplete="off" maxLength={80} autoFocus={short} />
           <button className="btn btn-primary">Search</button>

@@ -84,19 +84,19 @@ export const isDaily = (k: string) => (DAILY_METRICS as readonly string[]).inclu
 /** Which page a metric opens when you click it. */
 const PAGE_BY_KEY: Record<string, string> = {
   newCustomers: "/customers", returningCustomers: "/customers", newRevenue: "/customers/ltv", returningRevenue: "/customers/reorder",
-  units: "/products", returns: "/products", refundRate: "/products", discounts: "/products", grossSales: "/products",
-  cogs: "/products", costCoverage: "/costs", shippingCost: "/costs", paymentFees: "/costs", channelFees: "/costs", expenses: "/costs",
-  grossProfit: "/products", grossMargin: "/products", contribution: "/marketing", contributionMargin: "/marketing", netProfit: "/costs", netMargin: "/costs", profitPerOrder: "/costs",
+  units: "/products", returns: "/products", refundRate: "/products", discounts: "/discounts", grossSales: "/products",
+  cogs: "/products", costCoverage: "/costs", shippingCost: "/profit", paymentFees: "/profit", channelFees: "/profit", expenses: "/profit",
+  grossProfit: "/profit", grossMargin: "/profit", contribution: "/profit", contributionMargin: "/profit", netProfit: "/profit", netMargin: "/profit", profitPerOrder: "/profit",
   adSpend: "/marketing", affiliateRevenue: "/marketing/affiliates", atcRate: "/funnel", checkoutRate: "/funnel", checkoutCompletion: "/funnel",
   emailRevenue: "/marketing/email", emailClicks: "/marketing/email", emailRecipients: "/marketing/email", smsRevenue: "/marketing/sms",
 };
 const PAGE_BY_SECTION: Record<string, string> = {
-  Store: "/marketing", Profit: "/costs", Marketing: "/marketing", Meta: "/marketing/meta", "Google Ads": "/marketing/google", TikTok: "/marketing/tiktok", Website: "/site", "Email & SMS": "/email",
+  Store: "/marketing", Profit: "/profit", Marketing: "/marketing", Meta: "/marketing/meta", "Google Ads": "/marketing/google", TikTok: "/marketing/tiktok", Website: "/site", "Email & SMS": "/email",
 };
 export const PAGE_NAMES: Record<string, string> = {
-  "/customers": "Customers", "/customers/ltv": "Lifetime value", "/customers/reorder": "Due to reorder", "/products": "Products", "/costs": "Costs",
-  "/marketing": "Marketing channels", "/marketing/meta": "Meta Ads", "/marketing/google": "Google Ads", "/marketing/tiktok": "TikTok Ads", "/marketing/email": "Email",
-  "/marketing/sms": "SMS", "/marketing/affiliates": "Affiliates & influencers", "/funnel": "Funnel details", "/site": "Website", "/email": "Email & SMS",
+  "/customers": "Customers", "/customers/ltv": "Lifetime value", "/customers/reorder": "Due to reorder", "/products": "Products", "/costs": "Costs", "/profit": "Profit", "/discounts": "Discounts",
+  "/marketing": "Channels & attribution", "/marketing/meta": "Meta Ads", "/marketing/google": "Google Ads", "/marketing/tiktok": "TikTok Ads", "/marketing/email": "Email",
+  "/marketing/sms": "SMS", "/marketing/affiliates": "Affiliates & influencers", "/funnel": "Funnel", "/site": "Website", "/email": "Email & SMS",
 };
 
 /** The page a metric drills down to, keeping the date filters (`keep` is "?range=..."). */

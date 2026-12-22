@@ -1,3 +1,5 @@
+import { PageTitle } from "@/components/PageTitle";
+import { DATA_TABS, PageTabs } from "@/components/ui/PageTabs";
 import { DataTable } from "@/components/ui/DataTable";
 import { MoreRows } from "@/components/ui/MoreRows";
 import Link from "next/link";
@@ -71,9 +73,10 @@ export default async function TrackingAdded({ searchParams }: { searchParams: SP
   return (
     <Shell path="/added" sp={searchParams}>
       <div className="page-head">
-        <h1 className="page">What our tracking added</h1>
+        <PageTitle>Data quality</PageTitle>
         <span className="muted">What our own tracking knows that Shopify, Meta, Google and Klaviyo did not get on their own. Every number is a count of real records, compared with what each platform reports.</span>
       </div>
+      <PageTabs f={f} active="/added" tabs={DATA_TABS} label="Data quality" />
       {beforeStart && <div className="banner text-xs">Our tracking started recording on <b>{startDay}</b>. Nothing before that date can show here.</div>}
 
       <div className="kpis grid-cols-2 md:grid-cols-3 xl:grid-cols-6">

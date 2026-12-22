@@ -73,7 +73,14 @@ export async function channelOverview(page: ChannelPage, o: Opts) {
   return { totals, series, platformReports: ads.length > 0 || email.length > 0 };
 }
 
-/** Every channel at once, for the channel list page. */
+/** Visits each marketing channel brought. */
+export async function visitsByChannel(range: Range): Promise<Map<string, number>> {
+  const b = utcBounds(range);
+  const rows = await prisma.$queryRaw<Row[]>`SELECT s.channel, COUNT(*)::int visits FROM "WebSession" s WHERE s."startedAt" >= ${b.gte} AND s."startedAt" < ${b.lt} AND ${HUMAN} GROUP BY 1`;
+  return new Map(rows.map((r) => [String(r.channel), n(r.visits)]));
+}
+
+/** Every channel at once, as the channel pages count it (the hourly check compares it with the Channels tab). */
 export async function allChannels(o: Opts) {
   const b = utcBounds(o.range);
   const cut = await dayCut(o.range);
@@ -85,12 +92,12 @@ export async function allChannels(o: Opts) {
        GROUP BY 1`,
     groupCut(o.range, cut, (date) => prisma.adStatDaily.groupBy({ by: ["platform"], where: { date }, _sum: { spend: true, platValue: true } }), (x) => x.platform, (x, c) => adPart(c, x.platform)),
     groupCut(o.range, cut, (date) => prisma.manualSpend.groupBy({ by: ["channel"], where: { date }, _sum: { amount: true } }), (x) => x.channel, (_, c) => c.share),
-    prisma.$queryRaw<Row[]>`SELECT s.channel, COUNT(*)::int visits FROM "WebSession" s WHERE s."startedAt" >= ${b.gte} AND s."startedAt" < ${b.lt} AND ${HUMAN} GROUP BY 1`,
+    visitsByChannel(o.range),
   ]);
   return CHANNEL_PAGES.map((p) => {
     const c = credit.find((r) => r.channel === p.channel), a = p.platform ? ads.find((r) => r.platform === p.platform) : p.kind === "affiliate" ? ads.find((r) => r.platform === "impact") : undefined;
     const m = manual.find((r) => r.channel === p.channel);
-    return { page: p, orders: n(c?.orders), newOrders: n(c?.newOrders), revenue: n(c?.revenue), profit: n(c?.profit), spend: n(a?._sum.spend) + n(m?._sum.amount), platValue: n(a?._sum.platValue), visits: n(visits.find((r) => r.channel === p.channel)?.visits) };
+    return { page: p, orders: n(c?.orders), newOrders: n(c?.newOrders), revenue: n(c?.revenue), profit: n(c?.profit), spend: n(a?._sum.spend) + n(m?._sum.amount), platValue: n(a?._sum.platValue), visits: visits.get(p.channel) ?? 0 };
   }).filter((r) => r.orders || r.spend || r.visits);
 }
 

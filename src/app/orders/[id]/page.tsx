@@ -1,3 +1,4 @@
+import { PageTitle } from "@/components/PageTitle";
 import { DataTable } from "@/components/ui/DataTable";
 import { safeDecode } from "@/lib/clean";
 import { ModelPick } from "@/components/ui/ModelPick";
@@ -55,7 +56,7 @@ export default async function OrderPage({ params, searchParams }: { params: { id
     <Shell path="/search" sp={searchParams}>
       <BackLink parent={["Orders", "/orders"]} here={`Order ${o.name}`} />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <h1 className="page">Order {o.name}</h1>
+        <PageTitle>Order {o.name}</PageTitle>
         <Tag>{o.channelName}</Tag>
         {o.cancelledAt ? <Tag tone="bad">Cancelled {dateShort(o.cancelledAt)}</Tag> : <>{o.financialStatus && <Tag tone={/paid/i.test(o.financialStatus) && !/partially|un/i.test(o.financialStatus) ? "good" : undefined}>{words(o.financialStatus)}</Tag>}{o.fulfillmentStatus && <Tag>{words(o.fulfillmentStatus)}</Tag>}</>}
         {refunded > 0 && <Tag tone="warn">Refunded {usd(refunded)}</Tag>}

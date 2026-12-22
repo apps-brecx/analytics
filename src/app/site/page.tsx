@@ -1,12 +1,12 @@
-import { DataTable } from "@/components/ui/DataTable";
+import { PageTitle } from "@/components/PageTitle";
 import Link from "next/link";
 import { Shell } from "@/components/Shell";
-import { Empty, MiniBar, Note, SiteTabs, Tile, type Status } from "@/components/site/Bits";
+import { Empty, Note, SiteTabs, Tile, type Status } from "@/components/site/Bits";
 import { FunnelViz } from "@/components/site/FunnelViz";
 import { FlowViz } from "@/components/site/FlowViz";
 import { getFilters, qs } from "@/lib/filters";
 import { deviceOf, dur, rate } from "@/lib/site/common";
-import { FUNNEL_STAGES, checkoutSteps, exitPages, lastPagesAtStage, overview, pageFlow, pageHealth } from "@/lib/site/queries";
+import { FUNNEL_STAGES, exitPages, lastPagesAtStage, overview, pageFlow } from "@/lib/site/queries";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { vs } from "@/components/Card";
 import { fmtRange } from "@/lib/days";
@@ -21,13 +21,13 @@ export default async function SiteHealth({ searchParams }: { searchParams: SP })
   const f = await getFilters(searchParams);
   const device = deviceOf(one(searchParams.dev));
   const dev = device === "all" ? null : device;
-  const [o, po, leavers, exits, flow, pages, co] = await Promise.all([
-    overview(f.range, device), f.compareRange ? overview(f.compareRange, device) : Promise.resolve(null), lastPagesAtStage(f.range, device), exitPages(f.range, device), pageFlow(f.range, device), pageHealth(f.range, device, 14), checkoutSteps(f.range),
+  const [o, po, leavers, exits, flow] = await Promise.all([
+    overview(f.range, device), f.compareRange ? overview(f.compareRange, device) : Promise.resolve(null), lastPagesAtStage(f.range, device), exitPages(f.range, device), pageFlow(f.range, device),
   ]);
   const head = (
     <>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="page">Website</h1>
+        <PageTitle>Website</PageTitle>
         <span className="muted text-sm">Real visitors only · {fmtRange(f.range)}{o.botsHidden ? ` · ${o.botsHidden.toLocaleString()} bot visits hidden` : ""}</span>
       </div>
       <SiteTabs f={f} active="/site" device={device} />
@@ -40,8 +40,6 @@ export default async function SiteHealth({ searchParams }: { searchParams: SP })
   const lcpS = o.lcp == null ? null : o.lcp / 1000;
   const sess = (over: Record<string, string | null>) => `/site/sessions${qs(f, { dev, ...over })}`;
   const maxExit = Math.max(1, ...exits.map((e) => e.exits));
-  const maxViews = Math.max(1, ...pages.map((p) => p.views));
-  const coTop = Math.max(1, co.started);
   // The same figures for the comparison dates (header "vs"), worked out the same way.
   const was = (k: "sessions" | "purchases" | "bounces" | "rage" | "dead" | "err") => (po && po.sessions ? rate(po[k], po.sessions) : null);
   const lcpWas = po?.lcp == null ? null : po.lcp / 1000;
@@ -71,33 +69,6 @@ export default async function SiteHealth({ searchParams }: { searchParams: SP })
       </section>
 
       <section className="card p-4">
-        <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="section">Inside checkout<InfoTip term="checkoutSteps" /></h2>
-          <span className="muted text-xs">Shopify only lets us see the steps here, not clicks or recordings.</span>
-        </div>
-        {co.started ? (
-          <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
-            <div className="space-y-1.5">
-              {([["Started checkout", co.started], ["Entered contact details", co.contact], ["Entered address", co.address], ["Chose shipping", co.shipping], ["Entered payment", co.payment], ["Order placed", co.completed]] as [string, number][]).map(([label, v]) => (
-                <div key={label} className="grid grid-cols-[11rem_1fr_7rem] items-center gap-3 text-sm">
-                  <span>{label}</span>
-                  <div className="h-5 rounded bg-[var(--grid)]"><div className="h-5 rounded" style={{ width: `${Math.max(0.5, Math.min(1, v / coTop) * 100)}%`, background: label === "Order placed" ? "var(--st-good)" : "var(--series-1)" }} /></div>
-                  <span className="text-right tabular-nums">{v.toLocaleString()} <span className="muted text-xs">{pct(Math.min(1, v / coTop))}</span></span>
-                </div>
-              ))}
-              <p className="muted pt-1 text-xs">Shoppers using Shop Pay, Apple Pay or PayPal skip the middle steps, so those bars can be lower than &quot;Order placed&quot;.</p>
-            </div>
-            <div>
-              <div className="muted mb-1 text-xs">Error messages shoppers saw in checkout</div>
-              {co.alerts.length ? co.alerts.map((a) => (
-                <div key={a.msg} className="flex justify-between gap-3 border-b border-[var(--grid)] py-1 text-sm"><span className="truncate" title={a.msg}>{a.msg || "(no text)"}</span><span className="muted tabular-nums">{a.sessions}</span></div>
-              )) : <div className="muted text-sm">None recorded.</div>}
-            </div>
-          </div>
-        ) : <div className="muted text-sm">No checkouts started in these dates.</div>}
-      </section>
-
-      <section className="card p-4">
         <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="section">How visitors move through the site<InfoTip term="pageFlow" /></h2>
           <span className="muted text-xs">First four pages of every visit, and how the visit ended.</span>
@@ -105,9 +76,8 @@ export default async function SiteHealth({ searchParams }: { searchParams: SP })
         <FlowViz rows={flow} />
       </section>
 
-      <div className="grid gap-4 2xl:grid-cols-[1fr_1.6fr]">
         <section className="card p-4">
-          <h2 className="section mb-3">Last page before leaving<InfoTip term="exitPages" /></h2>
+          <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2"><h2 className="section">Last page before leaving<InfoTip term="exitPages" /></h2><Link className="link text-xs font-medium" href={`/site/pages${qs(f, { dev, view: "each" })}`}>Every page, with clicks and scroll</Link></div>
           <div className="space-y-2">
             {exits.map((e) => (
               <Link key={e.path} href={sess({ exit: e.path })} className="block text-sm hover:opacity-80" title="Watch visits that ended here">
@@ -119,33 +89,9 @@ export default async function SiteHealth({ searchParams }: { searchParams: SP })
           <p className="muted mt-3 text-xs">Visits that reached checkout are not counted as leaving.</p>
         </section>
 
-        <section className="card overflow-x-auto p-4">
-          <h2 className="section mb-3">Page by page<InfoTip term="pageByPage" /></h2>
-          <DataTable>
-            <thead><tr><th>Page</th><th>Visits</th><th>Left from here</th><th>How far they scroll</th><th className="num">Rage</th><th className="num">Dead</th><th className="num">Loads in</th></tr></thead>
-            <tbody>
-              {pages.map((p) => (
-                <tr key={p.path}>
-                  <td className="max-w-[14rem]">
-                    <div className="truncate" title={p.path}>{p.path}</div>
-                    <div className="muted text-xs"><Link className="underline" href={`/site/heatmaps${qs(f, { page: p.path })}`}>Heat map</Link> · <Link className="underline" href={sess({ page: p.path })}>Watch visits</Link></div>
-                  </td>
-                  <td className="whitespace-nowrap"><MiniBar v={p.views / maxViews} w={48} /> <span className="ml-1">{p.views.toLocaleString()}</span></td>
-                  <td className="whitespace-nowrap"><MiniBar v={rate(p.exits, p.views)} color="var(--series-2)" w={48} /> <span className="ml-1">{pct(rate(p.exits, p.views))}</span></td>
-                  <td className="whitespace-nowrap">{p.reach == null ? <span className="muted">–</span> : <><MiniBar v={p.reach} color="var(--series-3)" w={48} /> <span className="ml-1">{pct(p.reach)}</span></>}</td>
-                  <td className={`num ${p.rage ? "font-semibold text-[var(--bad-text)]" : "muted"}`}>{p.rage || "–"}</td>
-                  <td className={`num ${p.dead ? "font-semibold" : "muted"}`}>{p.dead || "–"}</td>
-                  <td className="num">{p.lcp == null ? "–" : `${(p.lcp / 1000).toFixed(1)}s`}</td>
-                </tr>
-              ))}
-            </tbody>
-          </DataTable>
-        </section>
-      </div>
-
       <Note>
         Visits and drop-off go back to Dec 9, 2026, when tracking was installed. Click positions, heat maps and recordings only exist from the moment this update went live on the store, so those views fill in from then.
-        Recordings show everything visitors see and type except card numbers and passwords. Checkout is Shopify&apos;s own page and can&apos;t be recorded; its steps show in the list.
+        Recordings show everything visitors see and type except card numbers and passwords. Checkout is Shopify&apos;s own page and can&apos;t be recorded; its steps are on Funnel.
       </Note>
     </Shell>
   );

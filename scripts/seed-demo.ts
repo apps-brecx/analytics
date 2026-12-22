@@ -210,18 +210,24 @@ async function main() {
     const ret = rnd() < 0.03 ? Math.round(gross * 0.5 * 100) / 100 : 0;
     const ship = gross > 35 || gross === 0 ? 0 : 4.95;
     const net = Math.round((gross - disc - ret) * 100) / 100;
+    // Discounts the way Shopify records them: on each line, by name, with what each took off. Some lines carry two at once.
+    const pickNo = Number(orderId.slice(-2)) || 0;
+    const promos = !disc ? [] : codes.length ? (pickNo % 4 ? [codes[0]] : ["Build a bundle", codes[0]]) : [["Build a bundle", "Holiday 15% off"][pickNo % 2]];
+    let left = disc;
+    const offs = lines.map((l, i) => { const v = i === lines.length - 1 ? left : Math.round(disc * (l.price * l.qty) / (gross || 1) * 100) / 100; left = Math.round((left - v) * 100) / 100; return v; });
+    const parts = (v: number) => (!v ? { promos: [], promoAmounts: [] } : promos.length === 1 ? { promos, promoAmounts: [v] } : { promos, promoAmounts: [Math.round(v * 60) / 100, Math.round((v - Math.round(v * 60) / 100) * 100) / 100] });
     await prisma.order.create({ data: {
       id: orderId, name: `#${orderId.slice(-6)}`, createdAt: ts, processedAt: ts, channelKey: key, channelName: name, sourceName: key === "online_store" ? "web" : key,
       customerId: cust, isFirstOrder: !repeat, customerOrderIndex: repeat ? 2 : 1, grossSales: gross, discounts: disc, returns: ret, netSales: net, shippingCharged: ship, taxes: 0, totalSales: net + ship,
       units: lines.reduce((a, l) => a + l.qty, 0), paymentFees: gross > 0 ? Math.round((net + ship) * 0.029 * 100 + 30) / 100 : null, gateway: "shopify_payments",
-      shippingCost: key === "online_store" || key === "shop" ? Math.round((5 + rnd() * 2) * 100) / 100 : null, shippingSource: "veeqo", visitorId, tags: ["demo"], discountCodes: codes,
-      lines: { create: lines.map((l, i) => ({ id: `${orderId}-${i}`, productId: `p${PRODUCTS.findIndex((p) => p[0] === l.sku)}`, sku: l.sku, title: l.title, quantity: l.qty, price: l.price, discount: 0 })) },
+      shippingCost: key === "online_store" || key === "shop" ? Math.round((5 + rnd() * 2) * 100) / 100 : null, shippingSource: "veeqo", visitorId, tags: ["demo"], discountCodes: codes, shipPromos: ship === 0 && gross > 0 && pickNo % 5 === 0 ? ["Free shipping over $35"] : [],
+      lines: { create: lines.map((l, i) => ({ id: `${orderId}-${i}`, productId: `p${PRODUCTS.findIndex((p) => p[0] === l.sku)}`, sku: l.sku, title: l.title, quantity: l.qty, price: l.price, discount: offs[i], ...parts(offs[i]) })) },
       // The sales ledger the cards read: the order on its day, a return a few days later.
       sales: { create: [
         { id: `${orderId}-o`, happenedAt: ts, kind: "order", gross, discounts: disc, shipping: ship, units: lines.reduce((a, l) => a + l.qty, 0), counted: true },
         ...(ret ? [{ id: `${orderId}-r`, happenedAt: new Date(Math.min(Date.now(), ts.getTime() + 5 * 86_400_000)), kind: "refund", returns: ret }] : []),
       ] },
-      saleLines: { create: lines.map((l, i) => ({ id: `${orderId}-s${i}`, lineId: `${orderId}-${i}`, happenedAt: ts, kind: "order", quantity: l.qty, gross: l.price * l.qty, discounts: 0 })) },
+      saleLines: { create: lines.map((l, i) => ({ id: `${orderId}-s${i}`, lineId: `${orderId}-${i}`, happenedAt: ts, kind: "order", quantity: l.qty, gross: l.price * l.qty, discounts: offs[i] })) },
     } });
   }
   await prisma.setting.upsert({ where: { key: "demo_data" }, create: { key: "demo_data", value: true }, update: { value: true } });

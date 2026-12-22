@@ -258,7 +258,7 @@ export function mapOrder(o: ShopifyOrder) {
     // Allocations include order-level codes (e.g. BFCM26); totalDiscountSet alone misses them.
     discount: l.discountAllocations?.length ? r2(l.discountAllocations.reduce((a, d) => a + money(d.allocatedAmountSet), 0)) : money(l.totalDiscountSet),
     productId: l.product?.legacyResourceId ?? null, variantId: l.variant?.legacyResourceId ?? null,
-    promos: linePromoNames(l, apps),
+    ...linePromos(l, apps),
     parts: bundleParts(l.customAttributes),
     // Shopify keeps no "compare at" price on the order, only on the product now: it tells what the price was when the
     // order was placed only if read soon after. Older orders get none (the first read's value is kept, see writeOrder).
@@ -343,16 +343,19 @@ export function mapOrder(o: ShopifyOrder) {
 /** Orders read within this long of being placed take the product's current "compare at" price as theirs. */
 const COMPARE_AT_FRESH_MS = 2 * 86_400_000;
 
-/** The discounts on one line, by name, in the order Shopify applied them. */
-export function linePromoNames(l: { discountAllocations?: { allocatedAmountSet: MoneySet; discountApplication?: { index: number } | null }[] }, apps: DiscountApp[]): string[] {
-  const out: string[] = [];
+type LineDiscounts = { discountAllocations?: { allocatedAmountSet: MoneySet; discountApplication?: { index: number } | null }[] };
+
+/** The discounts on one line, by name, and what each took off, in the order Shopify applied them. */
+export function linePromos(l: LineDiscounts, apps: DiscountApp[]): { promos: string[]; promoAmounts: number[] } {
+  const by = new Map<string, number>();
   for (const d of l.discountAllocations ?? []) {
-    if (!(money(d.allocatedAmountSet) > 0) || d.discountApplication == null) continue;
+    const amount = money(d.allocatedAmountSet);
+    if (!(amount > 0) || d.discountApplication == null) continue;
     const at = d.discountApplication.index;
     const name = discountName(apps.find((a) => a.index === at) ?? apps[at]);
-    if (!out.includes(name)) out.push(name);
+    by.set(name, r2((by.get(name) ?? 0) + amount));
   }
-  return out;
+  return { promos: [...by.keys()], promoAmounts: [...by.values()] };
 }
 
 /** Discounts on shipping only (free shipping), by name. */
@@ -477,13 +480,13 @@ export async function fillFaireFees(opts: { budgetMs?: number } = {}) {
 }
 
 /**
- * Orders stored before discount names were kept: read just their discounts from Shopify, a few orders at a time,
- * newest first, and store each line's discount names and the order's shipping discounts. The place is saved
- * (Setting order_promos_cursor), so it runs once over the history and then stops; new orders get theirs when stored.
+ * Orders stored before discount names and amounts were kept: read just their discounts from Shopify, a few orders at a
+ * time, newest first, and store each line's discounts and the order's shipping discounts. The place is saved
+ * (Setting order_promo_amounts_cursor), so it runs once over the history and then stops; new orders get theirs when stored.
  */
 export async function fillOrderPromos(opts: { budgetMs?: number } = {}) {
   const stop = Date.now() + (opts.budgetMs ?? 5 * 60_000);
-  const key = "order_promos_cursor";
+  const key = "order_promo_amounts_cursor";
   const cur = (await prisma.setting.findUnique({ where: { key } }))?.value as { at: string; id: string } | "done" | undefined;
   if (cur === "done") return { orderPromos: "done" };
   let at = cur?.at ? new Date(cur.at) : new Date(Date.now() + 86_400_000), lastId = cur?.id ?? "";
@@ -508,7 +511,7 @@ export async function fillOrderPromos(opts: { budgetMs?: number } = {}) {
         prisma.order.update({ where: { id: n.legacyResourceId }, data: { shipPromos: shipPromoNames(n) } }),
         ...n.lineItems.nodes.filter((l) => !l.isGiftCard).map((l) => {
           const ca = l.variant?.compareAtPrice != null && Number(l.variant.compareAtPrice) > 0 ? r2(Number(l.variant.compareAtPrice)) : null;
-          return prisma.orderLine.updateMany({ where: { id: num(l.id)!, orderId: n.legacyResourceId }, data: { promos: linePromoNames(l, apps), ...(fresh && ca != null ? { compareAt: ca } : {}) } });
+          return prisma.orderLine.updateMany({ where: { id: num(l.id)!, orderId: n.legacyResourceId }, data: { ...linePromos(l, apps), ...(fresh && ca != null ? { compareAt: ca } : {}) } });
         }),
       ]);
     }

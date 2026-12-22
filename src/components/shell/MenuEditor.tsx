@@ -2,11 +2,10 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { NavIcon } from "./NavIcon";
-import { MAX_LABEL, type MyMenu, type MySection, type MySub } from "@/lib/side-menu";
+import { MAX_LABEL, isPin, type Group, type MyMenu, type MySection, type MySub } from "@/lib/side-menu";
 import { resetSideMenu, saveSideMenu } from "@/app/actions/menu";
 import { toSaved } from "@/lib/side-menu";
 
-type Group = "main" | "setup";
 /** What is being dragged: a section in a group, or a page inside one section. */
 type Drag = { group: Group; sec: number; sub?: number } | null;
 
@@ -18,7 +17,11 @@ const move = <T,>(list: T[], from: number, to: number) => { const out = [...list
  * to the standard menu.
  */
 export function MenuEditor({ start, onClose }: { start: MyMenu; onClose: () => void }) {
-  const [m, setM] = useState<MyMenu>(() => structuredClone(start));
+  const [m, setM] = useState<MyMenu>(() => {
+    // Pinned reports are pinned and unpinned on the report itself.
+    const own = (l: MySection[]) => l.map((s) => ({ ...s, subs: s.subs.filter((x) => !isPin(x.href)).map((x) => ({ ...x })) }));
+    return { top: own(start.top), main: own(start.main), setup: own(start.setup) };
+  });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const drag = useRef<Drag>(null);
@@ -87,8 +90,10 @@ export function MenuEditor({ start, onClose }: { start: MyMenu; onClose: () => v
   return (
     <div className="me" role="region" aria-label="Edit menu">
       <p className="me-help">Drag ⋮⋮ or use the arrows to reorder. Click a name to rename it. The eye hides a page. Only you see these changes.</p>
+      {list("top")}
+      <div className="group">Menu</div>
       {list("main")}
-      <div className="group"><span className="sb-label">Setup</span></div>
+      <div className="group">Bottom</div>
       {list("setup")}
       {error && <p className="me-err" role="alert">{error}</p>}
       <div className="me-foot">

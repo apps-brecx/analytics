@@ -1,3 +1,4 @@
+import { PageTitle } from "@/components/PageTitle";
 import { DataTable } from "@/components/ui/DataTable";
 import Link from "next/link";
 import { Shell } from "@/components/Shell";
@@ -60,7 +61,7 @@ export default async function Friction({ searchParams }: { searchParams: SP }) {
   return (
     <Shell path="/site/friction" sp={searchParams}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="page">Problems</h1>
+        <PageTitle>Problems</PageTitle>
         <span className="muted text-sm">{fmtRange(f.range)}</span>
       </div>
       <SiteTabs f={f} active="/site/friction" device={device} />

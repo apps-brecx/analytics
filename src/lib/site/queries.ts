@@ -92,26 +92,6 @@ async function pageFlowNow(range: Range, device: Device): Promise<FlowRow[]> {
   }));
 }
 
-async function pageHealthNow(range: Range, device: Device, limit = 25) {
-  const rows = await timedSql<Row>`
-    SELECT e.path, COUNT(DISTINCT e."sessionId") FILTER (WHERE e.type = 'page_view')::int views,
-           COUNT(*) FILTER (WHERE e.type = 'click')::int clicks,
-           COUNT(DISTINCT e."sessionId") FILTER (WHERE e.type = 'rage_click')::int rage,
-           COUNT(DISTINCT e."sessionId") FILTER (WHERE e.type = 'dead_click')::int dead,
-           AVG(LEAST(1, CASE WHEN e.props->>'dh' IS NOT NULL AND (e.props->>'dh')::float > 0 THEN (e.props->>'maxY')::float / (e.props->>'dh')::float ELSE (e.props->>'scroll')::float / 100 END)) FILTER (WHERE e.type = 'page_hidden') reach,
-           AVG(LEAST(600000, (e.props->>'engagedMs')::float)) FILTER (WHERE e.type = 'page_hidden') engaged,
-           percentile_cont(0.75) WITHIN GROUP (ORDER BY (e.props->>'lcp')::float) FILTER (WHERE e.type = 'web_vitals' AND e.props->>'lcp' IS NOT NULL) lcp
-      FROM "Event" e JOIN "WebSession" s ON s.id = e."sessionId"
-     WHERE e.type IN ('page_view','click','rage_click','dead_click','page_hidden','web_vitals') AND e.path IS NOT NULL AND ${sessEv(range)} AND ${HUMAN} ${deviceSql(device)}
-     GROUP BY 1 HAVING COUNT(DISTINCT e."sessionId") FILTER (WHERE e.type = 'page_view') > 0 ORDER BY 2 DESC LIMIT ${limit}`;
-  const exits = new Map((await timedSql<Row>`
-    SELECT s."exitPath" path, COUNT(*)::int x FROM "WebSession" s WHERE ${inRange(range)} AND ${HUMAN} ${deviceSql(device)} AND s."maxStep" < 6 AND s."exitPath" IS NOT NULL GROUP BY 1`).map((r) => [String(r.path), n(r.x)]));
-  return rows.map((r) => ({
-    path: String(r.path), views: n(r.views), clicks: n(r.clicks), rage: n(r.rage), dead: n(r.dead), exits: exits.get(String(r.path)) ?? 0,
-    reach: r.reach == null ? null : n(r.reach), engagedMs: r.engaged == null ? null : n(r.engaged), lcp: r.lcp == null ? null : n(r.lcp),
-  }));
-}
-
 async function checkoutStepsNow(range: Range) {
   const [steps, alerts] = await Promise.all([
     timedSql<Row>`
@@ -589,7 +569,6 @@ export const overview = warm("overview", overviewNow);
 export const lastPagesAtStage = warm("lastPagesAtStage", lastPagesAtStageNow);
 export const exitPages = warm("exitPages", exitPagesNow);
 export const pageFlow = warm("pageFlow", pageFlowNow);
-export const pageHealth = warm("pageHealth", pageHealthNow);
 export const checkoutSteps = warm("checkoutSteps", checkoutStepsNow);
 export const heatPages = warm("heatPages", heatPagesNow);
 export const heatData = warm("heatData", heatDataNow);

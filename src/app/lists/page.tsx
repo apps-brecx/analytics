@@ -1,3 +1,4 @@
+import { PageTitle } from "@/components/PageTitle";
 import Link from "next/link";
 import { Shell } from "@/components/Shell";
 import { Locked } from "@/components/search/Bits";
@@ -22,7 +23,7 @@ export default async function ListsPage({ searchParams }: { searchParams: SP }) 
   return (
     <Shell path="/lists" sp={searchParams}>
       <div className="page-head">
-        <h1 className="page">Lists</h1>
+        <PageTitle>Lists</PageTitle>
         <span className="muted">Your saved groups of orders, customers, products, ads, visitors and recordings.</span>
       </div>
       {lists.length ? kinds.map((k) => (

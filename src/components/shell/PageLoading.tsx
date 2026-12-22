@@ -1,8 +1,10 @@
 import { cookies } from "next/headers";
-import { NAV, NAV_MAIN, NAV_SETUP } from "../Shell";
+import { MENU_PAGES, NAV_MENU, PAGE_LABELS, activeHref } from "../Shell";
+import { StarsProvider } from "./Stars";
+import { STARS_COOKIE, readStars } from "@/lib/stars";
 import { LoadingMenu } from "./LoadingMenu";
 import { SB_COOKIE, readSideMenu } from "./sideMenuState";
-import { MENU_COOKIE, myMenu, parseMenuCookie, visible } from "@/lib/side-menu";
+import { MENU_COOKIE, OPEN_COOKIE, myMenu, parseMenuCookie, readOpen, visible } from "@/lib/side-menu";
 
 /**
  * Shown the moment a menu item or link is clicked, while the page's numbers are read: the same menu and frame,
@@ -10,11 +12,12 @@ import { MENU_COOKIE, myMenu, parseMenuCookie, visible } from "@/lib/side-menu";
  */
 export function PageLoading() {
   const initial = readSideMenu(cookies().get(SB_COOKIE)?.value);
-  const mine = myMenu(NAV_MAIN, NAV_SETUP, parseMenuCookie(cookies().get(MENU_COOKIE)?.value));
+  const mine = myMenu(NAV_MENU, parseMenuCookie(cookies().get(MENU_COOKIE)?.value));
   const panel = "rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface-1)]";
   return (
+    <StarsProvider stars={readStars(parseMenuCookie(cookies().get(STARS_COOKIE)?.value))} names={PAGE_LABELS}>
     <div className="flex min-h-screen">
-      <LoadingMenu main={visible(mine.main)} setup={visible(mine.setup)} hrefs={NAV.map(([h]) => h)} initial={initial} />
+      <LoadingMenu menu={visible(mine)} pages={MENU_PAGES} tabs={Object.fromEntries(MENU_PAGES.map((h) => [h, activeHref(h)]))} open={readOpen(cookies().get(OPEN_COOKIE)?.value)} initial={initial} />
       <div className="min-w-0 flex-1" aria-busy="true" aria-live="polite">
         <div className="route-bar" data-on="" aria-hidden><span /></div>
         {/* The header row: search and filter buttons, as grey shapes. */}
@@ -45,5 +48,6 @@ export function PageLoading() {
         </main>
       </div>
     </div>
+    </StarsProvider>
   );
 }

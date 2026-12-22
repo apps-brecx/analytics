@@ -1,3 +1,6 @@
+import { PageTitle } from "@/components/PageTitle";
+import { DATA_TABS, PageTabs } from "@/components/ui/PageTabs";
+import { getFilters } from "@/lib/filters";
 import { DataTable } from "@/components/ui/DataTable";
 import { Shell, ago } from "@/components/Shell";
 import { Panel } from "@/components/Panel";
@@ -39,6 +42,7 @@ function Switch({ name, on, title, children, disabled }: { name: string; on: boo
 }
 
 export default async function Tracking({ searchParams }: { searchParams: SP }) {
+  const f = await getFilters(searchParams);
   const [cfg, st, owner, wait, sync] = await Promise.all([
     trackingConfig(), trackingStats(), ownerState(), klaviyoVisitsReady(),
     prisma.syncStatus.findUnique({ where: { source: "klaviyo-visits" } }),
@@ -50,9 +54,10 @@ export default async function Tracking({ searchParams }: { searchParams: SP }) {
   return (
     <Shell path="/tracking" sp={searchParams}>
       <div className="page-head">
-        <h1 className="page">Tracking</h1>
+        <PageTitle>Data quality</PageTitle>
         <span className="muted">Our own script on syruvia.com sends every visit to our own server (t.syruvia.com) and database. Shopify signals and Klaviyo are optional, below.</span>
       </div>
+      <PageTabs f={f} active="/tracking" tabs={DATA_TABS} label="Data quality" />
 
       <div className="kpis grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
         <Kpi info="eventsReceived" label="Events received, last 24 h" value={fmt(st.events.site + st.events.checkout)} note={st.events.last ? `last ${ago(st.events.last)}` : "none yet"} />

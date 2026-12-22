@@ -1,3 +1,4 @@
+import { PageTitle } from "@/components/PageTitle";
 import { DataTable } from "@/components/ui/DataTable";
 import { ViewOnly } from "@/components/shell/ViewOnly";
 import { Shell, ago } from "@/components/Shell";
@@ -50,7 +51,7 @@ export default async function AdSignals({ searchParams }: { searchParams: SP }) 
   return (
     <Shell path="/ad-signals" sp={searchParams}>
       <div className="flex items-center justify-between">
-        <h1 className="page">Ad signals</h1>
+        <PageTitle>Ad signals</PageTitle>
         {owner.canEdit && <form action={checkAdSignals}><SubmitButton label="Check now" pending="Checking…" className="btn" /></form>}
       </div>
       <p className="muted max-w-3xl text-sm">

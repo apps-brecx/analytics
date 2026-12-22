@@ -1,3 +1,4 @@
+import { PageTitle } from "@/components/PageTitle";
 import { DataTable } from "@/components/ui/DataTable";
 import { safeDecode } from "@/lib/clean";
 import Link from "next/link";
@@ -53,7 +54,7 @@ export default async function CustomerPage({ params, searchParams }: { params: {
     <Shell path="/customers" sp={searchParams}>
       <BackLink parent={["Customers", `/customers${qs(f, {})}`]} here={[c.firstName, c.lastName].filter(Boolean).join(" ") || c.email || `Customer ${c.id}`} />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <h1 className="page">{[c.firstName, c.lastName].filter(Boolean).join(" ") || c.email || <>Customer <span className="rec-id !text-[18px]">{c.id}</span></>}</h1>
+        <PageTitle>{[c.firstName, c.lastName].filter(Boolean).join(" ") || c.email || <>Customer <span className="rec-id !text-[18px]">{c.id}</span></>}</PageTitle>
         <Tag>{t.orders > 1 ? "Repeat customer" : t.orders === 1 ? "One order" : "No orders"}</Tag>
         {d.place && <Tag>{d.place}</Tag>}
         {c.tags.map((g) => <Tag key={g}>{g}</Tag>)}

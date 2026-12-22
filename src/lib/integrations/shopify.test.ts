@@ -208,15 +208,15 @@ describe("faireFees", () => {
 
 describe("discount names per line", () => {
   it("names each line's discounts by Shopify's application index and lists shipping discounts", async () => {
-    const { linePromoNames, shipPromoNames } = await import("./shopify");
+    const { linePromos, shipPromoNames } = await import("./shopify");
     const apps = [
       { index: 0, targetType: "LINE_ITEM", title: "$7.99 Unlocked" },
       { index: 1, targetType: "SHIPPING_LINE", title: "Custom Pack Free Shipping" },
       { index: 2, targetType: "LINE_ITEM", code: "PENNY15" },
     ];
     const m = (a: string) => ({ shopMoney: { amount: a } });
-    expect(linePromoNames({ discountAllocations: [{ allocatedAmountSet: m("5.00"), discountApplication: { index: 0 } }, { allocatedAmountSet: m("0.80"), discountApplication: { index: 2 } }, { allocatedAmountSet: m("0"), discountApplication: { index: 1 } }] }, apps))
-      .toEqual(["$7.99 Unlocked", "PENNY15"]);
+    expect(linePromos({ discountAllocations: [{ allocatedAmountSet: m("5.00"), discountApplication: { index: 0 } }, { allocatedAmountSet: m("0.80"), discountApplication: { index: 2 } }, { allocatedAmountSet: m("0"), discountApplication: { index: 1 } }] }, apps))
+      .toEqual({ promos: ["$7.99 Unlocked", "PENNY15"], promoAmounts: [5, 0.8] });
     expect(shipPromoNames({ discountApplications: { nodes: apps } })).toEqual(["Custom Pack Free Shipping"]);
   });
 });

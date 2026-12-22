@@ -27,6 +27,15 @@ export function openAnomalies(take = 40) {
   return prisma.anomaly.findMany({ where: { status: "open", period: { gte: addDayKey(todayKey(), -14) } }, orderBy: [{ period: "desc" }, { zScore: "asc" }], take });
 }
 
+export const alertsSeenKey = (viewer: string) => `alerts_seen:${viewer}`;
+/** Home's red number: alerts found since this person last opened Home (the last day, for someone who never has). */
+export async function newAlerts(viewer: string | null): Promise<number> {
+  const seen = viewer ? await prisma.setting.findUnique({ where: { key: alertsSeenKey(viewer) } }) : null;
+  const at = typeof seen?.value === "string" ? new Date(seen.value) : null;
+  const since = at && !isNaN(at.getTime()) ? at : new Date(Date.now() - 86_400_000);
+  return prisma.anomaly.count({ where: { status: "open", period: { gte: addDayKey(todayKey(), -14) }, detectedAt: { gt: since } } });
+}
+
 /**
  * Website leaks over the last 7 finished days. Those days hardly change once over, so the reads are kept for
  * 10 minutes: opening Home or Alerts again doesn't re-read every stored event.

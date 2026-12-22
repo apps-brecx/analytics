@@ -149,11 +149,11 @@ export function visitPages(range: Range, device: Device): Prisma.Sql {
       SELECT e."sessionId" sid, e.ts,
              CASE WHEN e.type = 'page_hidden' THEN ${NUM("engagedMs")} END ms,
              CASE WHEN e.type = 'page_hidden' THEN ${NUM("scroll")} WHEN e.type = 'scroll' THEN ${NUM("depth")} END sc,
-             e.type = 'add_to_cart' atc, e.type = 'click' clk
+             e.type = 'add_to_cart' atc, e.type = 'click' clk, e.type = 'rage_click' rage, e.type = 'dead_click' dead
         FROM "Event" e JOIN "WebSession" s ON s.id = e."sessionId"
-       WHERE e.type IN ('page_hidden', 'scroll', 'add_to_cart', 'click') AND ${inScope}
+       WHERE e.type IN ('page_hidden', 'scroll', 'add_to_cart', 'click', 'rage_click', 'dead_click') AND ${inScope}
     ), eng AS (
-      SELECT seq.sid, seq.rn, SUM(ev.ms) ms, MAX(ev.sc) sc, bool_or(ev.atc) atc, bool_or(ev.clk) clk
+      SELECT seq.sid, seq.rn, SUM(ev.ms) ms, MAX(ev.sc) sc, bool_or(ev.atc) atc, bool_or(ev.clk) clk, bool_or(ev.rage) rage, bool_or(ev.dead) dead
         FROM seq JOIN ev ON ev.sid = seq.sid AND ev.ts >= seq.ts AND (seq.nts IS NULL OR ev.ts < seq.nts)
        GROUP BY 1, 2
     ), pe AS (
@@ -161,7 +161,7 @@ export function visitPages(range: Range, device: Device): Prisma.Sql {
              bool_or(rn = 1) entered, bool_or(nxt IS NULL) exited, bool_or(rn = 1 AND cnt = 1) bounced,
              CASE WHEN SUM(eng.ms) IS NOT NULL AND grp NOT IN ('checkout', 'thanks') THEN LEAST(SUM(eng.ms), 1800000) END ms,
              CASE WHEN MAX(eng.sc) IS NOT NULL AND grp NOT IN ('checkout', 'thanks') THEN LEAST(MAX(eng.sc), 100) END sc, COALESCE(bool_or(eng.atc), false) atc,
-             COALESCE(bool_or(eng.clk), false) clk, COALESCE(bool_or(seq."lastCk" > seq.ts), false) "ckAfter"
+             COALESCE(bool_or(eng.clk), false) clk, COALESCE(bool_or(eng.rage), false) rage, COALESCE(bool_or(eng.dead), false) dead, COALESCE(bool_or(seq."lastCk" > seq.ts), false) "ckAfter"
         FROM seq LEFT JOIN eng USING (sid, rn)
        GROUP BY sid, vid, np, grp, devc, ch, bought, rev
     )`;
@@ -176,7 +176,7 @@ export const STATS = Prisma.sql`
   COUNT(ms)::int "msN", percentile_cont(0.5) WITHIN GROUP (ORDER BY ms) "msMed", AVG(ms)::float "msAvg",
   COUNT(sc)::int "scN", AVG(sc)::float "scAvg", COUNT(*) FILTER (WHERE sc >= 50)::int sc50, COUNT(*) FILTER (WHERE sc >= 75)::int sc75, COUNT(*) FILTER (WHERE sc >= 90)::int sc90,
   COUNT(DISTINCT sid) FILTER (WHERE ms >= 10000)::int stayed, COUNT(DISTINCT sid) FILTER (WHERE sc >= 50)::int half,
-  COUNT(DISTINCT sid) FILTER (WHERE clk)::int clicked, COUNT(DISTINCT sid) FILTER (WHERE "ckAfter" OR bought)::int "toCheckout"`;
+  COUNT(DISTINCT sid) FILTER (WHERE clk)::int clicked, COUNT(DISTINCT sid) FILTER (WHERE rage)::int rage, COUNT(DISTINCT sid) FILTER (WHERE dead)::int dead, COUNT(DISTINCT sid) FILTER (WHERE "ckAfter" OR bought)::int "toCheckout"`;
 
 export type PageStats = {
   visits: number; people: number; views: number; entered: number; bounced: number; exited: number; leftNoBuy: number; atc: number; bought: number;
@@ -186,12 +186,14 @@ export type PageStats = {
   scN: number; scAvg: number | null; sc50: number; sc75: number; sc90: number;
   /** Visits that: had the page open 10s+, scrolled past half of it, clicked something on it, went to checkout after it (or bought). */
   stayed: number; half: number; clicked: number; toCheckout: number;
+  /** Visits with a rage click or a dead click on it. */
+  rage: number; dead: number;
 };
 const toStats = (r: Record<string, unknown>): PageStats => ({
   visits: n(r.visits), people: n(r.people), views: n(r.views), entered: n(r.entered), bounced: n(r.bounced), exited: n(r.exited), leftNoBuy: n(r.leftNoBuy),
   atc: n(r.atc), bought: n(r.bought), msN: n(r.msN), msMed: r.msMed == null ? null : Number(r.msMed), msAvg: r.msAvg == null ? null : Number(r.msAvg),
   scN: n(r.scN), scAvg: r.scAvg == null ? null : Number(r.scAvg), sc50: n(r.sc50), sc75: n(r.sc75), sc90: n(r.sc90),
-  stayed: n(r.stayed), half: n(r.half), clicked: n(r.clicked), toCheckout: n(r.toCheckout),
+  stayed: n(r.stayed), half: n(r.half), clicked: n(r.clicked), toCheckout: n(r.toCheckout), rage: n(r.rage), dead: n(r.dead),
 });
 
 /** Visits that saw the site at all in these dates, and how many of them left without buying: the whole for "share of all exits". */
