@@ -30,3 +30,16 @@ describe("report blocks", () => {
     expect(autoTitle(s)).toMatch(/Net sales/);
   });
 });
+
+describe("names that repeat", () => {
+  it("products with the same name are told apart by their handle", async () => {
+    const { distinct } = await import("./engine");
+    const out = distinct([
+      { key: "1", label: "Pick your flavors\x01custom-pack-sugar-free-6-pk" },
+      { key: "2", label: "Pick your flavors\x01custom-pack-original-3-pk" },
+      { key: "3", label: "Vanilla\x01vanilla-750" },
+      { key: "4", label: "Gone product" },
+    ]);
+    expect(out.map((o) => o.label)).toEqual(["Pick your flavors (custom pack sugar free 6 pk)", "Pick your flavors (custom pack original 3 pk)", "Vanilla", "Gone product"]);
+  });
+});

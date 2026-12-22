@@ -20,10 +20,13 @@ export function useReports(): Value {
 
 export const compareName = (ctx: Ctx) => (ctx.compareMode === "previous_year" ? "last year" : ctx.compareMode === "custom" ? "the picked dates" : ctx.compareMode === "none" ? "before" : "the previous period");
 
-/** Change the top bar's dates or comparison (as the header pickers do), keeping everything else in the address. */
+export type TopOver = { range?: { preset: string; from?: string; to?: string } | null; compare?: string | null; extra?: Record<string, string | null>; path?: string };
+
+/** Change the top bar's dates or comparison (as the header pickers do), keeping everything else in the address.
+ *  With path, goes to that page with the same filters (so a new report opens on the dates the AI picked). */
 export function useTopBar() {
-  const router = useRouter(), path = usePathname(), sp = useSearchParams();
-  return (over: { range?: { preset: string; from?: string; to?: string } | null; compare?: string | null; extra?: Record<string, string | null> }) => {
+  const router = useRouter(), here = usePathname(), sp = useSearchParams();
+  return (over: TopOver) => {
     const u = new URLSearchParams(sp.toString());
     if (over.range) {
       u.set("range", over.range.preset);
@@ -31,6 +34,6 @@ export function useTopBar() {
     }
     if (over.compare) { u.set("compare", over.compare); u.delete("cfrom"); u.delete("cto"); }
     for (const [k, v] of Object.entries(over.extra ?? {})) { if (v == null) u.delete(k); else u.set(k, v); }
-    router.push(`${path}?${u.toString()}`, { scroll: false });
+    router.push(`${over.path ?? here}?${u.toString()}`, { scroll: !!over.path });
   };
 }

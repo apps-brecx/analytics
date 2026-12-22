@@ -13,6 +13,7 @@ import { CHART_TYPES, ChartSpec, autoTitle, toEngine, type ChartSpec as Spec } f
 import { DIMS, GRAINS, METRICS, dimsFor } from "./catalog";
 import { checkSpec } from "./spec";
 import { TEMPLATES } from "./templates";
+import { PRODUCT_LABEL, distinct } from "./engine";
 
 const MODEL = process.env.AI_REPORTS_MODEL || "claude-opus-5-6";
 const PRESETS = ["today", "yesterday", "7d", "14d", "30d", "90d", "mtd", "qtd", "ytd", "custom"] as const;
@@ -52,7 +53,7 @@ async function names(range: Range, channels: string[]): Promise<Names> {
   const b = utcBounds({ from: addDayKey(range.to, -89), to: range.to });
   const [products, campaigns, chans, mkt] = await Promise.all([
     prisma.$queryRaw<{ key: string; label: string; net: unknown }[]>`
-      SELECT COALESCE(l."productId", lower(l.sku), l.title) key, COALESCE(MAX(p.title), MAX(l.title)) label, SUM(s.gross - s.discounts - s.returns) net
+      SELECT COALESCE(l."productId", lower(l.sku), l.title) key, ${PRODUCT_LABEL} label, SUM(s.gross - s.discounts - s.returns) net
         FROM "SaleLine" s JOIN "OrderLine" l ON l.id = s."lineId" JOIN "Order" o ON o.id = s."orderId" LEFT JOIN "Product" p ON p.id = l."productId"
        WHERE NOT o.test AND s."happenedAt" >= ${b.gte} AND s."happenedAt" < ${b.lt} ${channels.length ? prismaIn(channels) : prismaNone()}
        GROUP BY 1 ORDER BY 3 DESC NULLS LAST LIMIT 250`,
@@ -64,7 +65,7 @@ async function names(range: Range, channels: string[]): Promise<Names> {
     prisma.$queryRaw<{ channel: string }[]>`SELECT DISTINCT channel FROM "AttributionCredit" WHERE model = 'house' LIMIT 60`,
   ]);
   return [
-    ...products.map((p, i) => ({ dim: "product", key: p.key, label: p.label, extra: `#${i + 1} seller, $${Math.round(Number(p.net ?? 0))} in 90 days` })),
+    ...distinct(products).map((p, i) => ({ dim: "product", key: p.key, label: p.label, extra: `#${i + 1} seller, $${Math.round(Number(p.net ?? 0))} in 90 days` })),
     ...campaigns.map((c) => ({ dim: "campaign", key: c.key, label: c.label ?? c.key, extra: `${c.key.split(":")[0]}, $${Math.round(Number(c.spend ?? 0))} spend in 90 days` })),
     ...chans.map((c) => ({ dim: "salesChannel", key: c.key, label: c.name, extra: c.included ? "in the top bar's default" : undefined })),
     ...mkt.map((m) => ({ dim: "marketingChannel", key: m.channel, label: m.channel })),
