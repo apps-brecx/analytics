@@ -1015,6 +1015,19 @@ model Report {
 }
 
 /// Each person's own star and side-menu pin on a report.
+/// A chart, table or number someone saved on its own ("My cards"), ready to add to any report or to Home.
+model SavedCard {
+  id        String    @id @default(cuid())
+  ownerId   String
+  name      String
+  block     Json      // the same shape as a report block: { id, kind: "chart", w, spec }
+  deletedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([ownerId])
+}
+
 model ReportMark {
   reportId String
   report   Report  @relation(fields: [reportId], references: [id], onDelete: Cascade)

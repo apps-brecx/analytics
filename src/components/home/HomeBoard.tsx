@@ -333,7 +333,7 @@ function BlockBody({ b, p, byKey, editing, onDay, setLines }: { b: Block; p: Pro
       );
     }
     case "heading": return <h2 className="hb-heading">{b.title || "Section"}</h2>;
-    case "report": return <HomeReportTile r={p.reports[b.id]} editing={editing} />;
+    case "report": case "card": return <HomeReportTile r={p.reports[b.id]} editing={editing} />;
     default: return <>{p.fixed[b.type]}</>;
   }
 }
@@ -360,6 +360,7 @@ function describe(c: Cand, byKey: Map<string, CardDef>): { text: string; opens?:
   if (b.type === "metric") { const d = byKey.get(b.metric); return { text: d?.formula ?? "", opens: d ? `Clicking the tile opens ${metricPageName(d)}.` : undefined }; }
   if (b.type === "chart") return { text: c.open ? "Starts with one line. After adding it, pick up to eight lines, lines or bars, and the height." : `Day by day over the dates you picked: ${list(names(b.metrics))}.`, opens: "Clicking a day opens Summary for just that day." };
   if (b.type === "table") return { text: c.open ? "Starts with one row. After adding it, pick the metrics and their order." : `Value, previous period and change for ${b.metrics.length} metrics: ${list(names(b.metrics).slice(0, 6))}${b.metrics.length > 6 ? " and more" : ""}.`, opens: "Each row opens the page behind that number." };
+  if (b.type === "card") return { text: "One of your saved cards from Reports, with the dates picked at the top.", opens: "Its title opens the card." };
   if (b.type === "report") return { text: "A chart from one of your custom reports, with the dates picked at the top.", opens: "Its title opens the report." };
   return { text: FIXED_TEXT[b.type] };
 }
@@ -459,7 +460,7 @@ function AddPanel({ p, blocks, byKey, add, restore }: { p: Props; blocks: Block[
   );
 }
 
-const PEEK_W: Record<BlockType, number> = { metric: 280, chart: 560, table: 440, platforms: 640, attribution: 640, worth: 360, heading: 320, metaAds: 640, googleAds: 640, report: 560 };
+const PEEK_W: Record<BlockType, number> = { metric: 280, chart: 560, table: 440, platforms: 640, attribution: 640, worth: 360, heading: 320, metaAds: 640, googleAds: 640, report: 560, card: 560 };
 
 /** What a block will look like with the current numbers, shown before it is added. */
 function PeekCard({ c, p, byKey, inline = false, onAdd, onClose }: { c: Peek; p: Props; byKey: Map<string, CardDef>; inline?: boolean; onAdd?: () => void; onClose?: () => void }) {
