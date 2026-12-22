@@ -37,16 +37,23 @@ export function ReportsList({ reports, deleted }: { reports: ReportCard[]; delet
     setBusy(true);
     try {
       const r = await askAi(text, null, "reports", ctx);
-      if (r.dates || r.compare) top({ range: r.dates, compare: r.compare });
-      if (r.action === "template" && r.template) { say(r.steps[0] ?? "Made a report from a template."); await fromTemplate(r.template); return; }
+      const dates = { range: r.dates, compare: r.compare };
+      if (r.action === "template" && r.template) {
+        const c = await createReport({ template: r.template });
+        if (!c.ok) { say(c.error); return; }
+        say(r.steps[0] ?? "Made a report from a template.");
+        top({ ...dates, path: `/reports/${c.id}`, extra: { edit: null, ai: null } });
+        return;
+      }
       if (r.action === "chart" && r.spec) {
         const b: Block = { id: uid(), kind: "chart", w: 12, spec: { ...r.spec, title: r.spec.title || autoTitle(r.spec) } };
         const c = await createReport({ name: b.spec!.title, blocks: [b], note: `AI built it from: "${text}"`.slice(0, 200) });
         if (!c.ok) { say(c.error); return; }
         try { sessionStorage.setItem(`rb-ai:${b.id}`, JSON.stringify({ text, steps: r.steps, ask: r.ask, prev: null })); } catch { /* private mode */ }
-        open(c.id, `&edit=${b.id}`);
+        top({ ...dates, path: `/reports/${c.id}`, extra: { edit: b.id, ai: null } });
         return;
       }
+      if (r.dates || r.compare) top(dates);
       say(r.steps[0] ?? r.problems[0] ?? "Couldn't set that up. Try saying it another way, or start with New report.");
     } catch (e) { say((e as Error).message); } finally { setBusy(false); }
   }

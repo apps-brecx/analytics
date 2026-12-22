@@ -30,6 +30,9 @@ export type Result = {
 // GROUP BY; it comes from the server's settings, never from a report, and is checked before use.
 const TZ = /^[A-Za-z0-9_+\-/]+$/.test(STORE_TZ) ? STORE_TZ : "America/New_York";
 
+/** A product's name, with its handle after a \x01 so two products with the same name can be told apart. */
+export const PRODUCT_LABEL = Prisma.sql`COALESCE(MAX(p.title), MAX(l.title)) || COALESCE(E'\x01' || MAX(p.handle), '')`;
+
 type Key = { key: Prisma.Sql; label?: Prisma.Sql };
 type AreaSql = {
   from: (c: Built) => Prisma.Sql;
@@ -76,7 +79,7 @@ const AREAS: Record<Area, AreaSql> = {
         newNet: Prisma.sql`SUM(${net}) FILTER (WHERE o."isFirstOrder")`, retNet: Prisma.sql`SUM(${net}) FILTER (WHERE NOT o."isFirstOrder")`,
       };
     },
-    dims: { ...storeDims, product: { key: Prisma.sql`COALESCE(l."productId", lower(l.sku), l.title)`, label: Prisma.sql`COALESCE(MAX(p.title), MAX(l.title))` } },
+    dims: { ...storeDims, product: { key: Prisma.sql`COALESCE(l."productId", lower(l.sku), l.title)`, label: PRODUCT_LABEL } },
   },
   // Costs and customers, from the orders placed in the period (a cancelled order carries no cost), as on Summary.
   orders: {
@@ -299,7 +302,7 @@ export async function runReport(input: unknown, ctx: Ctx): Promise<Result> {
     const ranked = [...keys].sort((a, b) => (value(lead, runs, ALL, b) ?? -Infinity) - (value(lead, runs, ALL, a) ?? -Infinity) || a.localeCompare(b));
     const kept = ranked.slice(0, spec.top);
     othersKeys = ranked.slice(spec.top);
-    series = kept.map((k) => ({ key: k, label: labelOf(spec.split!, k, "split"), kind: "value" as const }));
+    series = distinct(kept.map((k) => ({ key: k, label: labelOf(spec.split!, k, "split"), kind: "value" as const })));
     if (othersKeys.length) {
       series.push({ key: "__others", label: `Others (${othersKeys.length})`, kind: "others" });
       if (spec.metrics.some((m) => METRIC.get(m)!.distinct)) notes.push("Others adds up people or visits from several groups, so someone in two groups is counted twice there.");
@@ -327,14 +330,15 @@ export async function runReport(input: unknown, ctx: Ctx): Promise<Result> {
     return out;
   };
   const xLabel = (x: string) => (grain ? timeLabel(x, grain) : spec.across && "dim" in spec.across ? labelOf(spec.across.dim, x, "x") : "Total");
-  const points = xs.map((x) => ({ x, label: xLabel(x), values: valuesAt(runs, x) }));
+  const xLabels = grain ? null : new Map(distinct(xs.map((x) => ({ key: x, label: xLabel(x) }))).map((d) => [d.key, d.label]));
+  const points = xs.map((x) => ({ x, label: xLabels?.get(x) ?? xLabel(x), values: valuesAt(runs, x) }));
   const totals = valuesAt(runs, ALL);
 
   let compare: Result["compare"] = null;
   if (prev && ctx.compare) {
     // Time buckets line up by position (day 1 with day 1); breakdown values by name.
     const pxs = grain ? timeKeys(ctx.compare, grain) : xs;
-    compare = { points: xs.map((x, i) => ({ x: pxs[i] ?? x, label: grain && pxs[i] ? timeLabel(pxs[i], grain) : xLabel(x), values: valuesAt(prev, pxs[i] ?? "\u0000") })), totals: valuesAt(prev, ALL) };
+    compare = { points: xs.map((x, i) => ({ x: pxs[i] ?? x, label: grain && pxs[i] ? timeLabel(pxs[i], grain) : xLabels?.get(x) ?? xLabel(x), values: valuesAt(prev, pxs[i] ?? "\u0000") })), totals: valuesAt(prev, ALL) };
   }
 
   const across: Result["across"] = grain ? { kind: "time", grain } : spec.across && "dim" in spec.across ? { kind: "dim", key: spec.across.dim, label: DIM.get(spec.across.dim)!.label } : null;
@@ -346,6 +350,21 @@ export async function runReport(input: unknown, ctx: Ctx): Promise<Result> {
 }
 
 /** Values of a breakdown in the range, biggest first, for filter pickers (search matches the name or key). */
+/** Two different things with the same name (four products all called "Pick your flavors") get told apart by their
+ *  handle ("custom pack sugar free 6 pk"), else the end of their id, so no two lines, rows or choices read the same. */
+export function distinct<T extends { key: string; label: string }>(items: T[]): T[] {
+  const split = (l: string) => { const i = l.indexOf("\x01"); return i < 0 ? [l, ""] : [l.slice(0, i), l.slice(i + 1)]; };
+  const n = new Map<string, number>();
+  for (const it of items) { const [name] = split(it.label); n.set(name, (n.get(name) ?? 0) + 1); }
+  return items.map((it) => {
+    const [name, handle] = split(it.label);
+    if ((n.get(name) ?? 0) < 2) return name === it.label ? it : { ...it, label: name };
+    const tail = it.key.replace(/^gid:\/\/shopify\/\w+\//, "");
+    const hint = handle ? handle.replace(/[-_]+/g, " ").trim() : /^\d{6,}$/.test(tail) ? `#${tail.slice(-4)}` : tail.slice(0, 24);
+    return { ...it, label: `${name} (${hint})` };
+  });
+}
+
 export async function dimValues(dim: string, ctx: Ctx, search = "", limit = 50): Promise<{ key: string; label: string }[]> {
   const d = DIM.get(dim);
   if (!d) throw new ReportError([`There is no breakdown called "${dim}".`]);
@@ -360,7 +379,7 @@ export async function dimValues(dim: string, ctx: Ctx, search = "", limit = 50):
     SELECT ${k.key} AS key, ${label} AS label, COUNT(*) AS n FROM ${A.from(c)} WHERE ${A.where(c)}
      GROUP BY 1 ${q ? Prisma.sql`HAVING ${k.key} ILIKE ${`%${q}%`} OR ${label} ILIKE ${`%${q}%`}` : Prisma.empty}
      ORDER BY 3 DESC LIMIT ${Math.min(200, Math.max(1, limit))}`);
-  return rows.map((r) => ({ key: String(r.key ?? ""), label: r.label != null ? String(r.label) : VALUE_LABEL[dim]?.[String(r.key)] ?? String(r.key ?? "(none)") }));
+  return distinct(rows.map((r) => ({ key: String(r.key ?? ""), label: r.label != null ? String(r.label) : VALUE_LABEL[dim]?.[String(r.key)] ?? String(r.key ?? "(none)") })));
 }
 
 export class ReportError extends Error {

@@ -82,13 +82,13 @@ function ScheduleTab({ report }: { report: ReportFull }) {
     setBusy(false);
     if (!r.ok) { say(r.error); return; }
     say("Scheduled. It's sent from the mailbox set up for sign-in codes.");
-    setList([...list, { id: `new${Date.now()}`, ...d, to: d.to.split(/[,\s]+/), lastSentAt: null, lastError: null }]);
+    setList([...list, { ...d, id: r.id, to: r.to, lastSentAt: null, lastError: null }]);
   };
   return (<>
     {list.map((s) => <div key={s.id} className="rb-row rb-listrow"><div className="flex-1"><b>{s.every === "daily" ? "Every day" : s.every === "weekly" ? `Every ${DAYS[s.day - 1]}` : `Monthly on day ${s.day}`} at {hourLabel(s.hour)}</b>
       <div className="muted text-xs">{RANGES.find((r) => r[0] === s.range)?.[1] ?? s.range} · {s.format === "csv" ? "summary + CSV attached" : "summary + link"}{s.to.length ? ` · to ${s.to.join(", ")}` : ""}{s.lastSentAt ? ` · last sent ${new Date(s.lastSentAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : ""}</div>
       {s.lastError && <div className="rb-err text-xs">Last try failed: {s.lastError}</div>}</div>
-      {!s.id.startsWith("new") && <button className="btn btn-sm" onClick={async () => { const r = await sendScheduleNow(report.id, s.id); say(r.ok ? "Test sent. Check the inbox." : r.error); }}>Send a test</button>}
+      <button className="btn btn-sm" onClick={async () => { const r = await sendScheduleNow(report.id, s.id); say(r.ok ? "Test sent. Check the inbox." : r.error); }}>Send a test</button>
       <button className="ui-link" onClick={async () => { const r = await removeSchedule(report.id, s.id); if (r.ok) setList(list.filter((y) => y.id !== s.id)); else say(r.error); }}>Stop</button></div>)}
     <div className="rb-form">
       <label className="rb-field">How often<Select ariaLabel="How often" value={d.every} onChange={(v) => setD({ ...d, every: v })} options={[{ value: "daily", label: "Every day" }, { value: "weekly", label: "Every week" }, { value: "monthly", label: "Every month" }]} /></label>
@@ -119,7 +119,7 @@ function AlertsTab({ report }: { report: ReportFull }) {
     const r = await addAlert(report.id, { metric: d.metric, op: d.op, value, days: d.days, to: d.to, channels: ctx.channels });
     if (!r.ok) { say(r.error); return; }
     say("Alert added. It's checked as new data comes in.");
-    setList([...list, { id: `new${Date.now()}`, metric: d.metric, op: d.op, value, days: d.days, to: [d.to], lastFiredAt: null }]);
+    setList([...list, { id: r.id, metric: d.metric, op: d.op, value, days: d.days, to: r.to, lastFiredAt: null }]);
   };
   return (<>
     <div className="muted text-xs">Get an email when a number crosses a line, checked on each finished day as new data comes in. You get one email, and it can go off again once the number comes back.</div>

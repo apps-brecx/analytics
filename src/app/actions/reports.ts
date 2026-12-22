@@ -215,20 +215,20 @@ async function recipients(raw: unknown): Promise<string[]> {
   return [...new Set(out)].slice(0, 20);
 }
 
-export async function addSchedule(id: string, input: { every: string; day: number; hour: number; to: string; format: string; range: string; channels: string[] }): Promise<{ ok: true } | Fail> {
+export async function addSchedule(id: string, input: { every: string; day: number; hour: number; to: string; format: string; range: string; channels: string[] }): Promise<{ ok: true; id: string; to: string[] } | Fail> {
   try {
     await requireOwner();
     const { r, m } = await load(id, "owner");
     const to = await recipients(input.to);
     if (!to.length) return fail("Add at least one email address (sign in to use \"me\").");
     const every = ["daily", "weekly", "monthly"].includes(input.every) ? input.every : "weekly";
-    await prisma.reportSchedule.create({ data: {
+    const row = await prisma.reportSchedule.create({ data: {
       reportId: r.id, every, day: Math.max(1, Math.min(every === "monthly" ? 28 : 7, Math.round(input.day) || 1)), hour: Math.max(0, Math.min(23, Math.round(input.hour))),
       to, format: input.format === "csv" ? "csv" : "summary", range: ["yesterday", "7d", "14d", "30d", "mtd", "qtd", "ytd"].includes(input.range) ? input.range : "7d",
       channels: (input.channels ?? []).map(String).slice(0, 50), createdBy: m.name,
     } });
    
-    return { ok: true };
+    return { ok: true, id: row.id, to: row.to };
   } catch (e) { return fail((e as Error).message); }
 }
 
@@ -254,7 +254,7 @@ export async function sendScheduleNow(id: string, scheduleId: string): Promise<{
   } catch (e) { return fail((e as Error).message); }
 }
 
-export async function addAlert(id: string, input: { metric: string; op: string; value: number; days: number; to: string; channels: string[] }): Promise<{ ok: true } | Fail> {
+export async function addAlert(id: string, input: { metric: string; op: string; value: number; days: number; to: string; channels: string[] }): Promise<{ ok: true; id: string; to: string[] } | Fail> {
   try {
     await requireOwner();
     const { r, m } = await load(id, "owner");
@@ -262,12 +262,12 @@ export async function addAlert(id: string, input: { metric: string; op: string; 
     if (!Number.isFinite(Number(input.value))) return fail("Type the value to watch for.");
     const to = await recipients(input.to);
     if (!to.length) return fail("Add at least one email address (sign in to use \"me\").");
-    await prisma.reportAlert.create({ data: {
+    const row = await prisma.reportAlert.create({ data: {
       reportId: r.id, metric: input.metric, op: ["below", "above", "drop_pct"].includes(input.op) ? input.op : "below", value: Number(input.value),
       days: Math.max(1, Math.min(14, Math.round(input.days) || 1)), to, channels: (input.channels ?? []).map(String).slice(0, 50), createdBy: m.name,
     } });
    
-    return { ok: true };
+    return { ok: true, id: row.id, to: row.to };
   } catch (e) { return fail((e as Error).message); }
 }
 

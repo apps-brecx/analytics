@@ -81,12 +81,13 @@ export function ReportView({ report, edit }: { report: ReportFull; edit: string 
     setAiBusy(true);
     try {
       const r = await askAi(text, null, "report", ctx);
-      if (r.dates || r.compare) top({ range: r.dates, compare: r.compare });
+      const dates = { range: r.dates, compare: r.compare };
       if (r.action === "template" && r.template) {
         const c = await createReport({ template: r.template });
-        if (c.ok) { say(r.steps[0] ?? "Made a new report from a template."); router.push(`/reports/${c.id}?${withoutEdit(sp)}`); } else say(c.error);
+        if (c.ok) { say(r.steps[0] ?? "Made a new report from a template."); top({ ...dates, path: `/reports/${c.id}`, extra: { edit: null, ai: null } }); } else say(c.error);
         return;
       }
+      if (r.dates || r.compare) top(dates);
       if (r.action === "every_chart" && r.every) {
         const x = r.every.x, cmp = r.every.compare;
         const next = blocks.map((b) => (b.kind === "chart" && b.spec ? { ...b, spec: { ...b.spec, ...(cmp != null ? { compare: cmp } : {}), q: { ...b.spec.q, x: x && isGrain(x) && (b.spec.q.x == null || isGrain(b.spec.q.x)) && b.spec.chart !== "number" && b.spec.chart !== "pie" ? x : b.spec.q.x } } } : b));
@@ -96,7 +97,7 @@ export function ReportView({ report, edit }: { report: ReportFull; edit: string 
       }
       if (r.action === "chart" && r.spec) {
         const nb: Block = { id: uid(), kind: "chart", w: 6, spec: { ...r.spec, title: r.spec.title || autoTitle(r.spec) } };
-        if (r.ask.length) { keepNote(nb.id, { text, steps: r.steps, ask: r.ask, prev: null }); await save([...blocks, nb], `AI added "${nb.spec!.title}"`); go(nb.id); return; }
+        if (r.ask.length) { keepNote(nb.id, { text, steps: r.steps, ask: r.ask, prev: null }); await save([...blocks, nb], `AI added "${nb.spec!.title}"`); top({ ...dates, extra: { edit: nb.id, ai: null } }); return; }
         await save([...blocks, nb], `AI added "${nb.spec!.title}"`);
         setAiMsg([`Added "${nb.spec!.title}" at the bottom`, ...r.steps.slice(0, 4)]);
         setTimeout(() => window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" }), 80);
