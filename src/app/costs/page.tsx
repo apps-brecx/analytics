@@ -103,7 +103,7 @@ export default async function Costs({ searchParams }: { searchParams: SP }) {
               return (
                 <tr key={s.sku ?? s.title}>
                   <td className="font-mono text-xs">{s.sku ?? "–"}</td>
-                  <td className="max-w-[230px] truncate">{s.sku ? <Link className="rec-link" href={productHref({ sku: s.sku })}>{s.title}</Link> : s.title}</td>
+                  <td className="max-w-[205px] truncate">{s.sku ? <Link className="rec-link" href={productHref({ sku: s.sku })}>{s.title}</Link> : s.title}</td>
                   <td className="num">{s.units}</td>
                   <td className="num">{fmt(rev, "money")}</td>
                   <td className="num">{c ? fmt(Number(c.cost), "money") : <span className="text-[var(--bad-text)]">missing</span>}</td>

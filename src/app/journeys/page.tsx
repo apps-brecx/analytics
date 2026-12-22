@@ -91,7 +91,7 @@ export default async function Journeys({ searchParams }: { searchParams: SP }) {
       <section className="card overflow-x-auto p-4">
         <h2 className="section mb-2">Most common paths to purchase<InfoTip term="paths" /></h2>
         <MoreRows first={25}><DataTable>
-          <thead><tr><th>Path<InfoTip text="The channels someone came from before buying, in order, with repeats merged. Click a channel to open it, or the order count to see the orders." label="Path" /></th><th className="num">Orders</th><th className="num">Share</th><th className="num">Sales</th><th className="num">AOV</th><th className="num">New customers</th><th className="num">Avg days</th></tr></thead>
+          <thead><tr><th><InfoTip text="The channels someone came from before buying, in order, with repeats merged. Click a channel to open it, or the order count to see the orders." label="Path" />Path</th><th className="num">Orders</th><th className="num">Share</th><th className="num">Sales</th><th className="num">AOV</th><th className="num">New customers</th><th className="num">Avg days</th></tr></thead>
           <tbody>
             {s.top.slice(0, 500).map((t) => (
               <tr key={t.key} className={t.key === selPath ? "bg-[var(--surface-2)]" : undefined}>

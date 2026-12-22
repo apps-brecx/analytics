@@ -96,7 +96,7 @@ table.data { width: 100%; border-collapse: separate; border-spacing: 0; font-siz
 :where(table.data) tr { background: var(--surface-1); }
 table.data th { text-align: left; font-size: 12px; font-weight: 500; line-height: 1.25; white-space: nowrap; vertical-align: middle; color: var(--text-primary); padding: 9px var(--cell-x); border-bottom: 1px solid var(--border-strong); position: sticky; top: 0; z-index: 2; background: var(--surface-head); }
 table.data td { padding: var(--row-y) var(--cell-x); line-height: 1.35; border-bottom: 1px solid var(--grid); vertical-align: middle; }
-table.data.wide { --cell-x: 10px; }
+table.data.wide { --cell-x: 9px; }
 /* lines between the columns: clear in the heading row, faint down the rows */
 table.data th:not(:last-child) { border-right: 1px solid var(--border-strong); }
 table.data td:not(:last-child, [colspan]) { border-right: 1px solid var(--grid); }
@@ -1052,18 +1052,17 @@ table.data tr.ads-group:hover td { background: var(--surface-2); }
 table th[data-sortable] { cursor: pointer; }
 table th[data-sortable]:hover { color: var(--text-primary); }
 table th[data-sortable]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-/* One heading, the same in every column of every table: the name, then at the right edge the info icon (on a figure), the
-   sort arrow and the funnel, each in its own fixed place. Words start at the left, figures line up under the end of their heading's name. */
-table.data { --ctl: 34px; }
+/* One heading, the same in every column of every table: the info icon (on a figure), the name, then at the right edge the
+   sort arrow and the filter icon, each in its own fixed place. Words start at the left, figures line up under the end of their heading's name. */
+table.data { --ctl: 40px; --head-icon: var(--text-primary); }
 table.data thead > tr:last-child > th:not(.sel-cell, :empty, [colspan], [data-nosort]), table.data:has(> thead) > :is(tbody, tfoot) > tr > td.num:not([colspan]) { padding-right: var(--ctl); }
-table th[data-sortable]::after { content: "↓"; position: absolute; right: 21px; top: 50%; width: 11px; margin-top: -8px; font-size: 12px; line-height: 16px; font-weight: 600; text-align: center; opacity: 0; color: var(--text-secondary); }
-table th[data-sortable]:hover::after { opacity: .5; }
-table th[data-sortable][data-sort-dir]::after { opacity: 1; color: var(--accent); }
-table th[data-sortable][data-sort-dir="asc"]::after { content: "↑"; }
+table th[data-sortable]::after { content: ""; position: absolute; right: 23px; top: 50%; width: 13px; height: 14px; margin-top: -7px; background: var(--head-icon); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1.8 12.2 6.6H3.8zM8 14.2 3.8 9.4h8.4z'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1.8 12.2 6.6H3.8zM8 14.2 3.8 9.4h8.4z'/%3E%3C/svg%3E") center / contain no-repeat; }
+table th[data-sort-dir="desc"]::after { background: var(--accent); -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 14 2.9 8.2h3.6V2h3v6.2h3.6z'/%3E%3C/svg%3E"); mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 14 2.9 8.2h3.6V2h3v6.2h3.6z'/%3E%3C/svg%3E"); }
+table th[data-sort-dir="asc"]::after { background: var(--accent); -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 2l5.1 5.8H9.5V14h-3V7.8H2.9z'/%3E%3C/svg%3E"); mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 2l5.1 5.8H9.5V14h-3V7.8H2.9z'/%3E%3C/svg%3E"); }
 table.data thead tr > th[data-sort-dir]:not([colspan]) { background: color-mix(in srgb, var(--accent) 9%, var(--surface-head)); }
-table.data thead > tr:last-child > th:has(> .info-tip):not([colspan], [data-nosort]) { padding-right: calc(var(--ctl) + 17px); }
-table.data th > .info-tip { position: absolute; right: calc(var(--ctl) - 1px); top: 50%; width: 14px; height: 14px; margin: -7px 0 0; }
-table.data th[data-nosort] > .info-tip { right: 6px; }
+/* the info icon hangs in the space before the name, so a name never wraps away from it */
+table.data thead > tr:last-child > th:has(> .info-tip):not([colspan]) { padding-left: calc(var(--cell-x) + 18px); }
+table th > .info-tip { width: 14px; height: 14px; margin: -2px 4px -2px -18px; vertical-align: -2.5px; opacity: .85; }
 table.data th a { color: inherit; }
 table th[data-sortable][data-sort-dir] { color: var(--text-primary); }
 
@@ -1249,14 +1248,14 @@ html.rb-present .rb-exit{display:inline-flex;position:fixed;right:16px;top:12px;
   .rb-block{break-inside:avoid}
   .rb-table-wrap{max-height:none;overflow:visible}
 }
-/* column filters (components/ui/ColumnFilter.tsx). The funnel is always there, always at the right edge of its heading. */
+/* column filters (components/ui/ColumnFilter.tsx). The icon is always there, always at the right edge of its heading. */
 tr[data-col-hide] { display: none !important; }
 :where(table th:has(> .col-filter)) { position: relative; } /* table.data headings are sticky already */
-.col-filter { position: absolute; right: 3px; top: 50%; width: 18px; height: 22px; margin-top: -11px; display: inline-flex; align-items: center; justify-content: center; border-radius: 4px; color: var(--text-secondary); opacity: .6; cursor: pointer; }
-.col-filter path { fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linejoin: round; }
-.col-filter:hover, .col-filter:focus-visible { opacity: 1; background: color-mix(in srgb, var(--text-secondary) 16%, transparent); color: var(--text-primary); }
-.col-filter[data-on] { opacity: 1; background: var(--accent); color: #fff; }
-.col-filter[data-on] path { fill: currentColor; }
+.col-filter { position: absolute; right: 2px; top: 50%; width: 21px; height: 22px; margin-top: -11px; display: inline-flex; align-items: center; justify-content: center; border-radius: 4px; color: var(--head-icon, var(--text-primary)); cursor: pointer; }
+.col-filter path { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; }
+.col-filter:hover, .col-filter:focus-visible { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
+.col-filter[data-on] { color: var(--accent); }
+table.data thead tr > th:has(> .col-filter[data-on]):not([colspan]) { background: color-mix(in srgb, var(--accent) 9%, var(--surface-head)); }
 .col-filter:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
 .col-sort { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 2px 12px 10px; border-bottom: 1px solid var(--border); }
 .col-sort .btn { padding-inline: 6px; }

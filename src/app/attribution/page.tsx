@@ -104,7 +104,7 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
             <thead>
               <tr>
                 <th>Channel</th>
-                <th className="num" style={CLAIM_COL} >Platform says<InfoTip term="platformClaim" /></th>
+                <th className="num" style={CLAIM_COL} ><InfoTip term="platformClaim" />Platform says</th>
                 {ALL_MODELS.map((m) => <th key={m} className="num" style={OVERLAPPING_MODELS.includes(m) ? OVERLAP_COL : undefined}><Tip text={<><b>{MODEL_LABELS[m]}</b>{MODEL_HELP[m]}</>}><span className={m === f.model ? "font-semibold text-[var(--text-primary)]" : ""}>{MODEL_LABELS[m]}</span></Tip></th>)}
               </tr>
             </thead>
@@ -227,9 +227,9 @@ function AttrTable({ rows, prev, level, drill, keep }: { rows: AttrRow[]; prev: 
       <thead>
         <tr>
           <th>{level === "channel" ? "Channel" : "Name"}</th>
-          <th className="num">Spend<InfoTip term="spend" /></th><th className="num">Orders<InfoTip term="creditedOrders" /></th><th className="num">New customers<InfoTip term="newOrdersCredited" /></th><th className="num" data-sort-start={rows.every((r, i) => !i || rows[i - 1].revenue >= r.revenue) ? "desc" : undefined}>Sales<InfoTip term="creditedRevenue" /></th>
-          <th className="num">ROAS<InfoTip term="roas" /></th><th className="num">New-customer ROAS<InfoTip term="ncRoas" /></th><th className="num">Cost per order<InfoTip term="cpa" /></th><th className="num">Cost per new customer<InfoTip term="ncCpa" /></th><th className="num">Profit after ads<InfoTip term="profitAfterAds" /></th>
-          <th className="num">Platform says<InfoTip term="platformClaim" /></th><th className="num">Over-claim<InfoTip term="overClaim" /></th><th className="num">CTR<InfoTip term="ctr" /></th>
+          <th className="num"><InfoTip term="spend" />Spend</th><th className="num"><InfoTip term="creditedOrders" />Orders</th><th className="num"><InfoTip term="newOrdersCredited" />New customers</th><th className="num" data-sort-start={rows.every((r, i) => !i || rows[i - 1].revenue >= r.revenue) ? "desc" : undefined}><InfoTip term="creditedRevenue" />Sales</th>
+          <th className="num"><InfoTip term="roas" />ROAS</th><th className="num"><InfoTip term="ncRoas" />New-customer ROAS</th><th className="num"><InfoTip term="cpa" />Cost per order</th><th className="num"><InfoTip term="ncCpa" />Cost per new customer</th><th className="num"><InfoTip term="profitAfterAds" />Profit after ads</th>
+          <th className="num"><InfoTip term="platformClaim" />Platform says</th><th className="num"><InfoTip term="overClaim" />Over-claim</th><th className="num"><InfoTip term="ctr" />CTR</th>
         </tr>
       </thead>
       <tbody>
