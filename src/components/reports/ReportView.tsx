@@ -8,7 +8,7 @@ import { Chevron } from "@/components/ui/Popover";
 import { autoTitle, emptySpec, isGrain, type Block } from "@/lib/reports/blocks";
 import type { ReportFull } from "@/lib/reports/store";
 import { toCsv } from "@/lib/reports/view";
-import { createReport, deleteReport, discardNewReport, duplicateReport, listVersions, markReport, restoreVersion, saveAsTemplate, saveReport } from "@/app/actions/reports";
+import { addToHome, createReport, deleteReport, discardNewReport, duplicateReport, listVersions, markReport, restoreVersion, saveAsTemplate, saveReport } from "@/app/actions/reports";
 import { AiBar, BehindDrawer, Builder, type AiNote } from "./Builder";
 import { ChartView, type PointClick } from "./charts";
 import { askAi, runChart, useChart } from "./data";
@@ -69,9 +69,15 @@ export function ReportView({ report, edit }: { report: ReportFull; edit: string 
         return;
       }
       // Cancelled on a report made just for this chart (New report, or the AI on the Reports page): don't keep it.
-      if (!blocks.length || sp.get("new") === "1") { await discardNewReport(report.id); router.push(`/reports?${withoutEdit(sp)}`); return; }
+      if (sp.get("new") === "1") { await discardNewReport(report.id); router.push(`/reports?${withoutEdit(sp)}`); return; }
       go(null);
     }} />;
+  }
+
+  async function toHome(blockId: string) {
+    const r = await addToHome(report.id, blockId);
+    if (!r.ok) { say(r.error); return; }
+    say(r.already ? "It's already on your Home." : "Added to the bottom of your Home. Move or resize it there with Customize.");
   }
 
   const add = (kind: Block["kind"]) => {
@@ -123,7 +129,7 @@ export function ReportView({ report, edit }: { report: ReportFull; edit: string 
     <div className="space-y-3">
       <div className="rb-rhead">
         <Link href={`/reports?${withoutEdit(sp)}`} className="muted rb-crumb">Reports</Link><span className="muted">/</span>
-        {ro ? <h1 className="page">{name}</h1> : <input className="rb-name-in" value={name} aria-label="Report name"
+        {ro ? <h1 className="page">{name}</h1> : <input className="rb-name-in" value={name} aria-label="Report name" autoFocus={!blocks.length && name === "Untitled report"} onFocus={(e) => { if (name === "Untitled report") e.currentTarget.select(); }}
           onChange={(e) => { const v = e.target.value; setName(v); clearTimeout(nameT.current); nameT.current = setTimeout(() => { if (v.trim()) saveReport(report.id, { name: v }); }, 700); }} />}
         <button className="ui-icon-btn rb-noprint" aria-label={starred ? "Unstar" : "Star"} onClick={() => { setStarred(!starred); markReport(report.id, { starred: !starred }); }}>{Icon.star(starred)}</button>
         <div className="ml-auto flex flex-wrap items-center gap-2 rb-noprint">
@@ -148,9 +154,19 @@ export function ReportView({ report, edit }: { report: ReportFull; edit: string 
       {!ro && canAi && <AiBar busy={aiBusy} placeholder='Ask AI to add or change something: "add orders by sales channel as a table" or "make everything weekly"' onAsk={aiReport} />}
       {aiMsg && <div className="rb-ai-said card rb-noprint"><div className="rb-ai-said-h"><span className="rb-ai-ic">{Icon.spark}</span><b>Done.</b><button className="ui-icon-btn ml-auto" aria-label="Dismiss" onClick={() => setAiMsg(null)}>{Icon.x}</button></div><ul className="rb-ai-steps">{aiMsg.map((m, i) => <li key={i}>{m}</li>)}</ul></div>}
       <div className="rb-grid">
-        {blocks.map((b) => <BlockCard key={b.id} b={b} ro={ro} dragging={dragging} setDragging={setDragging} onEdit={() => (ro ? say("You can view this report. Make your own copy to change it.") : go(b.id))}
+        {blocks.map((b) => <BlockCard key={b.id} b={b} ro={ro} onHome={() => toHome(b.id)} dragging={dragging} setDragging={setDragging} onEdit={() => (ro ? say("You can view this report. Make your own copy to change it.") : go(b.id))}
           onChange={(fn, note) => save(fn(blocks), note)} />)}
-        {!ro && <button className="rb-addblock rb-noprint" style={{ gridColumn: "span 12" }} onClick={() => add("chart")}>{Icon.plus} Add a chart or table</button>}
+        {!ro && blocks.length > 0 && <button className="rb-addblock rb-noprint" style={{ gridColumn: "span 12" }} onClick={() => add("chart")}>{Icon.plus} Add a chart or table</button>}
+        {!ro && !blocks.length && <div className="card rb-start rb-noprint" style={{ gridColumn: "span 12" }}>
+          <h2 className="section">Start your report</h2>
+          <p className="muted text-sm">A report is a page of cards: charts, tables, single numbers, notes and section titles. Add as many as you like, then drag them into place and change their widths.</p>
+          <div className="flex flex-wrap gap-2">
+            <button className="btn btn-primary" onClick={() => add("chart")}>{Icon.plus} Add a chart or table</button>
+            <button className="btn" onClick={() => add("heading")}>Add a section title</button>
+            <button className="btn" onClick={() => add("text")}>Add a note</button>
+          </div>
+          {canAi && <p className="muted text-xs">Or type what you want in the AI box above, like &quot;sales, orders and ad spend for this week, plus my top products&quot;.</p>}
+        </div>}
         {!blocks.length && ro && <div className="card panel-body muted" style={{ gridColumn: "span 12" }}>This report is empty.</div>}
       </div>
       {dialog === "share" && <ShareDialog report={report} onClose={() => { setDialog(null); router.refresh(); }} />}
@@ -180,7 +196,7 @@ function readNote(id: string): AiNote | null {
   return null;
 }
 
-function BlockCard({ b, ro, onEdit, dragging, setDragging, onChange }: { b: Block; ro: boolean; onEdit: () => void; dragging: string | null; setDragging: (s: string | null) => void; onChange: (fn: (bs: Block[]) => Block[], note?: string) => void }) {
+function BlockCard({ b, ro, onEdit, dragging, setDragging, onChange, onHome }: { b: Block; ro: boolean; onHome: () => void; onEdit: () => void; dragging: string | null; setDragging: (s: string | null) => void; onChange: (fn: (bs: Block[]) => Block[], note?: string) => void }) {
   const { ctx } = useReports();
   const res = useChart(b.kind === "chart" ? b.spec : undefined, ctx);
   const [point, setPoint] = useState<PointClick | null>(null);
@@ -196,6 +212,7 @@ function BlockCard({ b, ro, onEdit, dragging, setDragging, onChange }: { b: Bloc
   const title = b.spec?.title || "Chart";
   const menu = <Menu label={Icon.dots} btn="Block options" className="ui-icon-btn rb-noprint">{(c) => <>
     {b.kind === "chart" && !ro && <Item onClick={() => { c(); onEdit(); }}>Edit chart</Item>}
+    {b.kind === "chart" && <Item onClick={() => { c(); onHome(); }}>Add to Home</Item>}
     {b.kind !== "chart" && !ro && <Item onClick={() => { c(); setEditing(true); }}>Edit text</Item>}
     {!ro && <Item onClick={() => { c(); onChange((bs) => { const i = bs.findIndex((x) => x.id === b.id); return [...bs.slice(0, i + 1), { ...JSON.parse(JSON.stringify(b)), id: uid() }, ...bs.slice(i + 1)]; }, `Copied "${title}"`); }}>Duplicate</Item>}
     {!ro && <><div className="rb-sep" /><div className="rb-wrow"><span className="muted text-xs">Width</span>{WIDTHS.map(([w, l]) => <button key={w} className={`rb-wbtn ${b.w === w ? "on" : ""}`} onClick={() => onChange((bs) => bs.map((x) => (x.id === b.id ? { ...x, w } : x)), "Changed a block's width")}>{l}</button>)}</div><div className="rb-sep" /></>}
