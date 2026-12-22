@@ -224,7 +224,7 @@ function SourceTableView({ rows, kind, channel, keep, on, canEdit }: { rows: Sou
   if (!rows.length) return <p className="panel-body muted text-sm">Nothing for these dates.</p>;
   const grouped = rows.some((r) => r.group), most = Math.max(0, ...rows.map((r) => r.revenue));
   return (
-    <DataTable className="wide tall-heads">
+    <DataTable className="wide">
       <thead><tr>
         <th>{SOURCE_WORDS[kind]?.[1] ?? "Source"}</th>{grouped && <th>{kind === "email" ? "Sent with" : "Network"}</th>}
         {kind !== "direct" && <th className="num">Visits<InfoTip term="visits" /></th>}<th className="num">Orders<InfoTip term="creditedOrders" /></th><th className="num">New customers<InfoTip term="newOrdersCredited" /></th><th className="num">Sales<InfoTip term="creditedRevenue" /></th>

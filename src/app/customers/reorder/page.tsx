@@ -49,7 +49,7 @@ export default async function ReorderPage({ searchParams }: { searchParams: SP }
       </section>
 
       <Panel title="How long each product lasts" right={<span>Products bought by at least 20 customers</span>}>
-        <DataTable className="wide tall-heads">
+        <DataTable className="wide">
           <thead><tr>
             <th>Product</th><th className="num">Customers</th><th className="num">Reorders seen</th>
             <th className="num">Days to reorder<InfoTip term="daysToReorder" /></th>

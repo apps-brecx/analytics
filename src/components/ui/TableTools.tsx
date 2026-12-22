@@ -41,13 +41,13 @@ export function TableTools({ table, name, cols, lock = 1, off = [], sets, change
           {sets.map((s) => { const on = sameNames(setOff(s), hidden); return <button key={s.label} type="button" className={on ? "on" : ""} aria-pressed={on} onClick={() => save({ off: setOff(s) })}>{s.label}</button>; })}
         </div>
       )}
-      {change && <button type="button" className={`btn btn-tool ${chg ? "on" : ""}`} aria-pressed={chg} onClick={() => save({ chg: !chg })} title="Change vs the comparison dates picked at the top">Show change</button>}
-      <button type="button" className={`btn btn-tool tool-wide ${v.dense ? "on" : ""}`} aria-pressed={!!v.dense} onClick={() => save({ dense: !v.dense })} title="Fit more rows on the screen">Compact</button>
-      <button ref={btn} type="button" className="btn btn-tool" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>
+      {change && <button type="button" className={`btn ${chg ? "on" : ""}`} aria-pressed={chg} onClick={() => save({ chg: !chg })} title="Change vs the comparison dates picked at the top">Show change</button>}
+      <button type="button" className={`btn tool-wide ${v.dense ? "on" : ""}`} aria-pressed={!!v.dense} onClick={() => save({ dense: !v.dense })} title="Fit more rows on the screen">Compact</button>
+      <button ref={btn} type="button" className="btn" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>
         <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden><rect x="2" y="3" width="12" height="10" rx="1.5" /><path d="M6.2 3v10M9.8 3v10" /></svg>
         Columns <span className="muted tabular-nums">{free.length - hidden.length}/{free.length}</span>
       </button>
-      <button type="button" className="btn btn-tool tool-wide" onClick={() => downloadTable(table, name)} title="Download the rows and columns showing as a spreadsheet file (CSV)">Download</button>
+      <button type="button" className="btn tool-wide" onClick={() => downloadTable(table, name)} title="Download the rows and columns showing as a spreadsheet file (CSV)">Download</button>
       <Popover open={open} onClose={() => setOpen(false)} anchor={btn} label="Columns" className="cols-pop">
         <div className="cols-list">
           {free.map((c) => {

@@ -128,7 +128,7 @@ export default async function Creative({ searchParams }: { searchParams: SP }) {
                 <td className="num">{r.spend ? fmt(rate(r.revenue, r.spend), "ratio") : "–"}</td>
                 <td className="num">{r.spend ? fmt(rate(r.newRevenue, r.spend), "ratio") : "–"}</td>
                 <td className="num">{r.spend && r.platValue ? fmt(rate(r.platValue, r.spend), "ratio") : "–"}</td>
-                <td className={`text-xs ${toneClass(verdicts[i].tone)}`}>{verdicts[i].text}</td>
+                <td className={`whitespace-nowrap text-xs ${toneClass(verdicts[i].tone)}`}>{verdicts[i].text}</td>
               </tr>
             ))}
           </tbody>
