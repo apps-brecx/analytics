@@ -21,9 +21,11 @@ export function parseMenuCookie(v: string | undefined): unknown {
  * its name only opens and closes them (Sales, Marketing...). `also` are pages that light it up without being listed.
  */
 export type Section = { href: string; label: string; icon: string; subs?: [href: string, label: string][]; folder?: boolean; also?: string[] };
-/** The three parts of the menu: always on top, the main menu, and Settings at the bottom. */
-export type Group = "top" | "main" | "setup";
-export const GROUPS: Group[] = ["top", "main", "setup"];
+/** The two parts of the menu: the pages, in one list under the starred ones, and Settings at the bottom. */
+export type Group = "main" | "setup";
+export const GROUPS: Group[] = ["main", "setup"];
+/** Always along the bottom on a phone, in the menu's order; the rest is behind "Menu". */
+export const PHONE_BAR = ["/", "/live", "/site", "/reports"];
 export type Menu = Record<Group, Section[]>;
 /** A section as one person arranged it: hidden flags travel with it so the editor can show and undo them. */
 export type MySub = { href: string; label: string; hidden: boolean; std: string };
@@ -35,7 +37,7 @@ const label = z.string().max(MAX_LABEL).optional();
 const SubSaved = z.object({ href, label, hidden: z.boolean().optional() });
 const SectionSaved = z.object({ href, label, hidden: z.boolean().optional(), subs: z.array(SubSaved).max(30).optional() });
 const sections = z.array(SectionSaved).max(30);
-export const SavedMenuSchema = z.object({ v: z.literal(2), top: sections, main: sections, setup: sections });
+export const SavedMenuSchema = z.object({ v: z.literal(2), main: sections, setup: sections });
 export type SavedMenu = z.infer<typeof SavedMenuSchema>;
 /** Menus saved before 22 Dec 2026, when the menu was one main list and a Setup list. */
 const OldMenuSchema = z.object({ v: z.literal(1), main: sections, setup: sections });
@@ -74,7 +76,8 @@ const OLD_ORDER = ["/", "/live", "/insights", "/orders", "/marketing", "/creativ
 
 /**
  * An old saved menu in the new layout: names and hidden pages go with their page to wherever it is now, and pages that
- * someone had put in their own order keep that order inside their new group.
+ * someone had put in their own order keep that order inside their new group. The groups themselves are new, so they
+ * start in the standard order.
  */
 function carryOver(old: OldMenu, std: Menu): SavedMenu {
   type Was = { label?: string; hidden: boolean; at: number };
@@ -94,21 +97,21 @@ function carryOver(old: OldMenu, std: Menu): SavedMenu {
     if (mine.every((x, i) => x === was[i])) return list;
     return [...mine, ...list.filter((x) => !page.has(x.href))];
   };
-  const one = (g: Group) => ordered(std[g]).map((s) => {
+  const one = (g: Group) => std[g].map((s) => {
     if (!s.subs?.length) { const w = page.get(s.href); return { href: s.href, ...keep(w && { ...w, label: section.get(s.href)?.label ?? w.label }) }; }
     const subs = ordered(s.subs.map(([h]) => ({ href: h }))).map((x) => ({ href: x.href, ...keep(page.get(x.href)) }));
     // A section that was hidden as a whole stays hidden as one line, not page by page.
     const all = subs.length > 0 && subs.every((x) => "hidden" in x);
     return { href: s.href, ...(section.get(s.href)?.label ? { label: section.get(s.href)!.label } : {}), ...(all ? { hidden: true } : {}), subs: all ? subs.map((x) => ({ ...x, hidden: undefined })) : subs };
   });
-  return { v: 2, top: one("top"), main: one("main"), setup: one("setup") };
+  return { v: 2, main: one("main"), setup: one("setup") };
 }
 
 /** The menu as this person arranged it (the standard menu when nothing valid is saved). */
 export function myMenu(std: Menu, raw: unknown): MyMenu {
   const p = SavedMenuSchema.safeParse(raw), old = p.success ? null : OldMenuSchema.safeParse(raw);
   const saved = p.success ? p.data : old?.success ? carryOver(old.data, std) : undefined;
-  return { top: group(std.top, saved?.top), main: group(std.main, saved?.main), setup: group(std.setup, saved?.setup) };
+  return { main: group(std.main, saved?.main), setup: group(std.setup, saved?.setup) };
 }
 
 /** What gets saved: only what differs from the standard name, plus the order. */
@@ -120,7 +123,7 @@ export function toSaved(m: MyMenu): SavedMenu {
     // Pinned reports are listed in the menu but aren't part of its layout.
     ...(s.subs.length ? { subs: s.subs.filter((x) => !isPin(x.href)).map((x) => ({ href: x.href, ...(clean(x.label) && clean(x.label) !== x.std ? { label: clean(x.label) } : {}), ...(x.hidden ? { hidden: true } : {}) })) } : {}),
   });
-  return { v: 2, top: m.top.map(one), main: m.main.map(one), setup: m.setup.map(one) };
+  return { v: 2, main: m.main.map(one), setup: m.setup.map(one) };
 }
 
 /** A pinned report's line under Reports (every other line is a fixed page). */
@@ -137,7 +140,7 @@ export function visible(m: MyMenu): Menu {
     const subs = s.subs.filter((x) => !x.hidden).map((x) => [x.href, x.label] as [string, string]);
     return { href: s.href, label: s.label, icon: s.icon, folder: s.folder, also: s.also, ...(s.subs.length ? { subs } : {}) };
   });
-  return { top: list(m.top), main: list(m.main), setup: list(m.setup) };
+  return { main: list(m.main), setup: list(m.setup) };
 }
 
 /** Whether the page you are on belongs to a section. */

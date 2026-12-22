@@ -31,16 +31,14 @@ export type NavSection = Section;
  * close the pages under them, and Settings at the bottom. Every page keeps its own address.
  */
 export const NAV_MENU: Menu = {
-  top: [
+  main: [
     { href: "/", label: "Home", icon: "home", also: ["/insights"] },
     { href: "/live", label: "Live now", icon: "live" },
-    { href: "/reports", label: "Reports", icon: "reports", subs: [["/reports", "All reports"], ["/reports/cards", "My cards"], ["/lists", "Lists"]] },
     { href: "/site", label: "Website", icon: "website", subs: [["/site", "Overview"], ["/site/visitors", "Visitors"], ["/site/sessions", "Recordings"], ["/site/pages", "Pages"], ["/funnel", "Funnel"], ["/site/friction", "Problems"]] },
-  ],
-  main: [
     { href: "/orders", label: "Sales", icon: "sales", folder: true, subs: [["/orders", "Orders"], ["/products", "Products"], ["/profit", "Profit"], ["/discounts", "Discounts"]] },
     { href: "/marketing", label: "Marketing", icon: "channels", folder: true, subs: [["/marketing", "Channels & attribution"], ["/creative", "Ads"], ["/email", "Email & SMS"], ["/journeys", "Customer paths"]] },
     { href: "/customers", label: "Customers", icon: "customers", folder: true, subs: [["/customers", "Overview"], ["/customers/ltv", "Lifetime value"], ["/customers/reorder", "Due to reorder"], ["/customers/after", "After they buy"]] },
+    { href: "/reports", label: "Reports", icon: "reports", subs: [["/reports", "All reports"], ["/reports/cards", "My cards"], ["/lists", "Lists"]] },
   ],
   setup: [
     { href: "/settings", label: "Settings", icon: "settings", folder: true, subs: [["/settings", "People & targets"], ["/costs", "Costs"], ["/connections", "Connections"], ["/ad-signals", "Ad signals"], ["/health", "Data quality"]] },
@@ -111,7 +109,7 @@ export async function Shell({ path, sp, children }: { path: string; sp: SP; chil
   // This person's own menu (order, hidden pages, names), else the standard one. Search and back buttons keep the standard names.
   const mine = myMenu(NAV_MENU, savedMenu?.value);
   // Reports this person pinned show under Reports in their menu.
-  for (const sec of mine.top) if (sec.href === "/reports") sec.subs.push(...pins.map((r) => ({ href: `/reports/${r.id}`, label: r.name.slice(0, 40), hidden: false, std: r.name.slice(0, 40) })));
+  for (const sec of mine.main) if (sec.href === "/reports") sec.subs.push(...pins.map((r) => ({ href: `/reports/${r.id}`, label: r.name.slice(0, 40), hidden: false, std: r.name.slice(0, 40) })));
   const menu = visible(mine);
   const newest = last.reduce<Date | null>((m, x) => (x.at && (!m || x.at > m) ? x.at : m), null);
   const synced = <SyncStatus items={last.map((x) => ({ key: x.key, label: x.label, state: x.state, age: x.at ? ago(x.at) : "nothing yet", note: x.note }))} newest={newest ? ago(newest) : "–"} />;

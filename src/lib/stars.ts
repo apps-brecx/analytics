@@ -20,6 +20,12 @@ export function readStars(raw: unknown): Star[] {
   return raw.flatMap((x) => { const p = StarSchema.safeParse(x); return p.success && !seen.has(p.data.href) && seen.add(p.data.href) ? [p.data] : []; }).slice(0, MAX_STARS);
 }
 
+/** The list in the order asked for, without the pages left out; null when the order can't be read. */
+export function arranged(stars: Star[], hrefs: unknown): Star[] | null {
+  const p = z.array(z.string().max(400)).max(MAX_STARS).safeParse(hrefs);
+  return p.success ? [...new Set(p.data)].flatMap((h) => stars.find((s) => s.href === h) ?? []) : null;
+}
+
 /** Pages where part of the address says which thing is shown; the rest of the address (dates, filters) isn't starred. */
 const WHICH: [RegExp, string[]][] = [[/^\/site\/pages\/./, ["path"]], [/^\/site\/heatmaps$/, ["page"]], [/^\/journeys$/, ["order", "visitor"]]];
 

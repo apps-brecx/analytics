@@ -4,7 +4,7 @@ import { prisma } from "@/lib/db";
 import { requireOwner } from "@/lib/connect/owner";
 import { MENU_PAGES, NAV_MENU } from "@/components/Shell";
 import { MENU_COOKIE, SavedMenuSchema, isStandard, myMenu, sideMenuKey, toSaved } from "@/lib/side-menu";
-import { MAX_STARS, STARS_COOKIE, StarSchema, readStars, starsKey, type Star } from "@/lib/stars";
+import { MAX_STARS, STARS_COOKIE, StarSchema, arranged, readStars, starsKey, type Star } from "@/lib/stars";
 import { alertsSeenKey } from "@/lib/worth";
 import { ensureViewerId, viewerId } from "@/lib/viewer";
 
@@ -50,11 +50,25 @@ export async function setStar(raw: unknown, on: boolean): Promise<{ ok: true; st
   const rest = readStars((await prisma.setting.findUnique({ where: { key } }))?.value).filter((x) => x.href !== p.data.href);
   if (on && rest.length >= MAX_STARS) return { ok: false, error: `You can star up to ${MAX_STARS} pages. Take one off first.` };
   const stars = on ? [...rest, p.data] : rest;
+  await keepStars(key, stars);
+  return { ok: true, stars };
+}
+
+/** The order and the pages of this person's Starred list, as left in Edit menu. Pages that weren't starred are ignored. */
+export async function arrangeStars(raw: unknown): Promise<{ ok: true; stars: Star[] } | { ok: false; error: string }> {
+  await requireOwner();
+  const key = starsKey(await ensureViewerId());
+  const stars = arranged(readStars((await prisma.setting.findUnique({ where: { key } }))?.value), raw);
+  if (!stars) return { ok: false, error: "The starred pages could not be read, so nothing was saved." };
+  await keepStars(key, stars);
+  return { ok: true, stars };
+}
+
+async function keepStars(key: string, stars: Star[]) {
   if (stars.length) await prisma.setting.upsert({ where: { key }, create: { key, value: stars }, update: { value: stars } });
   else await prisma.setting.deleteMany({ where: { key } });
   // Menu pages only: names of customers and orders stay out of the cookie.
   cookies().set(STARS_COOKIE, JSON.stringify(stars.filter((x) => MENU_PAGES.includes(x.href))), { maxAge: 60 * 60 * 24 * 400, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/" });
-  return { ok: true, stars };
 }
 
 /** This person opened Home, so the alerts there are no longer new to them. */

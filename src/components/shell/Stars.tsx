@@ -1,7 +1,7 @@
 "use client";
 import { createContext, useContext, useSyncExternalStore } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
-import { setStar } from "@/app/actions/menu";
+import { arrangeStars, setStar } from "@/app/actions/menu";
 import { hrefToStar, type Star } from "@/lib/stars";
 import { NavLink } from "./NavLink";
 
@@ -32,7 +32,13 @@ export function useStars() {
       if (r.ok) set(r.stars); else set(stars, r.error);
     } catch { set(stars, "Not saved. Check your connection and try again."); }
   };
-  return { stars, names: base.names, toggle, error };
+  /** Save the list as left in Edit menu. */
+  const arrange = async (hrefs: string[]) => {
+    const r = await arrangeStars(hrefs);
+    if (r.ok) set(r.stars);
+    return r;
+  };
+  return { stars, names: base.names, toggle, arrange, error };
 }
 
 const StarIcon = ({ on, size }: { on: boolean; size: number }) => (

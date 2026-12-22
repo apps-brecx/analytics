@@ -3,11 +3,12 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { NavIcon } from "./NavIcon";
 import { MAX_LABEL, isPin, type Group, type MyMenu, type MySection, type MySub } from "@/lib/side-menu";
+import { useStars } from "./Stars";
 import { resetSideMenu, saveSideMenu } from "@/app/actions/menu";
 import { toSaved } from "@/lib/side-menu";
 
 /** What is being dragged: a section in a group, or a page inside one section. */
-type Drag = { group: Group; sec: number; sub?: number } | null;
+type Drag = { group: Group | "stars"; sec: number; sub?: number } | null;
 
 const move = <T,>(list: T[], from: number, to: number) => { const out = [...list]; const [x] = out.splice(from, 1); out.splice(to, 0, x); return out; };
 
@@ -20,8 +21,10 @@ export function MenuEditor({ start, onClose }: { start: MyMenu; onClose: () => v
   const [m, setM] = useState<MyMenu>(() => {
     // Pinned reports are pinned and unpinned on the report itself.
     const own = (l: MySection[]) => l.map((s) => ({ ...s, subs: s.subs.filter((x) => !isPin(x.href)).map((x) => ({ ...x })) }));
-    return { top: own(start.top), main: own(start.main), setup: own(start.setup) };
+    return { main: own(start.main), setup: own(start.setup) };
   });
+  const { stars, names, arrange } = useStars();
+  const [starred, setStarred] = useState(stars);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const drag = useRef<Drag>(null);
@@ -80,6 +83,12 @@ export function MenuEditor({ start, onClose }: { start: MyMenu; onClose: () => v
     );
   };
 
+  /** The menu, and the starred pages when they changed. */
+  const save = async () => {
+    const r = await saveSideMenu(toSaved(m));
+    return r.ok && starred.map((s) => s.href).join() !== stars.map((s) => s.href).join() ? arrange(starred.map((s) => s.href)) : r;
+  };
+
   const list = (g: Group) => m[g].map((s, i) => (
     <div key={s.href} className="me-sec">
       {Row({ g, i, item: s, icon: s.icon })}
@@ -90,14 +99,34 @@ export function MenuEditor({ start, onClose }: { start: MyMenu; onClose: () => v
   return (
     <div className="me" role="region" aria-label="Edit menu">
       <p className="me-help">Drag ⋮⋮ or use the arrows to reorder. Click a name to rename it. The eye hides a page. Only you see these changes.</p>
-      {list("top")}
-      <div className="group">Menu</div>
+      <div className="group">Starred</div>
+      {!starred.length && <p className="sb-hint">{stars.length ? "No starred pages left. Cancel brings them back." : "Nothing starred yet."}</p>}
+      {starred.map((s, i) => {
+        const name = names[s.href] ?? s.label;
+        return (
+          <div key={s.href} className={`me-row ${over === `stars:${i}` ? "over" : ""}`}
+            onDragOver={(e) => { if (drag.current?.group === "stars") { e.preventDefault(); setOver(`stars:${i}`); } }}
+            onDragLeave={() => setOver((o) => (o === `stars:${i}` ? null : o))}
+            onDrop={(e) => { e.preventDefault(); const d = drag.current; drag.current = null; setOver(null); if (d?.group === "stars" && d.sec !== i) setStarred((l) => move(l, d.sec, i)); }}>
+            <span className="me-grip" draggable title="Drag to move" aria-hidden
+              onDragStart={(e) => { drag.current = { group: "stars", sec: i }; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", s.href); }}
+              onDragEnd={() => { drag.current = null; setOver(null); }}>⋮⋮</span>
+            <span className="me-name sb-text" title={name}>{name}</span>
+            <span className="me-btns">
+              <button type="button" disabled={i === 0} onClick={() => setStarred((l) => move(l, i, i - 1))} aria-label={`Move starred ${name} up`} title="Move up">↑</button>
+              <button type="button" disabled={i === starred.length - 1} onClick={() => setStarred((l) => move(l, i, i + 1))} aria-label={`Move starred ${name} down`} title="Move down">↓</button>
+              <button type="button" className="text-[#fbbf24]" onClick={() => setStarred((l) => l.filter((x) => x.href !== s.href))} aria-label={`Remove star from ${name}`} title="Remove from Starred">★</button>
+            </span>
+          </div>
+        );
+      })}
+      <div className="group">Pages</div>
       {list("main")}
       <div className="group">Bottom</div>
       {list("setup")}
       {error && <p className="me-err" role="alert">{error}</p>}
       <div className="me-foot">
-        <button type="button" className="me-save" disabled={busy} onClick={() => run(() => saveSideMenu(toSaved(m)))}>{busy ? "Saving…" : "Save"}</button>
+        <button type="button" className="me-save" disabled={busy} onClick={() => run(save)}>{busy ? "Saving…" : "Save"}</button>
         <button type="button" className="me-cancel" disabled={busy} onClick={onClose}>Cancel</button>
         <button type="button" className="me-reset" disabled={busy} onClick={() => run(resetSideMenu)} title="Back to the standard order, names and pages">Reset to standard</button>
       </div>

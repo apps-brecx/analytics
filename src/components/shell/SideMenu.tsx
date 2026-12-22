@@ -27,8 +27,8 @@ export const AlertCount = ({ n }: { n: number }) => (n > 0 ? <span className="sb
 export const Chevron = () => <svg className="sb-chev" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M6 3.5L10.5 8 6 12.5" /></svg>;
 
 /**
- * The side menu. The top four names open their page and their arrow opens the pages under them; the names of the main
- * groups and Settings only open and close. Any page can be starred. Drag its right edge to resize (184 to 360 px; drag
+ * The side menu: starred pages first, then every page in one list, Settings at the bottom. Website and Reports open
+ * their page and their arrow opens the pages under them; the names of the other groups only open and close. Any page can be starred. Drag its right edge to resize (184 to 360 px; drag
  * far left to shrink it to icons), double-click the edge to reset, or use the button at the bottom (or Ctrl+\) to
  * switch between full and icons only. Size and open groups are kept in cookies so the server draws the menu the same
  * way on the next page.
@@ -83,10 +83,8 @@ export function SideMenu({ menu, on: menuPage, initial, open: startOpen, alerts 
         </Link>
         {editing && mine ? <MenuEditor start={mine} onClose={() => setEditing(false)} /> : rail ? <Rail menu={menu} on={on} alerts={alerts} rename={rename} /> : (
           <>
-            {list(menu.top)}
             <div className="group">Starred</div>
-            <StarredRows on={on} shown={shown} rename={rename} rowClass="sub" />
-            <div className="group">Menu</div>
+            <div className="sb-starred"><StarredRows on={on} shown={shown} rename={rename} rowClass="sub" /></div>
             {list(menu.main)}
             <div className="sb-foot">{list(menu.setup)}</div>
           </>
@@ -175,10 +173,7 @@ function Rail({ menu, on, alerts, rename }: { menu: Menu; on: string; alerts: nu
   const sec = (s: Section) => item(s.href, s.label, s.icon, inSection(s, on), s.folder ? null : s.subs?.[0][0] ?? s.href, s.subs ? <SubRows s={s} on={on} rowClass="sub" /> : null, s.href === "/" ? alerts : 0);
   return (
     <div ref={box} className="contents">
-      {menu.top.map(sec)}
-      <div className="sb-gap" />
       {item("starred", "Starred", "star", false, null, <StarredRows on={on} shown={[]} rename={rename} rowClass="sub" />)}
-      <div className="sb-gap" />
       {menu.main.map(sec)}
       <div className="sb-foot">{menu.setup.map(sec)}</div>
     </div>

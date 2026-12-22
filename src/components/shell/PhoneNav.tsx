@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { NavIcon } from "./NavIcon";
 import { StarredRows } from "./Stars";
 import { AlertCount, Chevron, SubRows, useHere } from "./SideMenu";
-import { GROUPS, inSection, type Menu } from "@/lib/side-menu";
+import { GROUPS, PHONE_BAR, inSection, type Menu } from "@/lib/side-menu";
 
 /**
  * The phone menu (below 768px, where the side menu is hidden): the always-there pages along the bottom, and
@@ -14,7 +14,8 @@ import { GROUPS, inSection, type Menu } from "@/lib/side-menu";
 export function PhoneNav({ menu, on: menuPage, alerts }: { menu: Menu; on: string; alerts: number }) {
   const on = useHere(menu, menuPage);
   const [open, setOpen] = useState(false);
-  const groups = [...menu.main, ...menu.setup];
+  const bar = menu.main.filter((s) => PHONE_BAR.includes(s.href));
+  const groups = [...menu.main.filter((s) => !bar.includes(s)), ...menu.setup];
   const [shown, setShown] = useState<string[]>(() => groups.filter((s) => inSection(s, on)).map((s) => s.href));
   const path = usePathname();
   useEffect(() => setOpen(false), [path]);
@@ -25,7 +26,7 @@ export function PhoneNav({ menu, on: menuPage, alerts }: { menu: Menu; on: strin
     window.addEventListener("keydown", esc);
     return () => { window.removeEventListener("keydown", esc); document.documentElement.classList.remove("pn-open"); };
   }, [open]);
-  const inTop = menu.top.some((s) => inSection(s, on));
+  const inTop = bar.some((s) => inSection(s, on));
   return (
     <>
       {open && (
@@ -33,7 +34,7 @@ export function PhoneNav({ menu, on: menuPage, alerts }: { menu: Menu; on: strin
           <nav className="pn-panel" onClick={(e) => e.stopPropagation()}>
             <div className="pn-group first">Starred</div>
             <StarredRows on={on} shown={[]} rowClass="pn-row" />
-            <div className="pn-group">Menu</div>
+            <div className="pn-gap" />
             {groups.map((s) => {
               const is = shown.includes(s.href);
               return (
@@ -46,8 +47,8 @@ export function PhoneNav({ menu, on: menuPage, alerts }: { menu: Menu; on: strin
           </nav>
         </div>
       )}
-      <nav className="pn md:hidden" aria-label="Pages" style={{ gridTemplateColumns: `repeat(${menu.top.length + 1}, 1fr)` }}>
-        {menu.top.map((s) => {
+      <nav className="pn md:hidden" aria-label="Pages" style={{ gridTemplateColumns: `repeat(${bar.length + 1}, 1fr)` }}>
+        {bar.map((s) => {
           const lit = !open && inSection(s, on);
           return <Link key={s.href} href={s.subs?.[0][0] ?? s.href} className={lit ? "on" : ""} aria-current={lit ? "page" : undefined}><span className="pn-ico"><NavIcon name={s.icon} />{s.href === "/" && <AlertCount n={alerts} />}</span><span className="pn-lab">{s.label}</span></Link>;
         })}
