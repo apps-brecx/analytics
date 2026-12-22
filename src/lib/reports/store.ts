@@ -3,7 +3,7 @@
 import { prisma } from "../db";
 import { currentUser } from "../users";
 import { viewerId } from "../viewer";
-import { Blocks, type Block } from "./blocks";
+import { Block, Blocks } from "./blocks";
 
 export type Role = "owner" | "edit" | "view";
 export type Person = { id: string; name: string; role: "view" | "edit" };
@@ -87,4 +87,23 @@ export async function openReport(id: string): Promise<ReportFull | null> {
     alertList: r.alerts.map((a) => ({ id: a.id, metric: a.metric, op: a.op, value: a.value, days: a.days, to: owner ? a.to : [], lastFiredAt: a.lastFiredAt?.toISOString() ?? null })),
     deleted: !!r.deletedAt,
   };
+}
+
+export type SavedCardRow = { id: string; name: string; block: Block; updatedAt: string };
+
+/** This viewer's own saved cards ("My cards"), newest first. */
+export async function myCards(viewer: string | null): Promise<SavedCardRow[]> {
+  if (!viewer) return [];
+  const rows = await prisma.savedCard.findMany({ where: { ownerId: viewer, deletedAt: null }, orderBy: { updatedAt: "desc" }, take: 500 });
+  return rows.flatMap((c) => { const b = Block.safeParse(c.block); return b.success && b.data.spec ? [{ id: c.id, name: c.name, block: b.data, updatedAt: c.updatedAt.toISOString() }] : []; });
+}
+
+/** One of this viewer's cards (deleted ones too, so they can be brought back), or null. */
+export async function openCard(id: string): Promise<(SavedCardRow & { deleted: boolean }) | null> {
+  if (!/^[a-z0-9]{8,40}$/i.test(id)) return null;
+  const { viewer } = await who();
+  const c = viewer ? await prisma.savedCard.findUnique({ where: { id } }) : null;
+  if (!c || c.ownerId !== viewer) return null;
+  const b = Block.safeParse(c.block);
+  return b.success && b.data.spec ? { id: c.id, name: c.name, block: b.data, updatedAt: c.updatedAt.toISOString(), deleted: !!c.deletedAt } : null;
 }

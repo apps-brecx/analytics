@@ -38,7 +38,7 @@ const usedDims = (q: Query) => [q.x, q.split, ...q.filters.map((f) => f.dim)].fi
 
 export type AiNote = { text: string; steps: string[]; ask: AiReply["ask"]; prev: ChartSpec | null };
 
-export function Builder({ backLabel, block, onDone, startAi }: { backLabel: string; block: Block; onDone: (b: Block | null) => void; startAi?: AiNote | null }) {
+export function Builder({ backLabel, block, onDone, startAi, saveLabel = "Save to report" }: { backLabel: string; block: Block; onDone: (b: Block | null) => void; startAi?: AiNote | null; saveLabel?: string }) {
   const { ctx, canAi } = useReports();
   const top = useTopBar();
   const h = useHistory<ChartSpec>(block.spec ?? emptySpec());
@@ -158,7 +158,7 @@ export function Builder({ backLabel, block, onDone, startAi }: { backLabel: stri
           <button className="ui-icon-btn" disabled={!h.canUndo} onClick={h.undo} title="Undo" aria-label="Undo">{Icon.undo}</button>
           <button className="ui-icon-btn" disabled={!h.canRedo} onClick={h.redo} title="Redo" aria-label="Redo">{Icon.redo}</button>
           <button className="btn" onClick={() => onDone(null)}>Cancel</button>
-          <button className="btn btn-primary" disabled={!q.metrics.length} onClick={() => onDone({ ...block, kind: "chart", w: wide, spec: { ...spec, title: spec.title || autoTitle(spec) } })}>Save to report</button>
+          <button className="btn btn-primary" disabled={!q.metrics.length} onClick={() => onDone({ ...block, kind: "chart", w: wide, spec: { ...spec, title: spec.title || autoTitle(spec) } })}>{saveLabel}</button>
         </div>
       </div>
       {canAi && <AiBar busy={busy} placeholder='Ask AI: "sales of vanilla, caramel, strawberry and pumpkin spice over the last 7 days, together and apart"' onAsk={runAi}

@@ -8,12 +8,11 @@ import { prisma } from "@/lib/db";
 import { requireOwner } from "@/lib/connect/owner";
 import { currentUser, listUsers } from "@/lib/users";
 import { ensureViewerId } from "@/lib/viewer";
-import { Blocks, type Block } from "@/lib/reports/blocks";
+import { Block, Blocks } from "@/lib/reports/blocks";
 import { METRIC } from "@/lib/reports/catalog";
 import { blocksOf, people, roleOf, type Person } from "@/lib/reports/store";
 import { TEMPLATES } from "@/lib/reports/templates";
-import { CARDS } from "@/lib/metrics";
-import { DEFAULT_STRIP, LAYOUT_KEY, cleanLayout, defaultLayout, newId as homeBlockId, personalLayoutKey, withNewBlocks } from "@/lib/home-layout";
+import { homeWidth, putOnHome } from "@/lib/reports/home-add";
 
 type Fail = { ok: false; error: string };
 const fail = (error: string): Fail => ({ ok: false, error });
@@ -306,19 +305,115 @@ export async function addToHome(id: string, blockId: string): Promise<{ ok: true
     const { r } = await viewable(id);
     const b = blocksOf(r.blocks).find((x) => x.id === blockId);
     if (!b || b.kind !== "chart") return fail("That chart isn't on this report any more.");
-    const viewer = await ensureViewerId();
-    const known = new Set(CARDS.map((c) => c.key));
-    const rows = await prisma.setting.findMany({ where: { key: { in: [personalLayoutKey(viewer), LAYOUT_KEY, "board_cards"] } } });
-    const get = (k: string) => rows.find((x) => x.key === k)?.value;
-    const board = ((get("board_cards") ?? []) as string[]).filter((k) => known.has(k));
-    const now = cleanLayout(get(personalLayoutKey(viewer)), known) ?? cleanLayout(get(LAYOUT_KEY), known) ?? defaultLayout(board.length ? board : DEFAULT_STRIP);
-    const layout = withNewBlocks(now);
-    if (layout.blocks.some((x) => x.type === "report" && x.reportId === r.id && x.blockId === blockId)) return { ok: true, already: true };
-    if (layout.blocks.length >= 80) return fail("Home is full (80 blocks). Remove something with Customize first.");
-    layout.blocks.push({ id: homeBlockId("report"), type: "report", w: b.w >= 8 ? 12 : b.w <= 4 ? 4 : 6, reportId: r.id, blockId });
-    const key = personalLayoutKey(viewer);
-    await prisma.setting.upsert({ where: { key }, create: { key, value: layout }, update: { value: layout } });
+    const done = await putOnHome(await ensureViewerId(), { type: "report", w: homeWidth(b.w), reportId: r.id, blockId }, (x) => x.type === "report" && x.reportId === r.id && x.blockId === blockId);
     revalidatePath("/");
-    return { ok: true, already: false };
+    return { ok: true, already: done === "already" };
+  } catch (e) { return fail((e as Error).message); }
+}
+
+// ---- Saved cards ("My cards"): a chart, table or number kept on its own, private to the person who saved it,
+// ready to put in any number of reports (as a copy) or on Home (live).
+
+async function myCard(id: unknown) {
+  const m = await me();
+  const c = okId(id) ? await prisma.savedCard.findUnique({ where: { id: id as string } }) : null;
+  if (!c || c.ownerId !== m.viewer) throw new Error("That card was not found.");
+  const b = Block.safeParse(c.block);
+  if (!b.success || b.data.kind !== "chart" || !b.data.spec) throw new Error("That card couldn't be read.");
+  return { c, b: b.data, m };
+}
+const asCard = (v: unknown) => {
+  const b = Block.safeParse(v);
+  if (!b.success || b.data.kind !== "chart" || !b.data.spec?.q.metrics.length) throw new Error("Pick at least one number for the card first.");
+  const name = clean(b.data.spec.title, 200) || "Card";
+  return { block: { ...b.data, spec: { ...b.data.spec, title: name } }, name };
+};
+const cardsTouched = (id?: string) => { revalidatePath("/reports"); if (id) revalidatePath(`/reports/cards/${id}`); };
+
+/** Save a new card (id null) or change one of yours. */
+export async function saveCard(id: string | null, block: unknown): Promise<{ ok: true; id: string } | Fail> {
+  try {
+    await requireOwner();
+    const { block: b, name } = asCard(block);
+    if (id) {
+      const { c } = await myCard(id);
+      await prisma.savedCard.update({ where: { id: c.id }, data: { name, block: b } });
+      cardsTouched(c.id);
+      revalidatePath("/");
+      return { ok: true, id: c.id };
+    }
+    const m = await me();
+    const count = await prisma.savedCard.count({ where: { ownerId: m.viewer, deletedAt: null } });
+    if (count >= 500) return fail("You have 500 saved cards. Delete some first.");
+    const c = await prisma.savedCard.create({ data: { ownerId: m.viewer, name, block: b } });
+    cardsTouched();
+    return { ok: true, id: c.id };
+  } catch (e) { return fail((e as Error).message); }
+}
+
+/** Delete one of your cards (kept 30 days so it can be brought back), or bring it back with undo. */
+export async function deleteCard(id: string, undo = false): Promise<{ ok: true } | Fail> {
+  try {
+    await requireOwner();
+    const { c } = await myCard(id);
+    await prisma.savedCard.update({ where: { id: c.id }, data: { deletedAt: undo ? null : new Date() } });
+    cardsTouched(c.id);
+    revalidatePath("/");
+    return { ok: true };
+  } catch (e) { return fail((e as Error).message); }
+}
+
+/** Your saved cards, newest first (for the "add a saved card" picker in a report). */
+export async function listCards(): Promise<{ ok: true; cards: { id: string; name: string; block: Block; updatedAt: string }[] } | Fail> {
+  try {
+    await requireOwner();
+    const m = await me();
+    const rows = await prisma.savedCard.findMany({ where: { ownerId: m.viewer, deletedAt: null }, orderBy: { updatedAt: "desc" }, take: 500 });
+    return { ok: true, cards: rows.flatMap((c) => { const b = Block.safeParse(c.block); return b.success ? [{ id: c.id, name: c.name, block: b.data, updatedAt: c.updatedAt.toISOString() }] : []; }) };
+  } catch (e) { return fail((e as Error).message); }
+}
+
+/** Put a copy of a saved card at the bottom of a report you can change, or of a new report (reportId null). */
+export async function cardToReport(cardId: string, reportId: string | null): Promise<{ ok: true; reportId: string; name: string } | Fail> {
+  try {
+    await requireOwner();
+    const { b, c, m } = await myCard(cardId);
+    const copy: Block = { ...b, id: Math.random().toString(36).slice(2, 10) + Date.now().toString(36) };
+    if (!reportId) {
+      const r = await prisma.report.create({ data: { ownerId: m.viewer, ownerName: m.name === "You" ? null : m.name, name: c.name, blocks: [copy] } });
+      await version(r.id, m.name, `Started with the card "${c.name}"`, r.name, [copy]);
+      touched();
+      return { ok: true, reportId: r.id, name: r.name };
+    }
+    const { r } = await load(reportId, "edit");
+    const blocks = blocksOf(r.blocks);
+    if (blocks.length >= 40) return fail("That report is full (40 blocks).");
+    const next = [...blocks, copy];
+    await prisma.report.update({ where: { id: r.id }, data: { blocks: next } });
+    await version(r.id, m.name, `Added the card "${c.name}"`, r.name, next);
+    touched(r.id);
+    return { ok: true, reportId: r.id, name: r.name };
+  } catch (e) { return fail((e as Error).message); }
+}
+
+/** Save a chart that is on a report as one of your cards. */
+export async function blockToCard(reportId: string, blockId: string): Promise<{ ok: true; id: string } | Fail> {
+  try {
+    await requireOwner();
+    const { r } = await viewable(reportId);
+    const b = blocksOf(r.blocks).find((x) => x.id === blockId);
+    if (!b || b.kind !== "chart") return fail("That chart isn't on this report any more.");
+    return await saveCard(null, b);
+  } catch (e) { return fail((e as Error).message); }
+}
+
+/** Put one of your cards on your Home. It stays in step with the card. */
+export async function cardToHome(cardId: string): Promise<{ ok: true; already: boolean } | Fail> {
+  try {
+    await requireOwner();
+    const { c, b, m } = await myCard(cardId);
+    const done = await putOnHome(m.viewer, { type: "card", w: homeWidth(b.w), cardId: c.id }, (x) => x.type === "card" && x.cardId === c.id);
+    revalidatePath("/");
+    return { ok: true, already: done === "already" };
   } catch (e) { return fail((e as Error).message); }
 }

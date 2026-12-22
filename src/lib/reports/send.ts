@@ -148,7 +148,8 @@ export async function sendDueReports(now = new Date()) {
     if (!due(s, now)) continue;
     try { await sendReportEmail(s.id); sent++; } catch (e) { failed++; console.error("[reports] schedule email failed", (e as Error).message); }
   }
-  // Reports deleted more than 30 days ago are gone for good.
+  // Reports and saved cards deleted more than 30 days ago are gone for good.
   await prisma.report.deleteMany({ where: { deletedAt: { lt: new Date(now.getTime() - 30 * 86_400_000) } } });
+  await prisma.savedCard.deleteMany({ where: { deletedAt: { lt: new Date(now.getTime() - 30 * 86_400_000) } } });
   return { schedules: list.length, sent, failed };
 }

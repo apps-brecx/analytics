@@ -8,7 +8,7 @@ import { Chevron } from "@/components/ui/Popover";
 import { autoTitle, emptySpec, isGrain, type Block } from "@/lib/reports/blocks";
 import type { ReportFull } from "@/lib/reports/store";
 import { toCsv } from "@/lib/reports/view";
-import { addToHome, createReport, deleteReport, discardNewReport, duplicateReport, listVersions, markReport, restoreVersion, saveAsTemplate, saveReport } from "@/app/actions/reports";
+import { addToHome, blockToCard, cardToReport, listCards, createReport, deleteReport, discardNewReport, duplicateReport, listVersions, markReport, restoreVersion, saveAsTemplate, saveReport } from "@/app/actions/reports";
 import { AiBar, BehindDrawer, Builder, type AiNote } from "./Builder";
 import { ChartView, type PointClick } from "./charts";
 import { askAi, runChart, useChart } from "./data";
@@ -29,7 +29,7 @@ export function ReportView({ report, edit }: { report: ReportFull; edit: string 
   const [starred, setStarred] = useState(report.starred);
   const [pinned, setPinned] = useState(report.pinned);
   const [dragging, setDragging] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<null | "share" | "versions" | "template">(null);
+  const [dialog, setDialog] = useState<null | "share" | "versions" | "template" | "cards">(null);
   const [aiMsg, setAiMsg] = useState<string[] | null>(null);
   const [aiBusy, setAiBusy] = useState(false);
   // A chart the AI made that still waits for a question to be answered: opened in the builder, kept only if saved.
@@ -78,6 +78,12 @@ export function ReportView({ report, edit }: { report: ReportFull; edit: string 
     const r = await addToHome(report.id, blockId);
     if (!r.ok) { say(r.error); return; }
     say(r.already ? "It's already on your Home." : "Added to the bottom of your Home. Move or resize it there with Customize.");
+  }
+
+  async function toCards(blockId: string) {
+    const r = await blockToCard(report.id, blockId);
+    if (!r.ok) { say(r.error); return; }
+    say("Saved to My cards on the Reports page. You can add it to other reports or to Home from there.");
   }
 
   const add = (kind: Block["kind"]) => {
@@ -135,7 +141,8 @@ export function ReportView({ report, edit }: { report: ReportFull; edit: string 
         <div className="ml-auto flex flex-wrap items-center gap-2 rb-noprint">
           <span className="muted text-xs">{report.mine ? "Yours" : `By ${report.ownerName ?? "a teammate"}`} · saved {when(report.updatedAt)}{report.team !== "none" ? ` · team can ${report.team}` : ""}{report.link ? " · link on" : ""}</span>
           {!ro && <Menu label={<>{Icon.plus} Add</>} btn="Add a block" className="btn">{(c) => <>
-            <Item onClick={() => { c(); add("chart"); }}>Chart or table</Item><Item onClick={() => { c(); add("text"); }}>Text note</Item><Item onClick={() => { c(); add("heading"); }}>Section title</Item></>}</Menu>}
+            <Item onClick={() => { c(); add("chart"); }}>New card (chart, table or number)</Item><Item onClick={() => { c(); setDialog("cards"); }}>One of my saved cards</Item>
+            <div className="rb-sep" /><Item onClick={() => { c(); add("text"); }}>Text note</Item><Item onClick={() => { c(); add("heading"); }}>Section title</Item></>}</Menu>}
           {report.mine && <button className="btn" onClick={() => setDialog("share")}>Share</button>}
           <Menu label={<>Download <Chevron /></>} btn="Download" className="btn">{(c) => <>
             <Item onClick={() => { c(); window.print(); }}>PDF of the whole report (print, then Save as PDF)</Item>
@@ -154,14 +161,15 @@ export function ReportView({ report, edit }: { report: ReportFull; edit: string 
       {!ro && canAi && <AiBar busy={aiBusy} placeholder='Ask AI to add or change something: "add orders by sales channel as a table" or "make everything weekly"' onAsk={aiReport} />}
       {aiMsg && <div className="rb-ai-said card rb-noprint"><div className="rb-ai-said-h"><span className="rb-ai-ic">{Icon.spark}</span><b>Done.</b><button className="ui-icon-btn ml-auto" aria-label="Dismiss" onClick={() => setAiMsg(null)}>{Icon.x}</button></div><ul className="rb-ai-steps">{aiMsg.map((m, i) => <li key={i}>{m}</li>)}</ul></div>}
       <div className="rb-grid">
-        {blocks.map((b) => <BlockCard key={b.id} b={b} ro={ro} onHome={() => toHome(b.id)} dragging={dragging} setDragging={setDragging} onEdit={() => (ro ? say("You can view this report. Make your own copy to change it.") : go(b.id))}
+        {blocks.map((b) => <BlockCard key={b.id} b={b} ro={ro} onHome={() => toHome(b.id)} onSaveCard={() => toCards(b.id)} dragging={dragging} setDragging={setDragging} onEdit={() => (ro ? say("You can view this report. Make your own copy to change it.") : go(b.id))}
           onChange={(fn, note) => save(fn(blocks), note)} />)}
-        {!ro && blocks.length > 0 && <button className="rb-addblock rb-noprint" style={{ gridColumn: "span 12" }} onClick={() => add("chart")}>{Icon.plus} Add a chart or table</button>}
+        {!ro && blocks.length > 0 && <button className="rb-addblock rb-noprint" style={{ gridColumn: "span 12" }} onClick={() => add("chart")}>{Icon.plus} Add a card</button>}
         {!ro && !blocks.length && <div className="card rb-start rb-noprint" style={{ gridColumn: "span 12" }}>
           <h2 className="section">Start your report</h2>
           <p className="muted text-sm">A report is a page of cards: charts, tables, single numbers, notes and section titles. Add as many as you like, then drag them into place and change their widths.</p>
           <div className="flex flex-wrap gap-2">
-            <button className="btn btn-primary" onClick={() => add("chart")}>{Icon.plus} Add a chart or table</button>
+            <button className="btn btn-primary" onClick={() => add("chart")}>{Icon.plus} New card</button>
+            <button className="btn" onClick={() => setDialog("cards")}>Add one of my saved cards</button>
             <button className="btn" onClick={() => add("heading")}>Add a section title</button>
             <button className="btn" onClick={() => add("text")}>Add a note</button>
           </div>
@@ -172,6 +180,7 @@ export function ReportView({ report, edit }: { report: ReportFull; edit: string 
       {dialog === "share" && <ShareDialog report={report} onClose={() => { setDialog(null); router.refresh(); }} />}
       {dialog === "versions" && <Versions id={report.id} canRestore={!ro} onClose={() => setDialog(null)} onRestored={() => { setDialog(null); router.refresh(); }} />}
       {dialog === "template" && <TemplateDialog id={report.id} onClose={() => setDialog(null)} />}
+      {dialog === "cards" && <CardPicker reportId={report.id} onClose={() => setDialog(null)} onAdded={() => { setDialog(null); router.refresh(); }} />}
       <button className="rb-exit btn" onClick={() => { document.documentElement.classList.remove("rb-present"); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); }}>Exit full screen</button>
       <PresentKeys />
     </div>
@@ -196,7 +205,7 @@ function readNote(id: string): AiNote | null {
   return null;
 }
 
-function BlockCard({ b, ro, onEdit, dragging, setDragging, onChange, onHome }: { b: Block; ro: boolean; onHome: () => void; onEdit: () => void; dragging: string | null; setDragging: (s: string | null) => void; onChange: (fn: (bs: Block[]) => Block[], note?: string) => void }) {
+function BlockCard({ b, ro, onEdit, dragging, setDragging, onChange, onHome, onSaveCard }: { b: Block; ro: boolean; onHome: () => void; onSaveCard: () => void; onEdit: () => void; dragging: string | null; setDragging: (s: string | null) => void; onChange: (fn: (bs: Block[]) => Block[], note?: string) => void }) {
   const { ctx } = useReports();
   const res = useChart(b.kind === "chart" ? b.spec : undefined, ctx);
   const [point, setPoint] = useState<PointClick | null>(null);
@@ -213,6 +222,7 @@ function BlockCard({ b, ro, onEdit, dragging, setDragging, onChange, onHome }: {
   const menu = <Menu label={Icon.dots} btn="Block options" className="ui-icon-btn rb-noprint">{(c) => <>
     {b.kind === "chart" && !ro && <Item onClick={() => { c(); onEdit(); }}>Edit chart</Item>}
     {b.kind === "chart" && <Item onClick={() => { c(); onHome(); }}>Add to Home</Item>}
+    {b.kind === "chart" && <Item onClick={() => { c(); onSaveCard(); }}>Save to My cards</Item>}
     {b.kind !== "chart" && !ro && <Item onClick={() => { c(); setEditing(true); }}>Edit text</Item>}
     {!ro && <Item onClick={() => { c(); onChange((bs) => { const i = bs.findIndex((x) => x.id === b.id); return [...bs.slice(0, i + 1), { ...JSON.parse(JSON.stringify(b)), id: uid() }, ...bs.slice(i + 1)]; }, `Copied "${title}"`); }}>Duplicate</Item>}
     {!ro && <><div className="rb-sep" /><div className="rb-wrow"><span className="muted text-xs">Width</span>{WIDTHS.map(([w, l]) => <button key={w} className={`rb-wbtn ${b.w === w ? "on" : ""}`} onClick={() => onChange((bs) => bs.map((x) => (x.id === b.id ? { ...x, w } : x)), "Changed a block's width")}>{l}</button>)}</div><div className="rb-sep" /></>}
@@ -246,6 +256,22 @@ function Versions({ id, canRestore, onClose, onRestored }: { id: string; canRest
   return <Modal title="Version history" onClose={onClose}><div className="panel-body">
     {!v ? <div className="rb-skel" style={{ height: 120 }} /> : <ul className="rb-versions">{v.map((x, i) => <li key={x.id}><div><b>{x.note}</b><div className="muted text-xs">{when(x.at)} · {x.by}</div></div>
       {i > 0 && canRestore ? <button className="btn btn-sm" onClick={async () => { const r = await restoreVersion(id, x.id); if (r.ok) { say(`Went back to the version from ${when(x.at)}. The newer one is still in history.`); onRestored(); } else say(r.error); }}>Go back to this</button> : i === 0 ? <span className="muted text-xs">Current</span> : null}</li>)}</ul>}
+  </div></Modal>;
+}
+
+/** Pick one of your saved cards to add (as a copy) at the bottom of this report. */
+function CardPicker({ reportId, onClose, onAdded }: { reportId: string; onClose: () => void; onAdded: () => void }) {
+  const [cards, setCards] = useState<{ id: string; name: string; block: Block }[] | null>(null);
+  const [q, setQ] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { listCards().then((r) => (r.ok ? setCards(r.cards) : say(r.error))); }, []);
+  const list = (cards ?? []).filter((c) => !q || c.name.toLowerCase().includes(q.toLowerCase()));
+  return <Modal title="Add one of my saved cards" onClose={onClose}><div className="panel-body space-y-3">
+    {!cards ? <div className="rb-skel" style={{ height: 120 }} />
+      : !cards.length ? <p className="muted text-sm">You haven&apos;t saved any cards yet. Make one with New card on the Reports page, or use Save to My cards in any chart&apos;s menu.</p>
+      : <><input className="input w-full" placeholder="Search my cards" value={q} onChange={(e) => setQ(e.target.value)} autoFocus aria-label="Search my cards" />
+        <ul className="rb-pick">{list.map((c) => <li key={c.id}><button className="ui-option" disabled={busy} onClick={async () => { setBusy(true); const r = await cardToReport(c.id, reportId); setBusy(false); if (r.ok) { say(`Added "${c.name}" at the bottom.`); onAdded(); } else say(r.error); }}>
+          <span className="truncate">{c.name}</span></button></li>)}{!list.length && <li className="muted text-sm">No card matches.</li>}</ul></>}
   </div></Modal>;
 }
 
