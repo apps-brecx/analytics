@@ -1,8 +1,6 @@
 import Link from "next/link";
 import { currentUser, safeNext, signinRequired } from "@/lib/users";
 import { brecxEnabled } from "@/lib/brecx";
-import { googleSigninReady, mailerState } from "@/lib/signin";
-import { CodeSignIn } from "@/components/shell/CodeSignIn";
 import { signOut, signOutEverywhere } from "../actions/users";
 
 export const dynamic = "force-dynamic";
@@ -11,10 +9,9 @@ const one = (v: SP[string]) => (Array.isArray(v) ? v[0] : v);
 
 /** The sign-in page. Drawn on its own (no menu or numbers), since it is what people see before they are let in. */
 export default async function SignIn({ searchParams }: { searchParams: SP }) {
-  const [me, required, google, mail] = await Promise.all([currentUser(), signinRequired(), googleSigninReady(), mailerState()]);
+  const [me, required] = await Promise.all([currentUser(), signinRequired()]);
   const next = safeNext(one(searchParams.next));
   const err = one(searchParams.err);
-  const brecx = brecxEnabled();
   const brecxHref = `/api/auth/brecx?next=${encodeURIComponent(next)}${one(searchParams.choose) === "1" ? "&choose=1" : ""}`;
   const out = one(searchParams.out) === "1";
 
@@ -45,37 +42,17 @@ export default async function SignIn({ searchParams }: { searchParams: SP }) {
             </div>
             {out && <p className="text-sm text-[var(--good-text)]" role="status">Signed out.</p>}
             {err && <p className="text-sm text-[var(--bad-text)]" role="alert">{err}</p>}
-            {brecx && <>
+            {brecxEnabled() ? <>
               <a href={`${brecxHref}&google=1`} className="btn btn-primary w-full gap-2 py-2">
                 <span className="rounded-full bg-white p-0.5"><GoogleIcon /></span> Continue with Google
               </a>
               <a href={brecxHref} className="btn w-full py-2">Continue with your Brecx account</a>
-            </>}
-            <OtherWays folded={brecx}>
-              {google && (
-                <a href={`/api/auth/google?next=${encodeURIComponent(next)}`} className="btn w-full gap-2 py-2">
-                  <GoogleIcon /> {brecx ? "Google, without a Brecx account" : "Continue with Google"}
-                </a>
-              )}
-              {google && <div className="signin-or"><span>or</span></div>}
-              <CodeSignIn next={next} ready={mail.ready} />
-            </OtherWays>
+            </> : <p className="muted text-sm">Signing in isn&apos;t set up on this server yet.</p>}
             {!required && <p className="muted border-t border-[var(--border)] pt-3 text-xs">Signing in is optional for now: it keeps your own dates and home screen. <Link href={next} className="ui-link">Continue without signing in</Link></p>}
           </div>
         )}
       </div>
     </div>
-  );
-}
-
-/** The dashboard's own sign-in: folded away once people sign in with their Brecx account. */
-function OtherWays({ folded, children }: { folded: boolean; children: React.ReactNode }) {
-  if (!folded) return <>{children}</>;
-  return (
-    <details>
-      <summary className="muted cursor-pointer text-xs">Another way to sign in</summary>
-      <div className="mt-4 space-y-4">{children}</div>
-    </details>
   );
 }
 
