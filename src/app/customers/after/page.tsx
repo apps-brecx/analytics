@@ -97,7 +97,7 @@ export default async function AfterTheyBuyPage({ searchParams }: { searchParams:
         <MoreRows><table className="data mt-2">
           <thead><tr><th>Ordered</th><th>Buyer</th><th>What they bought</th><th>Came back after</th><th>How</th><th>What they did</th><th className="num">Visits</th><th>Video</th></tr></thead>
           <tbody>
-            {rows.slice(0, 300).map((r) => (
+            {rows.map((r) => (
               <tr key={r.orderId}>
                 <td className="whitespace-nowrap"><Link className="rec-link font-medium" href={`${orderHref(r.orderId)}${qs(f, {})}`}>{r.orderName}</Link><div className="muted text-xs">{day(r.at)} · {fmt(r.total, "money")}</div></td>
                 <td>{r.customerId ? <Link className="rec-link" href={`${customerHref(r.customerId)}${qs(f, {})}`}>{r.who ?? "Customer"}</Link> : <span className="muted">Not known</span>}</td>

@@ -1,3 +1,4 @@
+import { MoreRows } from "@/components/ui/MoreRows";
 import Link from "next/link";
 import { ChartCard } from "@/components/charts/ChartCard";
 import { ServerColumns } from "@/components/charts/ServerColumns";
@@ -31,7 +32,7 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) 
 const when = (d: Date | number) => new Date(d).toLocaleString("en-US", { timeZone: STORE_TZ, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const STEP = Object.fromEntries(FUNNEL.map((f) => [f.step, f.label]));
 
-const PER = 50;
+const PER = 1000; // orders sent to the page at a time; MoreRows shows them 50 by 50, so the column filters see them all
 const ordinal = (k: number) => `${k}${k % 100 >= 11 && k % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][k % 10] ?? "th"}`;
 
 /** A path as chips; each channel opens its channel page. */
@@ -91,10 +92,10 @@ export default async function Journeys({ searchParams }: { searchParams: SP }) {
 
       <section className="card overflow-x-auto p-4">
         <h2 className="section mb-2">Most common paths to purchase<InfoTip term="paths" /></h2>
-        <table className="data">
+        <MoreRows first={25}><table className="data">
           <thead><tr><th>Path (repeats merged; click a channel to open it, or the order count to see the orders)</th><th className="num">Orders</th><th className="num">Share</th><th className="num">Sales</th><th className="num">AOV</th><th className="num">New customers</th><th className="num">Avg days</th></tr></thead>
           <tbody>
-            {s.top.slice(0, 25).map((t) => (
+            {s.top.slice(0, 500).map((t) => (
               <tr key={t.key} className={t.key === selPath ? "bg-[var(--surface-2)]" : undefined}>
                 <td><Path chs={t.path} keep={keep} /></td>
                 <td className="num"><Link className="rec-link" href={here({ path: t.key, first: null, last: null, page: null }) + "#orders"} title="See these orders">{fmt(t.orders, "int")}</Link></td>
@@ -107,7 +108,7 @@ export default async function Journeys({ searchParams }: { searchParams: SP }) {
             ))}
             {!s.top.length && <tr><td colSpan={7} className="muted">No journeys yet. They appear once the pixel is installed and orders come in.</td></tr>}
           </tbody>
-        </table>
+        </table></MoreRows>
       </section>
 
       <div className="grid gap-6 xl:grid-cols-2">
@@ -148,7 +149,7 @@ export default async function Journeys({ searchParams }: { searchParams: SP }) {
           <span className="muted text-sm">{fmt(listed.length, "int")} orders</span>
           {filtered && <Link href={here({ path: null, first: null, last: null, page: null }) + "#orders"} className="rec-link ml-auto text-sm">Show all</Link>}
         </div>
-        <table className="data">
+        <MoreRows><table className="data">
           <thead><tr>{isOwner && <th className="sel-cell"><SelectAll kind="order" ids={shown.map((p) => p.orderId)} label="Tick every order shown" /></th>}<th>Order</th><th>When</th><th className="num">Net sales</th><th>Customer</th><th>Journey</th><th /></tr></thead>
           <tbody>
             {shown.map((p) => {
@@ -170,7 +171,7 @@ export default async function Journeys({ searchParams }: { searchParams: SP }) {
             })}
             {!shown.length && <tr><td colSpan={isOwner ? 7 : 6} className="muted">No orders.</td></tr>}
           </tbody>
-        </table>
+        </table></MoreRows>
         {listed.length > PER && (
           <div className="mt-2 flex items-center gap-3 text-sm">
             {pg > 1 && <Link className="rec-link" href={here({ page: String(pg - 1) }) + "#orders"}>Newer</Link>}

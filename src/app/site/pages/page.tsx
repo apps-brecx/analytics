@@ -1,3 +1,4 @@
+import { MoreRows } from "@/components/ui/MoreRows";
 import Link from "next/link";
 import { Shell } from "@/components/Shell";
 import { Empty, MiniBar, Note, SiteTabs } from "@/components/site/Bits";
@@ -57,7 +58,6 @@ export default async function Pages({ searchParams }: { searchParams: SP }) {
   let rows = each ? list.paths : list.types;
   if (q) rows = rows.filter((r) => r.label.toLowerCase().includes(q) || (r.topPath ?? "").includes(q));
   rows = [...rows].sort((a, b) => (val(b, sort, nobuy) ?? -1) - (val(a, sort, nobuy) ?? -1));
-  if (each) rows = rows.slice(0, 200);
 
   // The two charts on top: where the site loses people, and where they add to cart (biggest first).
   const leaks = [...list.types].filter((t) => t.leftNoBuy > 0).sort((a, b) => b.leftNoBuy - a.leftNoBuy).slice(0, 8);
@@ -95,7 +95,7 @@ export default async function Pages({ searchParams }: { searchParams: SP }) {
               </form>
             </div>
             <div className="overflow-x-auto">
-              <table className="data">
+              <MoreRows><table className="data">
                 <thead>
                   <tr>
                     <th>{each ? "Page" : "Page type"}</th>
@@ -135,7 +135,7 @@ export default async function Pages({ searchParams }: { searchParams: SP }) {
                   })}
                   {!rows.length && <tr><td colSpan={COLS.length + 1} className="muted py-6 text-center">No pages match “{q}”.</td></tr>}
                 </tbody>
-              </table>
+              </table></MoreRows>
             </div>
           </section>
           <Note>

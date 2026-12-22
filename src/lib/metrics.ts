@@ -139,9 +139,14 @@ export async function dailySpend(r: Range) {
 
 // ------------------------------------------------------------------ expenses
 
+/** Software (apps, the Shopify plan) and platform fees (Shopify Tax) are not costs of selling: they stay out of every profit figure. */
+export const NOT_A_COST = ["software", "fees"];
+const OVERHEAD_KINDS = ["fixed_monthly", "one_time", "pct_revenue", "per_order", "per_item"];
+export const COUNTED_EXPENSES = { kind: { in: OVERHEAD_KINDS }, category: { notIn: NOT_A_COST } };
+
 /** Custom expenses in the range: fixed monthly spread by day, one-time on its date, % of revenue, per order, per item. */
 export async function expenseTotal(r: Range, channels: string[], agg: StoreAgg): Promise<{ total: number; byCategory: Record<string, number> }> {
-  const rules = await prisma.expenseRule.findMany({ where: { kind: { in: ["fixed_monthly", "one_time", "pct_revenue", "per_order", "per_item"] } } });
+  const rules = await prisma.expenseRule.findMany({ where: COUNTED_EXPENSES });
   const byCategory: Record<string, number> = {};
   let total = 0;
   for (const e of rules) {
@@ -171,7 +176,7 @@ export async function expenseTotal(r: Range, channels: string[], agg: StoreAgg):
  * active the whole time, the days add up to expenseTotal.
  */
 export async function dailyExpenses(r: Range, channels: string[], days: { day: string; netSales: number; orders: number; units: number }[]): Promise<number[]> {
-  const rules = await prisma.expenseRule.findMany({ where: { kind: { in: ["fixed_monthly", "one_time", "pct_revenue", "per_order", "per_item"] } } });
+  const rules = await prisma.expenseRule.findMany({ where: COUNTED_EXPENSES });
   const out = days.map(() => 0);
   for (const e of rules) {
     if (e.channelKeys.length && !e.channelKeys.some((k) => channels.includes(k))) continue;

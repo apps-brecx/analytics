@@ -4,6 +4,7 @@ import { productHref } from "@/lib/search";
 import { ChannelLink } from "@/components/marketing/ChannelLink";
 import { prisma } from "@/lib/db";
 import { getFilters } from "@/lib/filters";
+import { COUNTED_EXPENSES } from "@/lib/metrics";
 import { utcBounds } from "@/lib/tz";
 import { fmt } from "@/lib/format";
 import { addExpense, addManualSpend, deleteExpense, deleteManualSpend, setManualCost } from "@/app/actions/costs";
@@ -20,7 +21,7 @@ import { fmtRange } from "@/lib/days";
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
 
-const CATEGORIES = ["payroll", "software", "rent", "fees", "shipping", "packaging", "marketing", "other"];
+const CATEGORIES = ["payroll", "rent", "shipping", "packaging", "marketing", "other"];
 const KIND_LABEL: Record<string, string> = {
   fixed_monthly: "Fixed per month", one_time: "One-time", pct_revenue: "% of net sales", per_order: "Per order", per_item: "Per item",
   payment_pct: "Payment fee % (+ fixed)", shipping_per_order: "Shipping per order (when no label cost)",
@@ -64,7 +65,8 @@ export default async function Costs({ searchParams }: { searchParams: SP }) {
         FROM "OrderLine" l JOIN "Order" o ON o.id = l."orderId"
        WHERE NOT o.test AND o."cancelledAt" IS NULL AND o."processedAt" >= ${b.gte} AND o."processedAt" < ${b.lt} ${ch}
        GROUP BY l.sku ORDER BY 4 DESC NULLS LAST LIMIT 300`,
-    prisma.expenseRule.findMany({ orderBy: { createdAt: "desc" } }),
+    // Expenses that count, plus the payment, shipping and marketplace rules (software and platform fees are left out of costs).
+    prisma.expenseRule.findMany({ where: { OR: [COUNTED_EXPENSES, { kind: { in: ["payment_pct", "shipping_per_order", "channel_pct"] } }] }, orderBy: { createdAt: "desc" } }),
     prisma.manualSpend.findMany({ orderBy: { date: "desc" }, take: 50 }),
     prisma.syncStatus.findUnique({ where: { source: "inventory-hub" } }),
   ]);

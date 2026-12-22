@@ -1021,10 +1021,11 @@ table.data tr.ads-group:hover td { background: var(--surface-2); }
 table th[data-sortable] { cursor: pointer; }
 table th[data-sortable]:hover { color: var(--text-primary); }
 table th[data-sortable]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-table th[data-sortable]::after { content: "↕"; display: inline-block; width: 1em; margin-left: 3px; text-align: center; font-weight: 400; opacity: 0; color: var(--text-secondary); }
+/* 2060 = word joiner: the arrow stays on the line of the last word */
+table th[data-sortable]::after { content: "\2060↕"; margin-left: 3px; font-weight: 400; opacity: 0; color: var(--text-secondary); }
 table th[data-sortable]:hover::after { opacity: .55; }
-table th[data-sortable][data-sort-dir="desc"]::after { content: "↓"; opacity: 1; color: var(--accent); font-weight: 600; }
-table th[data-sortable][data-sort-dir="asc"]::after { content: "↑"; opacity: 1; color: var(--accent); font-weight: 600; }
+table th[data-sortable][data-sort-dir="desc"]::after { content: "\2060↓"; opacity: 1; color: var(--accent); font-weight: 600; }
+table th[data-sortable][data-sort-dir="asc"]::after { content: "\2060↑"; opacity: 1; color: var(--accent); font-weight: 600; }
 table th[data-sortable][data-sort-dir] { color: var(--text-primary); }
 
 /* custom reports (.rb-): Reports page, report view and builder */
@@ -1220,3 +1221,26 @@ html.rb-present .rb-exit{display:inline-flex;position:fixed;right:16px;top:12px;
   .rb-block{break-inside:avoid}
   .rb-table-wrap{max-height:none;overflow:visible}
 }
+/* column filters (components/ui/ColumnFilter.tsx). The funnel floats just after the heading's sort arrow (absolute with no
+   left/right = where the text ends), so columns keep their width. */
+tr[data-col-hide] { display: none !important; }
+:where(table th:has(> .col-filter)) { position: relative; }
+.col-filter { position: absolute; width: 16px; height: 1.4em; margin: -.08em 0 0 calc(1em + 2px); display: inline-flex; align-items: center; justify-content: center; border-radius: 4px; color: var(--text-secondary); opacity: 0; cursor: pointer; }
+th.num > .col-filter { right: 0; bottom: 5px; width: 13px; margin: 0; }
+table th:has(> .col-filter):is(:hover, :focus-within), table th:has(> .col-filter[data-on]) { z-index: 1; } /* over the next heading in tight columns */
+.col-filter path { fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linejoin: round; }
+th:hover > .col-filter, th:focus-visible > .col-filter, .col-filter:focus-visible { opacity: .75; }
+.col-filter:hover, .col-filter[data-on] { opacity: 1; color: var(--accent); }
+.col-filter[data-on] path { fill: currentColor; }
+.col-filter:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+@media (hover: none) { .col-filter { opacity: .55; } }
+.col-pop { width: 17rem; }
+.ui-sheet.col-pop { width: auto; }
+.col-pop-head { display: flex; justify-content: space-between; gap: 12px; padding: 9px 12px 7px; }
+.ui-sheet .col-pop-head b { display: none; }
+.ui-sheet .col-pop-head:not(:has(button)) { display: none; }
+.col-pop-foot { padding: 7px 12px; border-top: 1px solid var(--border); font-size: 12px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.col-pop-list { max-height: 17rem; overflow: auto; }
+.col-tick { flex: none; display: grid; place-items: center; width: 15px; height: 15px; border: 1px solid var(--border-strong, var(--border)); border-radius: 4px; color: transparent; }
+[aria-checked="true"] > .col-tick { background: var(--accent); border-color: var(--accent); color: #fff; }
+.col-note { display: flex; justify-content: center; gap: 10px; padding: 9px 14px; border-top: 1px solid var(--grid); font-size: 12px; color: var(--text-secondary); }
