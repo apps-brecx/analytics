@@ -16,7 +16,7 @@ export async function GET(req: Request) {
   const back = (err: string, choose = false) =>
     NextResponse.redirect(`${base}/signin?err=${encodeURIComponent(err.slice(0, 300))}&next=${encodeURIComponent(next)}${choose ? "&choose=1" : ""}`, 303);
   if (!kept || q.get("state") !== kept.state) return back("The sign-in took too long or came from another browser. Try again.");
-  if (q.get("error") === "access_denied") return back("Your Brecx account doesn't have Analytics. Ask a workspace admin to give it to you on the Brecx Team page.", true);
+  if (q.get("error") === "access_denied") return back("Your Brecx account doesn't have Analytics. Ask a workspace admin to give it to you on the Brecx admin page.", true);
   if (q.get("error")) return back("Brecx didn't sign you in. Try again.");
   try {
     await startBrecxSession(await brecxFinish(base, q.get("code") ?? "", kept));

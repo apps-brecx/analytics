@@ -1,8 +1,8 @@
 // Who may change settings and see single-shopper records.
 //
 // History: an "owner browser" lock used to live here (first browser wins; clearing cookies lost it).
-// It is gone for good, and so is the single dashboard password. Now there are people with their own
-// sign-in (src/lib/users.ts):
+// It is gone for good, and so is the single dashboard password. Now there are people who sign in
+// with Google or their Brecx account (src/lib/users.ts):
 // - While "Require sign-in" is off (the default), every browser can do everything, as before.
 // - Once it is on, only signed-in people can see or change anything.
 //
@@ -28,5 +28,5 @@ async function canEdit() {
 /** Throws unless this browser may change things for everyone: requireOwner(), and not a viewer. */
 export async function requireEditor() {
   await requireOwner();
-  if (!(await canEdit())) throw new Error("You can look but not change this. Ask a workspace admin for the Editor level on the Brecx Team page.");
+  if (!(await canEdit())) throw new Error("You can look but not change this. Ask a workspace admin for the Editor level on the Brecx admin page.");
 }
