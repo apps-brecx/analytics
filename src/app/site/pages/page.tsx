@@ -1,3 +1,4 @@
+import { DataTable } from "@/components/ui/DataTable";
 import { MoreRows } from "@/components/ui/MoreRows";
 import Link from "next/link";
 import { Shell } from "@/components/Shell";
@@ -95,7 +96,7 @@ export default async function Pages({ searchParams }: { searchParams: SP }) {
               </form>
             </div>
             <div className="overflow-x-auto">
-              <MoreRows><table className="data">
+              <MoreRows><DataTable>
                 <thead>
                   <tr>
                     <th>{each ? "Page" : "Page type"}</th>
@@ -135,7 +136,7 @@ export default async function Pages({ searchParams }: { searchParams: SP }) {
                   })}
                   {!rows.length && <tr><td colSpan={COLS.length + 1} className="muted py-6 text-center">No pages match “{q}”.</td></tr>}
                 </tbody>
-              </table></MoreRows>
+              </DataTable></MoreRows>
             </div>
           </section>
           <Note>

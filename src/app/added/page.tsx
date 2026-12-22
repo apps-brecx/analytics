@@ -1,3 +1,4 @@
+import { DataTable } from "@/components/ui/DataTable";
 import { MoreRows } from "@/components/ui/MoreRows";
 import Link from "next/link";
 import { VsLine, vs, type Vs } from "@/components/Card";
@@ -85,7 +86,7 @@ export default async function TrackingAdded({ searchParams }: { searchParams: SP
       </div>
 
       <Panel title="Orders: what we saw that Shopify's record does not have" right={<span>{fmtRange(f.range)}</span>}>
-        <table className="data">
+        <DataTable>
           <thead><tr><th>What</th><th className="num">Orders</th><th className="num">Sales</th><th className="num">Visits</th><th>How we know</th></tr></thead>
           <tbody>
             <tr><td className="font-medium">Visits from an ad, email or partner that Shopify&apos;s record leaves out</td><td className="num">{int(s.extraSourced.orders)}</td><td className="num">{money(s.extraSourced.sales)}</td><td className="num">{int(s.extraSourced.visits)}</td>
@@ -99,7 +100,7 @@ export default async function TrackingAdded({ searchParams }: { searchParams: SP
             <tr><td className="font-medium">Any visit Shopify&apos;s record leaves out</td><td className="num">{int(s.extraVisits.orders)}</td><td className="num">{money(s.extraVisits.sales)}</td><td className="num">{int(s.extraVisits.visits)}</td>
               <td className="muted text-xs">Shopify keeps only the first and last visit before an order; we keep every one</td></tr>
           </tbody>
-        </table>
+        </DataTable>
         <p className="muted border-t border-[var(--grid)] px-4 py-2 text-xs">
           Compared order by order with Shopify&apos;s record (its first and last visit before the order, as Shopify&apos;s API gives them). Our visits count from {LOOKBACK_DAYS} days before each order.
           {" "}{int(ol.tracked)} of {int(ol.orders)} Online Store orders in these dates were tied to a shopper by our tracking; the other {int(ol.orders - ol.tracked)} cannot be compared.
@@ -108,17 +109,17 @@ export default async function TrackingAdded({ searchParams }: { searchParams: SP
 
       <div className="grid gap-4 xl:grid-cols-2">
         <Panel title="Marketing visits Shopify left out, by channel">
-          <table className="data">
+          <DataTable>
             <thead><tr><th>Channel</th><th className="num">Visits</th><th className="num">Orders</th></tr></thead>
             <tbody>
               {s.channels.map((c) => <tr key={c.channel}><td><ChannelLink channel={c.channel} keep={keep} /></td><td className="num">{int(c.visits)}</td><td className="num">{int(c.orders)}</td></tr>)}
               {!s.channels.length && <tr><td colSpan={3} className="muted">None in these dates.</td></tr>}
             </tbody>
-          </table>
+          </DataTable>
         </Panel>
 
         <Panel title="Shoppers we kept recognizing">
-          <table className="data">
+          <DataTable>
             <thead><tr><th>What</th><th className="num">Count</th><th>Why a browser alone would lose them</th></tr></thead>
             <tbody>
               <tr><td className="font-medium">Shoppers joined across browsers or devices</td><td className="num">{int(id.joined.people)}</td><td className="muted text-xs">Each browser has its own cookie; we joined them by email, phone, account or an email click</td></tr>
@@ -126,12 +127,12 @@ export default async function TrackingAdded({ searchParams }: { searchParams: SP
               <tr><td className="font-medium">Recognized from a Klaviyo email click</td><td className="num">{int(id.keys.kx)}</td><td className="muted text-xs">The link&apos;s click id told us who it was, even on a new browser</td></tr>
               <tr><td className="font-medium">Came back after more than 7 days, still known</td><td className="num">{int(id.returns.all)}</td><td className="muted text-xs">{int(id.returns.apple)} of them on Safari or iPhone, which wipes cookies set by a page&apos;s script after 7 days. Our ID is set by syruvia.com itself (since Dec 14)</td></tr>
             </tbody>
-          </table>
+          </DataTable>
         </Panel>
       </div>
 
       <Panel title="Meta and Google: what we sent and what they matched" right={lift ? <span>read from Meta and Google {ago(new Date(lift.at))}</span> : <span>not read yet</span>}>
-        <table className="data">
+        <DataTable>
           <thead><tr><th>Platform</th><th>Audience</th><th className="num">We sent</th><th className="num">They matched</th><th>Status</th></tr></thead>
           <tbody>
             {(lift?.meta ?? []).map((m) => (
@@ -145,7 +146,7 @@ export default async function TrackingAdded({ searchParams }: { searchParams: SP
             ))}
             {!lift?.meta.length && !lift?.google.length && <tr><td colSpan={5} className="muted">Nothing read yet. The numbers come from Meta and Google once an hour.</td></tr>}
           </tbody>
-        </table>
+        </DataTable>
         <p className="muted border-t border-[var(--grid)] px-4 py-2 text-xs">
           They matched = how many of our customers the platform found among its own users, as the platform reports it. Meta gives a range and shows nothing below 1,000 (it then reports 1,000). Google reports sizes only once a list has 1,000 matched people, and lists take up to 48 hours to fill.
         </p>
@@ -153,7 +154,7 @@ export default async function TrackingAdded({ searchParams }: { searchParams: SP
 
       <div className="grid gap-4 xl:grid-cols-2">
         <Panel title="Purchases sent to Google">
-          <table className="data">
+          <DataTable>
             <tbody>
               <tr><td>Purchases we sent (orders in these dates)</td><td className="num">{int(id.google.sent)}</td></tr>
               <tr><td>with a Google ad click our tracking caught</td><td className="num">{int(id.google.withClick)}</td></tr>
@@ -161,7 +162,7 @@ export default async function TrackingAdded({ searchParams }: { searchParams: SP
               <tr><td>Google accepted, by its own report (batches sent in these dates)</td><td className="num">{batches.length ? int(gAccepted) : dash}</td></tr>
               {gErrors.map((e, i) => <tr key={i}><td className="text-[var(--bad-text)]">Google refused: {e.reason.toLowerCase().replace(/_/g, " ")}</td><td className="num">{int(e.count)}</td></tr>)}
             </tbody>
-          </table>
+          </DataTable>
           <p className="muted border-t border-[var(--grid)] px-4 py-2 text-xs">
             Google joins each one to the purchase its own tag counted, by order id, and uses the click and email to credit the right ad. Google does not report which of them its tag had missed.
             {!batches.length && id.google.sent > 0 && " Google's report is kept for batches sent from now on."}
@@ -169,20 +170,20 @@ export default async function TrackingAdded({ searchParams }: { searchParams: SP
         </Panel>
 
         <Panel title="Klaviyo" right={lift?.klaviyo && "error" in lift.klaviyo ? <span className="text-[var(--bad-text)]">{lift.klaviyo.error}</span> : null}>
-          <table className="data">
+          <DataTable>
             <tbody>
               <tr><td>Visits we sent to shoppers&apos; Klaviyo profiles</td><td className="num">{int(kl.length ? klTot.sent : id.klaviyo.visits)}</td></tr>
               <tr><td>Klaviyo holds, by its own records</td><td className="num">{kl.length ? int(klTot.inK) : dash}</td></tr>
               <tr><td>Klaviyo&apos;s own site script also saw that shopper that day</td><td className="num">{kl.length ? int(klTot.saw) : dash}</td></tr>
               <tr className="font-medium"><td>Visits only our tracking told Klaviyo about</td><td className="num">{kl.length ? int(Math.max(0, klTot.inK - klTot.saw)) : dash}</td></tr>
             </tbody>
-          </table>
+          </DataTable>
           <p className="muted border-t border-[var(--grid)] px-4 py-2 text-xs">Klaviyo&apos;s script only knows a shopper who clicked a Klaviyo email or typed their email on that same browser. Ours sends each visit with where it came from, pages, products and cart progress.</p>
         </Panel>
       </div>
 
       <Panel title="Orders" right={<span>{listed.length.toLocaleString("en-US")} orders · click an order to see every visit</span>}>
-        <MoreRows><table className="data">
+        <MoreRows><DataTable>
           <thead><tr><th>Order</th><th>Date</th><th className="num">Sales</th><th>Shopify&apos;s record</th><th className="num">Our visits</th><th className="num">Browsers</th><th>Marketing visits Shopify left out</th><th>Partner</th></tr></thead>
           <tbody>
             {listed.map((o) => (
@@ -197,7 +198,7 @@ export default async function TrackingAdded({ searchParams }: { searchParams: SP
             ))}
             {!listed.length && <tr><td colSpan={8} className="muted">No orders in these dates where our tracking saw more than Shopify&apos;s record.</td></tr>}
           </tbody>
-        </table></MoreRows>
+        </DataTable></MoreRows>
       </Panel>
       {lift?.errors.length ? <p className="muted text-xs">Last read had problems: {lift.errors.join("; ")}</p> : null}
     </Shell>

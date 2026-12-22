@@ -16,8 +16,12 @@ import { ColumnFilterPop, FUNNEL } from "./ColumnFilter";
  *   and rows are sorted within each group.
  * - A "Total" row (first cell starts with Total / All / Overall) and <tfoot> stay at the bottom.
  * - A cell's `data-sort` attribute, when set, is used instead of its text (for values the text can't show exactly).
+ * - `data-aside` on something in a cell leaves it out of what sorting, filters and downloads read (a small link beside a name).
  * - `data-nosort` on a table or a heading turns sorting off for it; a table whose own code sorts it sets that too.
  * - Clicks on links, buttons and info icons inside a heading do what they did before and don't sort.
+ * - `data-sort-start="desc"` on a heading says the rows already come sorted by it: its arrow shows from the start.
+ * It also marks cells for the table look in globals.css: `data-empty` (a dash), `data-neg` (a loss in a profit or margin
+ * column), `data-sorted` (the column sorted by) and `data-total` on the Total row.
  * When the page redraws the table (new dates, the minute refresh, typing in a table's search box) the chosen sort is
  * put back.
  *
@@ -42,6 +46,7 @@ export function TableSort() {
     const scan = () => {
       document.querySelectorAll<HTMLTableElement>("table").forEach((t) => {
         if (seen.has(t)) { wireHeads(t); return; }
+        if (t.hasAttribute("data-nosort") && t.classList.contains("data")) { seen.add(t); keepDressed(t); return; }
         if (t.hasAttribute("data-nosort") || t.classList.contains("ui-cal-grid") || !t.tHead) return;
         seen.add(t);
         enhance(t);
@@ -74,6 +79,13 @@ let rescan: () => void = () => {};
 
 type State = { col: number; dir: "asc" | "desc" } | null;
 const states = new WeakMap<HTMLTableElement, State>();
+/** The sort showing: the one picked, or the order the page says its rows come in. */
+function sortNow(t: HTMLTableElement): State {
+  const s = states.get(t);
+  if (s) return s;
+  const h = headCells(t).find(({ th }) => th.dataset.sortStart);
+  return h ? { col: h.col, dir: h.th.dataset.sortStart === "asc" ? "asc" : "desc" } : null;
+}
 /** First order each row was seen in, so a third click can put the table back. */
 const firstSeen = new WeakMap<HTMLTableRowElement, number>();
 let seenCounter = 0;
@@ -115,6 +127,34 @@ function enhance(t: HTMLTableElement) {
   mo.observe(t, { childList: true });
   noteRows(t);
   if (kept?.size) applyFilters(t);
+  keepDressed(t);
+}
+
+/** Figures change in place when the dates do, so look at the cells again after any change to them. */
+function keepDressed(t: HTMLTableElement) {
+  dress(t);
+  let raf = 0;
+  new MutationObserver(() => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; dress(t); }); }).observe(t, { childList: true, characterData: true, subtree: true });
+}
+
+const DASH = /^[–—-]$/, LOSS = /^[-−]\s*[$\d]/, PROFIT = /profit|margin/i;
+const mark = (el: HTMLElement, name: string, on: boolean) => { if (el.hasAttribute(name) !== on) el.toggleAttribute(name, on); };
+/** Marks cells for the look in globals.css: dashes, losses, the sorted column, the Total row. */
+function dress(t: HTMLTableElement) {
+  if (!t.classList.contains("data")) return;
+  const heads = headCells(t), s = sortNow(t), own = heads.find((h) => h.th.dataset.sortDir)?.col;
+  const sorted = s?.col ?? own, profit = new Set(heads.filter((h) => PROFIT.test(h.th.textContent ?? "")).map((h) => h.col));
+  for (const part of [...Array.from(t.tBodies), ...(t.tFoot ? [t.tFoot] : [])]) for (const r of Array.from(part.rows)) {
+    if (isSpanRow(r)) continue;
+    const total = part === t.tFoot || isTotalRow(r);
+    mark(r, "data-total", total && r === part.rows[part.rows.length - 1]);
+    Array.from(r.cells).forEach((c, i) => {
+      const text = c.textContent?.trim() ?? "";
+      mark(c, "data-empty", DASH.test(text));
+      mark(c, "data-neg", profit.has(i) && LOSS.test(text));
+      mark(c, "data-sorted", i === sorted);
+    });
+  }
 }
 
 /** Make each heading clickable (again, if the page redrew the heading row). */
@@ -129,13 +169,15 @@ function wireHeads(t: HTMLTableElement) {
     th.tabIndex = 0;
     if (!th.title) th.title = "Click to sort";
     const go = () => {
-      const cur = states.get(t);
+      const cur = sortNow(t);
       const kind = kindOf(t, col);
       const first: "asc" | "desc" = kind === "text" ? "asc" : "desc";
       let next: State;
       if (!cur || cur.col !== col) next = { col, dir: first };
       else if (cur.dir === first) next = { col, dir: first === "asc" ? "desc" : "asc" };
       else next = null;
+      // The page's own order is this one already: flip it rather than seem to do nothing.
+      if (!next && !states.get(t)) next = { col, dir: first };
       states.set(t, next);
       apply(t, next);
     };
@@ -160,7 +202,7 @@ function noteRows(t: HTMLTableElement) {
 
 /** Arrows and aria-sort on the headings, and which funnels are lit. */
 function paint(t: HTMLTableElement) {
-  const s = states.get(t), f = filters.get(t);
+  const s = sortNow(t), f = filters.get(t);
   for (const { th, col } of headCells(t)) th.querySelector(":scope > .col-filter")?.toggleAttribute("data-on", !!f?.has(col));
   for (const { th, col } of headCells(t)) {
     if (!th.hasAttribute("data-sortable")) continue;
@@ -172,6 +214,7 @@ function paint(t: HTMLTableElement) {
       th.removeAttribute("aria-sort");
     }
   }
+  dress(t);
 }
 
 const isSpanRow = (r: HTMLTableRowElement) => Array.from(r.cells).some((c) => c.colSpan > 1) || r.cells.length === 0;
@@ -184,12 +227,12 @@ const cellAt = (r: HTMLTableRowElement, col: number) => r.cells[col] as HTMLTabl
 const cellText = (c: HTMLTableCellElement | undefined) => (c ? c.dataset.sort ?? readText(c) : "");
 
 /** An element's text with a line break around each block, like innerText but also right for rows that are hidden just now. */
-function readText(el: Element): string {
+export function readText(el: Element): string {
   let out = "";
   const own = getComputedStyle(el), inRow = own.display.endsWith("flex") && !own.flexDirection.startsWith("column"); // side by side = one line
   for (const n of Array.from(el.childNodes)) {
     if (n.nodeType === Node.TEXT_NODE) { out += n.nodeValue; continue; }
-    if (!(n instanceof HTMLElement) || n.classList.contains("sr-only")) continue;
+    if (!(n instanceof HTMLElement) || n.classList.contains("sr-only") || n.hasAttribute("data-aside")) continue;
     if (n.tagName === "BR") { out += "\n"; continue; }
     const d = getComputedStyle(n).display;
     if (d === "none") continue;
@@ -384,5 +427,6 @@ function note(t: HTMLTableElement, text: string | null) {
     notes.set(t, n);
   }
   if (n.firstChild!.textContent !== text) n.firstChild!.textContent = text;
-  if (t.nextSibling !== n) t.after(n);
+  const box = t.closest(".tw") ?? t; // under the frame, so it stays put when the table scrolls sideways
+  if (box.nextSibling !== n) box.after(n);
 }

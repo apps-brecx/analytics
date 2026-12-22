@@ -1,9 +1,11 @@
+import { CellBar, DataTable, TableNote } from "@/components/ui/DataTable";
+import { TableTools } from "@/components/ui/TableTools";
 import Link from "next/link";
 import { SelectAll, SelectBox } from "@/components/lists/SelectBox";
 import { productHref } from "@/lib/search";
 import { Shell } from "@/components/Shell";
 import { Stat } from "@/components/Stat";
-import { vs } from "@/components/Card";
+import { Delta, vs } from "@/components/Card";
 import { getFilters } from "@/lib/filters";
 import { boughtTogether, firstProducts, productTable, type ProductRow } from "@/lib/products";
 import { fmt } from "@/lib/format";
@@ -15,6 +17,16 @@ export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? null;
 const rate = (a: number, b: number) => (b ? a / b : 0);
+
+const COLS = ["", "Product", "Orders", "Units", "Gross sales", "Discounts", "Returns", "Net sales", "COGS", "Gross profit", "Margin", "New-customer orders", "Buyers who reordered", "Views", "Add to cart", "Stock"];
+/** The groups of columns above the table; the first is what shows to start with. */
+const SETS = [
+  { label: "Sales", cols: ["Orders", "Units", "Gross sales", "Discounts", "Returns", "Net sales"] },
+  { label: "Profit", cols: ["Units", "Net sales", "COGS", "Gross profit", "Margin"] },
+  { label: "Shoppers", cols: ["Views", "Add to cart", "Orders", "New-customer orders", "Buyers who reordered"] },
+  { label: "Stock", cols: ["Units", "Stock"] },
+  { label: "All", cols: COLS.slice(2) },
+];
 
 const SORTS: Record<string, [string, (r: ProductRow) => number]> = {
   revenue: ["Net sales", (r) => r.revenue], profit: ["Gross profit", (r) => r.revenue - r.cogs], units: ["Units", (r) => r.units],
@@ -39,6 +51,9 @@ export default async function Products({ searchParams }: { searchParams: SP }) {
   const pid = (r: ProductRow) => (r.key !== r.title && r.key !== r.sku?.toLowerCase() ? r.key : null);
   const pids = sorted.map(pid).filter((x): x is string => Boolean(x));
 
+  const wasBy = new Map((prevRows ?? []).map((r) => [r.key, r])), most = Math.max(0, ...rows.map((r) => r.revenue)), sum = (v: (r: ProductRow) => number) => rows.reduce((s, r) => s + v(r), 0);
+  const Chg = ({ v, p }: { v: number; p: number | undefined }) => (p ? <span className="cell-chg"><Delta value={v} prev={p} /></span> : null);
+
   return (
     <Shell path="/products" sp={searchParams}>
       <div className="flex items-baseline justify-between">
@@ -57,22 +72,25 @@ export default async function Products({ searchParams }: { searchParams: SP }) {
       <section className="card overflow-x-auto p-4" data-ask="Products table">
         <FilterTable placeholder="Search products or SKUs" label="Search products in this table" noun={["product", "products"]} allHref="/search?in=product&q=" colSpan={16}
           empty="No product sales for these dates."
-          toolbar={<span className="muted text-xs">Click any column heading to sort by it.</span>}
-          head={<tr><th className="sel-cell"><SelectAll kind="product" ids={pids} label="Tick every product in the table" /></th><th>Product</th><th className="num">Orders<InfoTip term="productOrders" /></th><th className="num">Units<InfoTip term="units" /></th><th className="num">Gross sales<InfoTip term="grossSales" /></th><th className="num">Discounts<InfoTip term="discounts" /></th><th className="num">Returns<InfoTip term="returns" /></th><th className="num">Net sales<InfoTip term="netSales" /></th><th className="num">COGS<InfoTip term="cogs" /></th><th className="num">Gross profit<InfoTip label="Gross profit" text="Net sales − COGS for this product (shipping is not included here)." /></th><th className="num">Margin<InfoTip term="productMargin" /></th>
+          id="products-main" count={rows.length} toolbar={rows.length > 0 && <TableTools table="products-main" name="Products" cols={COLS} lock={2} off={COLS.slice(2).filter((c) => !SETS[0].cols.includes(c))} sets={SETS} change={prevRows ? "off" : undefined} />}
+          foot={rows.length > 1 && <tr><td className="sel-cell" /><td>Total</td><td className="num" title="An order with two products counts under both, so orders don't add up">–</td><td className="num">{fmt(tot.units, "int")}</td><td className="num">{fmt(sum((r) => r.gross), "money")}</td><td className="num">{sum((r) => r.discounts) ? fmt(sum((r) => r.discounts), "money") : "–"}</td><td className="num">{sum((r) => r.returns) ? fmt(sum((r) => r.returns), "money") : "–"}</td><td className="num">{fmt(tot.revenue, "money")}</td>
+            {tot.uncosted ? <><td className="num">–</td><td className="num" title="Some products have no cost yet, so the total would read too high">–</td><td className="num">–</td></> : <><td className="num">{fmt(tot.cogs, "money")}</td><td className="num">{fmt(tot.revenue - tot.cogs, "money")}</td><td className="num">{fmt(rate(tot.revenue - tot.cogs, tot.revenue), "pct")}</td></>}
+            <td className="num">–</td><td className="num">–</td><td className="num">{fmt(sum((r) => r.views), "int")}</td><td className="num">{sum((r) => r.views) ? fmt(rate(sum((r) => r.atc), sum((r) => r.views)), "pct") : "–"}</td><td className="num">{fmt(sum((r) => r.inventory ?? 0), "int")}</td></tr>}
+          head={<tr><th className="sel-cell"><SelectAll kind="product" ids={pids} label="Tick every product in the table" /></th><th>Product</th><th className="num">Orders<InfoTip term="productOrders" /></th><th className="num">Units<InfoTip term="units" /></th><th className="num">Gross sales<InfoTip term="grossSales" /></th><th className="num">Discounts<InfoTip term="discounts" /></th><th className="num">Returns<InfoTip term="returns" /></th><th className="num" data-sort-start={sort === "revenue" ? "desc" : undefined}>Net sales<InfoTip term="netSales" /></th><th className="num">COGS<InfoTip term="cogs" /></th><th className="num">Gross profit<InfoTip label="Gross profit" text="Net sales − COGS for this product (shipping is not included here)." /></th><th className="num">Margin<InfoTip term="productMargin" /></th>
               <th className="num">New-customer orders<InfoTip term="productNewOrders" /></th><th className="num">Buyers who reordered<InfoTip term="productReorder" /></th><th className="num">Views<InfoTip term="productViews" /></th><th className="num">Add to cart<InfoTip term="productAtc" /></th><th className="num">Stock<InfoTip term="stock" /></th></tr>}
           rows={sorted.map((r) => {
-            const gp = r.revenue - r.cogs, m = rate(gp, r.revenue);
+            const gp = r.revenue - r.cogs, m = rate(gp, r.revenue), p = wasBy.get(r.key);
             return { key: r.key, find: `${r.title} ${r.sku ?? ""}`, node: (
                 <tr>
                   <td className="sel-cell">{pid(r) && <SelectBox kind="product" id={pid(r)!} label={`Tick ${name(r)}`} />}</td>
                   <td className="max-w-[20rem] truncate" title={`${r.title}${r.sku ? ` (${r.sku})` : ""}`}><Link className="rec-link" href={productHref({ productId: pid(r), sku: r.sku, title: r.title })}>{name(r)}</Link></td>
-                  <td className="num">{fmt(r.orders, "int")}</td>
-                  <td className="num">{fmt(r.units, "int")}</td>
+                  <td className="num">{fmt(r.orders, "int")}<Chg v={r.orders} p={p?.orders} /></td>
+                  <td className="num">{fmt(r.units, "int")}<Chg v={r.units} p={p?.units} /></td>
                   <td className="num">{fmt(r.gross, "money")}</td>
                   <td className="num">{r.discounts ? fmt(r.discounts, "money") : "–"}</td>
                   <td className="num">{r.returns ? fmt(r.returns, "money") : "–"}</td>
-                  <td className="num">{fmt(r.revenue, "money")}</td>
-                  <td className="num">{r.uncosted && !r.cogs ? <span className="text-[var(--bad-text)]">missing</span> : fmt(r.cogs, "money")}</td>
+                  <td className="num">{fmt(r.revenue, "money")}<Chg v={r.revenue} p={p?.revenue} /><CellBar value={r.revenue} max={most} /></td>
+                  <td className="num">{r.uncosted && !r.cogs ? <Link href="/costs" className="tag tag-warn" title="This product sold but has no cost, so its profit can't be worked out">No cost yet</Link> : fmt(r.cogs, "money")}</td>
                   <td className="num">{r.uncosted && !r.cogs ? "–" : fmt(gp, "money")}</td>
                   <td className={`num ${r.cogs && m < 0.4 ? "text-[var(--bad-text)]" : ""}`}>{r.cogs ? fmt(m, "pct") : "–"}</td>
                   <td className="num">{fmt(rate(r.newOrders, r.orders), "pct")}</td>
@@ -83,31 +101,31 @@ export default async function Products({ searchParams }: { searchParams: SP }) {
                 </tr>
             ) };
           })} />
-        <p className="muted mt-2 text-xs">Sales follow Shopify&apos;s sales by product: units are sold minus returned, and a return counts on the day it was refunded. Costs come from Inventory Hub (or what you entered on Costs). &quot;Missing&quot; means a product sold with no cost; add it on the Costs page so profit is right.</p>
+        <TableNote>Sales follow Shopify&apos;s sales by product: units are sold minus returned, and a return counts on the day it was refunded. Costs come from Inventory Hub (or what you entered on Costs). &quot;No cost yet&quot; means a product sold with no cost, so its profit is left blank.</TableNote>
       </section>
 
       <div className="grid gap-6 2xl:grid-cols-2">
         <section className="card overflow-x-auto p-4">
           <h2 className="section mb-2">First product a new customer buys<InfoTip term="firstProducts" /></h2>
-          <table className="data">
+          <DataTable>
             <thead><tr><th>Product</th><th className="num">New customers</th><th className="num">Came back</th><th className="num">Lifetime sales</th></tr></thead>
             <tbody>
               {firsts.map((r) => (
                 <tr key={r.title}><td className="max-w-[18rem] truncate"><Link className="rec-link" href={productHref({ title: r.title })}>{r.title}</Link></td><td className="num">{fmt(r.customers, "int")}</td><td className="num">{fmt(rate(r.returned, r.customers), "pct")}</td><td className="num">{fmt(r.ltv, "money")}</td></tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
           <p className="muted mt-2 text-xs">Products that bring customers back are the best ones to advertise to new people.</p>
         </section>
         <section className="card overflow-x-auto p-4">
           <h2 className="section mb-2">Bought together<InfoTip term="boughtTogether" /></h2>
-          <table className="data">
+          <DataTable>
             <thead><tr><th>Product</th><th>With</th><th className="num">Orders</th></tr></thead>
             <tbody>
               {pairs.map((p) => <tr key={p.a + p.b}><td className="max-w-[14rem] truncate"><Link className="rec-link" href={productHref({ title: p.a })}>{p.a}</Link></td><td className="max-w-[14rem] truncate"><Link className="rec-link" href={productHref({ title: p.b })}>{p.b}</Link></td><td className="num">{fmt(p.orders, "int")}</td></tr>)}
               {!pairs.length && <tr><td colSpan={3} className="muted">No multi-product orders yet.</td></tr>}
             </tbody>
-          </table>
+          </DataTable>
         </section>
       </div>
     </Shell>

@@ -1,3 +1,4 @@
+import { DataTable } from "@/components/ui/DataTable";
 import Link from "next/link";
 import { Shell } from "@/components/Shell";
 import { Stat } from "@/components/Stat";
@@ -94,7 +95,7 @@ export default async function AfterTheyBuyPage({ searchParams }: { searchParams:
         <div className="flex flex-wrap items-center gap-2 px-3.5 pt-3">
           <Seg label="Show" on={showKey} options={SHOW.map(([k, l, t]) => [k, `${l} ${fmt(s.rows.filter(t).length, "int")}`])} href={(v) => `/customers/after${qs(f, { show: v === "all" ? null : v })}`} />
         </div>
-        <MoreRows><table className="data mt-2">
+        <MoreRows><DataTable className="mt-2">
           <thead><tr><th>Ordered</th><th>Buyer</th><th>What they bought</th><th>Came back after</th><th>How</th><th>What they did</th><th className="num">Visits</th><th>Video</th></tr></thead>
           <tbody>
             {rows.map((r) => (
@@ -111,7 +112,7 @@ export default async function AfterTheyBuyPage({ searchParams }: { searchParams:
             ))}
             {!rows.length && <tr><td colSpan={8} className="muted">No buyers here for these dates.</td></tr>}
           </tbody>
-        </table></MoreRows>
+        </DataTable></MoreRows>
         {rows.length > 300 && <p className="muted px-3.5 py-2 text-xs">Showing the newest 300 of {fmt(rows.length, "int")}.</p>}
       </Panel>
       <p className="muted text-xs">Shopify&apos;s thank-you and order status pages can&apos;t be recorded on the Basic plan, so they show as steps, not video. Our own tracking began Dec 9, 2026, and recent orders haven&apos;t had long to come back yet.</p>

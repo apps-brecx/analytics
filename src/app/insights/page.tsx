@@ -1,3 +1,4 @@
+import { DataTable } from "@/components/ui/DataTable";
 import { ownerState } from "@/lib/connect/owner";
 import { Shell } from "@/components/Shell";
 import { SubmitButton } from "@/components/SubmitButton";
@@ -36,7 +37,7 @@ export default async function Insights({ searchParams }: { searchParams: SP }) {
             <p className="font-medium">{digest.headline}</p>
             <p className="mt-1 text-sm">{digest.summary}</p>
             <div className="-mx-4 mt-3 overflow-x-auto border-t border-[var(--border)]">
-              <table className="data min-w-[900px]">
+              <DataTable className="min-w-[900px]">
                 <thead><tr><th>Priority</th><th>Finding</th><th>Why</th><th>Suggested action</th><th className="num">Weekly impact</th></tr></thead>
                 <tbody>
                   {digest.items.map((it, i) => (
@@ -49,7 +50,7 @@ export default async function Insights({ searchParams }: { searchParams: SP }) {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </DataTable>
             </div>
           </>
         ) : (
@@ -59,7 +60,7 @@ export default async function Insights({ searchParams }: { searchParams: SP }) {
 
       <section className="card overflow-x-auto p-4">
         <h2 className="section">Alerts, last 14 days</h2>
-        <table className="data">
+        <DataTable>
           <thead><tr><th>Date</th><th>Metric</th><th>Segment</th><th className="num">Actual</th><th className="num">Expected<InfoTip label="Expected" text="The middle value (median) of the same number over the 28 days before." /></th><th className="num">Deviation<InfoTip label="Deviation" text="How unusual the day was: the gap between actual and expected, measured in typical day-to-day swings over those 28 days (σ). The swing is never taken as less than 5% of the expected value, so tiny moves on a flat number don't raise alerts." /></th><th>Likely cause</th><th /></tr></thead>
           <tbody>
             {anomalies.map((a) => {
@@ -86,7 +87,7 @@ export default async function Insights({ searchParams }: { searchParams: SP }) {
             })}
             {!anomalies.length && <tr><td colSpan={8} className="muted">Nothing unusual in the last 14 days. Checked every night against the previous 28 days.</td></tr>}
           </tbody>
-        </table>
+        </DataTable>
         <p className="muted mt-2 text-xs">Deviation is in standard deviations: 2.5σ or more happens by chance on fewer than 1 day in 80.</p>
       </section>
 

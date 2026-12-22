@@ -1,4 +1,5 @@
 "use client";
+import { DataTable } from "@/components/ui/DataTable";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { addPerson, removePerson, setSigninRequired, updatePerson } from "@/app/actions/users";
@@ -30,7 +31,7 @@ export function PeopleSettings({ people, meId, required, mailer, google, brecx }
   return (
     <div className="space-y-4">
       <div className="overflow-x-auto">
-        <table className="data">
+        <DataTable>
           <thead><tr><th>Name</th><th>Email</th><th>Last used</th><th className="text-right"><span className="sr-only">Actions</span></th></tr></thead>
           <tbody>
             {people.map((p) => edit?.id === p.id ? (
@@ -56,7 +57,7 @@ export function PeopleSettings({ people, meId, required, mailer, google, brecx }
             ))}
             {!people.length && <tr><td colSpan={4} className="muted text-sm">Nobody yet. Add yourself first, then the people you work with.</td></tr>}
           </tbody>
-        </table>
+        </DataTable>
         <form className="mt-3 flex flex-wrap gap-1.5" onSubmit={(e) => { e.preventDefault(); run(() => addPerson(name, email), () => { setName(""); setEmail(""); }); }}>
           <input className="input w-40" value={name} onChange={(e) => setName(e.target.value)} placeholder="Name" aria-label="New person's name" maxLength={40} />
           <input className="input w-64" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email (any address, Gmail or not)" aria-label="New person's email" />

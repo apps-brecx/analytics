@@ -1,6 +1,7 @@
 "use client";
 // The Orders page: every order in the picked dates and sales channels, with its items, a few plain filters,
 // and (when a product or promotion is picked) what else was in those orders.
+import { DataTable } from "@/components/ui/DataTable";
 import Link from "next/link";
 import React, { Fragment, useCallback, useMemo, useRef, useState } from "react";
 import { MoreButton, PAGE_ROWS } from "@/components/ui/MoreRows";
@@ -27,6 +28,9 @@ const int = (v: number) => v.toLocaleString("en-US");
 const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : "–");
 const ord = (n: number) => { const s = ["th", "st", "nd", "rd"], v = n % 100; return `${n}${s[(v - 20) % 10] || s[v] || s[0]}`; };
 const TZ = STORE_TZ;
+
+const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { timeZone: TZ, month: "short", day: "numeric" });
+const clock = (iso: string) => new Date(iso).toLocaleTimeString("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit" });
 
 /** What the orders list can be sorted by: click a column heading (a second click flips it). Newest first to start. */
 type SortCol = "order" | "time" | "customer" | "source" | "items" | "discounts" | "total";
@@ -132,6 +136,8 @@ export function OrdersBoard({ rows, codes, keep = "", multiDay = false, initial 
     const dims: BreakdownDim[] = ["source", "items", "nth", "value", "time", "product"];
     return Object.fromEntries(dims.map((d) => [d, breakdown(rows, f, d)])) as Record<BreakdownDim, Breakdown>;
   }, [rows, f]);
+  // The same colours as the Order source chart: the biggest seven sources, then grey.
+  const dots = useMemo(() => { const all = bd.source.rows.filter((r) => r.orders > 0); return new Map((all.length > 8 ? all.slice(0, 7) : all).map((r, i) => [r.key, `var(--series-${i + 1})`])); }, [bd]);
   const one = (v: string[]) => (v.length === 1 ? v[0] : null);
   const anyOf = (v: string) => (v === "any" ? null : v);
   const item = (r: Breakdown["rows"][number], base: number): BarItem => ({
@@ -232,7 +238,7 @@ export function OrdersBoard({ rows, codes, keep = "", multiDay = false, initial 
           </div>
           {bw.others.length > 0 && (
             <div className="overflow-x-auto border-t border-[var(--border)]">
-              <table className="data">
+              <DataTable>
                 <thead><tr><th>Other products they added</th><th className="num">Orders</th><th className="num">Units</th><th className="num">Sales</th><th className="num">Share</th></tr></thead>
                 <tbody>
                   {(allOthers ? bw.others : bw.others.slice(0, 12)).map((p) => (
@@ -243,7 +249,7 @@ export function OrdersBoard({ rows, codes, keep = "", multiDay = false, initial 
                   ))}
                   {bw.others.length > 12 && <tr><td colSpan={5}><button type="button" className="ui-link text-sm" data-show-all={allOthers ? undefined : ""} onClick={() => setAllOthers(!allOthers)}>{allOthers ? "Show the top 12" : `Show all ${bw.others.length} products`}</button></td></tr>}
                 </tbody>
-              </table>
+              </DataTable>
             </div>
           )}
         </section>
@@ -263,9 +269,9 @@ export function OrdersBoard({ rows, codes, keep = "", multiDay = false, initial 
         {view === "products" ? <ProductsTable bd={bd.product} keep={keep} unitsEarlier={filtered ? 0 : unitsEarlier} onOrders={(k) => { set({ products: [k] }); setView("orders"); }} /> :
         <div className="overflow-x-auto">
           {/* Sorted here, not by the page-wide table sorter, because opened orders add rows under them. */}
-          <table className="data ord-table" data-nosort="">
+          <DataTable className="ord-table" data-nosort="">
             <thead><tr>
-              <th className="w-8"><SelectAll kind="order" ids={shown.map((o) => o.id)} /></th>
+              <th className="sel-cell"><SelectAll kind="order" ids={shown.map((o) => o.id)} /></th>
               <th {...head("order")}>{heading("order")}</th><th {...head("time")}>{heading("time")}</th><th {...head("customer")}>{heading("customer")}</th><th className="hidden lg:table-cell" {...head("source")}>{heading("source")}</th><th {...head("items")}>{heading("items")}</th><th className="hidden md:table-cell" {...head("discounts")}>{heading("discounts")}</th><th className="num" {...head("total")}>{heading("total")}</th>
             </tr></thead>
             <tbody>
@@ -276,23 +282,22 @@ export function OrdersBoard({ rows, codes, keep = "", multiDay = false, initial 
                 return (
                   <Fragment key={o.id}>
                     <tr className={`ord-row ${isOpen ? "open" : ""}`} onClick={(e) => { if (!(e.target as Element).closest("a,button,input")) toggleRow(o.id); }}>
-                      <td><SelectBox kind="order" id={o.id} label={`Select order ${o.name}`} /></td>
+                      <td className="sel-cell"><SelectBox kind="order" id={o.id} label={`Select order ${o.name}`} /></td>
                       <td className="whitespace-nowrap">
                         <button type="button" className="ord-caret" aria-expanded={isOpen} aria-label={`${isOpen ? "Hide" : "Show"} items in ${o.name}`} onClick={() => toggleRow(o.id)}><Chevron open={isOpen} /></button>
                         <Link className="rec-link font-medium" href={`/orders/${o.id}${keep}`}>{o.name}</Link>
                         {o.channel !== "online_store" && <div className="muted text-xs pl-5">{o.channelName}</div>}
                       </td>
-                      <td className="whitespace-nowrap tabular-nums">{time(o.at)}</td>
+                      <td className="whitespace-nowrap tabular-nums">{multiDay ? <>{day(o.at)}<div className="muted text-xs">{clock(o.at)}</div></> : clock(o.at)}</td>
                       <td className="whitespace-nowrap">
-                        {o.customerId ? <Link className="rec-link" href={`/customers/${o.customerId}${keep}`}>{o.customerName ?? "Customer"}</Link> : <span className="muted">Guest</span>}
-                        <div className="muted text-xs">{o.isNew ? <span className="ord-new">New</span> : `${ord(o.nth)} order`}{o.state ? ` · ${o.state}` : ""}</div>
+                        <div className="flex items-center gap-2">{o.customerId ? <Link className="rec-link" href={`/customers/${o.customerId}${keep}`}>{o.customerName ?? "Customer"}</Link> : <span className="muted">Guest</span>}
+                          {o.isNew ? <span className="tag tag-new">New</span> : <span className="tag">{ord(o.nth)} order</span>}</div>
+                        {o.state && <div className="muted text-xs">{o.state}</div>}
                       </td>
-                      <td className="hidden whitespace-nowrap lg:table-cell">{o.sourceLabel ?? <span className="muted">Not known</span>}</td>
+                      <td className="hidden whitespace-nowrap lg:table-cell">{o.sourceLabel && <span className="src-dot" style={{ background: dots.get(o.source ?? "") ?? "var(--border-strong)" }} />}{o.sourceLabel ?? <span className="muted">Not known</span>}</td>
                       <td className="ord-items">
-                        <span className="font-medium">{int(o.units)} {o.units === 1 ? "item" : "items"}</span>
-                        <span className="muted"> · </span>
                         {lead.slice(0, 2).map((l, i) => <span key={l.key} className={inFocus(l, f) ? "ord-focus" : undefined}>{i > 0 && ", "}{short(l.title)}{l.qty > 1 ? ` ×${l.qty}` : ""}</span>)}
-                        {lead.length > 2 && <span className="muted">, +{lead.length - 2} more</span>}
+                        {o.units > 1 && <div className="muted text-xs">{lead.length > 2 ? `+ ${lead.length - 2} more · ` : ""}{int(o.units)} items</div>}
                       </td>
                       <td className="hidden md:table-cell">
                         <div className="flex flex-wrap gap-1">{tags.slice(0, 3).map((t) => <span key={t} className={`chip ${t === SALE ? "ord-sale" : ""}`}>{t}</span>)}{tags.length > 3 && <span className="muted text-xs">+{tags.length - 3}</span>}</div>
@@ -311,7 +316,7 @@ export function OrdersBoard({ rows, codes, keep = "", multiDay = false, initial 
               })}
               {!shown.length && <tr><td colSpan={8} className="muted">{rows.length ? <>No orders match these filters.{Object.keys(cols).length > 0 && <> <button type="button" className="ui-link" onClick={() => setCols({})}>Clear column filters</button></>}</> : "No orders in these dates and sales channels."}</td></tr>}
             </tbody>
-          </table>
+          </DataTable>
           {Object.keys(cols).length > 0 && shown.length > 0 && <div className="col-note"><span>{int(shown.length)} of {int(listable.length)} orders match.</span><button type="button" className="ui-link" onClick={() => setCols({})}>Clear filters</button></div>}
           {filtering && <ColumnFilterPop key={filtering.col} anchor={filtering.anchor} name={COL_NAME[filtering.col]} cells={filterCells} value={cols[filtering.col] ?? null} shown={shown.length} total={listable.length} onClose={() => setFiltering(null)} onChange={(x) => setCol(filtering.col, x)} />}
           <MoreButton shown={Math.min(limit, shown.length)} total={shown.length} onMore={() => setLimit(limit + PAGE_ROWS)} />
@@ -329,7 +334,7 @@ function short(t: string): string {
 function OrderItems({ o, f, keep }: { o: OrderRow; f: OrderFilter; keep: string }) {
   return (
     <div className="ord-lines">
-      <table className="data">
+      <DataTable>
         <thead><tr><th>Product</th><th className="num">Qty</th><th className="num">Price</th><th className="num">Paid</th><th>Discounts</th></tr></thead>
         <tbody>
           {o.lines.map((l: OrderLine) => (
@@ -345,7 +350,7 @@ function OrderItems({ o, f, keep }: { o: OrderRow; f: OrderFilter; keep: string 
             </tr>
           ))}
         </tbody>
-      </table>
+      </DataTable>
       <div className="ord-sum">
         <span>Products {$(o.gross)}</span>
         {o.discounts > 0 && <span>Discounts −{$(o.discounts)}</span>}
@@ -382,7 +387,7 @@ function ProductsTable({ bd, keep, unitsEarlier, onOrders }: { bd: Breakdown; ke
   const units = rows.reduce((a, r) => a + r.units, 0), sales = Math.round(rows.reduce((a, r) => a + r.sales, 0) * 100) / 100;
   return (
     <div className="overflow-x-auto">
-      <table className="data">
+      <DataTable>
         <thead><tr><th>Product</th><th className="num">Units sold</th><th className="num">Orders</th><th className="num">% of orders</th><th className="num">Sales</th><th className="num hidden sm:table-cell">Avg price</th><th className="hidden md:table-cell" /></tr></thead>
         <tbody>
           {rows.map((r) => (
@@ -402,7 +407,7 @@ function ProductsTable({ bd, keep, unitsEarlier, onOrders }: { bd: Breakdown; ke
           <td>{int(rows.length)} products{unitsEarlier ? <span className="muted text-xs font-normal"> · plus {int(Math.abs(unitsEarlier))} units {unitsEarlier > 0 ? "added to" : "returned from"} orders placed earlier</span> : null}</td>
           <td className="num">{int(units)}</td><td className="num">{int(bd.base)}</td><td /><td className="num">{$(sales)}</td><td className="hidden sm:table-cell" /><td className="hidden md:table-cell" />
         </tr></tfoot>}
-      </table>
+      </DataTable>
     </div>
   );
 }

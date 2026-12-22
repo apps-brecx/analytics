@@ -2,6 +2,7 @@
 // Product page, Orders tab: how people buy this product, as click-to-filter breakdowns over every order with it in the
 // header dates and sales channels, a chart by day, and the matching orders. Click a bar to keep only those orders
 // (every other card and the list follow); click it again to undo.
+import { DataTable } from "@/components/ui/DataTable";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { BarList, Columns, ShareBar, type BarItem } from "@/components/charts/Bars";
@@ -151,7 +152,7 @@ export function ProductOrders({ rows, days, keep = "", multiDay }: {
 
       <section className="card flush overflow-x-auto">
         <div className="panel-head"><h2 className="section">Orders with it</h2><span className="muted text-xs">{int(list.length)} {list.length === 1 ? "order" : "orders"} · newest first</span></div>
-        <table className="data">
+        <DataTable>
           <thead><tr><th>Order</th><th>{multiDay ? "Placed" : "Time"}</th><th>Customer</th><th>Bought it</th><th className="num">Units</th><th className="num">Paid for it</th><th className="hidden lg:table-cell">Also in the order</th><th className="hidden md:table-cell">Source</th><th className="num">Order total</th></tr></thead>
           <tbody>
             {list.slice(0, shown).map((o) => {
@@ -163,7 +164,8 @@ export function ProductOrders({ rows, days, keep = "", multiDay }: {
                   <td className="whitespace-nowrap tabular-nums">{time(o.at)}</td>
                   <td className="whitespace-nowrap">
                     {o.customerId ? <Link className="rec-link" href={`/customers/${o.customerId}${keep}`}>{o.customerName ?? "Customer"}</Link> : <span className="muted">Guest</span>}
-                    <div className="muted text-xs">{o.isNew ? <span className="ord-new">New</span> : `${ord(o.nth)} order`}{o.state ? ` · ${o.state}` : ""}</div>
+                    <span className={`tag ml-2 ${o.isNew ? "tag-new" : ""}`}>{o.isNew ? "New" : `${ord(o.nth)} order`}</span>
+                    {o.state && <div className="muted text-xs">{o.state}</div>}
                   </td>
                   <td className="whitespace-nowrap">{!o.customerId ? <span className="muted">–</span> : (o.timesBefore ?? 0) > 0 ? <>{ord((o.timesBefore ?? 0) + 1)} time{d != null && <div className="muted text-xs">{Math.round(d)} days after last</div>}</> : "First time"}</td>
                   <td className="num">{int(focusUnits(o))}</td>
@@ -176,7 +178,7 @@ export function ProductOrders({ rows, days, keep = "", multiDay }: {
             })}
             {!list.length && <tr><td colSpan={9} className="muted">No orders match these filters.</td></tr>}
           </tbody>
-        </table>
+        </DataTable>
         {list.length > shown && <div className="bx-foot"><button type="button" className="ui-link" onClick={() => setShown((s) => s + PAGE * 2)}>{list.length - shown > PAGE * 2 ? `Show ${int(PAGE * 2)} more (${int(list.length - shown)} left)` : `Show the other ${int(list.length - shown)}`}</button></div>}
       </section>
     </div>

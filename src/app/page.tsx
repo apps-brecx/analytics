@@ -1,3 +1,4 @@
+import { DataTable } from "@/components/ui/DataTable";
 import Link from "next/link";
 import { ModelPick } from "@/components/ui/ModelPick";
 import { ChannelLink } from "@/components/marketing/ChannelLink";
@@ -80,7 +81,7 @@ export default async function Summary({ searchParams }: { searchParams: SP }) {
 
   const platformsPanel = (
     <Panel title="Ad platforms" right={<span>Sales and ROAS use our model. &quot;Platform says&quot; comes from each platform&apos;s own reports, which overlap.</span>}>
-      <table className="data min-w-[860px]">
+      <DataTable className="min-w-[860px]">
         <thead><tr><th>Platform</th><th className="num">Spend</th><th className="num">Sales (our model)</th><th className="num">ROAS (our model)</th><th className="num">Sales (platform says)</th><th className="num">ROAS (platform says)</th><th className="num">CPM</th><th className="num">CTR</th><th className="num">CPC</th></tr></thead>
         <tbody>
           {platforms.map(([p, label]) => (
@@ -94,13 +95,13 @@ export default async function Summary({ searchParams }: { searchParams: SP }) {
           ))}
           {!platforms.length && <tr><td colSpan={9} className="muted">No ad spend or ad sales in this period.</td></tr>}
         </tbody>
-      </table>
+      </DataTable>
     </Panel>
   );
 
   const attributionPanel = (
     <Panel title={`Sales by channel (${f.window}-day window)`} right={<><ModelPick value={f.model} /><Link className="link font-medium" href={`/attribution${qs(f)}`}>See attribution</Link></>}>
-      <table className="data min-w-[760px]">
+      <DataTable className="min-w-[760px]">
         <thead>
           <tr><th>Channel</th><th className="num">Spend</th><th className="num">Orders</th><th className="num">Sales</th><th>Share of sales</th><th className="num">ROAS</th><th className="num">Platform says</th><th className="num">Over-claim</th></tr>
         </thead>
@@ -123,7 +124,7 @@ export default async function Summary({ searchParams }: { searchParams: SP }) {
           })}
           {!attr.length && <tr><td colSpan={8} className="muted">No attribution yet. It runs nightly once orders and pixel data exist.</td></tr>}
         </tbody>
-      </table>
+      </DataTable>
       <p className="muted border-t border-[var(--grid)] px-3.5 py-2 text-xs">
         {OVERLAPPING_MODELS.includes(f.model)
           ? <>{MODEL_LABELS[f.model]} gives the whole order to every channel the customer clicked, like the ad platforms do, so attributed revenue adds up to more than real sales. </>

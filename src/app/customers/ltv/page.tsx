@@ -1,3 +1,4 @@
+import { DataTable } from "@/components/ui/DataTable";
 import Link from "next/link";
 import { Shell } from "@/components/Shell";
 import { Stat } from "@/components/Stat";
@@ -63,7 +64,7 @@ export default async function LtvPage({ searchParams }: { searchParams: SP }) {
 
       <Panel title={<span className="flex flex-wrap items-center gap-2">Group new customers by
         <Seg label="Group by" options={Object.entries(LTV_DIMS).map(([k, l]) => [k, l])} on={by} href={(v) => link({ by: v === "source" ? null : v })} /></span>}>
-        <table className="data">
+        <DataTable>
           <thead><tr>
             <th>{LTV_DIMS[by]}</th><th className="num">New customers<InfoTip term="ltvCustomers" /></th><th className="num">First order<InfoTip term="ltvFirstOrder" /></th>
             <th className="num">Sales by day {win}<InfoTip term="ltvSales" /></th><th className="num">Profit by day {win}<InfoTip term="ltvProfit" /></th><th className="num">Ordered again<InfoTip term="ltvRepeat" /></th><th className="num">Orders each<InfoTip term="ltvOrdersEach" /></th>
@@ -88,7 +89,7 @@ export default async function LtvPage({ searchParams }: { searchParams: SP }) {
             ))}
             {!r.groups.length && <tr><td colSpan={9} className="muted">No customers whose first order is at least {win} days old in the selected sales channels.</td></tr>}
           </tbody>
-        </table>
+        </DataTable>
       </Panel>
       </>}
 

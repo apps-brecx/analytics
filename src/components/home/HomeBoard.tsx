@@ -1,4 +1,5 @@
 "use client";
+import { DataTable } from "@/components/ui/DataTable";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -316,7 +317,7 @@ function BlockBody({ b, p, byKey, editing, onDay, setLines }: { b: Block; p: Pro
       const defs = b.metrics.map((k) => byKey.get(k)).filter((d): d is CardDef => Boolean(d));
       return (
         <Panel title={b.title || "Metrics"}>
-          <table className="data">
+          <DataTable>
             <thead><tr><th>Metric</th><th className="num">Value</th>{p.prev && <th className="num">Previous</th>}{p.prev && <th className="num">Change</th>}</tr></thead>
             <tbody>
               {defs.map((d) => (
@@ -328,7 +329,7 @@ function BlockBody({ b, p, byKey, editing, onDay, setLines }: { b: Block; p: Pro
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
         </Panel>
       );
     }

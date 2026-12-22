@@ -1,3 +1,4 @@
+import { DataTable } from "@/components/ui/DataTable";
 import { safeDecode } from "@/lib/clean";
 import Link from "next/link";
 import { BackLink } from "@/components/back/BackLink";
@@ -72,7 +73,7 @@ export default async function CustomerPage({ params, searchParams }: { params: {
         <div className="space-y-6 xl:col-span-2">
           <section className="card overflow-x-auto p-4">
             <h2 className="section mb-2">Orders</h2>
-            <table className="data">
+            <DataTable>
               <thead><tr><th className="sel-cell"><SelectAll kind="order" ids={orders.map((o) => o.id)} label="Tick every order shown" /></th><th>Order</th><th>Date</th><th>Sales channel</th><th className="num">Items</th><th className="num">Net sales</th><th className="num">Order profit (before ads)</th><th>Code</th></tr></thead>
               <tbody>
                 {orders.map((o) => (
@@ -88,7 +89,7 @@ export default async function CustomerPage({ params, searchParams }: { params: {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </DataTable>
             {orders.length >= 100 && <p className="muted mt-2 text-xs">Showing the latest 100 orders.</p>}
           </section>
 
@@ -116,7 +117,7 @@ export default async function CustomerPage({ params, searchParams }: { params: {
           {nextBuys.length > 0 && (
             <section className="card overflow-x-auto p-4">
               <h2 className="section mb-2">When they usually run out</h2>
-              <table className="data">
+              <DataTable>
                 <thead><tr><th>Product</th><th>Last bought</th><th>Likely again</th></tr></thead>
                 <tbody>
                   {nextBuys.map((x) => {
@@ -124,20 +125,20 @@ export default async function CustomerPage({ params, searchParams }: { params: {
                     return <tr key={x.title}><td className="max-w-[11rem] truncate">{x.title}</td><td>{dateShort(x.at)}</td><td className={left < 0 ? "text-[var(--st-serious)]" : undefined}>{left === 0 ? "today" : left > 0 ? `in ${left} days` : `${-left} days ago`}</td></tr>;
                   })}
                 </tbody>
-              </table>
+              </DataTable>
               <p className="muted mt-2 text-xs">Last purchase plus the usual days to reorder that product, from <Link className="rec-link" href={`/customers/reorder${qs(f, {})}`}>reorder timing</Link>.</p>
             </section>
           )}
 
           <section className="card overflow-x-auto p-4">
             <h2 className="section mb-2">What they buy</h2>
-            <table className="data">
+            <DataTable>
               <thead><tr><th>Product</th><th className="num">Units</th><th className="num">Sales</th></tr></thead>
               <tbody>
                 {d.items.map((x) => <tr key={x.title}><td className="max-w-[14rem] truncate"><Link className="rec-link" href={productHref({ productId: x.productId, sku: x.productId ? null : x.sku, title: x.title })}>{x.title}</Link></td><td className="num">{x.units}</td><td className="num">{usd(x.revenue)}</td></tr>)}
                 {!d.items.length && <tr><td colSpan={3} className="muted">No paid items.</td></tr>}
               </tbody>
-            </table>
+            </DataTable>
           </section>
 
           <section className="card p-4">

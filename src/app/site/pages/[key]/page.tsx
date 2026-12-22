@@ -1,3 +1,4 @@
+import { DataTable } from "@/components/ui/DataTable";
 import { MoreRows } from "@/components/ui/MoreRows";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -185,7 +186,7 @@ export default async function PageInsights({ params, searchParams }: { params: {
         <div className="grid items-start gap-3 xl:grid-cols-[1.6fr_1fr]">
           <Panel title="What they clicked" infoText="Every click on this page, grouped by what was clicked (the button or link text). Visits = how many different visits clicked it." right={<span>{pct(share(d.clickedViews, s.visits))} of visits clicked something here</span>}>
             {d.clicks.length ? (
-              <MoreRows first={15}><table className="data">
+              <MoreRows first={15}><DataTable>
                 <thead><tr><th>Clicked</th><th className="num">Clicks</th><th className="num">Visits</th><th className="num">Of all visits</th></tr></thead>
                 <tbody>
                   {d.clicks.map((c) => (
@@ -197,12 +198,12 @@ export default async function PageInsights({ params, searchParams }: { params: {
                     </tr>
                   ))}
                 </tbody>
-              </table></MoreRows>
+              </DataTable></MoreRows>
             ) : <div className="panel-body muted text-sm">No clicks recorded on this page in these dates.</div>}
           </Panel>
           <Panel title="Frustration on this page" infoText="Rage clicks (clicking the same spot again and again) and dead clicks (clicking something that does nothing). Click a row to watch those visits." right={d.errors ? <Link href={`/site/friction${qs(f, { dev })}#errors`} className="hover:underline">{d.errors.toLocaleString()} script errors</Link> : undefined}>
             {d.problems.length ? (
-              <table className="data">
+              <DataTable>
                 <thead><tr><th>What</th><th className="num">Visits</th></tr></thead>
                 <tbody>
                   {d.problems.map((c) => (
@@ -212,7 +213,7 @@ export default async function PageInsights({ params, searchParams }: { params: {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </DataTable>
             ) : <div className="panel-body muted text-sm">No rage or dead clicks on this page in these dates.</div>}
           </Panel>
         </div>
@@ -220,16 +221,16 @@ export default async function PageInsights({ params, searchParams }: { params: {
 
       {d.searches.length > 0 && (
         <Panel title="What they searched for" infoText="Searches typed into the store's search box. No results = the search showed nothing.">
-          <MoreRows first={20}><table className="data">
+          <MoreRows first={20}><DataTable>
             <thead><tr><th>Search</th><th className="num">Visits</th><th className="num">No results</th></tr></thead>
             <tbody>{d.searches.map((q) => <tr key={q.q}><td>{q.q}</td><td className="num">{q.n.toLocaleString()}</td><td className="num">{q.zero ? <span className="text-[var(--bad-text)]">{q.zero.toLocaleString()}</span> : "–"}</td></tr>)}</tbody>
-          </table></MoreRows>
+          </DataTable></MoreRows>
         </Panel>
       )}
 
       {!path && d.pages.length > 1 && (
         <Panel title={`Each ${type.one.toLowerCase()} on its own`} infoText="The same numbers for every page of this type, most visited first. Click a page to see all of its details." right={<span>{d.pages.length.toLocaleString()} pages</span>}>
-          <MoreRows first={60}><table className="data">
+          <MoreRows first={60}><DataTable>
             <Heads first="Page" exitShare />
             <tbody>
               {d.pages.map((p) => (
@@ -239,7 +240,7 @@ export default async function PageInsights({ params, searchParams }: { params: {
                 </tr>
               ))}
             </tbody>
-          </table></MoreRows>
+          </DataTable></MoreRows>
           {d.pages.length > 60 && <div className="panel-body muted text-xs">Showing the 60 most visited. Pick any page from the Page menu at the top.</div>}
         </Panel>
       )}
@@ -247,7 +248,7 @@ export default async function PageInsights({ params, searchParams }: { params: {
       <div className="grid items-start gap-3 xl:grid-cols-2">
         {d.devices.length > 0 && (
           <Panel title="Phone vs desktop" infoText="The same numbers, split by device. Page load is how long 75% of loads took to show the main content (Largest Contentful Paint).">
-            <table className="data">
+            <DataTable>
               <Heads first="Device" />
               <tbody>
                 {d.devices.map((x) => {
@@ -255,24 +256,24 @@ export default async function PageInsights({ params, searchParams }: { params: {
                   return <tr key={x.key}><td>{DEV[x.key] ?? x.key}{sp?.lcp != null && <div className="muted text-[11.5px]">loads in {(sp.lcp / 1000).toFixed(1)}s</div>}</td><Cells s={x} /></tr>;
                 })}
               </tbody>
-            </table>
+            </DataTable>
           </Panel>
         )}
         <Panel title="By where visitors came from" infoText="The same numbers for each traffic source of the visit (the ad, email or search that started the visit).">
-          <table className="data">
+          <DataTable>
             <Heads first="Source" />
             <tbody>{d.sources.map((x) => <tr key={x.key}><td>{channelLabel(x.key)}</td><Cells s={x} /></tr>)}</tbody>
-          </table>
+          </DataTable>
         </Panel>
       </div>
 
       <div className="grid items-start gap-3 xl:grid-cols-2">
       {d.nextPages.length > 0 && (
         <Panel title="Most common next pages" infoText="The exact pages visitors opened right after this one. Click to open that page's details.">
-          <table className="data">
+          <DataTable>
             <thead><tr><th>Page</th><th className="num">Visits</th><th className="num">Share</th></tr></thead>
             <tbody>{d.nextPages.map((p) => <tr key={p.key}><td>{p.to ? <Link className="hover:underline" href={`/site/pages/${p.to.type}${qs(f, { dev, path: p.to.path })}`}>{p.label}</Link> : p.label}<div className="muted text-[11.5px]">{p.key}</div></td><td className="num">{p.visits.toLocaleString()}</td><td className="num">{pct(share(p.visits, toTotal))}</td></tr>)}</tbody>
-          </table>
+          </DataTable>
         </Panel>
       )}
 

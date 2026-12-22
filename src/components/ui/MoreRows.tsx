@@ -28,15 +28,15 @@ export function MoreRows({ children, first = PAGE_ROWS }: { children: React.Reac
     const el = box.current;
     if (!el) return;
     const apply = () => {
-      const rows = [...el.querySelectorAll<HTMLTableRowElement>("table > tbody > tr:not([data-col-hide])")];
+      const rows = [...el.querySelectorAll<HTMLTableRowElement>(".tw > table > tbody > tr:not([data-col-hide])")];
       rows.forEach((r, i) => { r.style.display = i < limit ? "" : "none"; });
       setTotal(rows.length);
     };
     apply();
     // Sorting by a column heading reorders the rows: keep showing the first ones. Column filters mark rows data-col-hide: count only the rest.
     const watch = new MutationObserver(apply);
-    el.querySelectorAll("table > tbody").forEach((b) => watch.observe(b, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-col-hide"] }));
+    el.querySelectorAll(".tw > table > tbody").forEach((b) => watch.observe(b, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-col-hide"] }));
     return () => watch.disconnect();
   }, [limit]);
-  return <div ref={box}>{children}<MoreButton shown={Math.min(limit, total)} total={total} onMore={() => setLimit(limit + PAGE_ROWS)} /></div>;
+  return <div ref={box} className="more-rows">{children}<MoreButton shown={Math.min(limit, total)} total={total} onMore={() => setLimit(limit + PAGE_ROWS)} /></div>;
 }

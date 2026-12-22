@@ -1,3 +1,4 @@
+import { DataTable } from "@/components/ui/DataTable";
 import Link from "next/link";
 import { SelectAll, SelectBox } from "@/components/lists/SelectBox";
 import type { ListKind } from "@/lib/lists";
@@ -46,7 +47,7 @@ export default async function SearchPage({ searchParams }: { searchParams: SP })
       {short ? (
         <section className="card max-w-3xl p-5 text-sm">
           <h2 className="section mb-3">What you can look up</h2>
-          <table className="data">
+          <DataTable>
             <tbody>
               <tr><td className="w-56 font-medium">Order number</td><td className="muted">Items, what the customer paid, product cost, shipping label, payment fee, profit, where the order came from and the visits before it.</td></tr>
               <tr><td className="font-medium">Tracking number or Shopify order id</td><td className="muted">The same order page.</td></tr>
@@ -55,7 +56,7 @@ export default async function SearchPage({ searchParams }: { searchParams: SP })
               <tr><td className="font-medium">Campaign, ad set or ad name</td><td className="muted">Spend, the orders our model credits to it and what the platform claims.</td></tr>
               <tr><td className="font-medium">Discount code</td><td className="muted">How often it was used and every order that used it.</td></tr>
             </tbody>
-          </table>
+          </DataTable>
         </section>
       ) : (
         <>

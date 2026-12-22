@@ -1,3 +1,4 @@
+import { DataTable } from "@/components/ui/DataTable";
 import Link from "next/link";
 import { productHref } from "@/lib/search";
 import { ChannelLink } from "@/components/marketing/ChannelLink";
@@ -107,7 +108,7 @@ export default async function Funnel({ searchParams }: { searchParams: SP }) {
           ))}
           </span>
         </div>
-        <table className="data">
+        <DataTable>
           <thead><tr><th>{SEGMENTS[by]}</th><th className="num">Visits</th>{HOPS.map(([, , l]) => <th key={l} className="num">{l}</th>)}<th className="num">Conversion</th><th className="num">Sales</th><th>Worst step</th></tr></thead>
           <tbody>
             {seg.map((r) => {
@@ -129,7 +130,7 @@ export default async function Funnel({ searchParams }: { searchParams: SP }) {
             })}
             <tr className="font-medium"><td>All</td><td className="num">{fmt(top, "int")}</td>{overallHop.map((v, j) => <td key={j} className="num">{fmt(v, "pct")}</td>)}<td className="num">{fmt(cvr, "pct")}</td><td className="num">{fmt(all.revenue, "money")}</td><td /></tr>
           </tbody>
-        </table>
+        </DataTable>
         <p className="muted mt-2 text-xs">Red = at least 25% worse than the store average for that step (with 30+ sessions).</p>
       </section>
 
@@ -141,7 +142,7 @@ export default async function Funnel({ searchParams }: { searchParams: SP }) {
       <div className="grid gap-6 2xl:grid-cols-2">
         <section className="card overflow-x-auto p-4">
           <h2 className="section mb-2">Products: viewed vs added vs bought<InfoTip term="productInterest" /></h2>
-          <table className="data">
+          <DataTable>
             <thead><tr><th>Product</th><th className="num">Viewed</th><th className="num">Add to cart rate</th><th className="num">View → purchase</th></tr></thead>
             <tbody>
               {products.map((p) => {
@@ -157,12 +158,12 @@ export default async function Funnel({ searchParams }: { searchParams: SP }) {
               })}
               {!products.length && <tr><td colSpan={4} className="muted">No product views recorded yet.</td></tr>}
             </tbody>
-          </table>
+          </DataTable>
         </section>
 
         <section className="card overflow-x-auto p-4">
           <h2 className="section mb-2">Landing pages<InfoTip term="landingPages" /></h2>
-          <table className="data">
+          <DataTable>
             <thead><tr><th>Page</th><th className="num">Visits</th><th className="num">Left after one page</th><th className="num">Add to cart</th><th className="num">Conversion</th><th className="num">Sales</th></tr></thead>
             <tbody>
               {landing.map((l) => (
@@ -176,12 +177,12 @@ export default async function Funnel({ searchParams }: { searchParams: SP }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
         </section>
 
         <section className="card overflow-x-auto p-4">
           <h2 className="section mb-2">Site search<InfoTip term="siteSearch" /></h2>
-          <table className="data">
+          <DataTable>
             <thead><tr><th>Search</th><th className="num">Searches</th><th className="num">No results</th><th className="num">Then bought</th></tr></thead>
             <tbody>
               {search.map((s) => (
@@ -194,7 +195,7 @@ export default async function Funnel({ searchParams }: { searchParams: SP }) {
               ))}
               {!search.length && <tr><td colSpan={4} className="muted">No searches recorded yet.</td></tr>}
             </tbody>
-          </table>
+          </DataTable>
         </section>
 
         <section className="card p-4">
