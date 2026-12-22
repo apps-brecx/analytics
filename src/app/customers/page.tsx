@@ -1,34 +1,27 @@
 import { PageHead } from "@/components/ui/PageHead";
-import { DataTable, TableNote } from "@/components/ui/DataTable";
-import Link from "next/link";
-import { ModelPick } from "@/components/ui/ModelPick";
+import { DataTable } from "@/components/ui/DataTable";
 import { ServerColumns } from "@/components/charts/ServerColumns";
-import { ChannelLink } from "@/components/marketing/ChannelLink";
 import { Shell } from "@/components/Shell";
 import { Stat } from "@/components/Stat";
 import { vs } from "@/components/Card";
-import { getFilters, qs } from "@/lib/filters";
-import { RFM_SEGMENTS, cohorts, customerSummary, ltvByChannel, ltvCurve, rfm } from "@/lib/customers";
+import { getFilters } from "@/lib/filters";
+import { RFM_SEGMENTS, customerSummary, ltvCurve, rfm } from "@/lib/customers";
 import { adAgg } from "@/lib/metrics";
-import { byModel } from "@/lib/attribution";
 import { fmt, fmtCredit } from "@/lib/format";
 import { CustomerTabs } from "@/components/customers/Tabs";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { PageSearch } from "@/components/search/PageSearch";
-import { fmtRange, fmtMonth } from "@/lib/days";
+import { fmtRange } from "@/lib/days";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
-const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? null;
 const rate = (a: number, b: number) => (b ? a / b : 0);
 
 export default async function Customers({ searchParams }: { searchParams: SP }) {
   const f = await getFilters(searchParams);
-  const view = one(searchParams.cohort) === "retention" ? "retention" : "value";
   const c = f.compareRange;
-  const [s, ps, pAds, curve, gpCurve, coh, seg, byCh, ads] = await Promise.all([
-    customerSummary(f.range, f.channels), c ? customerSummary(c, f.channels) : null, c ? adAgg(c) : null, ltvCurve(f.channels), ltvCurve(f.channels, true), cohorts(f.channels), rfm(f.channels),
-    ltvByChannel(f.channels, f.model, f.window), adAgg(f.range),
+  const [s, ps, pAds, curve, gpCurve, seg, ads] = await Promise.all([
+    customerSummary(f.range, f.channels), c ? customerSummary(c, f.channels) : null, c ? adAgg(c) : null, ltvCurve(f.channels), ltvCurve(f.channels, true), rfm(f.channels), adAgg(f.range),
   ]);
   const spend = ads.reduce((a, x) => a + x.spend, 0);
   const cac = rate(spend, s.newCustomers);
@@ -36,7 +29,6 @@ export default async function Customers({ searchParams }: { searchParams: SP }) 
   // Expected 1-year value: where cohorts are not a year old yet, scale 90-day value by the 365/90 ratio seen in older ones (or a 1.6x default).
   const oneYear = curve.n365 >= 50 ? curve.d365 : curve.d90 * 1.6;
   const oneYearGp = gpCurve.n365 >= 50 ? gpCurve.d365 : gpCurve.d90 * 1.6;
-  const maxM = Math.max(0, ...coh.map((c) => c.net.length - 1));
   const segTotal = seg.reduce((a, x) => a + x.customers, 0);
 
   return (
@@ -62,40 +54,6 @@ export default async function Customers({ searchParams }: { searchParams: SP }) 
         <p className="muted mt-1 text-xs">Each point only counts customers whose first order is at least that long ago{!curve.d180 || !curve.d365 ? `; ${!curve.d180 ? "180 days and 1 year are" : "1 year is"} blank until customers are old enough` : ""}. Gross profit per customer at 90 days: {fmt(gpCurve.d90, "money")}.</p>
       </section>
 
-      <section className="card overflow-x-auto p-4">
-        <div className="mb-2 flex flex-wrap items-center gap-2">
-          <h2 className="section mr-2">Monthly cohorts<InfoTip term="cohorts" /></h2>
-          <span className="seg" role="group" aria-label="Show">
-          <Link href={`/customers${qs(f, { cohort: null })}`} className={view === "value" ? "on" : ""} aria-current={view === "value" ? "true" : undefined}>Sales per customer (running total)</Link>
-          <Link href={`/customers${qs(f, { cohort: "retention" })}`} className={view === "retention" ? "on" : ""} aria-current={view === "retention" ? "true" : undefined}>% who bought that month</Link>
-          </span>
-        </div>
-        <DataTable>
-          <thead><tr><th>First order</th><th className="num">Customers</th>{Array.from({ length: maxM + 1 }, (_, m) => <th key={m} className="num">M{m}</th>)}</tr></thead>
-          <tbody>
-            {coh.map((c) => {
-              let run = 0;
-              return (
-                <tr key={c.cohort}>
-                  <td>{fmtMonth(c.cohort)}</td>
-                  <td className="num">{fmt(c.size, "int")}</td>
-                  {Array.from({ length: maxM + 1 }, (_, m) => {
-                    const months = monthsSince(c.cohort);
-                    if (m > months) return <td key={m} />;
-                    run += c.net[m] ?? 0;
-                    const v = view === "value" ? rate(run, c.size) : rate(c.buyers[m] ?? 0, c.size);
-                    const shade = view === "value" ? rate(v, oneYear * 1.2) : m === 0 ? 0 : v * 4;
-                    return <td key={m} className="num" style={{ background: `color-mix(in srgb, var(--series-1) ${Math.round(Math.min(1, shade) * 45)}%, transparent)` }}>{view === "value" ? fmt(v, "money") : m === 0 ? "100%" : fmt(v, "pct")}</td>;
-                  })}
-                </tr>
-              );
-            })}
-            {!coh.length && <tr><td colSpan={3} className="muted">No customers yet.</td></tr>}
-          </tbody>
-        </DataTable>
-      </section>
-
-      <div className="grid gap-6 2xl:grid-cols-2">
         <section className="card overflow-x-auto p-4">
           <h2 className="section mb-2">Customer groups<InfoTip term="customerGroups" /></h2>
           <DataTable>
@@ -116,33 +74,6 @@ export default async function Customers({ searchParams }: { searchParams: SP }) 
           </DataTable>
           <p className="muted mt-2 text-xs">&quot;At risk&quot; and &quot;Needs a nudge&quot; are the best win-back audiences for Klaviyo.</p>
         </section>
-
-        <section className="card overflow-x-auto p-4">
-          <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h2 className="section">Which channels bring customers worth the most<InfoTip term="channelValue" /></h2><ModelPick value={f.model} /></div>
-          <DataTable>
-            <thead><tr><th>Channel that won them</th><th className="num">New customers</th><th className="num">First order</th><th className="num">90-day sales</th><th className="num">Ordered again in 90 days</th></tr></thead>
-            <tbody>
-              {byCh.map((r) => (
-                <tr key={r.channel}>
-                  <td><ChannelLink channel={r.channel} keep={qs(f)} /></td>
-                  <td className="num">{r.customers.toFixed(0)}</td>
-                  <td className="num">{fmt(rate(r.first, r.customers), "money")}</td>
-                  <td className="num">{fmt(rate(r.d90, r.customers), "money")}</td>
-                  <td className="num">{fmt(rate(r.repeat, r.customers), "pct")}</td>
-                </tr>
-              ))}
-              {!byCh.length && <tr><td colSpan={5} className="muted">Needs customers whose first order is at least 90 days old, with attribution.</td></tr>}
-            </tbody>
-          </DataTable>
-          <TableNote>Credited by {byModel(f.model)}. Customers whose first order was 90 days to 15 months ago. For every order on record, by campaign and by first product, see <Link className="rec-link" href={`/customers/ltv${qs(f, {})}`}>Lifetime value by source</Link>.</TableNote>
-        </section>
-      </div>
     </Shell>
   );
-}
-
-function monthsSince(cohort: string) {
-  const [y, m] = cohort.split("-").map(Number);
-  const now = new Date();
-  return (now.getUTCFullYear() - y) * 12 + now.getUTCMonth() + 1 - m;
 }

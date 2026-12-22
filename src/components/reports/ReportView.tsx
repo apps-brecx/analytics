@@ -140,7 +140,7 @@ export function ReportView({ report, edit }: { report: ReportFull; edit: string 
 
   return (
     <div className="space-y-3">
-      <PageHead back={<><Link href={`/reports?${withoutEdit(sp)}&tab=mine`} className="muted rb-crumb">Reports</Link><span className="muted">/</span></>}
+      <PageHead star={ro} back={<><Link href={`/reports?${withoutEdit(sp)}&tab=mine`} className="muted rb-crumb">Reports</Link><span className="muted">/</span></>}
         title={<>{ro ? name : <input className="rb-name-in" value={name} aria-label="Report name" autoFocus={!blocks.length && name === "Untitled report"} onFocus={(e) => { if (name === "Untitled report") e.currentTarget.select(); }}
             onChange={(e) => { const v = e.target.value; setName(v); clearTimeout(nameT.current); nameT.current = setTimeout(() => { if (v.trim()) saveReport(report.id, { name: v }); }, 700); }} />}</>}
         tags={<button className="ui-icon-btn rb-noprint" aria-label={starred ? "Unstar" : "Star"} onClick={() => { setStarred(!starred); markReport(report.id, { starred: !starred }); }}>{Icon.star(starred)}</button>}

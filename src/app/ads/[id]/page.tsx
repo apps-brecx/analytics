@@ -43,7 +43,7 @@ export default async function AdPage({ params, searchParams }: { params: { id: s
 
   const platformName = PLATFORM[e.platform] ? `${PLATFORM[e.platform]}${e.platform === "google" ? "" : " Ads"}` : e.platform;
   return (
-    <Shell path="/attribution" sp={searchParams}>
+    <Shell path="/creative" sp={searchParams}>
       <PageHead back={<><BackLink parent={d.parents.length ? [d.parents[d.parents.length - 1].name, `${adHref(d.parents[d.parents.length - 1].id)}${keep}`] : [platformName, channelHref(e.platform, keep) ?? `/marketing${keep}`]} here={e.name} />
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {e.thumbnail && <img src={e.thumbnail} alt="" width={44} height={44} className="h-11 w-11 rounded-md border border-[var(--border)] object-cover" />}</>} title={e.name} sub={<>{fmtRange(f.range)} · {MODEL_LABELS[f.model]}, {f.window}-day window</>} actions={<AddToList kind="ad" id={e.id} />} tags={<>

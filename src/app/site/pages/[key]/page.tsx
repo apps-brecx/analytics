@@ -10,6 +10,7 @@ import { BackLink } from "@/components/back/BackLink";
 import { ChartCard } from "@/components/charts/ChartCard";
 import { ServerColumns } from "@/components/charts/ServerColumns";
 import { LinkBars } from "@/components/site/LinkBars";
+import { PageViews } from "@/components/site/PageViews";
 import { PagePicker } from "@/components/site/PagePicker";
 import { Panel } from "@/components/Panel";
 import { InfoTip } from "@/components/ui/InfoTip";
@@ -77,8 +78,9 @@ export default async function PageInsights({ params, searchParams }: { params: {
   if (!d) {
     return (
       <Shell path="/site/pages" sp={searchParams}>
-        <PageHead back={<BackLink parent={back} here={title} />} title={title} actions={<DeviceSwitch f={f} base="/site/pages" device={device} keep={{ path }} />} />
+        <PageHead back={<BackLink parent={back} here={title} />} title={title} actions={<DeviceSwitch f={f} base={`/site/pages/${key}`} device={device} keep={{ path }} />} />
         <SiteTabs f={f} active="/site/pages" dev={device} />
+        <PageViews f={f} active="details" device={device} details={{ type: key, path }} heat={path} />
         <Empty title="Nobody opened this page in these dates">Pick a wider date range or another device.</Empty>
       </Shell>
     );
@@ -112,10 +114,10 @@ export default async function PageInsights({ params, searchParams }: { params: {
       </>} actions={<>
           {(d.pages.length > 1 || path) && <PagePicker page={title} options={pageOpts} current={self({})} />}
           <Link className="btn" href={recLink}>Watch these visits</Link>
-          {heatPath && !isCheckout && <Link className="btn" href={`/site/heatmaps${qs(f, { page: heatPath, dev: device === "mobile" ? "mobile" : null })}`}>Heat map</Link>}
-          <DeviceSwitch f={f} base="/site/pages" device={device} keep={{ path }} />
+          <DeviceSwitch f={f} base={`/site/pages/${key}`} device={device} keep={{ path }} />
       </>} />
       <SiteTabs f={f} active="/site/pages" dev={device} />
+      <PageViews f={f} active="details" device={device} details={{ type: key, path }} heat={isCheckout ? null : heatPath} />
 
       <div className="grid items-start gap-3 xl:grid-cols-[1.45fr_1fr]">
         <Panel title="What visitors did on this page" pad infoText="Each bar is the share of the visits that opened this page and then did that, on this page or later in the same visit. The change is against the comparison dates, in percentage points.">

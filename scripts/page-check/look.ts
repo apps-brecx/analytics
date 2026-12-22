@@ -49,7 +49,8 @@ function measure({ HEIGHT, CORNER, TEXT }: { HEIGHT: number; CORNER: number; TEX
 const OPENERS = "main [aria-haspopup]:not(:disabled), header [aria-haspopup]:not(:disabled), main button[aria-expanded=false]:not(:disabled), main button:text-is(\"Customize\")";
 
 async function open(page: Page, url: string) {
-  await page.goto(BASE + url, { waitUntil: "load", timeout: 60_000 });
+  const r = await page.goto(BASE + url, { waitUntil: "load", timeout: 60_000 });
+  if (r && r.status() >= 400) throw new Error(`answered ${r.status()}`);
   await page.waitForLoadState("networkidle", { timeout: 3_000 }).catch(() => {}); // Live now never goes quiet
 }
 
@@ -76,6 +77,7 @@ async function main() {
       const look = async (at: string) => { for (const f of await page.evaluate(measure, { HEIGHT, CORNER, TEXT })) add(`${f.what}: ${f.why}`, at); };
       try {
         await open(page, j.url);
+        if (await page.locator("[data-page-error]").count()) throw new Error("the page shows its error message");
         await look(where);
         if (SHOTS) await page.screenshot({ path: `${SHOTS}/${where.replace(/[^a-z0-9]+/gi, "_")}.png` });
         if (j.phone) {

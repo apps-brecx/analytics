@@ -13,7 +13,10 @@ import { TeamBrowser } from "./shell/TeamBrowser";
 import { BackTrail } from "./back/BackTrail";
 import { currentUser, signinRequired } from "@/lib/users";
 import { viewerId } from "@/lib/viewer";
-import { myMenu, sideMenuKey, visible } from "@/lib/side-menu";
+import { GROUPS, OPEN_COOKIE, menuPageOf, myMenu, readOpen, sideMenuKey, visible, type Menu, type Section } from "@/lib/side-menu";
+import { readStars, starsKey } from "@/lib/stars";
+import { StarsProvider } from "./shell/Stars";
+import { newAlerts } from "@/lib/worth";
 import { pinnedReports } from "@/lib/reports/store";
 import { redirect } from "next/navigation";
 import { GlobalSearch } from "./search/GlobalSearch";
@@ -21,36 +24,49 @@ import { SelectionBar } from "./lists/SelectionBar";
 import { freshness } from "@/lib/live/freshness";
 import { ORDER_MAP_VERSION } from "@/lib/integrations/shopify";
 
-/** One menu section: a main page, its icon, and the pages listed under it while you are in that section. */
-export type NavSection = { href: string; label: string; icon: string; subs?: [href: string, label: string][]; /** On phones, listed under More instead of the bottom bar. */ phoneMore?: boolean };
-/** The side menu: the sections everyone uses (Lists last), then a smaller Setup group for whoever runs the data. Every page keeps its own address. */
-export const NAV_MAIN: NavSection[] = [
-  { href: "/", label: "Home", icon: "summary", subs: [["/", "Overview"], ["/live", "Live now"], ["/insights", "Alerts"]] },
-  { href: "/orders", label: "Orders", icon: "orders", phoneMore: true },
-  { href: "/marketing", label: "Marketing", icon: "channels", subs: [["/marketing", "Channels"], ["/creative", "Ads"], ["/email", "Email & SMS"], ["/journeys", "Customer paths"], ["/attribution", "Attribution"]] },
-  { href: "/products", label: "Products", icon: "products" },
-  { href: "/customers", label: "Customers", icon: "customers", subs: [["/customers", "Overview"], ["/customers/ltv", "Lifetime value"], ["/customers/reorder", "Due to reorder"], ["/customers/after", "After they buy"]] },
-  { href: "/site", label: "Website", icon: "site", subs: [["/site", "Overview"], ["/site/sessions", "Recordings"], ["/site/visitors", "Visitors"], ["/site/pages", "Pages"], ["/site/heatmaps", "Heat maps"], ["/site/friction", "Problems"], ["/funnel", "Funnel details"]] },
-  { href: "/lists", label: "Lists", icon: "lists", phoneMore: true },
-  { href: "/reports", label: "Reports", icon: "reports", phoneMore: true },
-];
-export const NAV_SETUP: NavSection[] = [
-  { href: "/costs", label: "Costs", icon: "costs" },
-  { href: "/health", label: "Data quality", icon: "health", subs: [["/health", "Checks"], ["/tracking", "Tracking"], ["/added", "What tracking added"]] },
-  { href: "/connections", label: "Connections", icon: "connections" },
-  { href: "/ad-signals", label: "Ad signals", icon: "signals" },
-  { href: "/settings", label: "Settings", icon: "settings" },
-];
-const ALL_SECTIONS = [...NAV_MAIN, ...NAV_SETUP];
-/** Pages in the menu whose own filters are remembered for the next visit from the menu. */
-const MENU_PAGES = ALL_SECTIONS.flatMap((s) => [s.href, ...(s.subs ?? []).map(([h]) => h)]).filter((h, i, a) => a.indexOf(h) === i);
+/** One line of the side menu (see lib/side-menu.ts). */
+export type NavSection = Section;
+/**
+ * The side menu. On top, always there: Home, Live now, Reports and Website. Then the main menu, whose names open and
+ * close the pages under them, and Settings at the bottom. Every page keeps its own address.
+ */
+export const NAV_MENU: Menu = {
+  main: [
+    { href: "/", label: "Home", icon: "home", also: ["/insights"] },
+    { href: "/live", label: "Live now", icon: "live" },
+    { href: "/site", label: "Website", icon: "website", subs: [["/site", "Overview"], ["/site/visitors", "Visitors"], ["/site/sessions", "Recordings"], ["/site/pages", "Pages"], ["/funnel", "Funnel"], ["/site/friction", "Problems"]] },
+    { href: "/orders", label: "Sales", icon: "sales", folder: true, subs: [["/orders", "Orders"], ["/products", "Products"], ["/profit", "Profit"], ["/discounts", "Discounts"]] },
+    { href: "/marketing", label: "Marketing", icon: "channels", folder: true, subs: [["/marketing", "Channels & attribution"], ["/creative", "Ads"], ["/email", "Email & SMS"], ["/journeys", "Customer paths"]] },
+    { href: "/customers", label: "Customers", icon: "customers", folder: true, subs: [["/customers", "Overview"], ["/customers/ltv", "Lifetime value"], ["/customers/reorder", "Due to reorder"], ["/customers/after", "After they buy"]] },
+    { href: "/reports", label: "Reports", icon: "reports", subs: [["/reports", "All reports"], ["/reports/cards", "My cards"], ["/lists", "Lists"]] },
+  ],
+  setup: [
+    { href: "/settings", label: "Settings", icon: "settings", folder: true, subs: [["/settings", "People & targets"], ["/costs", "Costs"], ["/connections", "Connections"], ["/ad-signals", "Ad signals"], ["/health", "Data quality"]] },
+  ],
+};
+/** Pages that are a tab of a menu page, or open from one: which menu page lights up for them, and their own name. */
+const TAB_PAGES: Record<string, [menuPage: string, name: string]> = {
+  "/insights": ["/insights", "Alerts"],
+  "/attribution": ["/marketing", "Compare models"],
+  "/site/heatmaps": ["/site/pages", "Heat maps"],
+  "/tracking": ["/health", "Tracking"],
+  "/added": ["/health", "What tracking added"],
+};
+const ALL_SECTIONS = GROUPS.flatMap((g) => NAV_MENU[g]);
+const SUBS = ALL_SECTIONS.flatMap((s) => (s.subs ?? [[s.href, s.label] as [string, string]]).map(([h, l]) => ({ sec: s, href: h, label: l })));
+/** Every address in the menu, plus the tabs: a page's own filters are remembered for its next visit. */
+export const MENU_PAGES = [...SUBS.map((x) => x.href), ...Object.keys(TAB_PAGES)];
 /** The header filters every menu link carries: dates and comparison always, model and lookback as picked. */
 const headerQs = (f: Awaited<ReturnType<typeof getFilters>>) => qs(f, { model: f.model, window: String(f.window) });
-/** Every page in the menu, flat, for the search box: "Marketing: Ads" and so on. */
-export const NAV: [string, string][] = ALL_SECTIONS.flatMap((s) => s.subs ? s.subs.map(([h, l]) => [h, l === "Overview" || l === "Checks" ? s.label : `${s.label}: ${l}`] as [string, string]) : [[s.href, s.label] as [string, string]]);
-/** What a back button calls each menu page: "Live now", "Recordings", and the section's name for its first page ("Marketing"). */
-const PAGE_LABELS: Record<string, string> = Object.fromEntries([
-  ...ALL_SECTIONS.flatMap((s) => (s.subs ?? [[s.href, s.label]]).map(([h, l]) => [h, h === s.href ? s.label : l])),
+/** Every page, flat, for the search box: "Marketing: Ads" and so on, tabs included. */
+export const NAV: [string, string][] = [
+  ...SUBS.map((x) => [x.href, !x.sec.subs || x.label === "Overview" ? x.sec.label : `${x.sec.label}: ${x.label}`] as [string, string]),
+  ["/insights", "Alerts"], ["/attribution", "Marketing: Compare attribution models"], ["/site/heatmaps", "Website: Heat maps"], ["/tracking", "Settings: Tracking"], ["/added", "Settings: What tracking added"],
+];
+/** What a page is called on its own, outside its group: back buttons and starred pages ("Website", "Recordings"). */
+export const PAGE_LABELS: Record<string, string> = Object.fromEntries([
+  ...SUBS.map((x) => [x.href, x.label === "Overview" ? x.sec.label : x.label]),
+  ...Object.entries(TAB_PAGES).map(([h, [, name]]) => [h, name]),
   ["/search", "Search"],
 ]);
 /** Pages that keep their own time span and ignore the header's dates, with what they use instead. */
@@ -63,16 +79,16 @@ const OWN_DATES: Record<string, string> = {
   "/settings": "Settings don't depend on dates.", "/connections": "Connections don't depend on dates.", "/tracking": "Tracking setup doesn't depend on dates.",
   "/ad-signals": "Ad signals don't depend on dates.", "/lists": "Lists don't depend on dates.", "/search": "Search looks through everything, whatever the dates.",
 };
-const ATTR_PAGES = new Set(["/", "/attribution", "/marketing", "/journeys", "/creative", "/email", "/customers"]);
+const ATTR_PAGES = new Set(["/", "/attribution", "/marketing", "/journeys", "/creative", "/email"]);
 // Pages that re-read their numbers every minute while open (Live has its own faster refresh; pages with forms are left alone).
-const AUTO_REFRESH = new Set(["/", "/attribution", "/marketing", "/journeys", "/funnel", "/products", "/customers", "/creative", "/email", "/health"]);
+const AUTO_REFRESH = new Set(["/", "/attribution", "/marketing", "/journeys", "/funnel", "/products", "/profit", "/discounts", "/customers", "/creative", "/email", "/health"]);
 
 type SP = Record<string, string | string[] | undefined>;
 
-/** Which menu page a path belongs to: the most specific listed href that the path starts with (order, product, customer and ad pages light up nothing). */
-function activeHref(path: string) {
-  const all = NAV.map(([h]) => h).filter((h) => (h === "/" ? path === "/" : path === h || path.startsWith(`${h}/`)));
-  return all.sort((a, b) => b.length - a.length)[0] ?? path;
+/** Which menu page lights up for an address (a tab lights up the page it is in). */
+export function activeHref(path: string) {
+  const h = menuPageOf(path, MENU_PAGES);
+  return TAB_PAGES[h]?.[0] ?? h;
 }
 
 export async function Shell({ path, sp, children }: { path: string; sp: SP; children: React.ReactNode }) {
@@ -80,26 +96,28 @@ export async function Shell({ path, sp, children }: { path: string; sp: SP; chil
   if (required && !me) redirect(`/signin?next=${encodeURIComponent(path)}`);
   const f = await getFilters(sp);
   const viewer = await viewerId();
-  const [sets, demo, last, reread, savedMenu] = await Promise.all([
+  const [sets, demo, last, reread, savedMenu, savedStars, pins, alerts] = await Promise.all([
     prisma.channelSet.findMany({ orderBy: { name: "asc" } }),
     prisma.setting.findUnique({ where: { key: "demo_data" } }),
     freshness(),
     rereadState(),
     viewer ? prisma.setting.findUnique({ where: { key: sideMenuKey(viewer) } }) : Promise.resolve(null),
+    viewer ? prisma.setting.findUnique({ where: { key: starsKey(viewer) } }) : Promise.resolve(null),
+    pinnedReports(viewer),
+    path === "/" ? 0 : newAlerts(viewer),
   ]);
   // This person's own menu (order, hidden pages, names), else the standard one. Search and back buttons keep the standard names.
-  const mine = myMenu(NAV_MAIN, NAV_SETUP, savedMenu?.value);
+  const mine = myMenu(NAV_MENU, savedMenu?.value);
   // Reports this person pinned show under Reports in their menu.
-  const pins = await pinnedReports(viewer);
-  if (pins.length) for (const sec of mine.main) if (sec.href === "/reports") sec.subs = [{ href: "/reports", label: "All reports", hidden: false, std: "All reports" }, ...pins.map((r) => ({ href: `/reports/${r.id}`, label: r.name.slice(0, 40), hidden: false, std: r.name.slice(0, 40) }))];
-  const [main, setup] = [visible(mine.main), visible(mine.setup)];
+  for (const sec of mine.main) if (sec.href === "/reports") sec.subs.push(...pins.map((r) => ({ href: `/reports/${r.id}`, label: r.name.slice(0, 40), hidden: false, std: r.name.slice(0, 40) })));
+  const menu = visible(mine);
   const newest = last.reduce<Date | null>((m, x) => (x.at && (!m || x.at > m) ? x.at : m), null);
   const synced = <SyncStatus items={last.map((x) => ({ key: x.key, label: x.label, state: x.state, age: x.at ? ago(x.at) : "nothing yet", note: x.note }))} newest={newest ? ago(newest) : "–"} />;
   const on = activeHref(path);
-  const menu = readSideMenu(cookies().get(SB_COOKIE)?.value);
   return (
+    <StarsProvider stars={readStars(savedStars?.value)} names={PAGE_LABELS}>
     <div className="flex min-h-screen">
-      <SideMenu main={main} setup={setup} on={on} initial={menu} mine={mine} />
+      <SideMenu menu={menu} on={on} initial={readSideMenu(cookies().get(SB_COOKIE)?.value)} open={readOpen(cookies().get(OPEN_COOKIE)?.value)} alerts={alerts} mine={mine} />
       <div className="min-w-0 flex-1">
         {demo?.value === true && <div className="border-b border-[color-mix(in_srgb,var(--st-warn)_45%,var(--border))] bg-[color-mix(in_srgb,var(--st-warn)_10%,var(--surface-1))] px-6 py-1.5 text-xs">Sample data: these numbers are made up so the pages can be checked. They are replaced when the real Shopify sync runs.</div>}
         {reread && <div className="border-b border-[color-mix(in_srgb,var(--st-warn)_45%,var(--border))] bg-[color-mix(in_srgb,var(--st-warn)_10%,var(--surface-1))] px-6 py-1.5 text-xs" role="status">
@@ -115,11 +133,12 @@ export async function Shell({ path, sp, children }: { path: string; sp: SP; chil
         <TeamBrowser signedIn={!!me} />
         <BackTrail labels={PAGE_LABELS} />
         {AUTO_REFRESH.has(path) && <AutoRefresh seconds={60} />}
-        <main className="app-main px-4 py-4 sm:px-6"><PhoneSubs main={main} setup={setup} on={on} />{children}</main>
-        <PhoneNav main={main} setup={setup} on={on} />
+        <main className="app-main px-4 py-4 sm:px-6"><PhoneSubs menu={menu} on={on} />{children}</main>
+        <PhoneNav menu={menu} on={on} alerts={alerts} />
         <SelectionBar />
       </div>
     </div>
+    </StarsProvider>
   );
 }
 

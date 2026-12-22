@@ -63,7 +63,7 @@ export function CardView({ card, edit, reports }: { card: (SavedCardRow & { dele
   if (edit) {
     const b: Block = card?.block ?? handed?.block ?? { id: uid(), kind: "chart", w: 6, spec: emptySpec() };
     return <Builder key={card?.id ?? "new"} backLabel={card?.name ?? "Reports"} block={b} startAi={handed?.note ?? null} saveLabel="Save card" reports={reports} onDone={async (nb, then) => {
-      if (!nb) { router.push(card ? `/reports/cards/${card.id}?${qs}` : `/reports?${qs}&tab=cards`); return; }
+      if (!nb) { router.push(card ? `/reports/cards/${card.id}?${qs}` : `/reports/cards?${qs}`); return; }
       const r = await saveCard(card?.id ?? null, nb);
       if (!r.ok) { say(r.error); return; }
       // The card is saved either way; then go straight to where it was put, so it's plain to see that it worked.
@@ -84,7 +84,7 @@ export function CardView({ card, edit, reports }: { card: (SavedCardRow & { dele
 
   return (
     <div className="space-y-3">
-      <PageHead back={<><Link href={`/reports?${qs}&tab=cards`} className="muted rb-crumb">My cards</Link><span className="muted">/</span></>} title={card.name}
+      <PageHead back={<><Link href={`/reports/cards?${qs}`} className="muted rb-crumb">My cards</Link><span className="muted">/</span></>} title={card.name}
         sub={<span className="rb-noprint">Only you can see your cards · saved {when(card.updatedAt)}</span>} actions={<>
           <button className="btn" onClick={() => router.push(`/reports/cards/${card.id}?${qs}&edit=1`)}>Edit card</button>
           <AddToReport cardId={card.id} reports={reports} />
@@ -93,7 +93,7 @@ export function CardView({ card, edit, reports }: { card: (SavedCardRow & { dele
             {res.view && <><Item onClick={() => { c(); downloadText(`${card.name}.csv`, toCsv(res.view!)); }}>Download CSV</Item>
               <Item onClick={() => { c(); downloadPng(box.current, card.name); }}>Download picture</Item></>}
             <Item onClick={async () => { c(); const r = await saveCard(null, { ...block, id: uid(), spec: { ...spec, title: `${spec.title} (copy)`.slice(0, 200) } }); if (r.ok) router.push(`/reports/cards/${r.id}?${qs}`); else say(r.error); }}>Duplicate</Item>
-            <Item danger onClick={async () => { c(); const r = await deleteCard(card.id); if (r.ok) { say(`Deleted "${card.name}". You can bring it back from My cards for 30 days.`); router.push(`/reports?${qs}&tab=cards`); } else say(r.error); }}>Delete card</Item></>}</Menu>
+            <Item danger onClick={async () => { c(); const r = await deleteCard(card.id); if (r.ok) { say(`Deleted "${card.name}". You can bring it back from My cards for 30 days.`); router.push(`/reports/cards?${qs}`); } else say(r.error); }}>Delete card</Item></>}</Menu>
         </>} />
       {card.deleted && <div className="rb-banner">This card is deleted and will be gone for good 30 days after it was deleted. <button className="ui-link" onClick={async () => { const r = await deleteCard(card.id, true); if (r.ok) { say("Brought back."); router.refresh(); } else say(r.error); }}>Bring it back</button></div>}
       <div ref={box} className="card rb-block">

@@ -197,6 +197,7 @@ model OrderLine {
   unitCost   Decimal? @db.Decimal(12, 4)
   costQuantity Int? // units that carry a product cost (not refunded before shipping or returned to stock); NULL = quantity
   promos     String[] @default([]) // names of the discounts on this line: automatic discount titles and discount codes
+  promoAmounts Decimal[] @default([]) @db.Decimal(12, 2) // what each discount in promos took off this line, same order; empty until the order is read with amounts
   compareAt  Decimal? @db.Decimal(12, 2) // the variant's "compare at" price when the order was first read (only for orders read within 2 days)
   parts      String[] @default([]) // a bundle line's own items, one SKU per unit inside the bundle (Build a Bundle's _item_sku_N); costed from these
 

@@ -1,3 +1,4 @@
+import { SawAlerts } from "@/components/home/SawAlerts";
 import { DataTable } from "@/components/ui/DataTable";
 import Link from "next/link";
 import { ModelPick } from "@/components/ui/ModelPick";
@@ -101,7 +102,7 @@ export default async function Summary({ searchParams }: { searchParams: SP }) {
   );
 
   const attributionPanel = (
-    <Panel title={`Sales by channel (${f.window}-day window)`} right={<><ModelPick value={f.model} /><Link className="link font-medium" href={`/attribution${qs(f)}`}>See attribution</Link></>}>
+    <Panel title={`Sales by channel (${f.window}-day window)`} right={<><ModelPick value={f.model} /><Link className="link font-medium" href={`/marketing${qs(f)}`}>All channels</Link></>}>
       <DataTable className="min-w-[760px]">
         <thead>
           <tr><th>Channel</th><th className="num">Spend</th><th className="num">Orders</th><th className="num">Sales</th><th>Share of sales</th><th className="num">ROAS</th><th className="num">Platform says</th><th className="num">Over-claim</th></tr>
@@ -137,6 +138,7 @@ export default async function Summary({ searchParams }: { searchParams: SP }) {
 
   return (
     <Shell path="/" sp={searchParams}>
+      <SawAlerts />
       <HomeBoard canEdit={canEdit}
         layout={shown} chartBase={chartBase} standard={teamDefault ?? standard} personal={Boolean(own)}
         cards={CARDS} sections={SECTIONS} sectionTitles={SECTION_TITLES}

@@ -6,6 +6,8 @@ import { HeatmapView, type HeatMode } from "@/components/site/HeatmapView";
 import { PagePicker } from "@/components/site/PagePicker";
 import { getFilters, qs } from "@/lib/filters";
 import { heatPages } from "@/lib/site/queries";
+import { normPath, storeTemplates, typeOfPath } from "@/lib/site/pages";
+import { PageViews } from "@/components/site/PageViews";
 import { fmtRange } from "@/lib/days";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +17,7 @@ const MODES: [HeatMode, string][] = [["click", "Clicks"], ["rage_click", "Rage c
 
 export default async function Heatmaps({ searchParams }: { searchParams: SP }) {
   const f = await getFilters(searchParams);
-  const pages = await heatPages(f.range);
+  const [pages, tpl] = await Promise.all([heatPages(f.range), storeTemplates()]);
   const device = one(searchParams.dev) === "mobile" ? "mobile" : "desktop";
   const m = one(searchParams.mode);
   const mode: HeatMode = MODES.some(([k]) => k === m) ? (m as HeatMode) : "click";
@@ -26,8 +28,9 @@ export default async function Heatmaps({ searchParams }: { searchParams: SP }) {
 
   return (
     <Shell path="/site/heatmaps" sp={searchParams}>
-      <PageHead title="Heat maps" sub={fmtRange(f.range)} />
-      <SiteTabs f={f} active="/site/heatmaps" />
+      <PageHead title={page ? `Heat map: ${page}` : "Heat maps"} sub={fmtRange(f.range)} />
+      <SiteTabs f={f} active="/site/pages" />
+      <PageViews f={f} active="heat" device={device === "mobile" ? "mobile" : "all"} details={page ? { type: typeOfPath(normPath(page), tpl), path: normPath(page) } : null} heat={page} />
       {!page ? <Empty title="No page views recorded for these dates" /> : (
         <section className="card min-w-0 p-4">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">

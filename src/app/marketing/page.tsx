@@ -1,72 +1,92 @@
 import { PageHead } from "@/components/ui/PageHead";
-import { CellBar, DataTable, TableNote } from "@/components/ui/DataTable";
+import { TableNote } from "@/components/ui/DataTable";
 import { TableTools } from "@/components/ui/TableTools";
 import Link from "next/link";
 import { ModelPick } from "@/components/ui/ModelPick";
+import { CHANNEL_TABS, PageTabs } from "@/components/ui/PageTabs";
+import { CHANNEL_COLS_OFF, ChannelTable, channelCols, channelTableId, type ChannelRow } from "@/components/marketing/ChannelTable";
 import { Shell } from "@/components/Shell";
 import { Panel } from "@/components/Panel";
-import { MODEL_LABELS } from "@/lib/attribution";
+import { Stat } from "@/components/Stat";
+import { vs } from "@/components/Card";
+import { MODEL_LABELS, OVERLAPPING_MODELS, modelTitle } from "@/lib/attribution";
+import { attributionTable, channelPlatform, LEVELS, PARTIAL_CLAIM, type Level } from "@/lib/attribution-report";
+import { channelLabel } from "@/lib/channels";
 import { getFilters, qs } from "@/lib/filters";
-import { fmt, fmtCredit } from "@/lib/format";
-import { allChannels } from "@/lib/marketing";
-import { usd } from "@/lib/search";
-import { InfoTip } from "@/components/ui/InfoTip";
-import { Delta, type Good } from "@/components/Card";
+import { fmt } from "@/lib/format";
+import { visitsByChannel } from "@/lib/marketing";
 import { fmtRange } from "@/lib/days";
+import type { Range } from "@/lib/tz";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
-const rate = (a: number, b: number) => (b ? a / b : 0);
+const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? null;
+const LEVEL_LABEL: Record<Level, string> = { channel: "Channels", campaign: "Campaigns", adset: "Ad sets", ad: "Ads" };
 
 export default async function Channels({ searchParams }: { searchParams: SP }) {
   const f = await getFilters(searchParams);
-  const [cur, prevRows] = await Promise.all([
-    allChannels({ range: f.range, channels: f.channels, model: f.model, window: f.window }),
-    f.compareRange ? allChannels({ range: f.compareRange, channels: f.channels, model: f.model, window: f.window }) : null,
-  ]);
-  const rows = cur.sort((a, b) => b.spend - a.spend || b.revenue - a.revenue);
-  const keep = qs(f, {}), most = Math.max(0, ...rows.map((r) => r.revenue));
-  const total = (list: typeof rows) => list.reduce((s, r) => ({ spend: s.spend + r.spend, revenue: s.revenue + r.revenue, orders: s.orders + r.orders, newOrders: s.newOrders + r.newOrders, visits: s.visits + r.visits }), { spend: 0, revenue: 0, orders: 0, newOrders: 0, visits: 0 });
+  const asked = one(searchParams.channel);
+  const platform = asked ? channelPlatform(asked) : null;
+  const channel = platform ? asked : null; // only ad platforms split into campaigns, ad sets and ads
+  const level: Level = platform && LEVELS.includes(one(searchParams.level) as Level) ? (one(searchParams.level) as Level) : "channel";
+  /** One row per channel (credit, spend and the platform's own claim), with its visits; or one channel's campaigns, ad sets or ads. */
+  const read = async (range: Range): Promise<ChannelRow[]> => {
+    const [rows, visits] = await Promise.all([
+      attributionTable({ range, channels: f.channels, model: f.model, window: f.window, level, channel }),
+      level === "channel" ? visitsByChannel(range) : new Map<string, number>(),
+    ]);
+    if (level !== "channel") return rows;
+    // A channel that only sent visits still gets its row.
+    const only = [...visits.keys()].filter((c) => !rows.some((r) => r.channel === c));
+    return [...rows, ...only.map((c) => ({ key: c, name: c, channel: c, platform: channelPlatform(c), spend: 0, impressions: 0, clicks: 0, platPurchases: 0, platValue: 0, orders: 0, newOrders: 0, revenue: 0, newRevenue: 0, profit: 0 }))]
+      .map((r) => ({ ...r, visits: visits.get(r.channel) ?? 0 }));
+  };
+  const [rows, prevRows] = await Promise.all([read(f.range), f.compareRange ? read(f.compareRange) : null]);
+  const total = (list: typeof rows) => list.reduce((s, r) => ({ spend: s.spend + r.spend, revenue: s.revenue + r.revenue, orders: s.orders + r.orders, newOrders: s.newOrders + r.newOrders, profit: s.profit + r.profit, platValue: s.platValue + r.platValue }), { spend: 0, revenue: 0, orders: 0, newOrders: 0, profit: 0, platValue: 0 });
   const tot = total(rows);
-  // The comparison dates, by channel and in total: each number shows its change underneath, as on Home.
-  const prevOf = new Map((prevRows ?? []).map((r) => [r.page.slug, r]));
-  const pt = prevRows ? total(prevRows) : null;
-  // Nothing to compare with (nothing in the comparison dates) shows no line rather than "n/a" in every cell.
-  const Chg = ({ v, p, good = "up" }: { v: number; p: number | null | undefined; good?: Good }) => (prevRows && p ? <div className="cell-chg"><Delta value={v} prev={p} good={good} /></div> : null);
+  const was = prevRows ? total(prevRows) : null; // the same totals for the comparison dates
+  // "Platforms claim" adds up the ad platforms' own numbers and sets them against what we credit to
+  // the SAME channels (not every channel's sales, which made Meta + Google look like they under-claim).
+  // Klaviyo's email number is left out: it covers only Klaviyo-sent emails (see PARTIAL_CLAIM).
+  const adClaim = (list: typeof rows) => {
+    const r = list.filter((x) => x.platValue && !PARTIAL_CLAIM[x.channel]);
+    return { value: r.reduce((s, x) => s + x.platValue, 0), credited: r.reduce((s, x) => s + x.revenue, 0), names: r.map((x) => channelLabel(x.channel)) };
+  };
+  const claim = adClaim(rows), wasClaim = prevRows ? adClaim(prevRows) : null;
+  const link = (over: Record<string, string | null>) => `/marketing${qs(f, { channel, level: level === "channel" ? null : level, ...over })}`;
+  const title = level === "channel" ? "Every marketing channel" : `${channelLabel(channel!)} by ${level === "adset" ? "ad set" : level}`;
+
   return (
     <Shell path="/marketing" sp={searchParams}>
-      <PageHead title="Marketing channels" sub={<>{fmtRange(f.range)} · {MODEL_LABELS[f.model]}, {f.window}-day window</>} />
-      <Panel title="Every marketing channel" infoText="Each channel's spend, visits and the share of real orders the model picked at the top gives it. Orders and new customers can be fractions: an order shared by two channels counts half for each." right={<><TableTools table="mkt-channels" name="Marketing channels" cols={["Channel", "Spend", "Visits", "Orders", "New customers", "Cost per new customer", "Sales", "ROAS", "Platform says", "Profit after ads"]} change={prevRows ? "on" : undefined} /><ModelPick value={f.model} /></>}>
-        <DataTable className="wide" id="mkt-channels">
-          <thead><tr>
-            <th>Channel</th><th className="num" data-sort-start="desc"><InfoTip term="spend" />Spend</th><th className="num"><InfoTip term="visits" />Visits</th><th className="num"><InfoTip term="creditedOrders" />Orders</th><th className="num"><InfoTip term="newOrdersCredited" />New customers</th><th className="num"><InfoTip term="costPerNewCustomer" />Cost per new customer</th>
-            <th className="num"><InfoTip term="creditedRevenue" />Sales</th><th className="num"><InfoTip term="roas" />ROAS</th><th className="num"><InfoTip term="platformClaim" />Platform says</th><th className="num"><InfoTip term="profitAfterAds" />Profit after ads</th>
-          </tr></thead>
-          <tbody>
-            {rows.map((r) => {
-              const p = prevOf.get(r.page.slug);
-              return (
-                <tr key={r.page.slug}>
-                  <td><Link className="rec-link" href={`/marketing/${r.page.slug}${keep}`}>{r.page.label}</Link></td>
-                  <td className="num">{r.spend ? <>{fmt(r.spend, "money")}<Chg v={r.spend} p={p?.spend} good="neutral" /></> : <span className="muted">–</span>}</td>
-                  <td className="num">{fmt(r.visits, "int")}<Chg v={r.visits} p={p?.visits} /></td>
-                  <td className="num">{fmtCredit(r.orders)}<Chg v={r.orders} p={p?.orders} /></td>
-                  <td className="num">{fmtCredit(r.newOrders)}<Chg v={r.newOrders} p={p?.newOrders} /></td>
-                  <td className="num">{r.spend && r.newOrders >= 0.5 ? <>{usd(r.spend / r.newOrders)}{p?.spend && p.newOrders >= 0.5 ? <Chg v={r.spend / r.newOrders} p={p.spend / p.newOrders} good="down" /> : null}</> : "–"}</td>
-                  <td className="num">{fmt(r.revenue, "money")}<Chg v={r.revenue} p={p?.revenue} /><CellBar value={r.revenue} max={most} /></td>
-                  <td className="num">{r.spend ? <>{fmt(rate(r.revenue, r.spend), "ratio")}{p?.spend ? <Chg v={rate(r.revenue, r.spend)} p={rate(p.revenue, p.spend)} /> : null}</> : "–"}</td>
-                  <td className="num">{r.platValue ? fmt(r.platValue, "money") : <span className="muted">–</span>}</td>
-                  <td className="num">{fmt(r.profit - r.spend, "money")}<Chg v={r.profit - r.spend} p={p ? p.profit - p.spend : null} /></td>
-                </tr>
-              );
-            })}
-            <tr className="font-medium">
-              <td>Total</td><td className="num">{fmt(tot.spend, "money")}<Chg v={tot.spend} p={pt?.spend} good="neutral" /></td><td className="num">{fmt(tot.visits, "int")}<Chg v={tot.visits} p={pt?.visits} /></td><td className="num">{fmtCredit(tot.orders)}<Chg v={tot.orders} p={pt?.orders} /></td><td className="num">{fmtCredit(tot.newOrders)}<Chg v={tot.newOrders} p={pt?.newOrders} /></td>
-              <td className="num">{tot.spend && tot.newOrders ? <>{usd(tot.spend / tot.newOrders)}{pt?.spend && pt.newOrders ? <Chg v={tot.spend / tot.newOrders} p={pt.spend / pt.newOrders} good="down" /> : null}</> : "–"}</td><td className="num">{fmt(tot.revenue, "money")}<Chg v={tot.revenue} p={pt?.revenue} /></td><td className="num">{tot.spend ? <>{fmt(rate(tot.revenue, tot.spend), "ratio")}{pt?.spend ? <Chg v={rate(tot.revenue, tot.spend)} p={rate(pt.revenue, pt.spend)} /> : null}</> : "–"}</td><td /><td />
-            </tr>
-          </tbody>
-        </DataTable>
-        <TableNote>Click a channel to see its campaigns, partners, and every order it brought in. Sales splits every order across the channels that led to it, so the column adds up to real sales. Platform says = what Meta, Google or Klaviyo report for themselves, which overlaps.</TableNote>
+      <PageHead title={<>Channels &amp; attribution</>} sub={<>{modelTitle(f.model)} · {f.window}-day click window · {fmtRange(f.range)}</>} />
+      <PageTabs f={f} active="/marketing" tabs={CHANNEL_TABS} label="Channels and attribution" />
+
+      {platform && <nav className="seg" aria-label="Level">
+          <Link href={link({ channel: null, level: null })} className={level === "channel" ? "on" : ""} aria-current={level === "channel" ? "true" : undefined}>All channels</Link>
+          {(["campaign", "adset", "ad"] as Level[]).map((l) => (
+            <Link key={l} href={link({ level: l })} className={level === l ? "on" : ""} aria-current={level === l ? "true" : undefined}>{channelLabel(channel!)}: {LEVEL_LABEL[l]}</Link>
+          ))}
+          </nav>}
+
+      <section className="kpis grid-cols-2 md:grid-cols-5">
+        <Stat label="Spend" v={fmt(tot.spend, "money")} info="attrSpend" vs={vs(tot.spend, was?.spend, "money", { good: "neutral" })} />
+        <Stat label="Sales credited" v={fmt(tot.revenue, "money")} info="attrRevenue" vs={vs(tot.revenue, was?.revenue, "money")} />
+        <Stat label="Blended ROAS" v={tot.spend ? fmt(tot.revenue / tot.spend, "ratio") : "–"} info="blendedRoas" vs={tot.spend && was?.spend ? vs(tot.revenue / tot.spend, was.revenue / was.spend, "ratio") : undefined} />
+        <Stat label="Orders credited" v={fmt(tot.orders, "int")} info="creditedOrders" vs={vs(tot.orders, was?.orders, "int")} />
+        <Stat label="Platforms say" v={claim.value ? fmt(claim.value, "money") : "–"} hint={claim.value && claim.credited ? `${fmt(claim.value / claim.credited, "ratio")} our ${fmt(claim.credited, "money")} for ${claim.names.join(" + ")}` : undefined} info="platformsClaim" vs={claim.value ? vs(claim.value, wasClaim?.value, "money", { good: "neutral" }) : undefined} />
+      </section>
+
+      <Panel title={<>{title}<span className="muted ml-2 font-normal">{fmt(rows.length, "int")}</span></>} infoText="Each channel's spend, visits and the share of real orders the model picked gives it. Orders and new customers can be fractions: an order shared by two channels counts half for each."
+        right={<>{rows.length > 0 && <TableTools key={level} table={channelTableId(level)} name={title} cols={channelCols(level)} off={CHANNEL_COLS_OFF} change={prevRows ? "on" : undefined} />}<ModelPick value={f.model} /></>}>
+        <ChannelTable rows={rows} prev={prevRows} level={level} keep={qs(f)} drill={(r) => (level === "channel" && r.platform ? link({ channel: r.channel, level: "campaign" }) : null)} />
+        <TableNote>
+          Click a channel for its campaigns, partners and every order it brought in.{" "}
+          {OVERLAPPING_MODELS.includes(f.model)
+            ? <><b>{MODEL_LABELS[f.model]}</b> gives the whole order to every channel the customer clicked, like the ad platforms do, so one order can count for several channels and the totals are more than real sales. Pick another model for numbers that add up to real sales. </>
+            : <>Sales are split so every order counts once: the column adds up to real net sales. </>}
+          &quot;Platform says&quot; is what Meta, Google or TikTok say they drove, and they overlap. Email shows Klaviyo&apos;s number, which only counts Klaviyo emails.
+          Profit after ads = credited sales minus product cost, shipping, fees and the spend.
+        </TableNote>
       </Panel>
     </Shell>
   );

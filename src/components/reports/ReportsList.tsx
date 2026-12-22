@@ -17,12 +17,17 @@ import { AddToReport, useCardToHome, handNewCard, keepQs } from "./CardView";
 type Tab = "mine" | "cards" | "shared" | "templates";
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" });
 
-export function ReportsList({ reports, deleted, cards, deletedCards }: { reports: ReportCard[]; deleted: { id: string; name: string }[]; cards: SavedCardRow[]; deletedCards: { id: string; name: string }[] }) {
+export function ReportsList({ onCards, reports, deleted, cards, deletedCards }: { /** Opened at My cards, which has its own address. */ onCards: boolean; reports: ReportCard[]; deleted: { id: string; name: string }[]; cards: SavedCardRow[]; deletedCards: { id: string; name: string }[] }) {
   const { ctx, canAi } = useReports();
   const router = useRouter(), sp = useSearchParams();
   const top = useTopBar();
-  const [tab, setTabState] = useState<Tab>(() => { const t = sp.get("tab"); return t === "cards" || t === "shared" || t === "templates" || t === "mine" ? t : cards.length ? "cards" : "mine"; });
-  const setTab = (t: Tab) => { setTabState(t); const u = new URLSearchParams(sp.toString()); u.set("tab", t); history.replaceState(history.state, "", `?${u.toString()}`); };
+  const [tab, setTabState] = useState<Tab>(() => { const t = sp.get("tab"); return onCards ? "cards" : t === "shared" || t === "templates" ? t : "mine"; });
+  const setTab = (t: Tab) => {
+    const u = new URLSearchParams(sp.toString());
+    if (t === "mine" || t === "cards") u.delete("tab"); else u.set("tab", t);
+    if ((t === "cards") !== onCards) { router.push(`/reports${t === "cards" ? "/cards" : ""}?${u.toString()}`); return; }
+    setTabState(t); history.replaceState(history.state, "", `?${u.toString()}`);
+  };
   const [q, setQ] = useState(""); const [folder, setFolder] = useState("");
   const [busy, setBusy] = useState(false);
   const toHome = useCardToHome();
@@ -67,7 +72,7 @@ export function ReportsList({ reports, deleted, cards, deletedCards }: { reports
 
   return (
     <div className="space-y-4">
-      <PageHead title="Reports" sub="Make cards (a chart, table or number), then put them together in reports or on Home." />
+      <PageHead title={onCards ? "My cards" : "Reports"} sub="Make cards (a chart, table or number), then put them together in reports or on Home." />
       {canAi && <AiBar busy={busy} placeholder='Describe a report and AI builds it: "sales of my top 4 products over the last 7 days, together and apart"' onAsk={fromSentence}
         examples={["sales of my 4 best sellers over the last 7 days, together and apart", "build me a Monday morning report", "ad spend vs ROAS by platform, last 30 days", "conversion by device this month"]} />}
       <div className="rb-toolbar">

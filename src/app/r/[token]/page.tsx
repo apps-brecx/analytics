@@ -54,7 +54,7 @@ export default async function SharedPage({ params, searchParams }: { params: { t
   const href = (p: string) => `/r/${token}?range=${p}${compare === "none" ? "&compare=none" : ""}`;
   return (
     <main className="mx-auto max-w-[1200px] space-y-4 p-4 sm:p-6">
-      <PageHead title={r.name} sub={<>Shared by {r.ownerName ?? "Syruvia"} · read only · {PRESET_LABELS[preset as Preset]}</>}
+      <PageHead star={false} title={r.name} sub={<>Shared by {r.ownerName ?? "Syruvia"} · read only · {PRESET_LABELS[preset as Preset]}</>}
         actions={<div className="seg" role="group" aria-label="Dates">{CHOICES.map((p) => <Link key={p} href={href(p)} className={p === preset ? "on" : ""} aria-current={p === preset ? "true" : undefined}>{PRESET_LABELS[p]}</Link>)}</div>} />
       <SharedReport blocks={blocks} results={results} />
     </main>

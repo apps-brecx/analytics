@@ -27,6 +27,7 @@ import { InfoTip } from "@/components/ui/InfoTip";
 import { visitSearches } from "@/lib/site/visit-search";
 import { searchShort } from "@/lib/site/search-match";
 import { fmtRange } from "@/lib/days";
+import { timeToConvert } from "@/lib/attribution-report";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -59,7 +60,7 @@ export default async function Journeys({ searchParams }: { searchParams: SP }) {
   const orderId = one(searchParams.order), visitorId = one(searchParams.visitor);
   if (orderId || visitorId) return <Timeline sp={searchParams} orderId={orderId} visitorId={visitorId} back={`/journeys${qs(f)}`} />;
 
-  const [{ paths, unseen }, prev, { isOwner }] = await Promise.all([orderPaths(f.range, f.channels, f.window), f.compareRange ? orderPaths(f.compareRange, f.channels, f.window) : null, ownerState()]);
+  const [{ paths, unseen }, prev, { isOwner }, ttc] = await Promise.all([orderPaths(f.range, f.channels, f.window), f.compareRange ? orderPaths(f.compareRange, f.channels, f.window) : null, ownerState(), timeToConvert(f.range, f.channels)]);
   const s = summarizePaths(paths);
   const ps = prev ? summarizePaths(prev.paths) : null; // the same figures for the comparison dates
   const one1 = (n: number) => n.toFixed(1);
@@ -136,6 +137,14 @@ export default async function Journeys({ searchParams }: { searchParams: SP }) {
           <ServerColumns ariaLabel="Touchpoints before buying" height={260} format="int" items={s.lengths.map((l) => ({ key: l.touches, label: `${l.touches} touchpoint${l.touches === "1" ? "" : "s"}`, tick: l.touches, value: l.orders, tip: [`${fmt(l.orders, "int")} orders · ${fmt(s.withTouches ? l.orders / s.withTouches : 0, "pct")}`] }))} />
         </ChartCard>
       </div>
+
+      {ttc.length > 0 && (
+        <section className="card p-4">
+          <h2 className="section mb-2">Time from first visit to purchase<InfoTip term="timeToConvert" /></h2>
+          <ServerColumns ariaLabel="Time from first visit to purchase" height={180} format="int" items={ttc.map((t) => ({ key: t.bucket, label: t.bucket.slice(2), value: Number(t.orders), tip: [`${fmt(Number(t.orders), "int")} orders · ${fmt(Number(t.orders) / Math.max(1, ttc.reduce((a, x) => a + Number(x.orders), 0)), "pct")}`] }))} />
+          <p className="muted mt-1 text-xs">Only orders our pixel saw. Long gaps mean a longer click window gives a fairer picture.</p>
+        </section>
+      )}
 
       <section id="orders" className="card overflow-x-auto p-4">
         <div className="mb-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">

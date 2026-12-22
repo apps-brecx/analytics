@@ -1,24 +1,11 @@
-import { Shell } from "@/components/Shell";
-import { ReportsProvider } from "@/components/reports/ctx";
-import { ReportsList } from "@/components/reports/ReportsList";
-import { prisma } from "@/lib/db";
-import { myCards, visibleReports, who } from "@/lib/reports/store";
-import { reportsCtx } from "./data";
+import { redirect } from "next/navigation";
+import { ReportsHome } from "./ReportsHome";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
 
 export default async function ReportsPage({ searchParams }: { searchParams: SP }) {
-  const [value, reports, { viewer }] = await Promise.all([reportsCtx(searchParams), visibleReports(), who()]);
-  const since = new Date(Date.now() - 30 * 86_400_000);
-  const [deleted, cards, deletedCards] = viewer ? await Promise.all([
-    prisma.report.findMany({ where: { ownerId: viewer, deletedAt: { not: null } }, select: { id: true, name: true }, orderBy: { deletedAt: "desc" }, take: 20 }),
-    myCards(viewer),
-    prisma.savedCard.findMany({ where: { ownerId: viewer, deletedAt: { gt: since } }, select: { id: true, name: true }, orderBy: { deletedAt: "desc" }, take: 20 }),
-  ]) : [[], [], []];
-  return (
-    <Shell path="/reports" sp={searchParams}>
-      <ReportsProvider value={value}><ReportsList reports={reports} deleted={deleted} cards={cards} deletedCards={deletedCards} /></ReportsProvider>
-    </Shell>
-  );
+  // My cards has its own address in the menu; the old one still works.
+  if (searchParams.tab === "cards") redirect(`/reports/cards?${new URLSearchParams(Object.entries(searchParams).flatMap(([k, v]) => (k === "tab" || v == null ? [] : [v].flat().map((x) => [k, x]))))}`);
+  return <ReportsHome searchParams={searchParams} />;
 }

@@ -9,6 +9,7 @@ import { Stat } from "@/components/Stat";
 import { Delta, vs } from "@/components/Card";
 import { getFilters } from "@/lib/filters";
 import { boughtTogether, firstProducts, productTable, type ProductRow } from "@/lib/products";
+import { productFunnel } from "@/lib/funnel";
 import { fmt } from "@/lib/format";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { FilterTable } from "@/components/search/FilterTable";
@@ -37,7 +38,7 @@ const SORTS: Record<string, [string, (r: ProductRow) => number]> = {
 export default async function Products({ searchParams }: { searchParams: SP }) {
   const f = await getFilters(searchParams);
   const sort = one(searchParams.sort) ?? "revenue";
-  const [rows, prevRows, pairs, firsts] = await Promise.all([productTable(f.range, f.channels), f.compareRange ? productTable(f.compareRange, f.channels) : null, boughtTogether(f.range, f.channels), firstProducts(f.range, f.channels)]);
+  const [rows, prevRows, pairs, firsts, shopped] = await Promise.all([productTable(f.range, f.channels), f.compareRange ? productTable(f.compareRange, f.channels) : null, boughtTogether(f.range, f.channels), firstProducts(f.range, f.channels), productFunnel(f.range)]);
   const sorted = [...rows].sort((a, b) => (SORTS[sort] ?? SORTS.revenue)[1](b) - (SORTS[sort] ?? SORTS.revenue)[1](a));
   const total = (list: ProductRow[]) => list.reduce((s, r) => ({ revenue: s.revenue + r.revenue, cogs: s.cogs + r.cogs, units: s.units + r.units, uncosted: s.uncosted + r.uncosted }), { revenue: 0, cogs: 0, units: 0, uncosted: 0 });
   const tot = total(rows);
@@ -103,6 +104,26 @@ export default async function Products({ searchParams }: { searchParams: SP }) {
       </section>
 
       <div className="grid gap-6 2xl:grid-cols-2">
+        <section className="card overflow-x-auto p-4">
+          <h2 className="section mb-2">Viewed, added, bought<InfoTip term="productInterest" /></h2>
+          <DataTable>
+            <thead><tr><th>Product</th><th className="num">Viewed</th><th className="num">Add to cart rate</th><th className="num">View → purchase</th></tr></thead>
+            <tbody>
+              {shopped.map((p) => {
+                const atc = rate(p.atc, p.views), avg = rate(shopped.reduce((s, x) => s + x.atc, 0), shopped.reduce((s, x) => s + x.views, 0));
+                return (
+                  <tr key={p.productId}>
+                    <td className="max-w-[18rem] truncate" title={p.title}><Link className="rec-link" href={productHref({ productId: p.productId, title: p.title })}>{p.title}</Link></td>
+                    <td className="num">{fmt(p.views, "int")}</td>
+                    <td className={`num ${p.views >= 30 && atc < avg * 0.6 ? "font-semibold text-[var(--bad-text)]" : ""}`}>{fmt(atc, "pct")}</td>
+                    <td className="num">{fmt(rate(p.purchases, p.views), "pct")}</td>
+                  </tr>
+                );
+              })}
+              {!shopped.length && <tr><td colSpan={4} className="muted">No product views recorded yet.</td></tr>}
+            </tbody>
+          </DataTable>
+        </section>
         <section className="card overflow-x-auto p-4">
           <h2 className="section mb-2">First product a new customer buys<InfoTip term="firstProducts" /></h2>
           <DataTable>

@@ -46,7 +46,7 @@ export default async function Settings({ searchParams }: { searchParams: SP }) {
 
   return (
     <Shell path="/settings" sp={searchParams}>
-      <PageHead title="Settings" />
+      <PageHead title={<>People &amp; targets</>} />
       {!canEdit && <ViewOnly />}
       <fieldset disabled={!canEdit} className="min-w-0 space-y-4">
 

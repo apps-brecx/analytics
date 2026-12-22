@@ -6,8 +6,7 @@ import { InfoTip } from "@/components/ui/InfoTip";
 import { VsLine, type Vs } from "@/components/Card";
 
 export const SITE_TABS: [string, string][] = [
-  ["/site", "Overview"], ["/site/sessions", "Recordings"], ["/site/visitors", "Visitors"], ["/site/pages", "Pages"], ["/site/heatmaps", "Heat maps"],
-  ["/site/friction", "Problems"], ["/funnel", "Funnel details"],
+  ["/site", "Overview"], ["/site/visitors", "Visitors"], ["/site/sessions", "Recordings"], ["/site/pages", "Pages"], ["/funnel", "Funnel"], ["/site/friction", "Problems"],
 ];
 
 /** Sub-navigation for the website section (hidden while the side menu shows the same pages). Keeps the device you picked. */

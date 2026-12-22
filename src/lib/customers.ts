@@ -107,16 +107,3 @@ export async function rfm(channels: string[]) {
   return rows.map((r) => ({ seg: r.seg, customers: n(r.customers), spent: n(r.spent), orders: n(r.orders), days: n(r.days) }))
     .sort((a, b) => Object.keys(RFM_SEGMENTS).indexOf(a.seg) - Object.keys(RFM_SEGMENTS).indexOf(b.seg));
 }
-
-/** 90-day value of new customers by the channel that won them (House model credit). */
-export async function ltvByChannel(channels: string[], model: string, window: number) {
-  const rows = await prisma.$queryRaw<{ channel: string; customers: unknown; first: unknown; d90: unknown; repeat: unknown }[]>`
-    WITH co AS (${custOrders(channels)}), c AS (
-      SELECT cid, MIN(id) FILTER (WHERE k = 1) fid, SUM(net) FILTER (WHERE ts < first + interval '90 days') d90, MAX(first) first, COUNT(*) FILTER (WHERE ts < first + interval '90 days') n90
-        FROM co GROUP BY cid HAVING MAX(first) < now() - interval '90 days' AND MAX(first) > now() - interval '15 months'
-    )
-    SELECT a.channel, SUM(a.weight) customers, SUM(a.weight * o."netSales") first, SUM(a.weight * c.d90) d90, SUM(a.weight * (c.n90 > 1)::int) "repeat"
-      FROM c JOIN "AttributionCredit" a ON a."orderId" = c.fid AND a.model = ${model} AND a.window = ${window} JOIN "Order" o ON o.id = c.fid
-     GROUP BY 1 ORDER BY 2 DESC`;
-  return rows.map((r) => ({ channel: r.channel, customers: n(r.customers), first: n(r.first), d90: n(r.d90), repeat: n(r.repeat) }));
-}
