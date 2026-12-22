@@ -16,7 +16,7 @@ import { addToList } from "@/app/actions/lists";
 import { ChartView, type PointClick } from "./charts";
 import { askAi, loadBehind, loadValues, useChart, type AiReply, type Ctx } from "./data";
 import { compareName, useReports, useTopBar, type ProductList } from "./ctx";
-import { Icon, Item, Menu, Toggle, downloadPng, downloadText, say, useHistory } from "./bits";
+import { Icon, Item, Menu, ReportItems, Toggle, downloadPng, downloadText, say, useHistory } from "./bits";
 import { createPortal } from "react-dom";
 
 type Zone = "show" | "across" | "split" | "filter";
@@ -38,7 +38,11 @@ const usedDims = (q: Query) => [q.x, q.split, ...q.filters.map((f) => f.dim)].fi
 
 export type AiNote = { text: string; steps: string[]; ask: AiReply["ask"]; prev: ChartSpec | null };
 
-export function Builder({ backLabel, block, onDone, startAi, saveLabel = "Save to report" }: { backLabel: string; block: Block; onDone: (b: Block | null) => void; startAi?: AiNote | null; saveLabel?: string }) {
+export type ReportRef = { id: string; name: string };
+/** What the buttons at the top of the builder do once the chart is saved: put it on Home, or in a report (null = a new one). */
+export type Then = { to: "home" } | { to: "report"; id: string | null };
+
+export function Builder({ backLabel, block, onDone, startAi, saveLabel = "Save to report", reports }: { backLabel: string; block: Block; onDone: (b: Block | null, then?: Then) => void | Promise<void>; startAi?: AiNote | null; saveLabel?: string; reports?: ReportRef[] }) {
   const { ctx, canAi } = useReports();
   const top = useTopBar();
   const h = useHistory<ChartSpec>(block.spec ?? emptySpec());
@@ -53,6 +57,16 @@ export function Builder({ backLabel, block, onDone, startAi, saveLabel = "Save t
   const [titleEdited, setTitleEdited] = useState(!!block.spec?.title && block.spec.title !== autoTitle(block.spec));
   const [wide, setWide] = useState(block.w);
   const canvas = useRef<HTMLDivElement>(null);
+  const [saving, setSaving] = useState(false);
+  const cant = saving || !q.metrics.length;
+  const why = q.metrics.length ? undefined : "Put a number in Show first";
+  const finish = async (then?: Then) => {
+    if (cant) return;
+    setSaving(true);
+    try { await onDone({ ...block, kind: "chart", w: wide, spec: { ...spec, title: spec.title || autoTitle(spec) } }, then); }
+    catch { say("Couldn't save. Check your connection and try again."); }
+    finally { setSaving(false); }
+  };
   const put = (s: ChartSpec) => h.set(titleEdited ? s : { ...s, title: autoTitle(s) });
   const setQ = (fn: (q: Query) => Query) => put({ ...spec, q: fn({ ...q, filters: q.filters.map((f) => ({ ...f, values: [...f.values], labels: f.labels ? [...f.labels] : undefined })) }) });
 
@@ -154,11 +168,13 @@ export function Builder({ backLabel, block, onDone, startAi, saveLabel = "Save t
       <div className="rb-bhead">
         <button className="btn rb-back" onClick={() => onDone(null)} title={`Back to ${backLabel}`}><span className="truncate">← {backLabel}</span></button>
         <input className="rb-title-in" value={spec.title} onChange={(e) => { setTitleEdited(true); h.set({ ...spec, title: e.target.value }); }} aria-label="Chart title" placeholder="Chart title" />
-        <div className="ml-auto flex items-center gap-1">
+        <div className="ml-auto flex flex-wrap items-center gap-2">
           <button className="ui-icon-btn" disabled={!h.canUndo} onClick={h.undo} title="Undo" aria-label="Undo">{Icon.undo}</button>
           <button className="ui-icon-btn" disabled={!h.canRedo} onClick={h.redo} title="Redo" aria-label="Redo">{Icon.redo}</button>
           <button className="btn" onClick={() => onDone(null)}>Cancel</button>
-          <button className="btn btn-primary" disabled={!q.metrics.length} onClick={() => onDone({ ...block, kind: "chart", w: wide, spec: { ...spec, title: spec.title || autoTitle(spec) } })}>{saveLabel}</button>
+          <button className="btn" disabled={cant} title={why} onClick={() => finish({ to: "home" })}>Add to Home</button>
+          {reports && <Menu label={<>Add to report <Chevron /></>} btn="Add to report" title={why} disabled={cant}>{(c) => <ReportItems reports={reports} pick={(id) => { c(); finish({ to: "report", id }); }} />}</Menu>}
+          <button className="btn btn-primary" disabled={cant} title={why} onClick={() => finish()}>{saving ? "Saving…" : saveLabel}</button>
         </div>
       </div>
       {canAi && <AiBar busy={busy} placeholder='Ask AI: "sales of vanilla, caramel, strawberry and pumpkin spice over the last 7 days, together and apart"' onAsk={runAi}
@@ -217,13 +233,13 @@ export function Builder({ backLabel, block, onDone, startAi, saveLabel = "Save t
             <div className="rb-canvas-h">
               <div className="min-w-0"><div className="rb-ctitle truncate">{spec.title || "New chart"}</div><div className="muted text-xs">{fmtRange(ctx.range)}{spec.compare && ctx.compare ? ` · vs ${fmtRange(ctx.compare)}` : ""}{productFilter?.values.length ? ` · ${productFilter.values.length} product${productFilter.values.length > 1 ? "s" : ""}` : ""}{res.loading ? " · working it out…" : ""}</div></div>
               <div className="ml-auto flex items-center gap-2">
-                {res.view && <Menu label={<>Download <Chevron /></>} btn="Download" className="btn btn-sm">{(c) => <>
+                {res.view && <Menu label={<>Download <Chevron /></>} btn="Download" className="btn">{(c) => <>
                   <Item onClick={() => { c(); downloadText(`${spec.title || "chart"}.csv`, toCsv(res.view!, xHead)); }}>CSV (opens in Excel)</Item>
                   <Item onClick={() => { c(); downloadPng(canvas.current, spec.title || "chart"); }}>Picture (PNG)</Item></>}</Menu>}
               </div>
             </div>
             {res.error ? <div className="rb-empty rb-err" style={{ height: 240 }}>{res.error}</div>
-              : !q.metrics.length ? <div className="rb-empty" style={{ height: 300 }}><span>Drag a number into <b>Show</b> to start{canAi ? ", or ask AI above" : ""}.</span></div>
+              : !q.metrics.length ? <div className="rb-empty" style={{ height: 300 }}><span>Drag a number into <b>Show</b>, or press + beside it, to start{canAi ? ", or ask AI above" : ""}.</span></div>
               : res.view ? <div className={res.loading ? "rb-loading" : ""}><ChartView spec={spec} view={res.view} height={wide >= 8 ? 320 : 300} onPoint={(p) => setPoint(p)} compareLabel={compareName(ctx)} /></div>
               : <div className="rb-skel" style={{ height: 300 }} />}
             {res.view?.notes.map((n) => <div key={n} className="muted text-xs mt-1">{n}</div>)}
@@ -242,7 +258,7 @@ export function Builder({ backLabel, block, onDone, startAi, saveLabel = "Save t
           <label className="rb-field">Show the top<Select ariaLabel="How many to show" value={String(q.topN)} onChange={(v) => setQ((x) => ({ ...x, topN: Number(v) }))} options={[{ value: "3", label: "3, the rest as Others" }, { value: "5", label: "5, the rest as Others" }, { value: "10", label: "10, the rest as Others" }, { value: "20", label: "20, the rest as Others" }, { value: "0", label: "All (up to 50)" }]} /></label>
           {credited && <label className="rb-field">Credit orders with<Select ariaLabel="Attribution model" value={q.credit?.model ?? "house"} onChange={(v) => setQ((x) => ({ ...x, credit: { model: v, window: x.credit?.window ?? 30 } }))} options={ALL_MODELS.map((m) => ({ value: m, label: m === "house" ? "Our model" : MODEL_LABELS[m] }))} /></label>}
           {credited && <label className="rb-field">Lookback<Select ariaLabel="Lookback" value={String(q.credit?.window ?? 30)} onChange={(v) => setQ((x) => ({ ...x, credit: { model: x.credit?.model ?? "house", window: Number(v) } }))} options={[1, 7, 30, 90].map((w) => ({ value: String(w), label: `${w} day${w > 1 ? "s" : ""}` }))} /></label>}
-          <label className="rb-field">Width in the report<Select ariaLabel="Width" value={String(wide)} onChange={(v) => setWide(Number(v))} options={[{ value: "3", label: "Quarter" }, { value: "4", label: "Third" }, { value: "6", label: "Half" }, { value: "8", label: "Two thirds" }, { value: "12", label: "Full width" }]} /></label>
+          <label className="rb-field">{reports ? "Width" : "Width in the report"}<Select ariaLabel="Width" value={String(wide)} onChange={(v) => setWide(Number(v))} options={[{ value: "3", label: "Quarter" }, { value: "4", label: "Third" }, { value: "6", label: "Half" }, { value: "8", label: "Two thirds" }, { value: "12", label: "Full width" }]} /></label>
         </aside>
       </div>
       {point && res.view && <BehindDrawer spec={spec} view={res.view} point={point} ctx={ctx} onClose={() => setPoint(null)} />}
@@ -259,9 +275,9 @@ export function AiBar({ placeholder, onAsk, examples, busy }: { placeholder: str
     <form className={`rb-aibar-f ${busy ? "busy" : ""}`} onSubmit={(e) => { e.preventDefault(); send(v); }}>
       <span className="rb-ai-ic">{Icon.spark}</span>
       <input value={v} onChange={(e) => setV(e.target.value)} placeholder={placeholder} aria-label="Ask AI to build or change this" disabled={busy} />
-      <button className="btn btn-primary btn-sm" disabled={busy || !v.trim()}>{busy ? "Building…" : "Build"}</button>
+      <button className="btn" disabled={busy || !v.trim()}>{busy ? "Building…" : "Build"}</button>
     </form>
-    {examples && <div className="rb-aibar-ex">{examples.map((e) => <button key={e} type="button" className="rb-ex" disabled={busy} onClick={() => send(e)}>{e}</button>)}</div>}
+    {examples && <div className="rb-aibar-ex">{examples.map((e) => <button key={e} type="button" className="btn" disabled={busy} onClick={() => send(e)}>{e}</button>)}</div>}
   </div>);
 }
 
@@ -273,10 +289,10 @@ function AskBox({ ask, onAnswer, onPick }: { ask: AiReply["ask"]; onAnswer: (dim
       const toggle = (k: string) => setPicks({ ...picks, [i]: a.multi ? (chosen.includes(k) ? chosen.filter((x) => x !== k) : [...chosen, k]) : [k] });
       return (<div key={i}>
         <div><b>{a.question}</b></div>
-        <div className="rb-ask-opts">{a.options.map((o) => <button key={o.key} type="button" className={`rb-pill btn ${chosen.includes(o.key) ? "on" : ""}`} onClick={() => toggle(o.key)}>{o.label}</button>)}</div>
+        <div className="rb-ask-opts">{a.options.map((o) => <button key={o.key} type="button" className="btn" aria-pressed={chosen.includes(o.key)} onClick={() => toggle(o.key)}>{chosen.includes(o.key) && <Check on />}{o.label}</button>)}</div>
         <div className="mt-2 flex flex-wrap gap-2">
-          <button className="btn btn-primary btn-sm" disabled={!chosen.length} onClick={() => onAnswer(a.dim, a.options.filter((o) => chosen.includes(o.key)))}>Use {chosen.length || ""} {chosen.length === 1 ? "this" : "these"}</button>
-          <button className="btn btn-sm" onClick={() => onPick(a.dim)}>Pick them myself</button>
+          <button className="btn" disabled={!chosen.length} onClick={() => onAnswer(a.dim, a.options.filter((o) => chosen.includes(o.key)))}>Use {chosen.length || ""} {chosen.length === 1 ? "this" : "these"}</button>
+          <button className="btn" onClick={() => onPick(a.dim)}>Pick them myself</button>
         </div>
       </div>);
     })}
@@ -330,7 +346,7 @@ function FilterChip({ f, ctx, open, setOpen, drag, end, onX, onSet, onExclude }:
           <span className="muted text-xs">{f.values.length} picked</span>
           <button className="ui-link text-xs" onClick={() => onExclude(!f.exclude)}>{f.exclude ? "Show only these" : "Leave these out"}</button>
           <button className="ui-link" onClick={() => onSet([])}>Clear</button>
-          <button className="btn btn-primary btn-sm" onClick={() => setOpen(false)}>Done</button>
+          <button className="btn" onClick={() => setOpen(false)}>Done</button>
         </div>
       </div>
     </Popover></span>);
@@ -345,7 +361,7 @@ function Suggest({ spec, apply }: { spec: ChartSpec; apply: (s: ChartSpec, why: 
   if (!q.split) for (const [d, l] of [["salesChannel", "sales channel"], ["platform", "ad platform"], ["device", "device"], ["customerType", "new vs returning"]] as const) if (all(d) && q.x !== d) { out.push({ label: `Split by ${l}`, s: { ...spec, q: { ...q, split: d, topN: 5 } } }); break; }
   if (plan("grossProfit", usedDims(q)).ok && !q.metrics.includes("grossProfit") && q.metrics[0] === "netSales" && q.metrics.length < 3) out.push({ label: "Add gross profit", s: { ...spec, q: { ...q, metrics: [...q.metrics, "grossProfit"] } } });
   if (spec.chart !== "table") out.push({ label: "See it as a table", s: { ...spec, chart: "table" } });
-  return <div className="rb-suggest"><span className="rb-ai-ic">{Icon.spark}</span><span className="muted">Try next:</span>{out.slice(0, 4).map((o) => <button key={o.label} className="rb-pill btn" onClick={() => apply({ ...o.s, title: autoTitle(o.s) }, `${o.label}. Undo with the arrow at the top.`)}>{o.label}</button>)}</div>;
+  return <div className="rb-suggest"><span className="rb-ai-ic">{Icon.spark}</span><span className="muted">Try next:</span>{out.slice(0, 4).map((o) => <button key={o.label} className="btn" onClick={() => apply({ ...o.s, title: autoTitle(o.s) }, `${o.label}. Undo with the arrow at the top.`)}>{o.label}</button>)}</div>;
 }
 
 // ------------------------------------------------------------------ the orders or visits behind a point
