@@ -31,6 +31,7 @@ type Props = {
   targets: Record<string, number>;
   keep: string;                // "?range=..." so links keep the dates
   fixed: Record<FixedType, React.ReactNode>;
+  canEdit: boolean;            // may make a layout the default for everyone
   head: React.ReactNode;       // the page title and date line
 };
 
@@ -231,10 +232,12 @@ export function HomeBoard(p: Props) {
             </div>
             <p className="muted mt-1.5 text-xs">
               Saved for you only; other people keep their own.{" "}
-              <button type="button" className="link" disabled={busy} onClick={() => save("everyone")}
-                title="New people, and anyone who hasn't arranged their own Home page, will start with this layout. Layouts people saved for themselves stay as they are.">
-                Make it the default for everyone
-              </button>
+              {p.canEdit && (
+                <button type="button" className="link" disabled={busy} onClick={() => save("everyone")}
+                  title="New people, and anyone who hasn't arranged their own Home page, will start with this layout. Layouts people saved for themselves stay as they are.">
+                  Make it the default for everyone
+                </button>
+              )}
             </p>
             {msg && <p className="mt-2 text-xs text-[var(--bad-text)]">{msg}</p>}
             <div className="hb-tabs mt-3" role="tablist">

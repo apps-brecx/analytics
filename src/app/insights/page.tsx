@@ -1,3 +1,4 @@
+import { ownerState } from "@/lib/connect/owner";
 import { Shell } from "@/components/Shell";
 import { SubmitButton } from "@/components/SubmitButton";
 import { prisma } from "@/lib/db";
@@ -12,10 +13,11 @@ type SP = Record<string, string | string[] | undefined>;
 
 const SEV: Record<string, string> = { high: "var(--bad-text)", medium: "var(--warn-text)", low: "var(--text-secondary)" };
 export default async function Insights({ searchParams }: { searchParams: SP }) {
-  const [digestRow, anomalies, leaks] = await Promise.all([
+  const [digestRow, anomalies, leaks, { canEdit }] = await Promise.all([
     prisma.insight.findFirst({ where: { kind: "daily_digest" }, orderBy: { createdAt: "desc" } }),
     openAnomalies(),
     weekLeaks(),
+    ownerState(),
   ]);
   const digest = digestRow?.data as (DigestT & { day: string }) | undefined;
   const on = await aiEnabled();
@@ -24,7 +26,7 @@ export default async function Insights({ searchParams }: { searchParams: SP }) {
     <Shell path="/insights" sp={searchParams}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h1 className="page">Alerts</h1>
-        <form action={runNow}><SubmitButton label="Re-check yesterday now" pending="Checking…" /></form>
+        {canEdit && <form action={runNow}><SubmitButton label="Re-check yesterday now" pending="Checking…" /></form>}
       </div>
 
       <section className="card p-4">
@@ -72,10 +74,12 @@ export default async function Insights({ searchParams }: { searchParams: SP }) {
                   <td className="num">{Math.abs(a.zScore).toFixed(1)}σ</td>
                   <td className="max-w-[24rem] text-xs">{a.explanation ?? <span className="muted">–</span>}</td>
                   <td>
-                    <form action={setAnomalyStatus} className="flex gap-1">
-                      <input type="hidden" name="id" value={a.id} />
-                      <button name="status" value="dismissed" className="link text-xs">Dismiss</button>
-                    </form>
+                    {canEdit && (
+                      <form action={setAnomalyStatus} className="flex gap-1">
+                        <input type="hidden" name="id" value={a.id} />
+                        <button name="status" value="dismissed" className="link text-xs">Dismiss</button>
+                      </form>
+                    )}
                   </td>
                 </tr>
               );

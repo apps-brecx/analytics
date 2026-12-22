@@ -2,7 +2,7 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { origin } from "@/lib/connect/origin";
-import { requireOwner } from "@/lib/connect/owner";
+import { requireEditor } from "@/lib/connect/owner";
 import { finishOAuth, provider, type ProviderId } from "@/lib/connect/providers";
 import { MAILER_STATE_COOKIE, SIGNIN_STATE_COOKIE, finishMailer, googleSigninEmail } from "@/lib/signin";
 import { safeNext, startSession } from "@/lib/users";
@@ -41,7 +41,7 @@ export async function GET(req: Request, { params }: { params: { provider: string
       const back = (q: string) => NextResponse.redirect(`${base}/settings?${q}#people`, 303);
       try {
         if (qs.get("error")) throw new Error(qs.get("error") === "access_denied" ? "Cancelled." : `Google said: ${qs.get("error")}`);
-        await requireOwner();
+        await requireEditor();
         await finishMailer(base, qs.get("code") ?? "");
         return back("mailer_ok=1");
       } catch (e) {
@@ -55,7 +55,7 @@ export async function GET(req: Request, { params }: { params: { provider: string
   jar.delete(`sa_pkce_${p.id}`);
   try {
     if (!want || qs.get("state") !== want) throw new Error("The sign-in took too long or came from another browser. Press Connect again.");
-    await requireOwner();
+    await requireEditor();
     await finishOAuth(p.id as ProviderId, qs, base, verifier);
     return go(`ok=${p.id}`);
   } catch (e) {

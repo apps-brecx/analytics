@@ -109,7 +109,7 @@ export async function Shell({ path, sp, children }: { path: string; sp: SP; chil
         <div className="sticky top-0 z-30">
           <FilterBar preset={f.preset} range={f.range} compare={f.compare} compareRange={f.compareRange} today={f.today} model={f.model} window={f.window}
             channels={f.allChannels} sets={sets} showAttribution={ATTR_PAGES.has(path)} ownDates={OWN_DATES[path] ?? null}
-            lead={<div className="hdr-search"><GlobalSearch pages={NAV} compact /></div>} trail={<><span className="hidden sm:inline-flex">{synced}</span><UserMenu me={me} /></>} userId={me?.id ?? null} />
+            lead={<div className="hdr-search"><GlobalSearch pages={NAV} compact /></div>} trail={<><span className="hidden sm:inline-flex">{synced}</span><UserMenu me={me} /></>} userId={me?.id ?? null} canEdit={me?.role !== "viewer"} />
         </div>
         <RememberDates userId={me?.id ?? null} headerQs={headerQs(f)} menuPages={MENU_PAGES} />
         <TeamBrowser signedIn={!!me} />

@@ -9,6 +9,10 @@
 // - Until then the dashboard is open exactly as before; signing in just adds your own settings.
 // - Emergency switch: set SIGNIN_OFF=1 on the Render web service and the dashboard opens up again.
 //
+// The Brecx account (lib/brecx.ts), once it is set up: "Continue with your Brecx account". Whoever signs in that way
+// is let in, and at what level, by the Brecx Team page; from then on the older ways don't work for them, so someone
+// removed there can't come back through here. SIGNIN_OFF=1 stays the emergency switch.
+//
 // Personal settings live in the Setting table:
 // - "user:<id>:dates"  the date range and comparison the person picked last (any browser)
 // - "home_layout:<id>" the person's Summary layout (written by the home-screen code)
@@ -18,6 +22,7 @@ import * as React from "react";
 import { cookies } from "next/headers";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { prisma } from "./db";
+import { brecxEnabled, brecxLevel, type BrecxPerson, type BrecxRole } from "./brecx";
 import { cleanDates } from "./remembered-dates";
 import { personalLayoutKey } from "./home-layout";
 
@@ -27,7 +32,7 @@ const cache: <T extends (...a: never[]) => unknown>(f: T) => T = (React as unkno
 export const SESSION_COOKIE = "sa_session";
 export const SESSION_MAX_AGE = 60 * 60 * 24 * 400; // the longest browsers allow
 
-export type TeamMember = { id: string; name: string; email: string };
+export type TeamMember = { id: string; name: string; email: string; /** Set by Brecx; null for people who sign in the older way, who can do everything. */ role: BrecxRole | null };
 
 // ------------------------------------------------------------- sessions
 
@@ -38,22 +43,23 @@ function key(): Buffer {
 }
 const mac = (body: string) => createHmac("sha256", key()).update(body).digest("base64url");
 
-/** Cookie value: <userId>.<issued ms>.<signature>. */
-export function sessionValue(userId: string, issued = Date.now()): string {
-  const body = `${userId}.${issued}`;
+/** Cookie value: <userId>.<issued ms>.<signature>, with the Brecx sign-in's id before the signature when it came from there. */
+export function sessionValue(userId: string, issued = Date.now(), sid?: string): string {
+  const body = `${userId}.${issued}${sid ? `.${sid}` : ""}`;
   return `${body}.${mac(body)}`;
 }
 
-export function readSession(v: string | undefined | null): { userId: string; issued: number } | null {
+export function readSession(v: string | undefined | null): { userId: string; issued: number; sid: string | null } | null {
   if (!v) return null;
   const parts = v.split(".");
-  if (parts.length !== 3) return null;
-  const [userId, issuedS, sig] = parts;
-  const want = mac(`${userId}.${issuedS}`);
+  if (parts.length !== 3 && parts.length !== 4) return null;
+  const [userId, issuedS] = parts;
+  const sig = parts[parts.length - 1], sid = parts.length === 4 ? parts[2] : null;
+  const want = mac(parts.slice(0, -1).join("."));
   if (sig.length !== want.length || !timingSafeEqual(Buffer.from(sig), Buffer.from(want))) return null;
   const issued = Number(issuedS);
   if (!Number.isFinite(issued) || Date.now() - issued > SESSION_MAX_AGE * 1000) return null;
-  return { userId, issued };
+  return { userId, issued, sid };
 }
 
 export const sessionCookieOpts = () => ({ httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax" as const, path: "/", maxAge: SESSION_MAX_AGE });
@@ -66,11 +72,29 @@ export const currentUser = cache(async (): Promise<TeamMember | null> => {
   const u = await prisma.teamMember.findUnique({ where: { id: s.userId } });
   if (!u) return null; // removed from the list
   if (u.signOutAt && s.issued < u.signOutAt.getTime()) return null; // "sign out everywhere"
+  const role = await levelOf(u, s.sid);
+  if (role === "none") return null;
   if (!u.lastSeenAt || Date.now() - u.lastSeenAt.getTime() > 60 * 60 * 1000) {
     prisma.teamMember.update({ where: { id: u.id }, data: { lastSeenAt: new Date() } }).catch(() => {});
   }
-  return { id: u.id, name: u.name, email: u.email };
+  return { id: u.id, name: u.name, email: u.email, role };
 });
+
+type Linked = { id: string; brecxId: string | null; brecxRole: string | null; brecxCheckedAt: Date | null };
+
+/** The person's level: Brecx's word for whoever signs in there ("none": not any more), null for everyone else. */
+async function levelOf(u: Linked, sid: string | null): Promise<BrecxRole | null | "none"> {
+  if (!brecxEnabled()) return sid ? "none" : null; // switched off again: back to the older ways, for everyone
+  if (!u.brecxId) return sid ? "none" : null;
+  if (!sid) return "none"; // signed in the older way before Brecx had them
+  const { role, fresh } = await brecxLevel(u.brecxId, sid, { role: u.brecxRole, at: u.brecxCheckedAt });
+  // Saved for when Brecx can't be reached; every 10 minutes is enough unless it changed.
+  if (fresh && role && (role !== u.brecxRole || !u.brecxCheckedAt || Date.now() - u.brecxCheckedAt.getTime() > 10 * 60_000)) {
+    await prisma.teamMember.update({ where: { id: u.id }, data: { brecxRole: role, brecxCheckedAt: new Date() } }).catch(() => {});
+  }
+  if (fresh && !role && u.brecxCheckedAt) await prisma.teamMember.update({ where: { id: u.id }, data: { brecxCheckedAt: null } }).catch(() => {});
+  return role ?? "none";
+}
 
 /** True when the dashboard asks people to sign in before showing anything. */
 export const signinRequired = cache(async (): Promise<boolean> => {
@@ -130,11 +154,29 @@ export async function savedDates(): Promise<Record<string, string> | null> {
 
 // ------------------------------------------------------------- signing in
 
-/** Keep this browser signed in as the person (400 days). */
+/** Keep this browser signed in as the person (400 days). Not for someone who has moved to their Brecx account. */
 export async function startSession(userId: string) {
+  if (brecxEnabled()) {
+    const u = await prisma.teamMember.findUnique({ where: { id: userId }, select: { brecxId: true } });
+    if (u?.brecxId) throw new Error("Use Continue with your Brecx account.");
+  }
   cookies().set(SESSION_COOKIE, sessionValue(userId), sessionCookieOpts());
   await prisma.teamMember.update({ where: { id: userId }, data: { lastSeenAt: new Date() } });
   await adoptBrowserLayout(userId);
+}
+
+/** Someone Brecx let in. Their place on the list is found by their Brecx account, else (the first time) by email, else made. */
+export async function startBrecxSession(p: BrecxPerson) {
+  const now = { brecxRole: p.role, brecxCheckedAt: new Date(), lastSeenAt: new Date() };
+  let u = await prisma.teamMember.findUnique({ where: { brecxId: p.sub } });
+  if (!u) {
+    const byEmail = await prisma.teamMember.findUnique({ where: { email: p.email } });
+    if (byEmail?.brecxId) throw new Error(`${p.email} is connected to another Brecx account here. Remove them in Settings > People, then sign in again.`);
+    u = byEmail ?? (await prisma.teamMember.create({ data: { name: cleanName(p.name) || p.email, email: p.email } }));
+  }
+  await prisma.teamMember.update({ where: { id: u.id }, data: { ...now, brecxId: p.sub } });
+  cookies().set(SESSION_COOKIE, sessionValue(u.id, Date.now(), p.sid), sessionCookieOpts());
+  await adoptBrowserLayout(u.id);
 }
 
 // If this browser had a home screen saved before signing in, and the person has none yet, it becomes theirs.

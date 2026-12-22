@@ -4,12 +4,12 @@ import { useState, useTransition } from "react";
 import { addPerson, removePerson, setSigninRequired, updatePerson } from "@/app/actions/users";
 import { useBusy } from "@/components/shell/RouteBusy";
 
-type Row = { id: string; name: string; email: string; lastSeen: string };
+type Row = { id: string; name: string; email: string; lastSeen: string; /** Their level, for people who sign in with their Brecx account. */ brecx: string | null };
 type Result = { ok: boolean; error?: string };
 
 /** Settings > People: who can sign in, how codes are emailed, and whether sign-in is required. */
-export function PeopleSettings({ people, meId, required, mailer, google }: {
-  people: Row[]; meId: string | null; required: boolean; mailer: { ready: boolean; from: string | null }; google: "any" | "syruvia" | "none";
+export function PeopleSettings({ people, meId, required, mailer, google, brecx }: {
+  people: Row[]; meId: string | null; required: boolean; mailer: { ready: boolean; from: string | null }; google: "any" | "syruvia" | "none"; brecx: boolean;
 }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -46,11 +46,11 @@ export function PeopleSettings({ people, meId, required, mailer, google }: {
             ) : (
               <tr key={p.id}>
                 <td>{p.name}{p.id === meId && <span className="muted ml-1.5 text-xs">(you)</span>}</td>
-                <td className="text-xs">{p.email}</td>
+                <td className="text-xs">{p.email}{p.brecx && <span className="muted"> · {p.brecx}, from Brecx</span>}</td>
                 <td className="muted text-xs">{p.lastSeen}</td>
                 <td className="whitespace-nowrap text-right"><span className="inline-flex gap-1.5">
                   <button type="button" className="btn btn-sm" disabled={pending} onClick={() => setEdit({ id: p.id, name: p.name, email: p.email })}>Edit</button>
-                  <button type="button" className="btn btn-sm" disabled={pending} onClick={() => { if (confirm(`Remove ${p.name}? They can't sign in any more, and their saved dates and home screen are deleted. Nothing else changes.`)) run(() => removePerson(p.id)); }}>Remove</button>
+                  <button type="button" className="btn btn-sm" disabled={pending} onClick={() => { if (confirm(p.brecx ? `Remove ${p.name}'s saved dates and home screen? To stop them signing in, take Analytics away on the Brecx Team page: until then they can sign in again.` : `Remove ${p.name}? They can't sign in any more, and their saved dates and home screen are deleted. Nothing else changes.`)) run(() => removePerson(p.id)); }}>Remove</button>
                 </span></td>
               </tr>
             ))}
@@ -69,6 +69,7 @@ export function PeopleSettings({ people, meId, required, mailer, google }: {
         <div>
           <div className="font-medium">How people sign in</div>
           <ul className="muted mt-1 space-y-1 text-xs">
+            {brecx && <li><b className="text-[var(--text-primary)]">Brecx account</b>: on. Who gets in, and at what level, is set on the <a href="https://app.brecx.com/team" className="ui-link">Brecx Team page</a>. Once someone has used it, the other ways stop working for them.</li>}
             <li><b className="text-[var(--text-primary)]">Continue with Google</b>: {google === "any" ? "on. Works with any Google account (Gmail or any company address)." : google === "syruvia" ? "on for syruvia.com Google accounts only, until the sign-in app for every Google account is saved." : "not set up yet."}</li>
             <li><b className="text-[var(--text-primary)]">Email me a code</b>: {mailer.ready ? <>on. Codes are sent from {mailer.from ?? "the connected mailbox"}. <a href="/api/auth/mailer" className="ui-link">Change mailbox</a></> : <>off until a mailbox is connected. <a href="/api/auth/mailer" className="ui-link">Connect a Gmail mailbox</a></>}</li>
           </ul>

@@ -8,7 +8,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { aiEnabled } from "@/lib/ai";
-import { ownerState, requireOwner } from "@/lib/connect/owner";
+import { ownerState, requireEditor } from "@/lib/connect/owner";
 import { saveConn } from "@/lib/connect/store";
 import { getFilters } from "@/lib/filters";
 import { pageContext } from "@/lib/chat/prompt";
@@ -57,7 +57,7 @@ export async function PUT(req: Request) {
     const rejected = e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError;
     return NextResponse.json({ message: rejected ? "Claude did not accept that key. Copy it again and paste the whole thing." : "Could not reach Claude to check the key. Try again in a moment." }, { status: rejected ? 400 : 502 });
   }
-  try { await requireOwner(); } catch (e) { return NextResponse.json({ message: (e as Error).message }, { status: 403 }); }
+  try { await requireEditor(); } catch (e) { return NextResponse.json({ message: (e as Error).message }, { status: 403 }); }
   await saveConn("anthropic", { secrets: { apiKey: key }, meta: { connectedAt: new Date().toISOString(), check: { ok: true, at: new Date().toISOString(), message: "Working" } } });
   return NextResponse.json(await state());
 }

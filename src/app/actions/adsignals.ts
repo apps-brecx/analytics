@@ -1,7 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { requireOwner } from "@/lib/connect/owner";
+import { requireEditor } from "@/lib/connect/owner";
 import { runAdSignals } from "@/lib/adsignals/run";
 import { FEEDS, getConfig, saveConfig } from "@/lib/adsignals/config";
 import { SEGMENTS } from "@/lib/adsignals/segments";
@@ -10,14 +10,14 @@ const back = (q: string) => redirect(`/ad-signals?${q}`);
 
 /** Re-run the read-only checks and the audience counts now (and send whatever is switched on, like the hourly run). */
 export async function checkAdSignals() {
-  try { await requireOwner(); } catch (e) { back(`err=${encodeURIComponent((e as Error).message)}`); }
+  try { await requireEditor(); } catch (e) { back(`err=${encodeURIComponent((e as Error).message)}`); }
   await runAdSignals();
   revalidatePath("/ad-signals");
 }
 
 /** Save the switches and choices. Needs a signed-in browser. */
 export async function saveAdSignals(fd: FormData) {
-  try { await requireOwner(); } catch (e) { back(`err=${encodeURIComponent((e as Error).message)}`); }
+  try { await requireEditor(); } catch (e) { back(`err=${encodeURIComponent((e as Error).message)}`); }
   const cur = await getConfig();
   const feeds = Object.fromEntries(FEEDS.map((f) => [f, fd.get(`feed_${f}`) === "on"])) as typeof cur.feeds;
   const accept = fd.get("google_terms") === "on";

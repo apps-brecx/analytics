@@ -1,6 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { requireOwner } from "@/lib/connect/owner";
+import { requireEditor } from "@/lib/connect/owner";
 import { headers } from "next/headers";
 import { pruneReplays, saveReplayConfig } from "@/lib/site/replay";
 import { addInternalIp, clientIp, removeInternalIp } from "@/lib/internal-traffic";
@@ -8,7 +8,7 @@ import { currentUser } from "@/lib/users";
 
 /** Turn visitor recording on or off, or change how long recordings are kept. Owner's browser only. */
 export async function setRecording(form: FormData) {
-  await requireOwner();
+  await requireEditor();
   const patch: { enabled?: boolean; retentionDays?: number } = {};
   const enabled = form.get("enabled");
   if (enabled === "1" || enabled === "0") patch.enabled = enabled === "1";
@@ -21,7 +21,7 @@ export async function setRecording(form: FormData) {
 
 /** Add the internet address this browser is on now (or a typed one) to the team's addresses. */
 export async function addTeamAddress(form: FormData) {
-  await requireOwner();
+  await requireEditor();
   const typed = String(form.get("ip") ?? "").trim();
   const ip = typed || clientIp(headers());
   if (!ip) throw new Error("Couldn't tell which internet address you're on.");
@@ -30,7 +30,7 @@ export async function addTeamAddress(form: FormData) {
 }
 
 export async function removeTeamAddress(form: FormData) {
-  await requireOwner();
+  await requireEditor();
   await removeInternalIp(String(form.get("ip") ?? ""));
   revalidatePath("/site/sessions");
 }

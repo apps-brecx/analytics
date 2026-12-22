@@ -5,7 +5,7 @@ import { randomBytes } from "node:crypto";
 import { hashLinkPassword as hash } from "@/lib/reports/link";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
-import { requireOwner } from "@/lib/connect/owner";
+import { requireEditor, requireOwner } from "@/lib/connect/owner";
 import { currentUser, listUsers } from "@/lib/users";
 import { ensureViewerId } from "@/lib/viewer";
 import { Blocks, type Block } from "@/lib/reports/blocks";
@@ -190,10 +190,10 @@ export async function setSharing(id: string, input: { team?: string; people?: Pe
 }
 
 
-/** Turn the read-only link on or off, and set its password and end date. */
+/** (Editors: it opens the report to people outside the dashboard, as emails do.) Turn the read-only link on or off, and set its password and end date. */
 export async function setLink(id: string, input: { on: boolean; password?: string | null; expiresDays?: number | null }): Promise<{ ok: true; token: string | null } | Fail> {
   try {
-    await requireOwner();
+    await requireEditor();
     const { r } = await load(id, "owner");
     if (!input.on) { await prisma.report.update({ where: { id: r.id }, data: { linkToken: null, linkPassword: null, linkExpires: null, linkFrozen: undefined } }); return { ok: true, token: null }; }
     const token = r.linkToken ?? randomBytes(18).toString("base64url");
@@ -230,7 +230,7 @@ async function recipients(raw: unknown): Promise<string[]> {
 
 export async function addSchedule(id: string, input: { every: string; day: number; hour: number; to: string; format: string; range: string; channels: string[] }): Promise<{ ok: true; id: string; to: string[] } | Fail> {
   try {
-    await requireOwner();
+    await requireEditor();
     const { r, m } = await load(id, "owner");
     const to = await recipients(input.to);
     if (!to.length) return fail("Add at least one email address (sign in to use \"me\").");
@@ -257,7 +257,7 @@ export async function removeSchedule(id: string, scheduleId: string): Promise<{ 
 
 export async function sendScheduleNow(id: string, scheduleId: string): Promise<{ ok: true } | Fail> {
   try {
-    await requireOwner();
+    await requireEditor();
     const { r } = await load(id, "owner");
     const s = await prisma.reportSchedule.findFirst({ where: { id: String(scheduleId), reportId: r.id } });
     if (!s) return fail("That schedule was not found.");
@@ -269,7 +269,7 @@ export async function sendScheduleNow(id: string, scheduleId: string): Promise<{
 
 export async function addAlert(id: string, input: { metric: string; op: string; value: number; days: number; to: string; channels: string[] }): Promise<{ ok: true; id: string; to: string[] } | Fail> {
   try {
-    await requireOwner();
+    await requireEditor();
     const { r, m } = await load(id, "owner");
     if (!METRIC.has(input.metric)) return fail("Pick a number for the alert.");
     if (!Number.isFinite(Number(input.value))) return fail("Type the value to watch for.");
