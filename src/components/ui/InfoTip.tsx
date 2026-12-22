@@ -23,6 +23,8 @@ export function TermBody({ t, extra }: { t: Term; extra?: React.ReactNode }) {
  * a tap or click pins it open (for phones) until you tap elsewhere or press Escape.
  * Give `term` for the shared wording in lib/glossary.ts (so the same number reads the same everywhere),
  * or `text` for a one-off. `extra` adds a line to a glossary term, for details that depend on the page.
+ * Inside a table heading there is no icon: pointing at the heading (or reaching it with Tab) opens the card.
+ * Touch screens have no pointing, so there the heading's filter menu shows the words (`data-about`).
  * `corner` pins it to the top-right corner of the nearest card (give that card the class `has-corner`).
  */
 export function InfoTip({ term, text, label, extra, className = "", corner = false }: { term?: TermKey; text?: React.ReactNode; label?: string; extra?: React.ReactNode; className?: string; corner?: boolean }) {
@@ -34,6 +36,35 @@ export function InfoTip({ term, text, label, extra, className = "", corner = fal
   const id = useId();
   const place = () => { const r = host.current?.getBoundingClientRect(); if (r) setAt({ top: r.top, left: r.left, right: r.right, bottom: r.bottom }); };
   const close = () => { setPinned(false); setAt(null); };
+
+  // In a table heading: open from the heading itself, after a moment so that passing over it to sort stays quiet.
+  useEffect(() => {
+    const th = host.current?.closest("th");
+    if (!th || !window.matchMedia("(hover: hover)").matches) return;
+    let wait = 0;
+    const hide = () => { window.clearTimeout(wait); wait = 0; setAt(null); };
+    const open = () => { wait = 0; const r = th.getBoundingClientRect(); setAt({ top: r.top, left: r.left, right: r.right, bottom: r.bottom }); };
+    const over = (e: Event) => { if ((e.target as Element).closest(".col-filter")) hide(); else if (!wait) wait = window.setTimeout(open, 250); };
+    const focus = () => { if (th.matches(":focus-visible")) open(); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") hide(); };
+    th.addEventListener("mouseover", over);
+    th.addEventListener("mouseleave", hide);
+    th.addEventListener("mousedown", hide);
+    th.addEventListener("focus", focus);
+    th.addEventListener("blur", hide);
+    th.addEventListener("keydown", esc);
+    window.addEventListener("scroll", hide, true);
+    return () => {
+      window.clearTimeout(wait);
+      th.removeEventListener("mouseover", over);
+      th.removeEventListener("mouseleave", hide);
+      th.removeEventListener("mousedown", hide);
+      th.removeEventListener("focus", focus);
+      th.removeEventListener("blur", hide);
+      th.removeEventListener("keydown", esc);
+      window.removeEventListener("scroll", hide, true);
+    };
+  }, []);
 
   useEffect(() => {
     if (!pinned) return;
@@ -57,6 +88,7 @@ export function InfoTip({ term, text, label, extra, className = "", corner = fal
       ref={host}
       type="button"
       className={`info-tip ${corner ? "info-corner" : ""} ${className}`}
+      data-about={t ? t.what : typeof text === "string" ? text : undefined}
       aria-label={`What is ${name}?`}
       aria-expanded={pinned}
       aria-describedby={at ? id : undefined}

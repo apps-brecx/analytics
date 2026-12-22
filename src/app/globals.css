@@ -86,12 +86,14 @@ h2.section { font-size: 13px; font-weight: 600; color: var(--text-primary); }
 .tw .tw { max-height: none; }
 table.data { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
 :where(table.data) tr { background: var(--surface-1); }
-table.data th { text-align: left; font-size: 12px; font-weight: 500; line-height: 1.25; white-space: nowrap; vertical-align: middle; color: var(--text-secondary); padding: 9px var(--cell-x); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 2; background: var(--surface-head); }
+table.data th { text-align: left; font-size: 12px; font-weight: 500; line-height: 1.25; white-space: nowrap; vertical-align: middle; color: var(--text-primary); padding: 9px var(--cell-x); border-bottom: 1px solid var(--border-strong); position: sticky; top: 0; z-index: 2; background: var(--surface-head); }
 table.data td { padding: var(--row-y) var(--cell-x); line-height: 1.35; border-bottom: 1px solid var(--grid); vertical-align: middle; }
-table.data.wide { --cell-x: 10px; }
-/* tables with long headings over short figures: two-line headings beat scrolling sideways */
-@media (min-width: 768px) { table.data.tall-heads th { white-space: normal; vertical-align: bottom; } }
-table.data th.num { overflow: clip; }
+table.data.wide { --cell-x: 9px; }
+/* lines between the columns: clear in the heading row, faint down the rows */
+table.data th:not(:last-child) { border-right: 1px solid var(--border-strong); }
+table.data td:not(:last-child, [colspan]) { border-right: 1px solid var(--grid); }
+/* a long heading takes a second line before the table has to scroll sideways */
+@media (min-width: 768px) { table.data th { white-space: normal; text-wrap: balance; } }
 /* Inter's tabular figures also widen hyphens, so only number columns get them */
 table.data .num { font-variant-numeric: tabular-nums; }
 table.data td.num, table.data th.num { text-align: right; }
@@ -101,7 +103,7 @@ table.data tr > :first-child:not([colspan]) { position: sticky; left: 0; z-index
 table.data thead tr > :first-child:not([colspan]) { z-index: 3; background: var(--surface-head); }
 table.data tr > .sel-cell + :not([colspan]) { position: sticky; left: 40px; z-index: 1; background: inherit; }
 table.data thead tr > .sel-cell + :not([colspan]) { z-index: 3; background: var(--surface-head); }
-@media (max-width: 639px) { table.data td:first-child:not([colspan]):not(.sel-cell), table.data .sel-cell + td { min-width: 112px; max-width: 46vw; overflow-wrap: anywhere; } }
+@media (max-width: 639px) { table.data td:first-child:not([colspan]):not(.sel-cell), table.data .sel-cell + td { min-width: 112px; max-width: 46vw; overflow-wrap: anywhere; } table.data td.truncate:first-child:not([colspan]) { max-width: 54vw; } }
 /* names read as plain dark text and turn blue when you point at the row */
 table.data td a.rec-link { font-weight: 500; color: inherit; }
 table.data tr:hover td a.rec-link { color: var(--accent); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 35%, transparent); text-underline-offset: 2px; }
@@ -134,8 +136,7 @@ table.data tr[data-total] > :first-child:not([colspan]), table.data tfoot tr > :
 /* a table's own buttons, in its title bar */
 .table-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-bottom: 12px; }
 .table-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.btn.btn-tool { min-height: 28px; padding: 2px 9px; font-size: 12px; border-color: var(--border); }
-.btn.btn-tool.on { background: var(--text-primary); border-color: var(--text-primary); color: var(--surface-1); }
+.table-tools > .btn.on { background: var(--text-primary); border-color: var(--text-primary); color: var(--surface-1); }
 @media (max-width: 639px) { .btn.tool-wide { display: none; } }
 .ui-pop.cols-pop { width: 16rem; display: flex; flex-direction: column; padding: 0; overflow: hidden; }
 .ui-sheet.cols-pop { width: auto; }
@@ -155,7 +156,6 @@ table.data tr[data-total] > :first-child:not([colspan]), table.data tfoot tr > :
 .card.p-4 > :is(.tw, .more-rows, div.overflow-x-auto:has(> .tw)) { margin-left: -16px; margin-right: -16px; }
 .card.p-3 > :is(.tw, .more-rows, div.overflow-x-auto:has(> .tw)) { margin-left: -12px; margin-right: -12px; }
 .card.p-4 table.data tr > :first-child, .card.p-3 table.data tr > :first-child, .card.flush table.data tr > :first-child { padding-left: 16px; }
-.card.p-4 table.data tr > :last-child, .card.p-3 table.data tr > :last-child, .card.flush table.data tr > :last-child { padding-right: 16px; }
 .card.p-4 > :is(.tw, .more-rows, div.overflow-x-auto:has(> .tw)):last-child { margin-bottom: -16px; border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
 .card.p-3 > :is(.tw, .more-rows, div.overflow-x-auto:has(> .tw)):last-child { margin-bottom: -12px; border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
 .card:is(.p-4, .p-3) > :is(h2.section, div:has(> h2.section), header):first-child:has(+ :is(.tw, .more-rows, div.overflow-x-auto:has(> .tw))) { margin-bottom: 0; }
@@ -613,8 +613,6 @@ html.ask-picking main { filter: saturate(0.85); }
 .who-row:hover:not(:disabled) { background: var(--surface-2); }
 .signin-page { min-height: 100vh; display: grid; place-items: start center; padding: 14vh 16px 32px; background: var(--surface-2); }
 .signin-card { width: 100%; max-width: 360px; border: 1px solid var(--border); border-radius: var(--radius-lg, 8px); background: var(--surface-1); padding: 24px; }
-.signin-or { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--text-secondary); }
-.signin-or::before, .signin-or::after { content: ""; flex: 1; height: 1px; background: var(--border); }
 
 /* home board: the customizable Summary page (components/home) */
 .hb-wrap { container-type: inline-size; display: flex; flex-direction: column; gap: 16px; }
@@ -1115,25 +1113,17 @@ table.data tr.ads-group:hover td { background: var(--surface-2); }
 table th[data-sortable] { cursor: pointer; }
 table th[data-sortable]:hover { color: var(--text-primary); }
 table th[data-sortable]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-/* 2060 = word joiner: the arrow stays on the line of the last word. In number columns the arrow sits left of the words,
-   so the words line up with the figures under them. */
-table th[data-sortable]:not(.num)::after, table th.num[data-sortable]::before { content: "\2060↕"; font-weight: 400; opacity: 0; color: var(--text-secondary); }
-table th[data-sortable]:not(.num)::after { margin-left: 3px; }
-table th.num[data-sortable]::before { margin-right: 3px; }
-table th[data-sortable]:hover::after, table th[data-sortable]:hover::before { opacity: .55; }
-table th[data-sortable][data-sort-dir="desc"]:not(.num)::after, table th.num[data-sortable][data-sort-dir="desc"]::before { content: "\2060↓"; opacity: 1; color: var(--accent); font-weight: 600; }
-table th[data-sortable][data-sort-dir="asc"]:not(.num)::after, table th.num[data-sortable][data-sort-dir="asc"]::before { content: "\2060↑"; opacity: 1; color: var(--accent); font-weight: 600; }
-table.data thead tr > th[data-sort-dir]:not([colspan]) { background: color-mix(in srgb, var(--accent) 5%, var(--surface-head)); }
-/* what a number means: the icon waits in the margin right of its heading until you point at it */
-table.data th .info-tip { opacity: 0; }
-table.data th:hover .info-tip, table.data th .info-tip:is(:focus-visible, [aria-expanded="true"]) { opacity: .8; }
-table.data th.num > .info-tip { position: absolute; right: -3px; top: 50%; margin: -8px 0 0; }
-table.data th:last-child.num > .info-tip { right: 0; }
-@media (hover: none) { /* touch: both icons always show, so they get room of their own */
-  table.data th .info-tip { opacity: .5; }
-  table.data th.num { padding-left: 20px; }
-  table.data th.num > .info-tip { position: static; margin: -2px 0 -2px 2px; }
-}
+/* One heading, the same in every column of every table: the name, then at the right edge the
+   sort arrow and the filter icon, each in its own fixed place. Words start at the left, figures line up under the end of their heading's name. */
+table.data { --ctl: 40px; --head-icon: var(--text-primary); }
+table.data thead > tr:last-child > th:not(.sel-cell, :empty, [colspan], [data-nosort]), table.data:has(> thead) > :is(tbody, tfoot) > tr > td.num:not([colspan]) { padding-right: var(--ctl); }
+table th[data-sortable]::after { content: ""; position: absolute; right: 23px; top: 50%; width: 13px; height: 14px; margin-top: -7px; background: var(--head-icon); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1.8 12.2 6.6H3.8zM8 14.2 3.8 9.4h8.4z'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1.8 12.2 6.6H3.8zM8 14.2 3.8 9.4h8.4z'/%3E%3C/svg%3E") center / contain no-repeat; }
+table th[data-sort-dir="desc"]::after { background: var(--accent); -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 14 2.9 8.2h3.6V2h3v6.2h3.6z'/%3E%3C/svg%3E"); mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 14 2.9 8.2h3.6V2h3v6.2h3.6z'/%3E%3C/svg%3E"); }
+table th[data-sort-dir="asc"]::after { background: var(--accent); -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 2l5.1 5.8H9.5V14h-3V7.8H2.9z'/%3E%3C/svg%3E"); mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 2l5.1 5.8H9.5V14h-3V7.8H2.9z'/%3E%3C/svg%3E"); }
+table.data thead tr > th[data-sort-dir]:not([colspan]) { background: color-mix(in srgb, var(--accent) 9%, var(--surface-head)); }
+/* no icon in a heading: pointing at its name opens the explanation (ui/InfoTip.tsx) */
+table th .info-tip { display: none; }
+table.data th a { color: inherit; }
 table th[data-sortable][data-sort-dir] { color: var(--text-primary); }
 
 /* custom reports (.rb-): Reports page, report view and builder */
@@ -1238,13 +1228,8 @@ html.rb-dragging .rb-zone.no{opacity:.45}
 .rb-pie-key i{width:10px;height:10px;border-radius:2px;flex:none}
 .rb-pie-key b{margin-left:auto;font-weight:500}
 .rb-table-wrap{overflow:auto;max-height:420px;border:1px solid var(--border);border-radius:var(--radius)}
-.rb-table{width:100%;border-collapse:separate;border-spacing:0;font-size:13px}
-.rb-table th{position:sticky;top:0;background:var(--surface-head);text-align:left;font-size:12px;font-weight:500;color:var(--text-secondary);padding:9px 12px;border-bottom:1px solid var(--border);white-space:nowrap;cursor:pointer;user-select:none}
-.rb-table th.num,.rb-table td.num{text-align:right}
-.rb-table td{padding:8px 12px;border-bottom:1px solid var(--grid);white-space:nowrap}
-.rb-table .rb-td-name{max-width:230px;overflow:hidden;text-overflow:ellipsis}
-.rb-table tr.rb-click{cursor:pointer}.rb-table tr.rb-click:hover td{background:var(--surface-2)}
-.rb-table tfoot td{font-weight:600;background:var(--surface-head);border-top:1px solid var(--border);position:sticky;bottom:0}
+.rb-table-wrap .rb-td-name{max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rb-table-wrap tr.rb-click{cursor:pointer}
 
 .rb-rhead{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .rb-crumb:hover{color:var(--accent)}
@@ -1323,23 +1308,24 @@ html.rb-present .rb-exit{display:inline-flex;position:fixed;right:16px;top:12px;
   .rb-block{break-inside:avoid}
   .rb-table-wrap{max-height:none;overflow:visible}
 }
-/* column filters (components/ui/ColumnFilter.tsx). The funnel floats just after the heading's sort arrow (absolute with no
-   left/right = where the text ends), so columns keep their width. */
+/* column filters (components/ui/ColumnFilter.tsx). The icon is always there, always at the right edge of its heading. */
 tr[data-col-hide] { display: none !important; }
 :where(table th:has(> .col-filter)) { position: relative; } /* table.data headings are sticky already */
-.col-filter { position: absolute; width: 16px; height: 1.4em; margin: -.08em 0 0 calc(1em + 2px); display: inline-flex; align-items: center; justify-content: center; border-radius: 4px; color: var(--text-secondary); opacity: 0; cursor: pointer; }
-th.num > .col-filter { left: 0; top: 50%; width: 13px; margin: -.7em 0 0; }
-.col-filter path { fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linejoin: round; }
-th:hover > .col-filter, th:focus-visible > .col-filter, .col-filter:focus-visible { opacity: .75; }
-.col-filter:hover, .col-filter[data-on] { opacity: 1; color: var(--accent); }
-.col-filter[data-on] path { fill: currentColor; }
+.col-filter { position: absolute; right: 2px; top: 50%; width: 21px; height: 22px; margin-top: -11px; display: inline-flex; align-items: center; justify-content: center; border-radius: 4px; color: var(--head-icon, var(--text-primary)); cursor: pointer; }
+.col-filter path { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; }
+.col-filter:hover, .col-filter:focus-visible { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
+.col-filter[data-on] { color: var(--accent); }
+table.data thead tr > th:has(> .col-filter[data-on]):not([colspan]) { background: color-mix(in srgb, var(--accent) 9%, var(--surface-head)); }
 .col-filter:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
-@media (hover: none) { .col-filter { opacity: .55; } }
+.col-sort { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 2px 12px 10px; border-bottom: 1px solid var(--border); }
+.col-sort .btn { padding-inline: 6px; }
+.ui-sheet .col-sort .btn { min-height: 42px; font-size: 14px; }
+.col-sort .btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--surface-1)); }
 .col-pop { width: 17rem; }
 .ui-sheet.col-pop { width: auto; }
 .col-pop-head { display: flex; justify-content: space-between; gap: 12px; padding: 9px 12px 7px; }
-.ui-sheet .col-pop-head b { display: none; }
-.ui-sheet .col-pop-head:not(:has(button)) { display: none; }
+.col-about { display: none; padding: 10px 12px; border-bottom: 1px solid var(--border); font-size: 12.5px; line-height: 1.45; color: var(--text-secondary); }
+@media (hover: none) { .col-about { display: block; } }
 .col-pop-foot { padding: 7px 12px; border-top: 1px solid var(--border); font-size: 12px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .col-pop-list { max-height: 17rem; overflow: auto; }
 .col-tick { flex: none; display: grid; place-items: center; width: 15px; height: 15px; border: 1px solid var(--border-strong, var(--border)); border-radius: 4px; color: transparent; }

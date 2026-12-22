@@ -4,34 +4,18 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { requireEditor } from "@/lib/connect/owner";
-import { checkCode, sendCode } from "@/lib/signin";
 import { personalLayoutKey } from "@/lib/home-layout";
-import { SESSION_COOKIE, cleanEmail, cleanName, currentUser, safeNext, signinRequired, startSession } from "@/lib/users";
+import { SESSION_COOKIE, cleanName, currentUser, signinRequired } from "@/lib/users";
 
 type Result = { ok: boolean; error?: string };
 const fail = (error: string): Result => ({ ok: false, error });
 
-/** Add someone to the list. They can then sign in with Google or an emailed code. */
-export async function addPerson(nameIn: string, emailIn: string): Promise<Result> {
+/** The name shown here. Their email and level come from their Brecx account. */
+export async function renamePerson(id: string, nameIn: string): Promise<Result> {
   await requireEditor();
-  const name = cleanName(nameIn), email = cleanEmail(emailIn);
+  const name = cleanName(nameIn);
   if (!name) return fail("Type a name.");
-  if (!email) return fail("Type a full email address.");
-  const taken = await prisma.teamMember.findUnique({ where: { email } });
-  if (taken) return fail(`${email} is already on the list (${taken.name}).`);
-  await prisma.teamMember.create({ data: { name, email } });
-  revalidatePath("/settings");
-  return { ok: true };
-}
-
-export async function updatePerson(id: string, nameIn: string, emailIn: string): Promise<Result> {
-  await requireEditor();
-  const name = cleanName(nameIn), email = cleanEmail(emailIn);
-  if (!name) return fail("Type a name.");
-  if (!email) return fail("Type a full email address.");
-  const taken = await prisma.teamMember.findUnique({ where: { email } });
-  if (taken && taken.id !== id) return fail(`${email} is already on the list (${taken.name}).`);
-  await prisma.teamMember.update({ where: { id: String(id) }, data: { name, email } });
+  await prisma.teamMember.update({ where: { id: String(id) }, data: { name } });
   revalidatePath("/", "layout");
   return { ok: true };
 }
@@ -59,22 +43,7 @@ export async function setSigninRequired(on: boolean): Promise<Result> {
   return { ok: true };
 }
 
-// ------------------------------------------------------------- sign-in page
-
-export async function emailMeACode(emailIn: string): Promise<Result> {
-  const email = cleanEmail(emailIn);
-  if (!email) return fail("Type your full email address.");
-  try { await sendCode(email); } catch (e) { return fail((e as Error).message); }
-  return { ok: true };
-}
-
-export async function signInWithCode(emailIn: string, code: string, next: string): Promise<Result> {
-  const email = cleanEmail(emailIn);
-  const id = email ? await checkCode(email, String(code ?? "")) : null;
-  if (!id) return fail("That code isn't right or has expired. Check the newest email, or send a new code.");
-  try { await startSession(id); } catch (e) { return fail((e as Error).message); }
-  redirect(safeNext(next));
-}
+// ------------------------------------------------------------- signing out
 
 export async function signOut() {
   cookies().delete(SESSION_COOKIE);

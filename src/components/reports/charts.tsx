@@ -1,6 +1,6 @@
 "use client";
 // Draws one chart block: lines, area, bars, stacked bars, bars + line, a table, number tiles or a pie.
-import React, { useMemo, useState } from "react";
+import React, { useMemo } from "react";
 import { Area, Bar, CartesianGrid, Cell, ComposedChart, Legend, Line, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { delta, fmt } from "@/lib/format";
 import { effective, fieldLabel, type ChartSpec } from "@/lib/reports/blocks";
@@ -134,25 +134,25 @@ const TIME_HEAD: Record<string, string> = { day: "Date", week: "Week", month: "M
 
 function TableView({ spec, view, onPoint }: { spec: ChartSpec; view: View; onPoint?: (p: PointClick) => void }) {
   const cols = view.series;
-  const [sort, setSort] = useState<{ col: number; asc: boolean }>(() => {
+  // The order the rows come in; TableSort (in the layout) sorts by any other column, like every table.
+  const sort = useMemo<{ col: number; asc: boolean }>(() => {
     if (!spec.sortAsc) return { col: view.across?.kind === "dim" ? 0 : -1, asc: false };
     const i = cols.findIndex((x) => x.metric === "roas" || x.metric === "profitAfterAds" || x.metric === "contribution");
     return { col: i >= 0 ? i : 0, asc: true };
-  });
+  }, [spec.sortAsc, view, cols]);
   const rows = useMemo(() => {
     const r = view.labels.map((l, i) => ({ l, i, v: cols.map((s) => s.values[i]), p: cols.map((s) => s.prev?.[i] ?? null) }));
     if (sort.col >= 0) r.sort((a, b) => (sort.asc ? 1 : -1) * ((a.v[sort.col] ?? -Infinity) - (b.v[sort.col] ?? -Infinity)));
-    else if (sort.col === -2) r.sort((a, b) => (sort.asc ? 1 : -1) * a.l.localeCompare(b.l));
     return r;
   }, [view, sort, cols]);
-  const head = (i: number, label: string) => <th className={`rb-th ${i >= 0 ? "num" : ""}`} onClick={() => setSort((s) => ({ col: i, asc: s.col === i ? !s.asc : i === -2 }))}>{label}{sort.col === i ? (sort.asc ? " ▲" : " ▼") : ""}</th>;
+  const head = (i: number, label: string) => <th className={i >= 0 ? "num" : undefined} data-sort-start={sort.col === i ? (sort.asc ? "asc" : "desc") : undefined}>{label}</th>;
   const showChg = spec.compare && cols.length <= 3 && !!cols[0]?.prev;
   const first = view.across?.kind === "dim" ? view.across.label : view.across?.kind === "time" ? TIME_HEAD[view.across.grain] : "";
   const q = effective(spec);
   return (
-    <div className="rb-table-wrap">
-      <table className="rb-table" data-nosort>
-        <thead><tr>{head(-2, first || (q.x ? fieldLabel(q.x) : ""))}{cols.map((s, i) => <React.Fragment key={s.id}>{head(i, s.label)}{showChg && <th className="rb-th num muted">Change</th>}</React.Fragment>)}</tr></thead>
+    <div className="rb-table-wrap tw">
+      <table className="data">
+        <thead><tr>{head(-2, first || (q.x ? fieldLabel(q.x) : ""))}{cols.map((s, i) => <React.Fragment key={s.id}>{head(i, s.label)}{showChg && <th className="num">Change</th>}</React.Fragment>)}</tr></thead>
         <tbody>{rows.map((r) => (
           <tr key={`${r.i}`} onClick={() => onPoint?.({ i: r.i, label: r.l, x: view.keys[r.i], split: null })} className={onPoint ? "rb-click" : ""}>
             <td className="rb-td-name" title={r.l}>{r.l}</td>

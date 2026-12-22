@@ -79,7 +79,7 @@ export default async function AdPage({ params, searchParams }: { params: { id: s
             <section className="card overflow-x-auto p-4">
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h2 className="section">{CHILD[d.childLevel]} in this {LEVEL[e.level].toLowerCase()}</h2><ModelPick value={f.model} /></div>
               <DataTable>
-                <thead><tr><th>Name</th><th className="num">Spend<InfoTip term="spend" /></th><th className="num">Clicks<InfoTip term="clicks" /></th><th className="num">Orders credited<InfoTip term="creditedOrders" /></th><th className="num">Sales credited<InfoTip term="creditedRevenue" /></th><th className="num">ROAS<InfoTip term="roas" /></th><th className="num">ROAS (platform says)<InfoTip term="platformRoas" /></th></tr></thead>
+                <thead><tr><th>Name</th><th className="num"><InfoTip term="spend" />Spend</th><th className="num"><InfoTip term="clicks" />Clicks</th><th className="num"><InfoTip term="creditedOrders" />Orders credited</th><th className="num"><InfoTip term="creditedRevenue" />Sales credited</th><th className="num"><InfoTip term="roas" />ROAS</th><th className="num"><InfoTip term="platformRoas" />ROAS (platform says)</th></tr></thead>
                 <tbody>
                   {d.children.map((c) => (
                     <tr key={c.name + (c.id ?? "")}>

@@ -95,7 +95,7 @@ export default async function Costs({ searchParams }: { searchParams: SP }) {
       <section className="card overflow-x-auto p-4">
         <h2 className="section mb-2">COGS by SKU ({fmtRange(f.range)}, selected channels)</h2>
         <DataTable className="wide">
-          <thead><tr><th>SKU</th><th>Product</th><th className="num">Units</th><th className="num">Sales</th><th className="num">Unit cost now</th><th>Source</th><th className="num">COGS</th><th className="num">Margin</th><th>Override</th></tr></thead>
+          <thead><tr><th>SKU</th><th>Product</th><th className="num">Units</th><th className="num">Sales</th><th className="num">Unit cost now</th><th>Source</th><th className="num">COGS</th><th className="num">Margin</th><th data-nosort="">Override</th></tr></thead>
           <tbody>
             {skus.map((s) => {
               const c = costOf.get((s.sku ?? "").toLowerCase());
@@ -103,7 +103,7 @@ export default async function Costs({ searchParams }: { searchParams: SP }) {
               return (
                 <tr key={s.sku ?? s.title}>
                   <td className="font-mono text-xs">{s.sku ?? "–"}</td>
-                  <td className="max-w-[230px] truncate">{s.sku ? <Link className="rec-link" href={productHref({ sku: s.sku })}>{s.title}</Link> : s.title}</td>
+                  <td className="max-w-[205px] truncate">{s.sku ? <Link className="rec-link" href={productHref({ sku: s.sku })}>{s.title}</Link> : s.title}</td>
                   <td className="num">{s.units}</td>
                   <td className="num">{fmt(rev, "money")}</td>
                   <td className="num">{c ? fmt(Number(c.cost), "money") : <span className="text-[var(--bad-text)]">missing</span>}</td>
@@ -114,8 +114,8 @@ export default async function Costs({ searchParams }: { searchParams: SP }) {
                     {canEdit && s.sku && (
                       <form action={setManualCost} className="flex gap-1">
                         <input type="hidden" name="sku" value={s.sku} />
-                        <input name="cost" type="number" step="0.0001" min="0" placeholder="$" className="input w-20" aria-label={`Override cost for ${s.sku}`} />
-                        <DateField name="from" today={f.today} className="w-36" ariaLabel={`Effective from, for ${s.sku}`} placeholder="From today" />
+                        <input name="cost" type="number" step="0.0001" min="0" placeholder="$" className="input w-16" aria-label={`Override cost for ${s.sku}`} />
+                        <DateField name="from" today={f.today} className="w-32" ariaLabel={`Effective from, for ${s.sku}`} placeholder="From today" />
                         <button className="btn">Save</button>
                       </form>
                     )}

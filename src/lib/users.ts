@@ -1,17 +1,14 @@
 // People who use the dashboard, how they sign in, and their personal settings.
 //
-// Sign-in: "Continue with Google", or type your email and get a 6-digit code. No passwords.
-// Only people on the list (Settings > People) can sign in. A browser stays signed in for 400 days.
+// Sign-in: "Continue with Google" or with the Brecx account (lib/brecx.ts), and nothing else. Who is let in, and at
+// what level, is set on the Brecx admin page. A browser stays signed in for 400 days, for as long as Brecx allows it.
 //
 // Nobody can be locked out by accident:
 // - Sign-in is only REQUIRED once someone flips "Require sign-in" in Settings, and that switch
 //   can only be turned on from a browser that is already signed in.
-// - Until then the dashboard is open exactly as before; signing in just adds your own settings.
-// - Emergency switch: set SIGNIN_OFF=1 on the Render web service and the dashboard opens up again.
-//
-// The Brecx account (lib/brecx.ts), once it is set up: "Continue with your Brecx account". Whoever signs in that way
-// is let in, and at what level, by the Brecx Team page; from then on the older ways don't work for them, so someone
-// removed there can't come back through here. SIGNIN_OFF=1 stays the emergency switch.
+// - Until then the dashboard is open; signing in just adds your own settings.
+// - Emergency switch, also for when Brecx itself is down for long: set SIGNIN_OFF=1 on the Render web service
+//   and the dashboard opens up.
 //
 // Personal settings live in the Setting table:
 // - "user:<id>:dates"  the date range and comparison the person picked last (any browser)
@@ -32,7 +29,7 @@ const cache: <T extends (...a: never[]) => unknown>(f: T) => T = (React as unkno
 export const SESSION_COOKIE = "sa_session";
 export const SESSION_MAX_AGE = 60 * 60 * 24 * 400; // the longest browsers allow
 
-export type TeamMember = { id: string; name: string; email: string; /** Set by Brecx; null for people who sign in the older way, who can do everything. */ role: BrecxRole | null };
+export type TeamMember = { id: string; name: string; email: string; /** Set by Brecx. */ role: BrecxRole };
 
 // ------------------------------------------------------------- sessions
 
@@ -43,18 +40,17 @@ function key(): Buffer {
 }
 const mac = (body: string) => createHmac("sha256", key()).update(body).digest("base64url");
 
-/** Cookie value: <userId>.<issued ms>.<signature>, with the Brecx sign-in's id before the signature when it came from there. */
-export function sessionValue(userId: string, issued = Date.now(), sid?: string): string {
-  const body = `${userId}.${issued}${sid ? `.${sid}` : ""}`;
+/** Cookie value: <userId>.<issued ms>.<Brecx sign-in id>.<signature>. */
+export function sessionValue(userId: string, issued: number, sid: string): string {
+  const body = `${userId}.${issued}.${sid}`;
   return `${body}.${mac(body)}`;
 }
 
-export function readSession(v: string | undefined | null): { userId: string; issued: number; sid: string | null } | null {
+export function readSession(v: string | undefined | null): { userId: string; issued: number; sid: string } | null {
   if (!v) return null;
   const parts = v.split(".");
-  if (parts.length !== 3 && parts.length !== 4) return null;
-  const [userId, issuedS] = parts;
-  const sig = parts[parts.length - 1], sid = parts.length === 4 ? parts[2] : null;
+  if (parts.length !== 4) return null; // three parts: from the older sign-ins, which are gone
+  const [userId, issuedS, sid, sig] = parts;
   const want = mac(parts.slice(0, -1).join("."));
   if (sig.length !== want.length || !timingSafeEqual(Buffer.from(sig), Buffer.from(want))) return null;
   const issued = Number(issuedS);
@@ -82,11 +78,9 @@ export const currentUser = cache(async (): Promise<TeamMember | null> => {
 
 type Linked = { id: string; brecxId: string | null; brecxRole: string | null; brecxCheckedAt: Date | null };
 
-/** The person's level: Brecx's word for whoever signs in there ("none": not any more), null for everyone else. */
-async function levelOf(u: Linked, sid: string | null): Promise<BrecxRole | null | "none"> {
-  if (!brecxEnabled()) return sid ? "none" : null; // switched off again: back to the older ways, for everyone
-  if (!u.brecxId) return sid ? "none" : null;
-  if (!sid) return "none"; // signed in the older way before Brecx had them
+/** The person's level, by Brecx's word; "none": not let in any more. */
+async function levelOf(u: Linked, sid: string): Promise<BrecxRole | "none"> {
+  if (!brecxEnabled() || !u.brecxId) return "none";
   const { role, fresh } = await brecxLevel(u.brecxId, sid, { role: u.brecxRole, at: u.brecxCheckedAt });
   // Saved for when Brecx can't be reached; every 10 minutes is enough unless it changed.
   if (fresh && role && (role !== u.brecxRole || !u.brecxCheckedAt || Date.now() - u.brecxCheckedAt.getTime() > 10 * 60_000)) {
@@ -112,10 +106,6 @@ export const listUsers = cache(async () => prisma.teamMember.findMany({ orderBy:
 
 export function cleanName(v: unknown): string {
   return String(v ?? "").replace(/\s+/g, " ").trim().slice(0, 40);
-}
-export function cleanEmail(v: unknown): string {
-  const e = String(v ?? "").trim().toLowerCase();
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) && e.length <= 120 ? e : "";
 }
 export function initials(name: string): string {
   const w = name.split(" ").filter(Boolean);
@@ -153,17 +143,6 @@ export async function savedDates(): Promise<Record<string, string> | null> {
 }
 
 // ------------------------------------------------------------- signing in
-
-/** Keep this browser signed in as the person (400 days). Not for someone who has moved to their Brecx account. */
-export async function startSession(userId: string) {
-  if (brecxEnabled()) {
-    const u = await prisma.teamMember.findUnique({ where: { id: userId }, select: { brecxId: true } });
-    if (u?.brecxId) throw new Error("Use Continue with Google or your Brecx account at the top.");
-  }
-  cookies().set(SESSION_COOKIE, sessionValue(userId), sessionCookieOpts());
-  await prisma.teamMember.update({ where: { id: userId }, data: { lastSeenAt: new Date() } });
-  await adoptBrowserLayout(userId);
-}
 
 /** Someone Brecx let in. Their place on the list is found by their Brecx account, else (the first time) by email, else made. */
 export async function startBrecxSession(p: BrecxPerson) {

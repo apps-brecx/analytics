@@ -18,7 +18,8 @@ vi.mock("./db", () => {
 });
 
 import { brecxFinish, brecxStart, forgetBrecxAnswers, GRACE, readKept } from "./brecx";
-import { currentUser, startBrecxSession, startSession } from "./users";
+import { createHmac, createHash } from "node:crypto";
+import { currentUser, SESSION_COOKIE, startBrecxSession } from "./users";
 import { ownerState, requireEditor, requireOwner } from "./connect/owner";
 
 const person = { sub: "b-1", sid: "11111111-2222-3333-4444-555555555555", email: "ann@syruvia.com", name: "Ann", role: "viewer" as const };
@@ -82,14 +83,15 @@ describe("signed in with Brecx", () => {
     forgetBrecxAnswers();
     expect(await currentUser()).toBeNull();
   });
-  it("the older ways stop working for them, and still work for others", async () => {
-    rows.push(member({ brecxId: "b-1" }), member({ id: "m2", email: "bob@syruvia.com" }));
-    await expect(startSession("m1")).rejects.toThrow(/Brecx account/);
-    await startSession("m2");
-    expect((await currentUser())?.role).toBeNull();
-    await expect(requireEditor()).resolves.toBeUndefined();
-    rows[1].brecxId = "b-2"; // moves to Brecx in another browser: this older session ends
+  it("a cookie from the older sign-ins no longer opens anything", async () => {
+    rows.push(member());
+    const key = createHash("sha256").update("signin-v1:dev-only-connections-secret").digest();
+    const body = `m1.${Date.now()}`;
+    jar.set(SESSION_COOKIE, `${body}.${createHmac("sha256", key).update(body).digest("base64url")}`);
     expect(await currentUser()).toBeNull();
+    await expect(requireEditor()).rejects.toThrow(/Sign in/);
+    await startBrecxSession(person); // the same person, through Brecx
+    expect((await currentUser())?.id).toBe("m1");
   });
   it("works without a secret, and sends one only when there is one", async () => {
     const sent = () => new URLSearchParams((brecx.mock.lastCall as unknown as [string, { body: URLSearchParams }])[1].body);
@@ -101,12 +103,10 @@ describe("signed in with Brecx", () => {
     expect(sent().has("client_secret")).toBe(false);
     expect(sent().get("client_id")).toBe("analytics");
   });
-  it("switched off again: only the older ways count", async () => {
+  it("nobody is signed in while Brecx isn't set up", async () => {
     await startBrecxSession(person);
     vi.stubEnv("BRECX_CLIENT_ID", "");
     expect(await currentUser()).toBeNull();
-    await startSession("new0");
-    expect(await currentUser()).not.toBeNull();
   });
 });
 

@@ -1,6 +1,5 @@
 // Sign-in with the Brecx account (auth.brecx.com): one login for every company app, given and taken away on
-// the Brecx Team page. Off until its two settings are on the web service; until then nothing here runs and
-// the dashboard's own sign-in works as before.
+// the Brecx admin page. It is the only way to sign in, and needs two settings on the web service.
 //
 //   BRECX_AUTH_URL       https://auth.brecx.com
 //   BRECX_CLIENT_ID      analytics

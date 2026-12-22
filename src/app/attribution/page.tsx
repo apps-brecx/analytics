@@ -51,7 +51,7 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
       {gridRows.length > 0 && (
         <section className="card overflow-x-auto p-4">
           <h2 className="section mb-2">Same sales, every model<InfoTip term="modelColumns" /></h2>
-          <DataTable className="wide tall-heads">
+          <DataTable className="wide">
             <thead>
               <tr>
                 <th>Channel</th>

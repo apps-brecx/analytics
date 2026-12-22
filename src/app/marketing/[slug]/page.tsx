@@ -178,9 +178,9 @@ function AdTableView({ rows, level, words, keep, rowHref, showParent, platform }
     <DataTable className="wide" id="ads-level">
       <thead><tr>
         <th>{words[level][1]}</th>{showParent && <th>Campaign</th>}<th>Status</th>
-        <th className="num">Spend<InfoTip term="spend" /></th><th className="num">Impressions<InfoTip label="Impressions" text="How many times the ads were shown, as the platform reports it." /></th><th className="num">Clicks<InfoTip term="clicks" /></th><th className="num">CTR<InfoTip term="ctr" /></th><th className="num">CPC<InfoTip term="cpc" /></th>
-        <th className="num">Orders<InfoTip term="creditedOrders" /></th><th className="num">New customers<InfoTip term="newOrdersCredited" /></th><th className="num">Cost per new customer<InfoTip term="costPerNewCustomer" /></th>
-        <th className="num">Sales<InfoTip term="creditedRevenue" /></th><th className="num">ROAS<InfoTip term="roas" /></th><th className="num">{platform} says<InfoTip term="platformClaim" /></th><th className="num">{platform} ROAS<InfoTip term="platformRoas" /></th>
+        <th className="num"><InfoTip term="spend" />Spend</th><th className="num"><InfoTip label="Impressions" text="How many times the ads were shown, as the platform reports it." />Impressions</th><th className="num"><InfoTip term="clicks" />Clicks</th><th className="num"><InfoTip term="ctr" />CTR</th><th className="num"><InfoTip term="cpc" />CPC</th>
+        <th className="num"><InfoTip term="creditedOrders" />Orders</th><th className="num"><InfoTip term="newOrdersCredited" />New customers</th><th className="num"><InfoTip term="costPerNewCustomer" />Cost per new customer</th>
+        <th className="num"><InfoTip term="creditedRevenue" />Sales</th><th className="num"><InfoTip term="roas" />ROAS</th><th className="num"><InfoTip term="platformClaim" />{platform} says</th><th className="num"><InfoTip term="platformRoas" />{platform} ROAS</th>
       </tr></thead>
       <tbody>
         {rows.map((r) => (
@@ -225,11 +225,11 @@ function SourceTableView({ rows, kind, channel, keep, on, canEdit }: { rows: Sou
   if (!rows.length) return <p className="panel-body muted text-sm">Nothing for these dates.</p>;
   const grouped = rows.some((r) => r.group), most = Math.max(0, ...rows.map((r) => r.revenue));
   return (
-    <DataTable className="wide tall-heads">
+    <DataTable className="wide">
       <thead><tr>
         <th>{SOURCE_WORDS[kind]?.[1] ?? "Source"}</th>{grouped && <th>{kind === "email" ? "Sent with" : "Network"}</th>}
-        {kind !== "direct" && <th className="num">Visits<InfoTip term="visits" /></th>}<th className="num">Orders<InfoTip term="creditedOrders" /></th><th className="num">New customers<InfoTip term="newOrdersCredited" /></th><th className="num">Sales<InfoTip term="creditedRevenue" /></th>
-        {kind !== "direct" && <th className="num">Orders per visit<InfoTip term="ordersPerVisit" /></th>}<th className="num">Time to order<InfoTip term="timeToOrder" /></th><th className="num">Profit credited<InfoTip term="creditedProfit" /></th><th>Discount codes used</th>
+        {kind !== "direct" && <th className="num"><InfoTip term="visits" />Visits</th>}<th className="num"><InfoTip term="creditedOrders" />Orders</th><th className="num"><InfoTip term="newOrdersCredited" />New customers</th><th className="num"><InfoTip term="creditedRevenue" />Sales</th>
+        {kind !== "direct" && <th className="num"><InfoTip term="ordersPerVisit" />Orders per visit</th>}<th className="num"><InfoTip term="timeToOrder" />Time to order</th><th className="num"><InfoTip term="creditedProfit" />Profit credited</th><th>Discount codes used</th>
       </tr></thead>
       <tbody>
         {rows.map((r) => (
@@ -263,7 +263,7 @@ function OrdersView({ rows, page, keep, entName }: { rows: OrderRow[]; page: Cha
   return (
     <DataTable className="wide">
       <thead><tr>
-        <th>Order</th><th>Date</th><th>Customer</th><th className="num">Order net sales</th><th className="num">Credit<InfoTip label="Credit" text="The share of this order the model picked at the top gives this channel." /></th>
+        <th>Order</th><th>Date</th><th>Customer</th><th className="num">Order net sales</th><th className="num"><InfoTip label="Credit" text="The share of this order the model picked at the top gives this channel." />Credit</th>
         <th>{page.kind === "ads" ? "Campaign › ad set › ad" : "Came from"}</th><th>Visits before the order</th><th>Codes</th>
       </tr></thead>
       <tbody>

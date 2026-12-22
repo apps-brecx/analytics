@@ -86,34 +86,33 @@ export default async function OrderPage({ params, searchParams }: { params: { id
       </section>
 
       <div className="grid gap-6 xl:grid-cols-3">
+        <section className="card overflow-x-auto p-4 xl:col-span-3">
+          <h2 className="section mb-2">Items</h2>
+          <DataTable className="wide">
+            <thead><tr><th>Product</th><th>SKU</th><th className="num">Qty</th><th className="num">Price</th><th className="num">Discount</th><th className="num">Sales</th><th className="num">Unit cost</th><th className="num">Cost</th><th className="num">Profit before ads</th><th className="num">Margin</th></tr></thead>
+            <tbody>
+              {o.lines.map((l) => {
+                const sales = N(l.price) * l.quantity - N(l.discount), cost = l.unitCost == null ? null : N(l.unitCost) * (l.costQuantity ?? l.quantity);
+                return (
+                  <tr key={l.id}>
+                    <td className="min-w-[10rem] max-w-[18rem]"><Link className="rec-link" href={`${productHref({ productId: l.productId && d.inCatalogue.has(l.productId) ? l.productId : null, sku: l.sku, title: l.title })}${""}`}>{l.title}</Link>{l.variant && l.variant !== "Default Title" && <span className="muted block text-xs">{l.variant}</span>}</td>
+                    <td className="rec-id">{l.sku ?? "–"}</td>
+                    <td className="num">{l.quantity}</td>
+                    <td className="num">{usd(l.price)}</td>
+                    <td className="num">{N(l.discount) ? usd(l.discount) : "–"}</td>
+                    <td className="num">{usd(sales)}</td>
+                    <td className="num">{l.unitCost == null ? (N(l.price) > 0 ? <span className="text-[var(--bad-text)]">missing</span> : "–") : usd(l.unitCost)}</td>
+                    <td className="num">{cost == null ? "–" : usd(cost)}</td>
+                    <td className="num">{cost == null ? "–" : usd(sales - cost)}</td>
+                    <td className="num">{cost == null || sales <= 0 ? "–" : fmt((sales - cost) / sales, "pct")}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </DataTable>
+          {o.uncostedLines > 0 && <p className="muted mt-2 text-xs">{o.uncostedLines} item{o.uncostedLines === 1 ? " has" : "s have"} no cost in Inventory Hub for this date, so profit here is overstated. Add the cost on the <Link href="/costs" className="rec-link">Costs</Link> page.</p>}
+        </section>
         <div className="space-y-6 xl:col-span-2">
-          <section className="card overflow-x-auto p-4">
-            <h2 className="section mb-2">Items</h2>
-            <DataTable className="wide tall-heads">
-              <thead><tr><th>Product</th><th>SKU</th><th className="num">Qty</th><th className="num">Price</th><th className="num">Discount</th><th className="num">Sales</th><th className="num">Unit cost</th><th className="num">Cost</th><th className="num">Profit before ads</th><th className="num">Margin</th></tr></thead>
-              <tbody>
-                {o.lines.map((l) => {
-                  const sales = N(l.price) * l.quantity - N(l.discount), cost = l.unitCost == null ? null : N(l.unitCost) * (l.costQuantity ?? l.quantity);
-                  return (
-                    <tr key={l.id}>
-                      <td className="min-w-[10rem] max-w-[18rem]"><Link className="rec-link" href={`${productHref({ productId: l.productId && d.inCatalogue.has(l.productId) ? l.productId : null, sku: l.sku, title: l.title })}${""}`}>{l.title}</Link>{l.variant && l.variant !== "Default Title" && <span className="muted block text-xs">{l.variant}</span>}</td>
-                      <td className="rec-id">{l.sku ?? "–"}</td>
-                      <td className="num">{l.quantity}</td>
-                      <td className="num">{usd(l.price)}</td>
-                      <td className="num">{N(l.discount) ? usd(l.discount) : "–"}</td>
-                      <td className="num">{usd(sales)}</td>
-                      <td className="num">{l.unitCost == null ? (N(l.price) > 0 ? <span className="text-[var(--bad-text)]">missing</span> : "–") : usd(l.unitCost)}</td>
-                      <td className="num">{cost == null ? "–" : usd(cost)}</td>
-                      <td className="num">{cost == null ? "–" : usd(sales - cost)}</td>
-                      <td className="num">{cost == null || sales <= 0 ? "–" : fmt((sales - cost) / sales, "pct")}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </DataTable>
-            {o.uncostedLines > 0 && <p className="muted mt-2 text-xs">{o.uncostedLines} item{o.uncostedLines === 1 ? " has" : "s have"} no cost in Inventory Hub for this date, so profit here is overstated. Add the cost on the <Link href="/costs" className="rec-link">Costs</Link> page.</p>}
-          </section>
-
           <section className="card p-4">
             <h2 className="section mb-3">Money in and out<InfoTip label="Money in and out" text="Left: this order's sales the way Shopify's sales report counts them. Right: what it cost (product cost from Inventory Hub on the order date, the shipping label, the payment fee) and what was left." /></h2>
             <div className="grid gap-x-10 gap-y-6 md:grid-cols-2">

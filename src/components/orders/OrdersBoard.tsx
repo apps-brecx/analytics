@@ -300,7 +300,7 @@ export function OrdersBoard({ rows, codes, keep = "", multiDay = false, initial 
                         {o.units > 1 && <div className="muted text-xs">{lead.length > 2 ? `+ ${lead.length - 2} more · ` : ""}{int(o.units)} items</div>}
                       </td>
                       <td className="hidden md:table-cell">
-                        <div className="flex flex-wrap gap-1">{tags.slice(0, 3).map((t) => <span key={t} className={`chip ${t === SALE ? "ord-sale" : ""}`}>{t}</span>)}{tags.length > 3 && <span className="muted text-xs">+{tags.length - 3}</span>}</div>
+                        {!tags.length && <span className="muted">–</span>}<div className="flex flex-wrap gap-1">{tags.slice(0, 3).map((t) => <span key={t} className={`chip ${t === SALE ? "ord-sale" : ""}`}>{t}</span>)}{tags.length > 3 && <span className="muted text-xs">+{tags.length - 3}</span>}</div>
                       </td>
                       <td className="num font-medium">{$(o.total)}{o.cancelled ? <div className="muted text-xs font-normal">Cancelled</div> : (o.returns ?? 0) > 0 ? <div className="muted text-xs font-normal">{$(o.returns!)} refunded</div> : null}</td>
                     </tr>
@@ -318,7 +318,7 @@ export function OrdersBoard({ rows, codes, keep = "", multiDay = false, initial 
             </tbody>
           </DataTable>
           {Object.keys(cols).length > 0 && shown.length > 0 && <div className="col-note"><span>{int(shown.length)} of {int(listable.length)} orders match.</span><button type="button" className="ui-link" onClick={() => setCols({})}>Clear filters</button></div>}
-          {filtering && <ColumnFilterPop key={filtering.col} anchor={filtering.anchor} name={COL_NAME[filtering.col]} cells={filterCells} value={cols[filtering.col] ?? null} shown={shown.length} total={listable.length} onClose={() => setFiltering(null)} onChange={(x) => setCol(filtering.col, x)} />}
+          {filtering && <ColumnFilterPop key={filtering.col} anchor={filtering.anchor} name={COL_NAME[filtering.col]} cells={filterCells} value={cols[filtering.col] ?? null} shown={shown.length} total={listable.length} onClose={() => setFiltering(null)} onChange={(x) => setCol(filtering.col, x)} sort={sort.col === filtering.col ? sort.dir : null} onSort={(dir) => setSort({ col: filtering.col, dir })} />}
           <MoreButton shown={Math.min(limit, shown.length)} total={shown.length} onMore={() => setLimit(limit + PAGE_ROWS)} />
         </div>}
       </section>

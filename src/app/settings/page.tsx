@@ -6,9 +6,8 @@ import { prisma } from "@/lib/db";
 import { CARDS } from "@/lib/metrics";
 import { SURVEY_OPTIONS } from "@/lib/survey";
 import { PeopleSettings } from "@/components/shell/PeopleSettings";
-import { brecxEnabled } from "@/lib/brecx";
 import { currentUser, signinRequired } from "@/lib/users";
-import { googleSigninScope, mailerState } from "@/lib/signin";
+import { mailerState } from "@/lib/mailer";
 import { saveIncrementality, saveSurvey, saveTargets } from "../actions/settings";
 import { channelLabel } from "@/lib/channels";
 
@@ -16,17 +15,15 @@ export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
 
 export default async function Settings({ searchParams }: { searchParams: SP }) {
-  const [settings, people, me, required, mailer, googleOk, surveyAnswers, { canEdit }] = await Promise.all([
+  const [settings, people, me, required, mailer, surveyAnswers, { canEdit }] = await Promise.all([
     prisma.setting.findMany({ where: { key: { in: ["targets", "incrementality_factors", "survey_question", "attribution_model"] } } }),
     prisma.teamMember.findMany({ orderBy: { name: "asc" } }),
     currentUser(),
     signinRequired(),
     mailerState(),
-    googleSigninScope(),
     prisma.surveyResponse.count(),
     ownerState(),
   ]);
-  const brecx = brecxEnabled();
   const mailerErr = typeof searchParams.mailer_err === "string" ? searchParams.mailer_err : null;
   const get = <T,>(k: string, d: T) => (settings.find((s) => s.key === k)?.value as T) ?? d;
   const targets = get<Record<string, number>>("targets", {});
@@ -52,10 +49,10 @@ export default async function Settings({ searchParams }: { searchParams: SP }) {
 
         <section id="people" className="card scroll-mt-16 p-4">
           <h2 className="section">People</h2>
-          <p className="muted mb-2 text-xs">Everyone on this list can sign in and gets their own remembered dates and home screen. No passwords.</p>
+          <p className="muted mb-2 text-xs">Everyone who has signed in, with their own remembered dates and home screen. Who may sign in is set on the Brecx admin page.</p>
           {mailerErr && <p role="alert" className="mb-2 text-xs text-[var(--bad-text)]">Mailbox not connected: {mailerErr}</p>}
-          <PeopleSettings meId={me?.id ?? null} required={required} mailer={mailer} google={googleOk} brecx={brecx}
-            people={people.map((p) => ({ id: p.id, name: p.name, email: p.email, lastSeen: p.lastSeenAt ? ago(p.lastSeenAt) : "never signed in", brecx: brecx && p.brecxId ? (p.brecxRole === "editor" ? "Editor" : "Viewer") : null }))} />
+          <PeopleSettings meId={me?.id ?? null} required={required} mailer={mailer}
+            people={people.map((p) => ({ id: p.id, name: p.name, email: p.email, lastSeen: p.lastSeenAt ? ago(p.lastSeenAt) : "never signed in", level: !p.brecxId ? null : p.brecxRole === "editor" ? "Editor" : "Viewer" }))} />
         </section>
 
         <form action={saveTargets} className="card p-4">
