@@ -2,6 +2,7 @@
 // The Visitors page body: Live now's tiles, breakdowns and click-to-filter, for any date range.
 // The server does the counting (lib/site/visitors.ts); a click here changes the address, and the page re-reads
 // with the new filter. While it does, the page dims instead of jumping, and the scroll position stays put.
+import { UrlText } from "@/components/url/UrlText";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
@@ -293,7 +294,7 @@ function Drawer({ p, pageTitle, onClose }: { p: Person; pageTitle: (path: string
             <dt>Came from</dt><dd>{ch ? <Link className="rec-link" href={ch}>{channelLabel(p.channel)}</Link> : channelLabel(p.channel)} <span className="muted text-xs">(latest visit)</span>{p.search && <span className="block text-xs">{p.search}</span>}</dd>
             {p.ad?.campaign && <><dt>Campaign</dt><dd><Link className="rec-link" href={p.ad.campaign.href}>{p.ad.campaign.name}</Link></dd></>}
             {p.ad?.adGroup && <><dt>{p.ad.adGroup.label}</dt><dd><Link className="rec-link" href={p.ad.adGroup.href}>{p.ad.adGroup.name}</Link></dd></>}
-            <dt>Landed on</dt><dd>{pageTitle(p.landing)}<span className="muted block truncate text-xs">{p.landing}</span></dd>
+            <dt>Landed on</dt><dd>{pageTitle(p.landing)}<span className="muted block text-xs"><UrlText url={p.landing} /></span></dd>
             <dt>Visits</dt><dd>{p.visits} in these dates · {p.pages} page{p.pages === 1 ? "" : "s"} · {dur(p.engagedMs)} on site</dd>
             <dt>First seen</dt><dd>{when(p.firstSeen)}</dd>
             <dt>Last seen</dt><dd>{when(p.lastSeen)}</dd>

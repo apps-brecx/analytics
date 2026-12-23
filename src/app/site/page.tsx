@@ -1,3 +1,4 @@
+import { UrlActions } from "@/components/url/UrlText";
 import { PageHead } from "@/components/ui/PageHead";
 import Link from "next/link";
 import { Shell } from "@/components/Shell";
@@ -78,7 +79,7 @@ export default async function SiteHealth({ searchParams }: { searchParams: SP })
           <div className="space-y-2">
             {exits.map((e) => (
               <Link key={e.path} href={sess({ exit: e.path })} className="block text-sm hover:opacity-80" title="Watch visits that ended here">
-                <div className="flex justify-between gap-3"><span className="truncate">{e.path}</span><span className="tabular-nums">{e.exits.toLocaleString()} <span className="muted text-xs">left · {pct(rate(e.exits, e.views))} of its visitors</span></span></div>
+                <div className="flex justify-between gap-3"><span className="flex min-w-0 items-center"><span className="truncate">{e.path}</span><UrlActions url={e.path} /></span><span className="shrink-0 tabular-nums">{e.exits.toLocaleString()} <span className="muted text-xs">left · {pct(rate(e.exits, e.views))} of its visitors</span></span></div>
                 <div className="mt-1 h-1.5 rounded bg-[var(--grid)]"><div className="h-1.5 rounded" style={{ width: `${(e.exits / maxExit) * 100}%`, background: "var(--series-2)" }} /></div>
               </Link>
             ))}

@@ -1,3 +1,4 @@
+import { UrlActions } from "@/components/url/UrlText";
 import { PageHead } from "@/components/ui/PageHead";
 import { DataTable } from "@/components/ui/DataTable";
 import { MoreRows } from "@/components/ui/MoreRows";
@@ -154,7 +155,7 @@ export default async function Pages({ searchParams }: { searchParams: SP }) {
               <tbody>
                 {landing.map((l) => (
                   <tr key={l.page}>
-                    <td className="max-w-[22rem] truncate" title={l.page}><Link className="rec-link" href={`/site/pages/${typeOfPath(l.page, tpl)}${qs(f, { dev: keep.dev, path: l.page })}`}>{l.page}</Link></td>
+                    <td className="max-w-[22rem]"><div className="flex min-w-0 items-center"><span className="truncate" title={l.page}><Link className="rec-link" href={`/site/pages/${typeOfPath(l.page, tpl)}${qs(f, { dev: keep.dev, path: l.page })}`}>{l.page}</Link></span><UrlActions url={l.page} /></div></td>
                     <td className="num">{l.sessions.toLocaleString()}</td>
                     <td className="num">{pct(share(l.bounces, l.sessions))}</td>
                     <td className="num">{pct(share(l.atc, l.sessions))}</td>

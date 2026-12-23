@@ -153,6 +153,9 @@
   .app-banner { gap: 10px; padding-right: 4px; }
   .pm-face { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: 99px; background: color-mix(in srgb, var(--accent) 13%, var(--surface-1)); color: var(--accent); font-size: 13px; font-weight: 600; }
 
+  /* a long label (a campaign's name) goes onto a second line instead of pushing the page sideways */
+  main .tag:not(table *) { max-width: 100%; height: auto; min-height: 20px; white-space: normal; overflow-wrap: anywhere; border-radius: 10px; }
+
   /* bars that float over the page sit above the bottom bar */
   .sel-bar { z-index: 48; left: var(--side); right: var(--side); bottom: calc(var(--pn-room) + 26px); transform: none; justify-content: space-between; white-space: nowrap; }
   .hb-bar { bottom: calc(12px + env(safe-area-inset-bottom)); }

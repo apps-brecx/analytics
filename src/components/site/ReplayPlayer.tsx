@@ -1,11 +1,12 @@
 "use client";
+import { UrlActions, UrlText } from "@/components/url/UrlText";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import "@rrweb/replay/dist/style.css";
 import { IDLE_MS, barScale, clockText, idleStretches, pageIndexAt, pagesOf, spanText, type BarScale, type IdleStretch, type PlayerPage, type RecEvent } from "@/lib/site/player-timeline";
 import type { CkInfo } from "@/lib/site/checkout-screen";
 import { CheckoutEnd, CheckoutStage } from "./CheckoutStage";
 
-export type TimelineItem = { t: number; kind: "page" | "click" | "cart" | "checkout" | "buy" | "rage" | "dead" | "error" | "search" | "note" | "other"; label: string; sub?: string; ck?: CkInfo };
+export type TimelineItem = { t: number; kind: "page" | "click" | "cart" | "checkout" | "buy" | "rage" | "dead" | "error" | "search" | "note" | "other"; label: string; sub?: string; url?: string; ck?: CkInfo };
 /** Where the end-of-visit card links to in Shopify (the order, or the abandoned checkout). */
 export type CheckoutLink = { href: string; label: string };
 const DOT: Record<TimelineItem["kind"], string> = {
@@ -349,7 +350,7 @@ export function ReplayPlayer({ sessionId, items, sessionStart, why, ckLink }: { 
               <IconBtn label="Next page (Shift + →)" disabled={!ready || !info || page >= info.pages.length - 1} onClick={() => gotoPage(page + 1)}><Chevron dir="right" /></IconBtn>
               <span className="ml-1 shrink-0 font-medium">{info ? `Page ${page + 1} of ${info.pages.length}` : "Loading…"}</span>
               {inCk ? <span className="muted min-w-0 truncate">Shopify checkout, drawn from the checkout steps</span>
-                : cur && <span className="muted min-w-0 truncate" title={cur.path}>{cur.path}</span>}
+                : cur && <span className="muted min-w-0 truncate"><UrlText url={cur.path} /></span>}
               {!inCk && cur?.noVideo && now <= (cur.noVideoTo ?? Infinity) + 1 && <span className="rp-tag">No video</span>}
             </div>
             {info && <span className="muted hidden shrink-0 items-center gap-1.5 sm:inline-flex">{phoneShape ? <PhoneIcon /> : <ScreenIcon />}{view.vw} × {view.vh}</span>}
@@ -475,7 +476,9 @@ function StepList({ shown, current, can, sessionStart, hideClicks, setHideClicks
           const out = outside(it);
           return (
             <li key={i}>
-              <button type="button" disabled={!can} onClick={() => onPlay(it)} onMouseEnter={() => onHover(i)}
+              {/* a div, not a button, so the text (page addresses, error messages) can be highlighted and copied */}
+              <div role="button" tabIndex={can ? 0 : -1} onClick={() => can && onPlay(it)} onMouseEnter={() => onHover(i)}
+                onKeyDown={(e) => { if (can && (e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) { e.preventDefault(); onPlay(it); } }}
                 title={can ? (out ? "After the video ended" : "Play from here") : undefined}
                 className={`rp-step ${can ? "can" : ""} ${i === current ? "now" : ""} ${out ? "opacity-60" : ""}`}>
                 <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: DOT[it.kind] }} />
@@ -483,8 +486,9 @@ function StepList({ shown, current, can, sessionStart, hideClicks, setHideClicks
                   <span className={`block truncate ${it.kind === "rage" || it.kind === "buy" ? "font-semibold" : ""} ${it.kind === "click" || it.kind === "error" ? "text-sm" : ""}`} title={it.label}>{it.label}</span>
                   {it.sub && <span className="muted block truncate text-xs" title={it.sub}>{it.sub}</span>}
                 </span>
+                {it.url && <UrlActions url={it.url} className="rp-step-url" />}
                 <span className="muted shrink-0 text-xs tabular-nums">{clockText(it.t - sessionStart)}</span>
-              </button>
+              </div>
             </li>
           );
         })}
