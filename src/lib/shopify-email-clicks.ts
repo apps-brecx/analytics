@@ -4,7 +4,7 @@
 //
 // It proves itself first: the same question is asked for visits whose shopper we already know, and nobody is named
 // until at least 20 of those were checked and 95% were right (WebSession.emailClick: right | wrong).
-// Even then the name is a likely one, kept out of Klaviyo and ad audiences like every likely match (lib/signal-match.ts).
+// Even then the name is a likely one, kept out of ad audiences, and of Klaviyo until 50 checks (lib/match-gate.ts).
 // ShopifyQL allows few questions a minute, so each run asks only a handful, newest visits first.
 import { Prisma } from "@prisma/client";
 import { TZDate } from "@date-fns/tz";

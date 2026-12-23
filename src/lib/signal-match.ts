@@ -11,8 +11,8 @@
 //   anything we can't tell, thousands share one address, so there must also be something in common
 //   that few others have: the same ad click, or a product hardly anyone looks at.
 //
-// A match is "likely", never treated as certain: it joins the visits into one journey, but is kept out of Klaviyo profiles
-// and ad audiences (CERTAIN below), and the dashboard says "likely". It is checked by what happens next:
+// A match is "likely", never treated as certain: it joins the visits into one journey, but is kept out of ad audiences
+// (CERTAIN below), and out of Klaviyo until its kind has proved itself (lib/match-gate.ts), and the dashboard says "likely". It is checked by what happens next:
 // the same email on both browsers confirms it, a different email or the old browser coming back takes
 // it apart. When too many turn out wrong, new matching stops by itself.
 //
