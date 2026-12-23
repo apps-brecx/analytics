@@ -14,8 +14,8 @@ import { GROUPS, PHONE_BAR, inSection, menuPageOf, type Menu } from "@/lib/side-
 type Me = { name: string; email: string } | null;
 
 /**
- * The phone's bottom bar (below 768px, where the side menu is hidden): Home, Live now and Website, the round Ask button
- * in the middle, and Menu, which slides up every page at once, one tap each. `me` is left out while a page is loading.
+ * The phone's bottom bar (below 768px, where the side menu is hidden): a floating bar with Home, Live now, Website and Menu
+ * (which slides up every page at once, one tap each), and the round Ask button beside it. `me` is left out while a page is loading.
  */
 export function PhoneNav({ menu, on: menuPage, alerts = 0, me }: { menu: Menu; on: string; alerts?: number; me?: Me }) {
   const page = useHere(menu, menuPage);
@@ -41,16 +41,16 @@ export function PhoneNav({ menu, on: menuPage, alerts = 0, me }: { menu: Menu; o
   );
   const items = bar.map((s) => {
     const lit = !open && inSection(s, page), href = s.subs?.[0][0] ?? s.href;
-    return <Link key={s.href} href={href} onClick={() => fromOwnLine(href)} className={lit ? "on" : ""} aria-current={lit ? "page" : undefined}><span className="pn-ico"><NavIcon name={s.icon} size={20} />{s.href === "/" && <AlertCount n={alerts} />}</span><span className="pn-lab">{s.label}</span></Link>;
+    return <Link key={s.href} href={href} onClick={() => fromOwnLine(href)} className={lit ? "on" : ""} aria-current={lit ? "page" : undefined}><span className="pn-ico"><BarIcon name={s.icon} />{s.href === "/" && <AlertCount n={alerts} />}</span><span className="pn-lab">{s.label}</span></Link>;
   });
   items.push(
     <button key="menu" type="button" className={open || !inTop ? "on" : ""} onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-      <span className="pn-ico"><NavIcon name="menu" size={20} /></span><span className="pn-lab">Menu</span>
+      <span className="pn-ico"><BarIcon name="menu" /></span><span className="pn-lab">Menu</span>
     </button>,
   );
-  items.splice(Math.ceil(items.length / 2), 0,
+  items.push(
     <button key="ask" type="button" className="pn-ask" data-ask-ui aria-label="Ask a question" onClick={() => { setOpen(false); window.dispatchEvent(new Event("ask:open")); }}>
-      <span className="pn-ask-dot"><NavIcon name="ask" size={22} /></span><span className="pn-lab">Ask</span>
+      <span className="pn-ico"><BarIcon name="ask" /></span><span className="pn-lab">Ask</span>
     </button>,
   );
   return (
@@ -84,9 +84,21 @@ export function PhoneNav({ menu, on: menuPage, alerts = 0, me }: { menu: Menu; o
           </nav>
         </div>
       )}
-      <nav className="pn md:hidden" aria-label="Pages" style={{ gridTemplateColumns: `repeat(${items.length}, 1fr)` }}>{items}</nav>
+      <nav className="pn md:hidden" aria-label="Pages" style={{ gridTemplateColumns: `repeat(${items.length - 1}, minmax(0, 1fr)) calc(var(--pn-h) + 8px)` }}>{items}</nav>
     </>
   );
+}
+
+/** The bottom bar's own icons: bigger than the side menu's, and filled in on the page you're on. */
+const BAR_ICONS: Record<string, React.ReactNode> = {
+  home: <><path className="pn-fill" d="M4 10.6 12 4l8 6.6V18a2.2 2.2 0 0 1-2.2 2.2H6.2A2.2 2.2 0 0 1 4 18z" /><path className="pn-cut" d="M9.8 20v-5a1 1 0 0 1 1-1h2.4a1 1 0 0 1 1 1v5" /></>,
+  live: <><circle className="pn-dot" cx="12" cy="12" r="2.4" /><path d="M8.1 8.1a5.5 5.5 0 0 0 0 7.8M15.9 8.1a5.5 5.5 0 0 1 0 7.8M5.2 5.2a9.6 9.6 0 0 0 0 13.6M18.8 5.2a9.6 9.6 0 0 1 0 13.6" /></>,
+  ask: <><path className="pn-fill" d="M12 4c4.8 0 8.6 3.2 8.6 7.2s-3.8 7.2-8.6 7.2c-.8 0-1.6-.1-2.4-.3L5.2 20.2l.7-3.8c-1.6-1.3-2.5-3.1-2.5-5.2C3.4 7.2 7.2 4 12 4z" /><path className="pn-cut" d="M8.6 11.2h.01M12 11.2h.01M15.4 11.2h.01" strokeWidth="2.2" /></>,
+  website: <><rect className="pn-fill" x="3.5" y="4.5" width="17" height="15" rx="3" /><path className="pn-cut" d="M3.5 9.5h17" /></>,
+  menu: <path d="M4.5 7h15M4.5 12h15M4.5 17h15" />,
+};
+function BarIcon({ name }: { name: string }) {
+  return <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{BAR_ICONS[name]}</svg>;
 }
 
 /** Names that don't fit beside the top bar's buttons on a phone. */

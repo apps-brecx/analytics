@@ -45,6 +45,7 @@ export function TableSort() {
     const seen = new WeakSet<HTMLTableElement>();
     const scan = () => {
       document.querySelectorAll<HTMLTableElement>("table").forEach((t) => {
+        if (t.closest(".ask-answer")) return; // a small table inside a chat answer: nothing to sort, and no room for the icons
         if (seen.has(t)) { wireHeads(t); return; }
         if (t.hasAttribute("data-nosort") && t.classList.contains("data")) { seen.add(t); keepDressed(t); return; }
         if (t.hasAttribute("data-nosort") || t.classList.contains("ui-cal-grid") || !t.tHead) return;

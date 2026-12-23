@@ -60,13 +60,13 @@ export function PickMode({ picked, count, onPick, onUnpick, onDone, bar = true }
   }, [picked, count, onPick, onUnpick, onDone]);
 
   const hoverPicked = hover && picked.some((p) => p.el === hover.el);
-  const full = count >= MAX_PICKS;
+  const full = count >= MAX_PICKS, tap = window.matchMedia("(max-width: 767px)").matches ? "Tap" : "Click";
   return (
     <>
       {picked.filter((p) => p.el.isConnected).map((p) => <Outline key={p.id} box={boxOf(p.el)} solid />)}
-      {hover && !(full && !hoverPicked) && <Outline box={boxOf(hover.el)} label={hoverPicked ? "Click to remove" : NAMES[hover.kind]} />}
+      {hover && !(full && !hoverPicked) && <Outline box={boxOf(hover.el)} label={hoverPicked ? `${tap} to remove` : NAMES[hover.kind]} />}
       {bar && <div data-ask-ui role="status" className="fixed bottom-4 left-1/2 z-[70] flex max-w-[calc(100vw-1.5rem)] -translate-x-1/2 items-center gap-3 rounded-lg border border-[var(--border)] bg-[var(--surface-1)] py-1.5 pl-4 pr-1.5 text-sm shadow-lg">
-        <span>{full ? `${count} picked, the most for one question.` : count ? `${count} picked. Click more, or finish.` : "Click any card, chart, table or row"}</span>
+        <span>{full ? `${count} picked, the most for one question.` : count ? `${count} picked. ${tap} more, or finish.` : `${tap} any card, chart, table or row`}</span>
         <button type="button" onClick={onDone} className="btn btn-primary">{count ? "Done" : "Cancel"}</button>
       </div>}
     </>
