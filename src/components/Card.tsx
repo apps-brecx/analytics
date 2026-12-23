@@ -62,7 +62,7 @@ export function Spark({ values, w = 72, h = 24 }: { values: number[]; w?: number
   const span = max - min || 1;
   const pts = values.map((v, i) => `${(i / (values.length - 1)) * w},${h - 2 - ((v - min) / span) * (h - 4)}`).join(" ");
   return (
-    <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden className="shrink-0">
+    <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden className="spark">
       <polyline points={pts} fill="none" stroke="var(--series-1)" strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" />
     </svg>
   );

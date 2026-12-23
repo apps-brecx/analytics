@@ -64,6 +64,7 @@
   /* headline numbers: two to a row, and an odd one out takes the whole last row instead of leaving a hole */
   .kpis.grid-cols-2 > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 
+  .spark { flex: 0 1 72px; min-width: 0; }
   /* the small trend line goes under its words, not beside them */
   .tile-foot { flex: 1; flex-direction: column; align-items: flex-start; gap: 4px; }
   .tile-foot > svg { width: 100%; }

@@ -84,6 +84,7 @@ h2.section, h1.section, .section { font-size: 13px; font-weight: 600; color: var
 .kpis > .card, .kpis > a > .card, .kpis > .kpi { border: 0; border-radius: 0; height: 100%; }
 .kpis > a { display: block; background: var(--surface-1); }
 .kpis > a:hover > .card { background: var(--surface-2); }
+.spark { flex: none; }
 /* every headline number, on every page */
 .kpi-v { font-size: 22px; font-weight: 600; line-height: 1.25; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
 
