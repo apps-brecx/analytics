@@ -5,7 +5,8 @@
 // Needs: the Data Manager API enabled in the Google Cloud project that owns our OAuth client,
 // and the Google sign-in to include the datamanager permission (press Connect Google Ads again).
 import { googleCreds } from "../connect/creds";
-import { GOOGLE_ADS_BASE, googleAccessToken, googleAdsError, googleHeaders } from "../integrations/google";
+import { GOOGLE_ADS_BASE, googleAccessToken, googleAdsError, googleAdsFailure, googleHeaders } from "../integrations/google";
+import { countGoogleOp } from "../integrations/google-quota";
 import { AUDIENCE_NOTE, AUDIENCE_PREFIX } from "./config";
 
 export const DM = "https://datamanager.googleapis.com/v1";
@@ -29,10 +30,11 @@ export async function googleScopes(token: string): Promise<string[]> {
 export async function gaql(c: GCreds, token: string, cid: string, query: string) {
   const out: Record<string, Record<string, unknown>>[] = [];
   let pageToken: string | undefined;
+  await countGoogleOp(query);
   do {
     const r = await fetch(`${GOOGLE_ADS_BASE}/customers/${cid}/googleAds:search`, { method: "POST", headers: googleHeaders(c, token), body: JSON.stringify({ query, pageToken }) });
     const j = await r.json();
-    if (j.error) throw new Error(`Google Ads: ${googleAdsError(j.error) === j.error.message ? dmErrorText(j.error) : googleAdsError(j.error)}`);
+    if (j.error) throw await googleAdsFailure(j.error, googleAdsError(j.error) === j.error.message ? dmErrorText(j.error) : googleAdsError(j.error));
     out.push(...(j.results ?? []));
     pageToken = j.nextPageToken;
   } while (pageToken);

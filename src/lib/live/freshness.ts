@@ -38,7 +38,7 @@ export async function freshness(now = Date.now()): Promise<Fresh[]> {
   }
   polled("inventory-hub", "Costs", 20, "every 5 minutes; each new order is costed as it lands");
   polled("meta", "Meta", 20, "every 5 minutes (Meta's own numbers trail by about 15 minutes)");
-  polled("google", "Google", 20, "every 5 minutes");
+  polled("google", "Google", 35, "every 10 minutes");
   polled("tiktok", "TikTok", 20, "every 5 minutes");
   polled("klaviyo", "Klaviyo", 60, "every 15 minutes (Klaviyo's daily request limit)");
   const attr = latest(by.get("attribution-live")?.ranAt, by.get("attribution")?.ranAt);

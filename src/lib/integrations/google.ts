@@ -7,6 +7,7 @@
 import { googleCreds } from "../connect/creds";
 import { prisma } from "../db";
 import { STORE_TZ } from "../tz";
+import { countGoogleOp, GoogleQuotaError, isDailyQuotaError, isQuotaError, markGoogleExhausted } from "./google-quota";
 import { detailRows, splitTotals, adName, adFormat } from "./google-detail";
 import { accountDays, markSync, num, replaceHourly, replaceStats, toStoreHour, upsertEntity, type StatRow } from "./ads-common";
 
@@ -28,12 +29,21 @@ export const GOOGLE_ADS_BASE = `https://googleads.googleapis.com/${V}`;
 export function googleAdsError(e: { message?: string; status?: string; details?: unknown } | undefined): string {
   const raw = JSON.stringify(e ?? {});
   if (/CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION|DEVELOPER_TOKEN_NOT_APPROVED/.test(raw)) return "Google has not yet approved this app to read real ad accounts (Explorer access for its Google Cloud project is pending)";
+  if (isDailyQuotaError(e as { status?: string })) return "the day's allowance of Google Ads reads is used up; it starts again at midnight Pacific (3 AM Eastern)";
   return e?.message || "unknown error";
+}
+
+/** The error to throw for a refused read. Running out of allowance has its own type, so callers can keep the numbers they have. */
+export async function googleAdsFailure(e: { message?: string; status?: string; details?: unknown }, text = googleAdsError(e)): Promise<Error> {
+  if (!isQuotaError(e)) return new Error(`Google Ads: ${text}`);
+  if (isDailyQuotaError(e)) await markGoogleExhausted();
+  return new GoogleQuotaError(`Google Ads: ${text}`);
 }
 
 export async function search(c: G, customer: string, token: string, query: string) {
   const out: Record<string, Record<string, unknown>>[] = [];
   let pageToken: string | undefined;
+  await countGoogleOp(query); // further pages of the same report are free
   do {
     const r = await fetch(`https://googleads.googleapis.com/${V}/customers/${customer}/googleAds:search`, {
       method: "POST",
@@ -41,14 +51,15 @@ export async function search(c: G, customer: string, token: string, query: strin
       body: JSON.stringify({ query, pageToken }),
     });
     const j = await r.json();
-    if (j.error) throw new Error(`Google Ads: ${googleAdsError(j.error)}`);
+    if (j.error) throw await googleAdsFailure(j.error);
     out.push(...(j.results ?? []));
     pageToken = j.nextPageToken;
   } while (pageToken);
   return out;
 }
 
-export async function syncGoogle(from: string, to: string) {
+/** `light`: the frequent live read, without the purchase-action diagnostic (the hourly job records that). */
+export async function syncGoogle(from: string, to: string, opts: { light?: boolean } = {}) {
   const c = await googleCreds();
   const ids = c.customerIds;
   if (!ids.length || !c.refreshToken) throw new Error("Google Ads is not connected: press Connect Google Ads on the Connections page");
@@ -96,16 +107,18 @@ export async function syncGoogle(from: string, to: string) {
           r.platPurchases += p.purchases; r.platValue += p.value;
         }
       } catch (e) {
+        // Out of allowance halfway: stop here and keep the complete rows from the last read, not half-filled ones.
+        if (e instanceof GoogleQuotaError) throw e;
         // Keep Google's default column rather than nothing, and say so on the Data health page.
         purchaseNote = `purchases by purchase date unavailable, showing Google's default conversions: ${(e as Error).message.slice(0, 200)}`;
       }
       // Which conversion actions make up "purchases", so a doubled count (two purchase tags) shows up.
-      await recordPurchaseActions(c, cid, token, from, to).catch(async (e) => {
+      if (!opts.light) await recordPurchaseActions(c, cid, token, from, to).catch(async (e) => {
         const value = { checkedAt: new Date().toISOString(), account: cid, error: String((e as Error).message ?? e).slice(0, 500) };
         await prisma.setting.upsert({ where: { key: `google_purchase_actions_${cid}` }, create: { key: `google_purchase_actions_${cid}`, value }, update: { value } }).catch(() => undefined);
       });
       // Each ad and each Performance Max asset group under those totals (the totals themselves don't change).
-      const detail = await googleDetail(c, cid, token, from, to, !purchaseNote).catch((e) => { detailNote = `ad and asset group detail unavailable: ${(e as Error).message.slice(0, 200)}`; return null; });
+      const detail = await googleDetail(c, cid, token, from, to, !purchaseNote).catch((e) => { if (e instanceof GoogleQuotaError) throw e; detailNote = `ad and asset group detail unavailable: ${(e as Error).message.slice(0, 200)}`; return null; });
       const final = detail ? splitTotals(rows, detail.rows).rows : rows;
       await replaceStats("google", cid, from, to, final);
       // Spend by hour for one-day charts. A failure here leaves those charts spreading the day evenly; it must not stop the daily figures.
@@ -136,18 +149,19 @@ async function googleDetail(c: G, cid: string, token: string, from: string, to: 
   const m = "metrics.cost_micros, metrics.impressions, metrics.clicks, metrics.conversions, metrics.conversions_value, metrics.view_through_conversions";
   const pm = "metrics.conversions_by_conversion_date, metrics.conversions_value_by_conversion_date";
   const range = `segments.date BETWEEN '${from}' AND '${to}'`;
+  const nullUnlessQuota = (e: unknown) => { if (e instanceof GoogleQuotaError) throw e; return null; };
   const ads = await search(c, cid, token, `SELECT segments.date, campaign.id, ad_group.id, ad_group.name, ad_group_ad.ad.id, ad_group_ad.ad.name, ad_group_ad.ad.type,
     ad_group_ad.ad.final_urls, ad_group_ad.ad.responsive_search_ad.headlines, ad_group_ad.status, ${m}
     FROM ad_group_ad WHERE ${range} AND campaign.advertising_channel_type != 'PERFORMANCE_MAX' AND metrics.impressions > 0`);
   // Asset groups: Google's own Performance Max example reads cost, clicks, impressions and conversions (no view-throughs).
   const groups = await search(c, cid, token, `SELECT segments.date, campaign.id, asset_group.id, asset_group.name, asset_group.status,
     metrics.cost_micros, metrics.impressions, metrics.clicks, metrics.conversions, metrics.conversions_value
-    FROM asset_group WHERE ${range} AND campaign.advertising_channel_type = 'PERFORMANCE_MAX' AND metrics.impressions > 0`).catch((e) => { console.error("[google asset groups]", (e as Error).message); return [] as Awaited<ReturnType<typeof search>>; });
+    FROM asset_group WHERE ${range} AND campaign.advertising_channel_type = 'PERFORMANCE_MAX' AND metrics.impressions > 0`).catch((e) => { if (e instanceof GoogleQuotaError) throw e; console.error("[google asset groups]", (e as Error).message); return [] as Awaited<ReturnType<typeof search>>; });
   const purchases = byPurchaseDay ? {
     ads: await search(c, cid, token, `SELECT segments.date, segments.conversion_action_category, campaign.id, ad_group.id, ad_group_ad.ad.id, ${pm}
-      FROM ad_group_ad WHERE ${range} AND campaign.advertising_channel_type != 'PERFORMANCE_MAX' AND segments.conversion_action_category = 'PURCHASE'`).catch(() => null),
+      FROM ad_group_ad WHERE ${range} AND campaign.advertising_channel_type != 'PERFORMANCE_MAX' AND segments.conversion_action_category = 'PURCHASE'`).catch(nullUnlessQuota),
     groups: await search(c, cid, token, `SELECT segments.date, segments.conversion_action_category, campaign.id, asset_group.id, ${pm}
-      FROM asset_group WHERE ${range} AND campaign.advertising_channel_type = 'PERFORMANCE_MAX' AND segments.conversion_action_category = 'PURCHASE'`).catch(() => null),
+      FROM asset_group WHERE ${range} AND campaign.advertising_channel_type = 'PERFORMANCE_MAX' AND segments.conversion_action_category = 'PURCHASE'`).catch(nullUnlessQuota),
   } : { ads: null, groups: null };
   const entities: Parameters<typeof upsertEntity>[0][] = [];
   const seen = new Set<string>();
