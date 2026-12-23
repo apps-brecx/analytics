@@ -18,7 +18,8 @@ type Prefs = { model: string; effort: string };
 
 // Choices saved before Opus 5.6 are under the old keys; only the effort and a picked Fable carry over from there, so everyone starts on Opus 5.6.
 const STORE = "sa_chat_v1", OPEN = "sa_chat_open", PREFS = "sa_chat_prefs3", OLD_PREFS = ["sa_chat_prefs2", "sa_chat_prefs"];
-const WIDTH = 400; // the chat window floats over the page from the bottom-right corner; nothing on the page moves
+/** Below this the chat is a screen of its own (app/phone.css); from here up it floats over the page from the bottom-right corner. */
+const onPhone = () => window.matchMedia("(max-width: 767px)").matches;
 const STARTERS = ["Explain this page to me", "What changed compared with the previous period, and why?", "What here should I look into first?", "Can I rely on these numbers?"];
 const KIND_NAME: Record<Pick["kind"], string> = { card: "Card", chart: "Chart", table: "Table", row: "Row", section: "Section", text: "Text" };
 
@@ -65,6 +66,7 @@ export function ChatPanel() {
   const abort = useRef<AbortController | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
+  const panel = useRef<HTMLElement>(null);
 
   // Restore the conversation, the model choice and whether the panel was open, so they survive moving between pages.
   useEffect(() => {
@@ -77,7 +79,7 @@ export function ChatPanel() {
         model: MODEL_OPTIONS.some((o) => o.value === p.model) ? p.model : DEFAULT_PREFS.model,
         effort: EFFORT_OPTIONS.some((o) => o.value === p.effort) ? p.effort : DEFAULT_PREFS.effort,
       });
-      setOpen(localStorage.getItem(OPEN) === "1");
+      setOpen(localStorage.getItem(OPEN) === "1" && !onPhone()); // on a phone it would cover the page you came for
     } catch { /* storage unavailable: start empty */ }
     setLoaded(true);
   }, []);
@@ -93,8 +95,24 @@ export function ChatPanel() {
   useEffect(() => {
     if (!open) return;
     fetch("/api/chat").then((r) => r.json()).then(setInfo).catch(() => {});
-    box.current?.focus();
+    if (!onPhone()) box.current?.focus(); // on a phone that would bring up the keyboard over the suggestions
   }, [open]);
+
+  // On phones the keyboard covers the page without making it shorter, and pushes the top of a full-height screen out of
+  // view. The chat follows the part you can see, so its name and close button stay on top and the text box sits on the keyboard.
+  useEffect(() => {
+    const v = window.visualViewport;
+    if (!open || picking || !v || !onPhone()) return;
+    const fit = () => {
+      panel.current?.style.setProperty("--ask-top", `${v.offsetTop}px`);
+      panel.current?.style.setProperty("--ask-h", `${v.height}px`);
+    };
+    fit();
+    document.documentElement.classList.add("ask-open");
+    v.addEventListener("resize", fit);
+    v.addEventListener("scroll", fit);
+    return () => { v.removeEventListener("resize", fit); v.removeEventListener("scroll", fit); document.documentElement.classList.remove("ask-open"); };
+  }, [open, picking]);
 
   // The "Ask a question" button in the top bar (components/shell/AskButton) opens the panel.
   useEffect(() => {
@@ -125,7 +143,7 @@ export function ChatPanel() {
   // The header names the page being asked about.
   useEffect(() => { if (open) setPageName(document.querySelector("main h1")?.textContent?.trim() ?? ""); }, [open, path]);
   // Picks belong to the page they came from.
-  useEffect(() => { setPicked([]); setPicking(false); els.current.clear(); }, [path]);
+  useEffect(() => { setPicked([]); setPicking(false); els.current.clear(); if (onPhone()) setOpen(false); }, [path]);
 
   const addPick = useCallback((p: Pick, el: HTMLElement) => {
     els.current.set(p.id, el);
@@ -135,7 +153,7 @@ export function ChatPanel() {
     els.current.delete(id);
     setPicked((cur) => cur.filter((p) => p.id !== id));
   }, []);
-  const donePicking = useCallback(() => { setPicking(false); box.current?.focus(); }, []);
+  const donePicking = useCallback(() => { setPicking(false); if (!onPhone()) box.current?.focus(); }, []);
   const pickedEls: Picked[] = picked.flatMap((p) => { const el = els.current.get(p.id); return el ? [{ id: p.id, el }] : []; });
 
   useEffect(() => {
@@ -144,11 +162,12 @@ export function ChatPanel() {
     return () => window.removeEventListener("keydown", onKey);
   }, [open, busy, picking]);
 
-  useEffect(() => { scroller.current?.scrollTo({ top: scroller.current.scrollHeight }); }, [msgs, status, open]);
+  useEffect(() => { if (msgs.length) scroller.current?.scrollTo({ top: scroller.current.scrollHeight }); }, [msgs, status, open]);
 
   const send = useCallback(async (raw: string) => {
     const text = raw.trim();
     if (!text || busy) return;
+    if (onPhone()) box.current?.blur(); // puts the keyboard away, so the answer has the screen
     const items = picked;
     const about = items.map((p) => p.label).join("; ");
     const history = msgs.filter((m) => !m.failed);
@@ -251,7 +270,7 @@ export function ChatPanel() {
     <>
       {picking && <PickMode picked={pickedEls} count={picked.length} onPick={addPick} onUnpick={removePick} onDone={donePicking} bar />}
       {/* The window steps aside while picking, so the whole page can be clicked. */}
-      <aside data-ask-ui role="complementary" aria-label="Ask about this page" style={{ width: `min(100vw, ${WIDTH}px)` }}
+      <aside data-ask-ui role="complementary" aria-label="Ask about this page" ref={panel}
         className={`ask-panel fixed z-50 ${picking ? "hidden" : "flex"} flex-col overflow-hidden`}>
         <header className="ask-head">
           <span className="ask-avatar" aria-hidden><ChatIcon /></span>
@@ -265,7 +284,8 @@ export function ChatPanel() {
             </button>
           )}
           <button type="button" onClick={() => setOpen(false)} aria-label="Close" title="Close (Esc)" className="ask-icon">
-            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4 6l4 4 4-4" /></svg>
+            <svg className="hidden md:block" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4 6l4 4 4-4" /></svg>
+            <svg className="md:hidden" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" /></svg>
           </button>
         </header>
 
@@ -277,12 +297,13 @@ export function ChatPanel() {
           )}
           {info?.owner && !info.enabled && <KeyForm onSaved={setInfo} />}
           {msgs.length === 0 && !blocked && !picked.length && !picking && (
-            <div className="space-y-4">
+            <div className="ask-empty space-y-4">
+              <p className="ask-hello md:hidden">What do you want to know?</p>
               <button type="button" onClick={() => setPicking(true)} className="ask-pick-cta">
                 <span className="ask-pick-icon"><Crosshair /></span>
                 <span className="min-w-0 flex-1">
                   <span className="block font-medium">Pick something on the page</span>
-                  <span className="muted block text-xs">Click a number, chart, table or row to ask about it</span>
+                  <span className="muted block text-xs"><span className="max-md:hidden">Click</span><span className="md:hidden">Tap</span> a number, chart, table or row to ask about it</span>
                 </span>
               </button>
               <div>
@@ -317,7 +338,7 @@ export function ChatPanel() {
           )}
           {msgs.length > 0 && picksBlock}
           <div className={`ask-composer ${blocked ? "opacity-60" : ""}`}>
-            <textarea ref={box} value={input} rows={Math.min(6, Math.max(2, input.split("\n").length))} maxLength={4000} disabled={Boolean(blocked)}
+            <textarea ref={box} value={input} rows={Math.min(6, Math.max(2, input.split("\n").length))} enterKeyHint="send" maxLength={4000} disabled={Boolean(blocked)}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(input); } }}
               placeholder={picked.length ? "Ask about what you picked…" : "Ask about this page or any number…"} aria-label="Your question" />
@@ -331,7 +352,7 @@ export function ChatPanel() {
                 : <button type="submit" disabled={!input.trim() || Boolean(blocked)} className="ask-send" aria-label="Send" title="Send (Enter)"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M8 13V3M3.5 7.5L8 3l4.5 4.5" /></svg></button>}
             </div>
           </div>
-          <p className="muted text-center text-xs">Read-only: it looks at your data but can&apos;t change anything.{info && info.enabled && info.owner && info.left <= 20 ? ` ${info.left} questions left today.` : ""}</p>
+          <p className="ask-ro muted text-center text-xs"><span>Read-only: it looks at your data but can&apos;t change anything. </span>{info && info.enabled && info.owner && info.left <= 20 ? `${info.left} questions left today.` : ""}</p>
         </form>
       </aside>
       {launcher}
