@@ -53,6 +53,16 @@ export async function emailClickCounts() {
   return { ...c, proven: proven(c) };
 }
 
+/** Shopify often answers only the first question of a run, so what goes first matters. Until proven: only visits we know.
+ *  Then new ones first, but every other run starts with a known visit until 50 were checked (what Klaviyo waits for,
+ *  lib/match-gate.ts), and every fifth run after that, so the accuracy stays measured. */
+export function pickVisits<T>(unknown: T[], known: T[], c: { right: number; wrong: number }, run: number): T[] {
+  if (!proven(c)) return known.slice(0, PER_RUN);
+  const checkFirst = run % (c.right + c.wrong < 50 ? 2 : 5) === 0;
+  return (checkFirst ? [...known.slice(0, 1), ...unknown] : [...unknown.slice(0, PER_RUN - 1), ...known]).slice(0, PER_RUN);
+}
+let runs = 0;
+
 type Row = { id: string; visitorId: string; at: Date; act: string; customer: string | null; status: string | null; again: boolean; ok: boolean; isNew: boolean };
 export async function nameEmailClicks(ask = clickers, emailsOf = customerEmails) {
   if (!(await trackingConfig()).signalMatch) return { skipped: "matching is off" };
@@ -71,8 +81,7 @@ export async function nameEmailClicks(ask = clickers, emailsOf = customerEmails)
   // Shopify needs a few minutes to list a click; an opened-again link is not a new click.
   const open = all.filter((r) => r.ok && r.act && !r.status && !r.again && r.at.getTime() < Date.now() - 10 * 60_000);
   const known = open.filter((r) => r.customer), unknown = open.filter((r) => r.isNew);
-  // until proven, only visits we know; afterwards mostly new ones, still checking one known visit a run
-  const todo = counts.proven ? [...unknown.slice(0, PER_RUN - 1), ...known.slice(0, 1)] : known.slice(0, PER_RUN);
+  const todo = pickVisits(unknown, known, counts, runs++);
   const done = { named: 0, checked: 0, several: 0, none: 0 };
   let asked = 0;
   for (const r of todo) {

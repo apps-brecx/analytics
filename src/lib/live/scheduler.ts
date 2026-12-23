@@ -202,7 +202,7 @@ const TASKS: Task[] = [
   // the team's own visits we can recognise without an address (team emails, theme editor, previews, admin)
   { name: "team-visits", everyMs: every("TEAM_VISITS", 60), firstMs: 300_000, run: () => markKnownTeamVisits() },
   // Who clicked a Shopify email: Shopify's own list of clicks, matched to the visit by the second (lib/shopify-email-clicks.ts)
-  { name: "email-clicks", everyMs: 5 * MIN, firstMs: 285_000, run: () => nameEmailClicks() },
+  { name: "email-clicks", everyMs: 2 * MIN, firstMs: 285_000, run: () => nameEmailClicks() },
   // connections older than 60 days are forgotten (lib/signal-match.ts)
   { name: "match-prune", everyMs: 360 * MIN, firstMs: 12 * MIN, run: () => pruneSignals() },
   // How likely each visit is a bot (lib/bot-score.ts); likely bots are left out of every number and recording.
