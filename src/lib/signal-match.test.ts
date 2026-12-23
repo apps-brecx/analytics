@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { browserVersion, deviceSignature, ownLine, pickEarlier, pickOnPhone, trustworthy, type Earlier, type OnPhone } from "./signal-match";
+import { browserVersion, deviceSignature, ownLine, ownLine6, pickEarlier, pickOnPhone, trustworthy, type Earlier, type OnPhone } from "./signal-match";
 import type { IncomingBatch } from "./events";
 
 const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1";
@@ -23,6 +23,11 @@ describe("own line or shared address", () => {
     expect(ownLine("73.1.2.3", ["gateway.example.com"])).toBe(false);
     expect(ownLine("2601:0000:0000:0001:0000:0000:0000:0001", ["x-2601.example.net"])).toBe(false);
   });
+});
+
+it("takes an IPv6 network as one home or phone, except behind relays and data centers", () => {
+  for (const n of ["Comcast Cable Communications, LLC", "T-Mobile USA, Inc.", "Verizon Business", "Google Fiber Inc."]) expect(ownLine6(n)).toBe(true);
+  for (const n of ["Fastly, Inc.", "Cloudflare, Inc.", "Akamai Technologies, Inc.", "Amazon.com, Inc.", "Google LLC", "HostRoyale Technologies Pvt Ltd", null]) expect(ownLine6(n)).toBe(false);
 });
 
 describe("device signature", () => {

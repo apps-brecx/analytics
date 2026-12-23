@@ -85,6 +85,9 @@ export function deviceSignature(b: IncomingBatch, ua: string, start?: Start): st
 }
 
 const CARRIER = /tmodns|myvzw|mycingular|mobile|wireless|cellular|sprintpcs|spcsdns|wwan|gprs|\blte\b|\b[45]g\b|cgnat|\bnat\d*\b|vpn|proxy|relay|\btor\b|amazonaws|googleusercontent|cloud|hosting|server|vultr|linode|digitalocean/i;
+/** IPv6: each home, and each phone on a carrier, has a network (/64) to itself, which is what we compare. Only relays, VPNs and
+ *  data centers put many people behind one; without the provider's name we can't tell. */
+export const ownLine6 = (network: string | null | undefined) => !!network && !/cloudflare|akamai|fastly|amazon|aws|google (?!fiber)|google$|microsoft|oracle|apple|digitalocean|linode|vultr|ovh|hetzner|leaseweb|m247|datacamp|zscaler|netskope|host|cloud|vpn|proxy|server|data ?cent|colo\b/i.test(network);
 /** Is this a line of its own? Internet providers name each home line after its address (c-73-1-2-3.hsd1.ca.comcast.net). */
 export function ownLine(ip: string, names: string[]): boolean {
   if (ip.includes(":")) return false;
@@ -98,8 +101,8 @@ export function ownLine(ip: string, names: string[]): boolean {
     return `.${found}.`.includes(`.${parts.join(".")}.`) || `.${found}.`.includes(`.${[...parts].reverse().join(".")}.`);
   });
 }
-async function isOwnLine(ip: string): Promise<boolean> {
-  if (ip.includes(":")) return false;
+async function isOwnLine(ip: string, network?: string | null): Promise<boolean> {
+  if (ip.includes(":")) return ownLine6(network);
   let timer: NodeJS.Timeout | undefined;
   const late = new Promise<string[]>((r) => { timer = setTimeout(() => r([]), 1500); });
   try { return ownLine(ip, await Promise.race([reverse(ip).catch(() => []), late])); } finally { clearTimeout(timer); }
@@ -135,7 +138,7 @@ export async function savePlace(sessionId: string, country: string | null, p: { 
   await prisma.webSession.updateMany({ where: { id: sessionId, city: null }, data: { city: p.city ?? null, region: p.region ?? undefined, network: p.network ?? null } });
 }
 
-type Signals = { visitorId: string; sessionId: string; batch: IncomingBatch; ua: string; ip: string | null; country: string | null; proof: boolean };
+type Signals = { visitorId: string; sessionId: string; batch: IncomingBatch; ua: string; ip: string | null; country: string | null; network?: string | null; proof: boolean };
 
 async function allowedHere(s: Signals) {
   return !(s.country && EUROPE.has(s.country.toUpperCase())) && (await trackingConfig()).signalMatch;
@@ -204,18 +207,18 @@ async function find(s: Signals, me: { deviceKey: string; at: Date }, self: Date 
   const netKey = s.ip && netKeyOf(s.ip);
   if (!netKey) return null;
   const since = new Date(me.at.getTime() - OWN_LINE_DAYS * DAY);
-  const onNet = (await prisma.$queryRaw<{ id: string; grp: string; deviceKey: string | null; lastSeen: Date }[]>`
-    SELECT v.id, COALESCE(v."personId", v.id) grp, v."deviceKey", v."lastSeen" FROM "VisitorNet" n JOIN "Visitor" v ON v.id = n."visitorId"
+  const onNet = (await prisma.$queryRaw<{ id: string; grp: string; deviceKey: string | null; lastSeen: Date; learned: Date }[]>`
+    SELECT v.id, COALESCE(v."personId", v.id) grp, v."deviceKey", v."lastSeen", n."firstSeen" learned FROM "VisitorNet" n JOIN "Visitor" v ON v.id = n."visitorId"
      WHERE n."netKey" = ${netKey} AND n."lastSeen" >= ${since} AND v.internal IS NULL
        AND EXISTS (SELECT 1 FROM "WebSession" w WHERE w."visitorId" = v.id AND NOT w."isBot")
-     LIMIT 200`).flatMap((v) => (v.id !== s.visitorId ? [v] : self ? [{ ...v, lastSeen: self }] : []));
+     LIMIT 200`).flatMap((v) => (v.id !== s.visitorId ? [v] : self && v.learned < me.at ? [{ ...v, lastSeen: self }] : []));
   const same = onNet.filter((v) => v.deviceKey === me.deviceKey);
   const shoppers = new Set(onNet.map((v) => v.grp)).size;
   if (!same.length || shoppers > CROWD) return null;
 
   const ids = same.map((v) => v.id);
   const [own, visits, here] = await Promise.all([
-    isOwnLine(s.ip!),
+    isOwnLine(s.ip!, s.network),
     prisma.webSession.findMany({ where: { visitorId: { in: ids }, id: { not: s.sessionId } }, select: { visitorId: true, clickId: true, userAgent: true }, orderBy: { startedAt: "desc" }, take: 500 }),
     prisma.webSession.findUnique({ where: { id: s.sessionId }, select: { clickId: true } }),
   ]);
@@ -273,7 +276,7 @@ async function matchOnPhone(s: Signals, me: { phoneKey: string; at: Date }): Pro
   if (!same.length || !(inApp(s.ua) || same.some((v) => inApp(v.ua ?? "")))) return null;
   const ids = same.map((v) => v.id);
   const [own, clicks, products] = await Promise.all([
-    isOwnLine(s.ip!),
+    isOwnLine(s.ip!, s.network),
     prisma.$queryRaw<{ visitorId: string }[]>`SELECT DISTINCT o."visitorId" FROM "WebSession" m JOIN "WebSession" o ON o."clickId" = m."clickId"
        WHERE m.id = ${s.sessionId} AND m."clickId" IS NOT NULL AND o."visitorId" IN (${Prisma.join(ids)})`,
     prisma.$queryRaw<{ visitorId: string }[]>`SELECT DISTINCT o."visitorId" FROM "WebSession" w JOIN "Event" o ON o."sessionId" = w.id AND o.type = 'product_viewed'
@@ -291,14 +294,17 @@ async function matchOnPhone(s: Signals, me: { phoneKey: string; at: Date }): Pro
 }
 
 /** The accuracy test, on real shoppers whose answer we know: when a browser that still has its ID comes back, work
- *  out who the rules would have said it was without the ID. Changes nothing but the visit's matchTest. */
+ *  out who the rules would have said it was without the ID. A visit can show two addresses (IPv6 through the store's route, IPv4
+ *  straight to us), and real matching tries both, so "none" may still become an answer. Changes nothing but the visit's matchTest. */
 export async function testMatch(s: Signals) {
   if (!s.ip || !s.proof || !(await allowedHere(s))) return;
   const visit = await prisma.webSession.findUnique({ where: { id: s.sessionId }, select: { startedAt: true, human: true, matchTest: true } });
   const before = visit && await prisma.webSession.findFirst({ where: { visitorId: s.visitorId, startedAt: { lt: visit.startedAt }, isBot: false }, orderBy: { startedAt: "desc" }, select: { endedAt: true } });
-  if (!visit || visit.human === false || visit.matchTest || !before || before.endedAt >= visit.startedAt) return;
+  if (!visit || visit.human === false || (visit.matchTest && visit.matchTest !== "none") || !before || before.endedAt >= visit.startedAt) return;
   const me = await prisma.visitor.findUnique({ where: { id: s.visitorId }, select: { deviceKey: true, personId: true } });
   if (!me?.deviceKey) return; // first seen before we learned devices: nothing to test yet
+  // no address noted on an earlier visit: a missing match would say nothing about the rules
+  if (!(await prisma.visitorNet.findFirst({ where: { visitorId: s.visitorId, firstSeen: { lt: visit.startedAt } }, select: { netKey: true } }))) return;
   const found = await find(s, { deviceKey: me.deviceKey, at: visit.startedAt }, before.endedAt);
   const group = me.personId ?? s.visitorId;
   await prisma.webSession.update({ where: { id: s.sessionId }, data: { matchTest: !found ? "none" : found.hit.group === group ? "right" : "wrong" } });

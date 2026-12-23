@@ -62,6 +62,8 @@ export function pickVisits<T>(unknown: T[], known: T[], c: { right: number; wron
   return (checkFirst ? [...known.slice(0, 1), ...unknown] : [...unknown.slice(0, PER_RUN - 1), ...known]).slice(0, PER_RUN);
 }
 let runs = 0;
+/** Visits where several fitted the wide look and Shopify's limit came before the narrow one: that goes first next time. */
+const narrowNext = new Set<string>();
 
 type Row = { id: string; visitorId: string; at: Date; act: string; customer: string | null; status: string | null; again: boolean; ok: boolean; isNew: boolean };
 export async function nameEmailClicks(ask = clickers, emailsOf = customerEmails) {
@@ -90,17 +92,19 @@ export async function nameEmailClicks(ask = clickers, emailsOf = customerEmails)
     const me: Click = { visitorId: r.visitorId, customer: null, at: r.at.getTime() };
     let who: ReturnType<typeof whoClicked> = "none";
     try {
-      for (const look of LOOKS) {
+      for (const look of narrowNext.has(r.id) ? LOOKS.slice(1) : LOOKS) {
         asked++;
         const ids = await ask(r.act, me.at - look * 1000, me.at + 1000), emails = await emailsOf(ids);
         // a customer without an email still counts as one more who could have clicked
         who = whoClicked(ids.map((id) => emails.get(id) ?? NO_EMAIL + id), me, others, look);
         if (who !== "several") break;
+        narrowNext.add(r.id);
       }
     } catch (e) {
-      if (e instanceof SlowDown) return { ...done, waiting: "Shopify's limit; goes on next run" };
+      if (e instanceof SlowDown) return { ...done, asked, waiting: "Shopify's limit; goes on next run" };
       throw e;
     }
+    narrowNext.delete(r.id);
     let status: string = typeof who === "string" ? who : r.customer ? (who.customer === r.customer ? "right" : "wrong") : "named";
     if (typeof who !== "string" && !r.customer) {
       if (!who.customer.startsWith(NO_EMAIL) && (await nameByClick(r.visitorId, who.customer))) done.named++; else status = "none";
