@@ -6,6 +6,8 @@
 // Rules:
 // - Only profiles Klaviyo already has (matched by hashed email, or by the Klaviyo click id in the
 //   link they followed). We never create a Klaviyo profile, and never hold anyone's email address.
+// - A likely match (cleared cookies, app and browser, Shopify email click) is sent only while that kind of match keeps
+//   proving at least 95% right on real shoppers (lib/match-gate.ts); such a visit carries "Recognized By: Likely match".
 // - Only visits where Shopify's marketing consent was not refused.
 // - One event per visit (unique_id = our visit id), so re-sending is harmless. No per-product
 //   "Viewed Product" events: Klaviyo's own onsite tracking sends those, and doubles would fire
@@ -18,6 +20,7 @@ import { channelLabel } from "../channels";
 import { getConn } from "../connect/store";
 import { linkVisitor, sha256 } from "../identity";
 import { CERTAIN, NOT_REFUSED } from "../signal-match";
+import { likelyEnough, matchGate, type Gate } from "../match-gate";
 import { trackingConfig, type KlaviyoField } from "../tracking-config";
 import { k } from "./klaviyo";
 
@@ -92,7 +95,7 @@ export async function resolveKlaviyoClicks(max = 40) {
 type SessionRow = {
   id: string; profileId: string; startedAt: Date; endedAt: Date; landingPage: string | null; channel: string; source: string | null; medium: string | null;
   campaign: string | null; content: string | null; adId: string | null; device: string | null; browser: string | null; country: string | null;
-  pageviews: number; engagedMs: number; maxStep: number; orderId: string | null;
+  pageviews: number; engagedMs: number; maxStep: number; orderId: string | null; likely?: boolean;
 };
 
 /** What one visit becomes in Klaviyo. */
@@ -146,21 +149,26 @@ const FIELD_OF: Record<string, KlaviyoField> = {
   Device: "device", Browser: "device", Country: "device",
 };
 
-/** Send finished visits (30 minutes quiet) of shoppers Klaviyo knows. */
-export async function sendVisits(max = 300) {
-  const cfg = (await trackingConfig()).klaviyo;
-  const hours = cfg.backfillDays * 24 + 2; // 0 = only visits from the last couple of hours
-  const rows = await prisma.$queryRaw<SessionRow[]>`
+/** The visits still to send, with the profile each belongs to. */
+export async function visitsToSend(gate: Gate, hours: number, max: number) {
+  return prisma.$queryRaw<SessionRow[]>`
     SELECT s.id, kp.id "profileId", s."startedAt", s."endedAt", s."landingPage", s.channel, s.source, s.medium, s.campaign, s.content, s."adId",
-           s.device, s.browser, s.country, s.pageviews, s."engagedMs", s."maxStep", s."orderId"
+           s.device, s.browser, s.country, s.pageviews, s."engagedMs", s."maxStep", s."orderId", NOT ${CERTAIN} likely
       FROM "Person" p
       JOIN LATERAL (SELECT k.id FROM "KlaviyoProfile" k WHERE k."emailHash" = p."emailHash" ORDER BY k."updatedAt" DESC LIMIT 1) kp ON true
       JOIN "Visitor" v ON v."personId" = p.id
       JOIN "WebSession" s ON s."visitorId" = v.id
      WHERE p."emailHash" IS NOT NULL AND s."klaviyoAt" IS NULL AND NOT s."isBot" AND s."marketing" IS NOT FALSE
-       AND ${NOT_REFUSED} AND ${CERTAIN} -- never write a likely match onto someone's Klaviyo profile
+       AND ${NOT_REFUSED} AND (${CERTAIN} OR ${likelyEnough(gate)})
        AND s."endedAt" < now() - interval '30 minutes' AND s."startedAt" > now() - (${hours}::int * interval '1 hour')
      ORDER BY s."startedAt" LIMIT ${max}`;
+}
+
+/** Send finished visits (30 minutes quiet) of shoppers Klaviyo knows. */
+export async function sendVisits(max = 300) {
+  const cfg = (await trackingConfig()).klaviyo;
+  const hours = cfg.backfillDays * 24 + 2; // 0 = only visits from the last couple of hours
+  const rows = await visitsToSend(await matchGate(), hours, max);
   if (!rows.length) return { sent: 0 };
   const events = await prisma.event.findMany({
     where: { sessionId: { in: rows.map((r) => r.id) }, type: { in: ["product_viewed", "collection_viewed", "search_submitted"] } },
@@ -175,7 +183,7 @@ export async function sendVisits(max = 300) {
     const props = visitProperties(s, events.filter((e) => e.sessionId === s.id), products, cfg.fields);
     try {
       await k("/events/", { method: "POST", body: { data: { type: "event", attributes: {
-        properties: Object.fromEntries(Object.entries(props).filter(([, v]) => v !== null && v !== "")),
+        properties: Object.fromEntries(Object.entries({ ...props, "Recognized By": s.likely ? "Likely match" : null }).filter(([, v]) => v !== null && v !== "")),
         time: s.startedAt.toISOString(), unique_id: s.id,
         metric: { data: { type: "metric", attributes: { name: VISIT_METRIC } } },
         profile: { data: { type: "profile", id: s.profileId, attributes: {} } },

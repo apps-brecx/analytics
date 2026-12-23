@@ -107,6 +107,17 @@ async function main() {
   check("a crowded connection matches nobody", (await look("m0b")).personId === null);
   ip = home();
   await visit("n1", { ip }); await visit("n2", { ip });
+  // Klaviyo: likely visits go only when their kind has proved itself, and only one step from the browser that gave the email
+  const { visitsToSend } = await import("../src/lib/integrations/klaviyo-visits");
+  const shut = { right: 0, wrong: 0, open: false }, open = { right: 50, wrong: 0, open: true };
+  const kl = home(), v1 = await visit("v1", { ip: kl }); await v1.say("vera"); await visit("v2", { ip: kl }); await visit("v3", { ip: kl });
+  await prisma.klaviyoProfile.create({ data: { id: `match-${run}`, emailHash: email("vera"), updatedAt: new Date() } });
+  await prisma.webSession.updateMany({ where: { visitorId: { in: [id("v1"), id("v2"), id("v3")] } }, data: { endedAt: new Date(Date.now() - 3_600_000) } });
+  const sends = async (cleared: typeof open) => (await visitsToSend({ cleared, app: shut, email: shut }, 24, 1000)).filter((r) => r.profileId === `match-${run}`);
+  const before = await sends(shut), after = await sends(open);
+  check("Klaviyo gets only certain visits until the matching has proved itself", before.length === 1 && before[0].id.startsWith(id("v1")) && !before[0].likely);
+  check("then likely ones too, marked, but not through two likely steps", after.length === 2 && after.some((r) => r.id.startsWith(id("v2")) && r.likely));
+  await prisma.klaviyoProfile.delete({ where: { id: `match-${run}` } });
   const cust = String(Date.now());
   await prisma.customer.create({ data: { id: cust, emailHash: email("nora") } });
   await prisma.shopifyCheckout.create({ data: { id: cust, visitorId: id("n2"), customerId: cust, createdAt: new Date(), updatedAt: new Date() } });

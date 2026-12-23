@@ -123,7 +123,7 @@ export default async function Tracking({ searchParams }: { searchParams: SP }) {
         <Panel title="Recognize shoppers after cleared cookies" pad right={canEdit ? <button className="btn btn-primary">Save</button> : undefined}>
           <div className="text-sm">
             <Switch name="signalMatch" on={cfg.signalMatch} title="Match by internet connection and device" disabled={!canEdit}>
-              When a shopper clears their cookies and comes back, we find their earlier visits by internet address together with device model, screen, processor, language, time zone and browser. On phone carriers and other shared addresses the visits must also share an ad click or a rarely viewed product. If two shoppers fit, nobody is matched. A match shows as likely, and is never used for Klaviyo profiles or ad audiences until the shopper gives an email. The address itself is not stored, only a scrambled version for 60 days. Visitors in Europe and those who refused marketing are left out.
+              When a shopper clears their cookies and comes back, we find their earlier visits by internet address together with device model, screen, processor, language, time zone and browser. On phone carriers and other shared addresses the visits must also share an ad click or a rarely viewed product. If two shoppers fit, nobody is matched. A match shows as likely, and is never used for ad audiences until the shopper gives an email. It goes to Klaviyo only while matches like it keep proving at least 95% right. The address itself is not stored, only a scrambled version for 60 days. Visitors in Europe and those who refused marketing are left out.
             </Switch>
           </div>
         </Panel>
@@ -164,6 +164,10 @@ export default async function Tracking({ searchParams }: { searchParams: SP }) {
               </select>
             </label>
             <div className="muted border-t border-[var(--grid)] pt-2 text-xs">
+              Likely matches, sent once 50 were checked and at least 95% were right: {([["cleared", "cleared cookies"], ["app", "app and browser"], ["email", "Shopify email clicks"]] as const).map(([k, label]) => {
+                const g = st.gate[k], n = g.right + g.wrong;
+                return `${label} ${g.open ? "sending" : "not yet"} (${n ? `${fmt(g.right)} of ${fmt(n)} right` : "none checked"})`;
+              }).join(" · ")}<br />
               Status: {wait ? wait : sync?.ranAt ? <>last run {ago(sync.ranAt)}: {sync.message}</> : "waiting for the first run (every 15 minutes)"}
               {" · "}{fmt(st.klaviyo.sent)} visits sent in the last 30 days · {fmt(st.klaviyo.profiles)} Klaviyo profiles matched by hashed email
             </div>
