@@ -66,9 +66,9 @@ export default async function Channels({ searchParams }: { searchParams: SP }) {
 
       {platform && <nav className="flex flex-wrap items-center gap-2 text-sm" aria-label="Level">
           <span className="seg">
-          <Link href={link({ channel: null, level: null })} className={level === "channel" ? "on" : ""} aria-current={level === "channel" ? "true" : undefined}>All channels</Link>
+          <Link prefetch={false} href={link({ channel: null, level: null })} className={level === "channel" ? "on" : ""} aria-current={level === "channel" ? "true" : undefined}>All channels</Link>
           {platform && (["campaign", "adset", "ad"] as Level[]).map((l) => (
-            <Link key={l} href={link({ level: l })} className={level === l ? "on" : ""} aria-current={level === l ? "true" : undefined}>{channelLabel(channel!)}: {LEVEL_LABEL[l]}</Link>
+            <Link prefetch={false} key={l} href={link({ level: l })} className={level === l ? "on" : ""} aria-current={level === l ? "true" : undefined}>{channelLabel(channel!)}: {LEVEL_LABEL[l]}</Link>
           ))}
           </span>
         </nav>}

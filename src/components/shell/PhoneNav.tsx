@@ -3,7 +3,7 @@ import { NavLink as Link } from "./NavLink";
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { NavIcon } from "./NavIcon";
-import { StarredRows } from "./Stars";
+import { StarredRows, fromOwnLine, useLit } from "./Stars";
 import { AlertCount, Chevron, SubRows, useHere } from "./SideMenu";
 import { GROUPS, PHONE_BAR, inSection, type Menu } from "@/lib/side-menu";
 
@@ -12,7 +12,8 @@ import { GROUPS, PHONE_BAR, inSection, type Menu } from "@/lib/side-menu";
  * "Menu" for the starred pages and every other group.
  */
 export function PhoneNav({ menu, on: menuPage, alerts }: { menu: Menu; on: string; alerts: number }) {
-  const on = useHere(menu, menuPage);
+  const page = useHere(menu, menuPage);
+  const { starred, on } = useLit(page);
   const [open, setOpen] = useState(false);
   const bar = menu.main.filter((s) => PHONE_BAR.includes(s.href));
   const groups = [...menu.main.filter((s) => !bar.includes(s)), ...menu.setup];
@@ -26,20 +27,20 @@ export function PhoneNav({ menu, on: menuPage, alerts }: { menu: Menu; on: strin
     window.addEventListener("keydown", esc);
     return () => { window.removeEventListener("keydown", esc); document.documentElement.classList.remove("pn-open"); };
   }, [open]);
-  const inTop = bar.some((s) => inSection(s, on));
+  const inTop = bar.some((s) => inSection(s, page));
   return (
     <>
       {open && (
         <div className="pn-sheet md:hidden" role="dialog" aria-modal="true" aria-label="Menu" onClick={() => setOpen(false)}>
           <nav className="pn-panel" onClick={(e) => e.stopPropagation()}>
             <div className="pn-group first">Starred</div>
-            <StarredRows on={on} shown={[]} rowClass="pn-row" />
+            <StarredRows lit={starred} rowClass="pn-row" />
             <div className="pn-gap" />
             {groups.map((s) => {
               const is = shown.includes(s.href);
               return (
                 <div key={s.href}>
-                  <button type="button" className={`pn-row w-full ${inSection(s, on) ? "in" : ""}`} aria-expanded={is} onClick={() => setShown((l) => (is ? l.filter((x) => x !== s.href) : [...l, s.href]))}><NavIcon name={s.icon} /><span className="sb-text">{s.label}</span><Chevron /></button>
+                  <button type="button" className={`pn-row w-full ${inSection(s, on) ? "in" : ""}`} aria-expanded={is} onClick={() => setShown(is ? [] : [s.href])}><NavIcon name={s.icon} /><span className="sb-text">{s.label}</span><Chevron /></button>
                   {is && s.subs && <div className="pn-subs"><SubRows s={s} on={on} rowClass="pn-row" /></div>}
                 </div>
               );
@@ -49,8 +50,8 @@ export function PhoneNav({ menu, on: menuPage, alerts }: { menu: Menu; on: strin
       )}
       <nav className="pn md:hidden" aria-label="Pages" style={{ gridTemplateColumns: `repeat(${bar.length + 1}, 1fr)` }}>
         {bar.map((s) => {
-          const lit = !open && inSection(s, on);
-          return <Link key={s.href} href={s.subs?.[0][0] ?? s.href} className={lit ? "on" : ""} aria-current={lit ? "page" : undefined}><span className="pn-ico"><NavIcon name={s.icon} />{s.href === "/" && <AlertCount n={alerts} />}</span><span className="pn-lab">{s.label}</span></Link>;
+          const lit = !open && inSection(s, page);
+          return <Link key={s.href} href={s.subs?.[0][0] ?? s.href} onClick={() => fromOwnLine(s.subs?.[0][0] ?? s.href)} className={lit ? "on" : ""} aria-current={lit ? "page" : undefined}><span className="pn-ico"><NavIcon name={s.icon} />{s.href === "/" && <AlertCount n={alerts} />}</span><span className="pn-lab">{s.label}</span></Link>;
         })}
         <button type="button" className={open || !inTop ? "on" : ""} onClick={() => setOpen((o) => !o)} aria-expanded={open}>
           <span className="pn-ico"><NavIcon name="menu" /></span><span className="pn-lab">Menu</span>
