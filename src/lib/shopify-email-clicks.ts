@@ -11,7 +11,7 @@ import { TZDate } from "@date-fns/tz";
 import { format } from "date-fns";
 import { prisma } from "./db";
 import { customerEmails } from "./customer-emails";
-import { shopifyGql } from "./integrations/shopify";
+import { shopifyGql, SlowDown } from "./integrations/shopify";
 import { EUROPE, nameByClick } from "./signal-match";
 import { trackingConfig } from "./tracking-config";
 import { STORE_TZ } from "./tz";
@@ -38,7 +38,7 @@ const local = (ms: number) => format(new TZDate(ms, STORE_TZ), "yyyy-MM-dd'T'HH:
 async function clickers(activity: string, from: number, to: number): Promise<string[]> {
   const q = `FROM customers SHOW customer_id WHERE shopify_email.clicked MATCHES (activity_id = ${activity}, date BETWEEN ${local(from)} AND ${local(to)}) LIMIT 100`;
   const d = await shopifyGql<{ shopifyqlQuery: { parseErrors: string[]; tableData: { rows: Record<string, string>[] } | null } }>(
-    `query($q:String!){ shopifyqlQuery(query: $q) { parseErrors tableData { rows } } }`, { q });
+    `query($q:String!){ shopifyqlQuery(query: $q) { parseErrors tableData { rows } } }`, { q }, { patient: false }); // the hourly checks need the same allowance
   if (d.shopifyqlQuery.parseErrors?.length) throw new Error(`ShopifyQL: ${d.shopifyqlQuery.parseErrors.join("; ")}`);
   return (d.shopifyqlQuery.tableData?.rows ?? []).map((r) => String(r.customer_id));
 }
@@ -89,7 +89,7 @@ export async function nameEmailClicks(ask = clickers, emailsOf = customerEmails)
         if (who !== "several") break;
       }
     } catch (e) {
-      if (/rate limited/i.test((e as Error).message)) return { ...done, waiting: "Shopify's limit; goes on next run" };
+      if (e instanceof SlowDown) return { ...done, waiting: "Shopify's limit; goes on next run" };
       throw e;
     }
     let status: string = typeof who === "string" ? who : r.customer ? (who.customer === r.customer ? "right" : "wrong") : "named";
