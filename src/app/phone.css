@@ -2,7 +2,7 @@
    globals.css, so a rule here wins over the same rule there. The colours, corners and controls are the shared ones;
    phones only make them bigger to tap, keep rows of filters on one line, and move the page's name into the top bar. */
 @media (max-width: 767px) {
-  :root { --control-h: 36px; --pn-h: 62px; --side: 14px; --pn-room: calc(var(--pn-h) + env(safe-area-inset-bottom)); }
+  :root { --control-h: 36px; --pn-h: 62px; --side: 14px; --pn-gap: max(12px, env(safe-area-inset-bottom)); --pn-room: calc(var(--pn-h) + var(--pn-gap)); }
   html { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   body { touch-action: manipulation; }
   /* a tap answers straight away, since there is no hover */
@@ -76,8 +76,14 @@
   .table-bar, .table-tools { gap: 8px; }
 
   /* bottom bar */
-  .pn { position: fixed; inset: auto 0 0; z-index: 50; display: grid; height: var(--pn-room); padding: 0 max(4px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(4px, env(safe-area-inset-left)); background: var(--surface-1); border-top: 1px solid var(--border); }
-  .pn > * { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 0; font-size: 11px; font-weight: 500; color: var(--text-secondary); }
+  .pn { position: fixed; inset: auto 0 0; z-index: 50; display: grid; padding: 0 max(12px, env(safe-area-inset-right)) var(--pn-gap) max(12px, env(safe-area-inset-left)); pointer-events: none; }
+  /* the page fades out behind the bar, so its words never show between the two shapes */
+  .pn::after { content: ""; position: absolute; z-index: -2; inset: -34px 0 0; background: linear-gradient(transparent, var(--bg) 62%); }
+  /* the white bar the pages sit on; Ask is its own round button beside it */
+  .pn::before { content: ""; position: absolute; z-index: -1; top: 0; left: max(12px, env(safe-area-inset-left)); right: calc(max(12px, env(safe-area-inset-right)) + var(--pn-h) + 8px); height: var(--pn-h); border-radius: 99px; background: var(--surface-1); box-shadow: 0 0 0 1px var(--border), 0 8px 24px -4px rgb(16 24 40 / .22); }
+  .pn > * { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 0; height: var(--pn-h); pointer-events: auto; font-size: 11px; font-weight: 500; color: var(--text-secondary); }
+  .pn > .pn-ask { justify-self: end; width: var(--pn-h); border-radius: 99px; background: var(--accent); color: #fff; box-shadow: 0 8px 24px -4px color-mix(in srgb, var(--accent) 50%, transparent); }
+  html.ask-picking .pn { display: none; } /* the picking bar takes its place */
   .pn-ico { position: relative; display: grid; place-items: center; width: 28px; height: 26px; }
   .pn-ico .pn-dot { fill: currentColor; stroke: none; }
   .pn > .on { color: var(--accent); font-weight: 600; }

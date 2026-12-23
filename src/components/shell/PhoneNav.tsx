@@ -14,7 +14,8 @@ import { GROUPS, PHONE_BAR, inSection, menuPageOf, type Menu } from "@/lib/side-
 type Me = { name: string; email: string } | null;
 
 /**
- * The phone's bottom bar (below 768px, where the side menu is hidden): Home, Live now and Website, Ask in the middle, and Menu, which slides up every page at once, one tap each. `me` is left out while a page is loading.
+ * The phone's bottom bar (below 768px, where the side menu is hidden): a floating bar with Home, Live now, Website and Menu
+ * (which slides up every page at once, one tap each), and the round Ask button beside it. `me` is left out while a page is loading.
  */
 export function PhoneNav({ menu, on: menuPage, alerts = 0, me }: { menu: Menu; on: string; alerts?: number; me?: Me }) {
   const page = useHere(menu, menuPage);
@@ -47,7 +48,7 @@ export function PhoneNav({ menu, on: menuPage, alerts = 0, me }: { menu: Menu; o
       <span className="pn-ico"><BarIcon name="menu" /></span><span className="pn-lab">Menu</span>
     </button>,
   );
-  items.splice(Math.ceil(items.length / 2), 0,
+  items.push(
     <button key="ask" type="button" className="pn-ask" data-ask-ui aria-label="Ask a question" onClick={() => { setOpen(false); window.dispatchEvent(new Event("ask:open")); }}>
       <span className="pn-ico"><BarIcon name="ask" /></span><span className="pn-lab">Ask</span>
     </button>,
@@ -83,7 +84,7 @@ export function PhoneNav({ menu, on: menuPage, alerts = 0, me }: { menu: Menu; o
           </nav>
         </div>
       )}
-      <nav className="pn md:hidden" aria-label="Pages" style={{ gridTemplateColumns: `repeat(${items.length}, 1fr)` }}>{items}</nav>
+      <nav className="pn md:hidden" aria-label="Pages" style={{ gridTemplateColumns: `repeat(${items.length - 1}, minmax(0, 1fr)) calc(var(--pn-h) + 8px)` }}>{items}</nav>
     </>
   );
 }

@@ -124,6 +124,20 @@ export function ChatPanel() {
     return () => { window.removeEventListener("ask:open", show); window.removeEventListener("ask:pick", pick); };
   }, []);
 
+  // On a phone the chat is a screen, so the phone's Back button (or swipe) closes it instead of leaving the page behind it.
+  useEffect(() => {
+    if (!open || !onPhone()) return;
+    const at = window.location.href;
+    let gone = false;
+    const back = () => { gone = true; setPicking(false); setOpen(false); };
+    window.history.pushState(window.history.state, "");
+    window.addEventListener("popstate", back);
+    return () => {
+      window.removeEventListener("popstate", back);
+      if (!gone && window.location.href === at) window.history.back(); // closed with its own button: take the extra step back out
+    };
+  }, [open]);
+
   // Text the owner highlights on the page (not inside the panel) becomes one more picked piece.
   useEffect(() => {
     const onSel = () => {
