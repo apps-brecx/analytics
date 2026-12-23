@@ -6,7 +6,7 @@ import { linkVisitor, sha256, type Key } from "./identity";
 import { trackingConfig } from "./tracking-config";
 import { moneyOrNull } from "./clean";
 import { isInternalIp, isReason, markSession, type Reason } from "./internal-traffic";
-import { learnSignals, matchVisitor, testMatch, undoIfBack } from "./signal-match";
+import { learnSignals, savePlace, matchVisitor, testMatch, undoIfBack } from "./signal-match";
 import { BOT_AT, BOT_UA, firstScore, rememberBot, HUMAN_PROOF } from "./bot-score";
 const ID = /^[A-Za-z0-9_-]{8,64}$/;
 
@@ -56,7 +56,7 @@ async function rememberBrowsers(keys: Key[]) {
   if (known.length) await prisma.identityKey.createMany({ data: known.map((v) => ({ kind: "browser", value: v.id, visitorId: v.id })), skipDuplicates: true });
 }
 
-export async function ingest(b: IncomingBatch, meta: { ua: string; country?: string | null; region?: string | null; ip?: string | null }) {
+export async function ingest(b: IncomingBatch, meta: { ua: string; country?: string | null; region?: string | null; city?: string | null; network?: string | null; ip?: string | null }) {
   const now = new Date();
   const ua = parseUa(meta.ua || b.ua);
   // Shopify's browser id is used only while its switch on the Tracking page is on.
@@ -169,6 +169,9 @@ export async function ingest(b: IncomingBatch, meta: { ua: string; country?: str
       campaignId, adsetId: clip(q.get("adset_id"), 64), adId: clip(q.get("ad_id") || (c.channel === "meta_paid" ? q.get("utm_id") : null), 64),
     } });
   }
+
+  // The place arrives with the one message a visit sends through the store's own route, usually not its first.
+  if (b.mk !== false && (meta.city || meta.network || (meta.region && !session.region))) await savePlace(b.s, session.country ?? meta.country ?? null, meta);
 
   // Several batches of one visit often land at the same moment (the checkout pixel sends the
   // purchase, the email and the page view separately). Each batch writes only what it saw, as

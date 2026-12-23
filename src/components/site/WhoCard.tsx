@@ -41,7 +41,7 @@ export function WhoCard({ who, order, visitorId, visitorHref }: { who: WhoDetail
           Browser: <Link href={visitorHref} className="hover:underline">{visitorName(visitorId)}</Link>
           {who.browsers > 1 ? ` · ${who.match?.state === "likely" ? "likely the same" : "same"} person seen on ${who.browsers} browsers` : ""}
         </div>
-        {who.match?.state === "likely" && <div className="muted mt-1 text-xs">Likely, not certain: recognized by internet connection and device after the browser lost our ID.</div>}
+        {who.match?.state === "likely" && <div className="muted mt-1 text-xs">Likely, not certain. {who.match.why[0]}.</div>}
       </div>
       {order && (
         <div className="min-w-[14rem] flex-1">

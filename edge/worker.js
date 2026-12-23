@@ -27,6 +27,10 @@ export default {
     if (ours) headers.set("cookie", ours);
     // The shopper's country (our server would otherwise see the worker's location).
     if (req.cf && req.cf.country) headers.set("x-sa-country", req.cf.country);
+    // Town, region and internet provider, as Cloudflare reads them from the address (no address is passed on).
+    for (const [h, v] of [["x-sa-city", req.cf && req.cf.city], ["x-sa-region", req.cf && req.cf.region], ["x-sa-network", req.cf && req.cf.asOrganization]]) {
+      if (v) headers.set(h, encodeURIComponent(v));
+    }
 
     // The main script is the same for everyone: cache it at the edge for 5 minutes. The recorder
     // depends on the visitor (empty for bots), so it is never cached.

@@ -19,6 +19,11 @@ function cors(origin: string | null) {
   };
 }
 
+/** A place name our Cloudflare route put in a header (percent-encoded, since headers can't hold accents). */
+function said(req: Request, name: string): string | null {
+  try { return decodeURIComponent(req.headers.get(name) ?? "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 80) || null; } catch { return null; }
+}
+
 export async function OPTIONS(req: Request) {
   return new NextResponse(null, { status: 204, headers: cors(req.headers.get("origin")) });
 }
@@ -37,7 +42,8 @@ export async function POST(req: Request) {
       // Through our worker on syruvia.com/sv/, the shopper's country comes in x-sa-country
       // (Cloudflare's own header would name the worker's location).
       country: req.headers.get("x-sa-country") ?? req.headers.get("cf-ipcountry") ?? req.headers.get("x-vercel-ip-country") ?? null,
-      region: req.headers.get("x-vercel-ip-country-region") ?? null,
+      region: said(req, "x-sa-region") ?? req.headers.get("x-vercel-ip-country-region") ?? null,
+      city: said(req, "x-sa-city"), network: said(req, "x-sa-network"),
       // Real only when the page sent straight to our server: through the store's route (which adds
       // x-sa-country) it is the route's own address, shared by everyone.
       ip: req.headers.get("x-sa-country") ? null : clientIp(req.headers),

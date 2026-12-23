@@ -20,12 +20,12 @@ async function main() {
   const { CERTAIN } = await import("../src/lib/signal-match");
   const id = (v: string) => `match-${run}-${v}`;
   let n = 0;
-  type Opt = { ip: string; url?: string; sh?: number; country?: string; mk?: boolean; still?: boolean };
+  type Opt = { ip: string; url?: string; sh?: number; country?: string; mk?: boolean; still?: boolean; ua?: string; product?: string };
   /** A visit as the pixel sends it: the page first, then the first touch. */
   const visit = async (v: string, o: Opt) => {
-    const s = `${id(v)}-s${++n}`, url = o.url ?? "https://syruvia.com/", meta = { ua: IPHONE, ip: o.ip, country: o.country ?? "US" };
+    const s = `${id(v)}-s${++n}`, url = o.url ?? "https://syruvia.com/", meta = { ua: o.ua ?? IPHONE, ip: o.ip, country: o.country ?? "US" };
     const b = { v: id(v), s, sw: 402, tz: "America/New_York", lang: "en-US", mk: o.mk ?? true };
-    await ingest({ ...b, e: [{ t: "session_start", ts: Date.now(), url, ref: null, p: { wd: 0, sw: 402, sh: o.sh ?? 874, hc: 4 } }, { t: "page_view", ts: Date.now(), url }] } as never, meta);
+    await ingest({ ...b, e: [{ t: "session_start", ts: Date.now(), url, ref: null, p: { wd: 0, sw: 402, sh: o.sh ?? 874, hc: 4 } }, { t: "page_view", ts: Date.now(), url }, ...(o.product ? [{ t: "product_viewed", ts: Date.now(), url: o.product, p: {} }] : [])] } as never, meta);
     if (!o.still) await ingest({ ...b, e: [{ t: "moved", ts: Date.now(), url, p: { by: "touchstart" } }] } as never, meta);
     await new Promise((r) => setTimeout(r, 5));
     return { say: (e: string) => ingest({ ...b, e: [{ t: "identify", ts: Date.now(), url, p: { emailHash: email(e) } }] } as never, meta) };
@@ -108,6 +108,38 @@ async function main() {
   await (await import("../src/lib/shopify-checkouts")).nameCheckoutVisitors();
   check("a Shopify checkout names the browser it was opened on, and that one is certain", (await look("n2")).saidEmail === email("nora") && (await certain("n2")) && !(await certain("n1")));
   await prisma.shopifyCheckout.delete({ where: { id: cust } }); await prisma.customer.delete({ where: { id: cust } });
+  const FB = IPHONE.replace(/Version.*/, "Mobile/15E148 [FBAN/FBIOS;FBAV/540.0.0.1;FBDV/iPhone17,1;FBSN/iOS]");
+  const item = `https://syruvia.com/products/item-${run}`;
+  ip = home();
+  await visit("o1", { ip, ua: FB, product: item }); const o2 = await visit("o2", { ip, product: item });
+  check("Facebook's browser, then Safari on the same phone and product: recognized", (await look("o2")).matchOf === id("o1") && (await look("o2")).matchVia === "app" && !(await certain("o2")));
+  await visit("o1", { ip, ua: FB });
+  check("going back to Facebook does not undo it", (await look("o2")).matchState === "likely");
+  await o2.say("olga");
+  ip = home();
+  await visit("p1", { ip, ua: FB, product: item }); await visit("p2", { ip });
+  check("Facebook and Safari with nothing in common: left alone", (await look("p2")).personId === null);
+
+  const { nameEmailClicks } = await import("../src/lib/shopify-email-clicks");
+  const act = String(Date.now()), mail = (n: string) => `https://syruvia.com/?se_activity_id=${act}&syclid=${run}${n}`;
+  const cust2 = String(Date.now() + 1);
+  await prisma.customer.create({ data: { id: cust2, emailHash: email("quinn") } });
+  const old = new Date(Date.now() - 20 * 60_000), q = await visit("q1", { ip: home(), url: mail("q") });
+  await prisma.event.updateMany({ where: { visitorId: id("q1") }, data: { ts: old, receivedAt: old } });
+  // first the test on known shoppers (20 of them), then names
+  const known = Array.from({ length: 20 }, (_, i) => ({ id: `match-${run}-known${i}-s`, visitorId: id("a1"), startedAt: old, endedAt: old, channel: "email", emailClick: "right" }));
+  await nameEmailClicks(async () => [cust2]);
+  check("a Shopify email click names nobody before the test is passed", (await look("q1")).personId === null);
+  await prisma.webSession.createMany({ data: known });
+  await nameEmailClicks(async () => [cust2]);
+  check("then it names the one customer who clicked, as likely", (await look("q1")).matchVia === "email" && (await look("q1")).matchState === "likely" && !(await certain("q1")));
+  await q.say("quinn");
+  check("and their email later confirms it", (await look("q1")).matchState === "confirmed" && (await certain("q1")));
+  await prisma.customer.delete({ where: { id: cust2 } });
+
+  await ingest({ v: id("r1"), s: `${id("r1")}-s`, sw: 402, tz: "America/New_York", lang: "en-US", mk: true, e: [{ t: "session_start", ts: Date.now(), url: "https://syruvia.com/", ref: null, p: {} }] } as never, { ua: IPHONE, ip: null, country: "US", city: "Monsey", region: "New York", network: "Example ISP" });
+  const r1 = await prisma.webSession.findFirstOrThrow({ where: { visitorId: id("r1") } });
+  check("the town and provider are saved with the visit", r1.city === "Monsey" && r1.region === "New York" && r1.network === "Example ISP");
   check("no address is stored as written", !(await prisma.visitorNet.findMany({ select: { netKey: true } })).some((r) => /[.:]/.test(r.netKey)));
 
   // leave nothing behind for the page checks that follow
