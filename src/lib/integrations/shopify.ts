@@ -53,7 +53,9 @@ export function throttleWaitMs(cost: GqlCost | undefined, attempt: number): numb
   return Math.min(60_000, Math.ceil((Math.max(0, need - st.currentlyAvailable) / st.restoreRate) * 1000) + 1000 * (attempt + 1));
 }
 
-export async function shopifyGql<T>(query: string, variables: Record<string, unknown> = {}): Promise<T> {
+/** `patient: false`: when Shopify says to slow down, stop at once (SlowDown) instead of waiting for a turn. */
+export class SlowDown extends Error {}
+export async function shopifyGql<T>(query: string, variables: Record<string, unknown> = {}, opts: { patient?: boolean } = {}): Promise<T> {
   // Several jobs share one rate-limit bucket (the order re-read, live polling, the hourly checks), so a query
   // can be throttled many times in a row while a big job runs; wait as long as Shopify says, up to ~5 minutes.
   for (let attempt = 0; attempt < 10; attempt++) {
@@ -63,12 +65,14 @@ export async function shopifyGql<T>(query: string, variables: Record<string, unk
       headers: { "content-type": "application/json", "x-shopify-access-token": t.token },
       body: JSON.stringify({ query, variables }),
     });
+    if (r.status === 429 && opts.patient === false) throw new SlowDown("Shopify: rate limited");
     if (r.status === 429 || r.status >= 500) {
       const ra = Number(r.headers.get("retry-after"));
       await sleep(ra > 0 ? Math.min(60, ra) * 1000 : Math.min(30_000, 1000 * 2 ** attempt));
       continue;
     }
     const j = (await r.json()) as { data?: T; errors?: { message: string; extensions?: { code?: string } }[]; extensions?: { cost?: GqlCost } };
+    if (opts.patient === false && j.errors?.some((e) => e.extensions?.code === "THROTTLED" || /rate limited/i.test(e.message))) throw new SlowDown("Shopify: rate limited");
     if (j.errors?.some((e) => e.extensions?.code === "THROTTLED")) { await sleep(throttleWaitMs(j.extensions?.cost, attempt)); continue; }
     if (j.errors?.length) throw new Error(`Shopify: ${j.errors.map((e) => e.message).join("; ")}`);
     return j.data as T;
