@@ -54,15 +54,16 @@ type Row = { id: string; visitorId: string; at: Date; act: string; customerId: s
 export async function nameEmailClicks(ask = clickers) {
   if (!(await trackingConfig()).signalMatch) return { skipped: "matching is off" };
   // our clock (receivedAt), not the shopper's; a visit sent late says nothing about the second of the click
+  // (type || '' keeps Postgres off the index of every session_start: it starts from the email visits instead)
   const all = await prisma.$queryRaw<Row[]>`
     SELECT s.id, s."visitorId", e."receivedAt" at, substring(e.url from 'se_activity_id=([0-9]{6,20})') act, c.id "customerId", s."emailClick" status,
            (row_number() OVER (PARTITION BY COALESCE(substring(e.url from 'syclid=([^&#]+)'), s.id) ORDER BY e.ts)) > 1 again,
            (NOT s."isBot" AND s.marketing IS NOT FALSE AND v.internal IS NULL AND s.country IS NOT NULL AND s.country NOT IN (${Prisma.join([...EUROPE])}) AND abs(extract(epoch FROM e."receivedAt" - e.ts)) < 120) ok,
            (v."saidEmail" IS NULL AND v."personId" IS NULL) "isNew"
-      FROM "WebSession" s JOIN "Event" e ON e."sessionId" = s.id AND e.type = 'session_start' AND e.url LIKE '%se_activity_id=%'
+      FROM "WebSession" s JOIN "Event" e ON e."sessionId" = s.id AND e.type || '' = 'session_start' AND e.url LIKE '%se_activity_id=%'
       JOIN "Visitor" v ON v.id = s."visitorId"
       LEFT JOIN LATERAL (SELECT c.id FROM "Customer" c WHERE v."saidEmail" IS NOT NULL AND c."emailHash" = v."saidEmail" LIMIT 1) c ON true
-     WHERE s."startedAt" >= ${new Date(Date.now() - DAYS * 86_400_000)} 
+     WHERE s.channel = 'email' AND s."startedAt" >= ${new Date(Date.now() - DAYS * 86_400_000)} 
      ORDER BY e."receivedAt" DESC`;
   const counts = await emailClickCounts();
   // Shopify needs a few minutes to list a click; an opened-again link is not a new click.
@@ -73,12 +74,12 @@ export async function nameEmailClicks(ask = clickers) {
   const done = { named: 0, checked: 0, several: 0, none: 0 };
   let asked = 0;
   for (const r of todo) {
+    if (asked >= PER_RUN) break;
     const others = all.filter((o) => o.act === r.act && o.id !== r.id).map((o): Click => ({ visitorId: o.visitorId, customerId: o.customerId, at: o.at.getTime() }));
     const me: Click = { visitorId: r.visitorId, customerId: null, at: r.at.getTime() };
     let who: ReturnType<typeof whoClicked> = "none";
     try {
       for (const look of LOOKS) {
-        if (asked >= PER_RUN + 1) break;
         asked++;
         who = whoClicked(await ask(r.act, me.at - look * 1000, me.at + 1000), me, others, look);
         if (who !== "several") break;

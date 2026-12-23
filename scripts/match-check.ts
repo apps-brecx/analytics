@@ -121,7 +121,7 @@ async function main() {
   check("Facebook and Safari with nothing in common: left alone", (await look("p2")).personId === null);
 
   const { nameEmailClicks } = await import("../src/lib/shopify-email-clicks");
-  const act = String(Date.now()), mail = (n: string) => `https://syruvia.com/?se_activity_id=${act}&syclid=${run}${n}`;
+  const act = String(Date.now()), mail = (n: string) => `https://syruvia.com/?utm_source=shopify_email&utm_medium=email&se_activity_id=${act}&syclid=${run}${n}`;
   const cust2 = String(Date.now() + 1);
   await prisma.customer.create({ data: { id: cust2, emailHash: email("quinn") } });
   const old = new Date(Date.now() - 20 * 60_000), q = await visit("q1", { ip: home(), url: mail("q") });
