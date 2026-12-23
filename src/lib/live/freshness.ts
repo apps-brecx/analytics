@@ -4,10 +4,12 @@ import { prisma } from "../db";
 export type Fresh = { key: string; label: string; at: Date | null; state: "live" | "ok" | "late" | "failed"; note: string };
 
 const MIN = 60_000;
+/** An hourly job that hasn't finished in this long has missed two runs. */
+const HOURLY_LATE = 150 * MIN;
 
 export async function freshness(now = Date.now()): Promise<Fresh[]> {
   const [rows, hooks] = await Promise.all([
-    prisma.syncStatus.findMany({ where: { source: { in: ["shopify-orders", "shopify-webhooks", "inventory-hub", "meta", "google", "tiktok", "klaviyo", "attribution", "attribution-live"] } } }),
+    prisma.syncStatus.findMany({ where: { source: { in: ["shopify-orders", "shopify-webhooks", "inventory-hub", "meta", "google", "tiktok", "klaviyo", "attribution", "attribution-live", "verify"] } } }),
     prisma.setting.findUnique({ where: { key: "shopify_webhooks" } }),
   ]);
   const by = new Map(rows.map((r) => [r.source, r]));
@@ -41,7 +43,15 @@ export async function freshness(now = Date.now()): Promise<Fresh[]> {
   polled("google", "Google", 35, "every 10 minutes");
   polled("tiktok", "TikTok", 20, "every 5 minutes");
   polled("klaviyo", "Klaviyo", 60, "every 15 minutes (Klaviyo's daily request limit)");
-  const attr = latest(by.get("attribution-live")?.ranAt, by.get("attribution")?.ranAt);
-  if (attr) out.push({ key: "attribution", label: "Attribution", at: attr, state: now - attr.getTime() > 150 * MIN ? "late" : by.get("attribution-live")?.ranAt ? "live" : "ok", note: "Each order is attributed as it lands; the model is refitted every hour" });
+  // Each order is credited as it lands, and an hourly job refits the model and credits everything again. Either one
+  // stopping is a problem: the hourly one once failed for 14 hours while new orders kept this looking fine.
+  const refit = by.get("attribution")?.ranAt, perOrder = by.get("attribution-live")?.ranAt;
+  const attr = latest(perOrder, refit);
+  if (attr) {
+    const behind = !!refit && now - refit.getTime() > HOURLY_LATE;
+    out.push({ key: "attribution", label: "Attribution", at: behind ? refit : attr, state: behind || now - attr.getTime() > HOURLY_LATE ? "late" : perOrder ? "live" : "ok", note: behind ? "New orders are credited as they land, but the hourly refit has not finished" : "Each order is attributed as it lands; the model is refitted every hour" });
+  }
+  const checks = by.get("verify");
+  if (checks?.ranAt && now - checks.ranAt.getTime() > HOURLY_LATE) out.push({ key: "verify", label: "Accuracy checks", at: checks.ranAt, state: "late", note: "The hourly comparison with Shopify, Meta and Google has not finished" });
   return out;
 }
