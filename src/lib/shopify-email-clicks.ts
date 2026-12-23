@@ -10,6 +10,7 @@ import { Prisma } from "@prisma/client";
 import { TZDate } from "@date-fns/tz";
 import { format } from "date-fns";
 import { prisma } from "./db";
+import { customerEmails } from "./customer-emails";
 import { shopifyGql } from "./integrations/shopify";
 import { EUROPE, nameByClick } from "./signal-match";
 import { trackingConfig } from "./tracking-config";
@@ -19,15 +20,17 @@ const PER_RUN = 3, NEED = 20, MIN_RIGHT = 0.95, DAYS = 14;
 /** The click comes this long before our first message: first a wide look, then a narrow one when several fit. */
 const LOOKS = [60, 15];
 
-export type Click = { visitorId: string; customerId: string | null; at: number };
+const NO_EMAIL = "#";
+/** `customer`: the hash of their email. */
+export type Click = { visitorId: string; customer: string | null; at: number };
 /** The one customer this visit must be, or why not. `others`: other visits from the same email, at any time. */
 export function whoClicked(customers: string[], me: Click, others: Click[], look: number): { customer: string } | "none" | "several" {
   // another visit could own a click in our window when its own window overlaps ours
   const near = others.filter((o) => o.visitorId !== me.visitorId && Math.abs(o.at - me.at) <= look * 1000 + 1000);
-  const taken = new Set(near.map((o) => o.customerId).filter(Boolean));
+  const taken = new Set(near.map((o) => o.customer).filter(Boolean));
   const left = [...new Set(customers)].filter((c) => !taken.has(c));
   if (!left.length) return "none";
-  return left.length === 1 && !near.some((o) => !o.customerId) ? { customer: left[0] } : "several";
+  return left.length === 1 && !near.some((o) => !o.customer) ? { customer: left[0] } : "several";
 }
 export const proven = (c: { right: number; wrong: number }) => c.right + c.wrong >= NEED && c.right / (c.right + c.wrong) >= MIN_RIGHT;
 
@@ -50,50 +53,48 @@ export async function emailClickCounts() {
   return { ...c, proven: proven(c) };
 }
 
-type Row = { id: string; visitorId: string; at: Date; act: string; customerId: string | null; status: string | null; again: boolean; ok: boolean; isNew: boolean };
-export async function nameEmailClicks(ask = clickers) {
+type Row = { id: string; visitorId: string; at: Date; act: string; customer: string | null; status: string | null; again: boolean; ok: boolean; isNew: boolean };
+export async function nameEmailClicks(ask = clickers, emailsOf = customerEmails) {
   if (!(await trackingConfig()).signalMatch) return { skipped: "matching is off" };
   // our clock (receivedAt), not the shopper's; a visit sent late says nothing about the second of the click
   // (type || '' keeps Postgres off the index of every session_start: it starts from the email visits instead)
   const all = await prisma.$queryRaw<Row[]>`
-    SELECT s.id, s."visitorId", e."receivedAt" at, substring(e.url from 'se_activity_id=([0-9]{6,20})') act, c.id "customerId", s."emailClick" status,
+    SELECT s.id, s."visitorId", e."receivedAt" at, substring(e.url from 'se_activity_id=([0-9]{6,20})') act, v."saidEmail" "customer", s."emailClick" status,
            (row_number() OVER (PARTITION BY COALESCE(substring(e.url from 'syclid=([^&#]+)'), s.id) ORDER BY e.ts)) > 1 again,
            (NOT s."isBot" AND s.marketing IS NOT FALSE AND v.internal IS NULL AND s.country IS NOT NULL AND s.country NOT IN (${Prisma.join([...EUROPE])}) AND abs(extract(epoch FROM e."receivedAt" - e.ts)) < 120) ok,
            (v."saidEmail" IS NULL AND v."personId" IS NULL) "isNew"
       FROM "WebSession" s JOIN "Event" e ON e."sessionId" = s.id AND e.type || '' = 'session_start' AND e.url LIKE '%se_activity_id=%'
       JOIN "Visitor" v ON v.id = s."visitorId"
-      LEFT JOIN LATERAL (SELECT c.id FROM "Customer" c WHERE v."saidEmail" IS NOT NULL AND c."emailHash" = v."saidEmail" LIMIT 1) c ON true
-     WHERE s.channel = 'email' AND s."startedAt" >= ${new Date(Date.now() - DAYS * 86_400_000)} 
+     WHERE s.channel = 'email' AND s."startedAt" >= ${new Date(Date.now() - DAYS * 86_400_000)}
      ORDER BY e."receivedAt" DESC`;
   const counts = await emailClickCounts();
   // Shopify needs a few minutes to list a click; an opened-again link is not a new click.
   const open = all.filter((r) => r.ok && r.act && !r.status && !r.again && r.at.getTime() < Date.now() - 10 * 60_000);
-  const known = open.filter((r) => r.customerId), unknown = open.filter((r) => r.isNew);
+  const known = open.filter((r) => r.customer), unknown = open.filter((r) => r.isNew);
   // until proven, only visits we know; afterwards mostly new ones, still checking one known visit a run
   const todo = counts.proven ? [...unknown.slice(0, PER_RUN - 1), ...known.slice(0, 1)] : known.slice(0, PER_RUN);
   const done = { named: 0, checked: 0, several: 0, none: 0 };
   let asked = 0;
   for (const r of todo) {
     if (asked >= PER_RUN) break;
-    const others = all.filter((o) => o.act === r.act && o.id !== r.id).map((o): Click => ({ visitorId: o.visitorId, customerId: o.customerId, at: o.at.getTime() }));
-    const me: Click = { visitorId: r.visitorId, customerId: null, at: r.at.getTime() };
+    const others = all.filter((o) => o.act === r.act && o.id !== r.id).map((o): Click => ({ visitorId: o.visitorId, customer: o.customer, at: o.at.getTime() }));
+    const me: Click = { visitorId: r.visitorId, customer: null, at: r.at.getTime() };
     let who: ReturnType<typeof whoClicked> = "none";
     try {
       for (const look of LOOKS) {
         asked++;
-        who = whoClicked(await ask(r.act, me.at - look * 1000, me.at + 1000), me, others, look);
+        const ids = await ask(r.act, me.at - look * 1000, me.at + 1000), emails = await emailsOf(ids);
+        // a customer without an email still counts as one more who could have clicked
+        who = whoClicked(ids.map((id) => emails.get(id) ?? NO_EMAIL + id), me, others, look);
         if (who !== "several") break;
       }
     } catch (e) {
       if (/rate limited/i.test((e as Error).message)) return { ...done, waiting: "Shopify's limit; goes on next run" };
       throw e;
     }
-    let status: string = typeof who === "string" ? who : r.customerId ? (who.customer === r.customerId ? "right" : "wrong") : "named";
-    if (typeof who !== "string" && !r.customerId) {
-      const has = await prisma.customer.findUnique({ where: { id: who.customer }, select: { emailHash: true } });
-      // a brand-new customer we haven't read yet: next run, for up to an hour
-      if (!has?.emailHash && r.at.getTime() > Date.now() - 3_600_000) continue;
-      if (has?.emailHash && (await nameByClick(r.visitorId, who.customer, has.emailHash))) done.named++; else status = "none";
+    let status: string = typeof who === "string" ? who : r.customer ? (who.customer === r.customer ? "right" : "wrong") : "named";
+    if (typeof who !== "string" && !r.customer) {
+      if (!who.customer.startsWith(NO_EMAIL) && (await nameByClick(r.visitorId, who.customer))) done.named++; else status = "none";
     } else if (typeof who === "string") done[who]++; else done.checked++;
     await prisma.webSession.update({ where: { id: r.id }, data: { emailClick: status } });
   }

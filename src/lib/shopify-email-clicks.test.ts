@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { proven, whoClicked, type Click } from "./shopify-email-clicks";
 
-const v = (visitorId: string, sec: number, customerId: string | null = null): Click => ({ visitorId, customerId, at: sec * 1000 });
+const v = (visitorId: string, sec: number, customer: string | null = null): Click => ({ visitorId, customer, at: sec * 1000 });
 describe("whoClicked", () => {
   const me = v("me", 1000);
   it("names the only customer who clicked", () => expect(whoClicked(["1"], me, [], 60)).toEqual({ customer: "1" }));

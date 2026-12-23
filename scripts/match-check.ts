@@ -107,6 +107,12 @@ async function main() {
   await prisma.shopifyCheckout.create({ data: { id: cust, visitorId: id("n2"), customerId: cust, createdAt: new Date(), updatedAt: new Date() } });
   await (await import("../src/lib/shopify-checkouts")).nameCheckoutVisitors();
   check("a Shopify checkout names the browser it was opened on, and that one is certain", (await look("n2")).saidEmail === email("nora") && (await certain("n2")) && !(await certain("n1")));
+  await visit("s1", { ip: home() });
+  await prisma.shopifyCheckout.create({ data: { id: `${cust}1`, visitorId: id("s1"), customerId: `${cust}1`, createdAt: new Date(), updatedAt: new Date() } });
+  const { customerEmails } = await import("../src/lib/customer-emails");
+  await (await import("../src/lib/shopify-checkouts")).nameCheckoutVisitors((ids) => customerEmails(ids, async (x) => x.map((i) => ({ id: i, email: i === `${cust}1` ? `sam-${run}@example.com` : null }))));
+  check("so does one by a customer who never bought", (await look("s1")).saidEmail === email("sam"));
+  await prisma.shopifyCheckout.delete({ where: { id: `${cust}1` } });
   await prisma.shopifyCheckout.delete({ where: { id: cust } }); await prisma.customer.delete({ where: { id: cust } });
   const FB = IPHONE.replace(/Version.*/, "Mobile/15E148 [FBAN/FBIOS;FBAV/540.0.0.1;FBDV/iPhone17,1;FBSN/iOS]");
   const item = `https://syruvia.com/products/item-${run}`;
@@ -123,19 +129,18 @@ async function main() {
   const { nameEmailClicks } = await import("../src/lib/shopify-email-clicks");
   const act = String(Date.now()), mail = (n: string) => `https://syruvia.com/?utm_source=shopify_email&utm_medium=email&se_activity_id=${act}&syclid=${run}${n}`;
   const cust2 = String(Date.now() + 1);
-  await prisma.customer.create({ data: { id: cust2, emailHash: email("quinn") } });
+  const emails = async (ids: string[]) => new Map(ids.map((i) => [i, email("quinn")] as const)); // not a buyer: only Shopify knows them
   const old = new Date(Date.now() - 20 * 60_000), q = await visit("q1", { ip: home(), url: mail("q") });
   await prisma.event.updateMany({ where: { visitorId: id("q1") }, data: { ts: old, receivedAt: old } });
   // first the test on known shoppers (20 of them), then names
   const known = Array.from({ length: 20 }, (_, i) => ({ id: `match-${run}-known${i}-s`, visitorId: id("a1"), startedAt: old, endedAt: old, channel: "email", emailClick: "right" }));
-  await nameEmailClicks(async () => [cust2]);
+  await nameEmailClicks(async () => [cust2], emails);
   check("a Shopify email click names nobody before the test is passed", (await look("q1")).personId === null);
   await prisma.webSession.createMany({ data: known });
-  await nameEmailClicks(async () => [cust2]);
+  await nameEmailClicks(async () => [cust2], emails);
   check("then it names the one customer who clicked, as likely", (await look("q1")).matchVia === "email" && (await look("q1")).matchState === "likely" && !(await certain("q1")));
   await q.say("quinn");
   check("and their email later confirms it", (await look("q1")).matchState === "confirmed" && (await certain("q1")));
-  await prisma.customer.delete({ where: { id: cust2 } });
 
   await ingest({ v: id("r1"), s: `${id("r1")}-s`, sw: 402, tz: "America/New_York", lang: "en-US", mk: true, e: [{ t: "session_start", ts: Date.now(), url: "https://syruvia.com/", ref: null, p: {} }] } as never, { ua: IPHONE, ip: null, country: "US", city: "Monsey", region: "New York", network: "Example ISP" });
   const r1 = await prisma.webSession.findFirstOrThrow({ where: { visitorId: id("r1") } });

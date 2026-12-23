@@ -117,7 +117,7 @@ export function VisitDetails({ s, facts, who, order, outcome, visitorHref }: {
             {person.lastVisit && <div className="muted text-xs">Visit before: {clock(new Date(person.lastVisit.at))} from {person.lastVisit.channel}</div>}
           </Row>
           {who.browsers > 1 && <Row k="Devices">{who.match?.state === "likely" ? "Likely the same" : "Same"} person on {who.browsers} browsers</Row>}
-          {who.match && <Row k="Recognized by">{who.match.of.startsWith("customer:") ? "Shopify email click" : "Connection and device"}{who.match.state === "confirmed" ? ", then confirmed by the same email" : " (likely, not certain)"}
+          {who.match && <Row k="Recognized by">{who.match.of.startsWith("click:") ? "Shopify email click" : "Connection and device"}{who.match.state === "confirmed" ? ", then confirmed by the same email" : " (likely, not certain)"}
             {who.match.why.map((w) => <div key={w} className="muted text-xs">{w}</div>)}</Row>}
           <Row k="Marketing OK">{person.marketing == null ? <span className="muted">Not reported</span> : person.marketing ? "Yes" : "No"}</Row>
           {person.customer && person.customer.tags.length > 0 && <Row k="Tags">{person.customer.tags.join(", ")}</Row>}

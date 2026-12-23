@@ -526,7 +526,7 @@ model Visitor {
   internal   String?   // set when this browser is the team's own (see lib/internal-traffic.ts)
   deviceKey  String?   // hash of device, screen, processor, language and time zone (lib/signal-match.ts)
   phoneKey   String?   // the same without browser and model: one phone seen in an app's browser and in Safari or Chrome
-  matchVia   String?   // cleared (same browser, lost its ID) | app (an app's browser and the phone's own) | email (Shopify email click; matchOf = customer:<id>)
+  matchVia   String?   // cleared (same browser, lost its ID) | app (an app's browser and the phone's own) | email (Shopify email click; matchOf = click:<email hash>)
   saidEmail  String?   // hashed email this browser itself gave (typed, signed in, email click)
   matchOf    String?   // the earlier browser this one was matched to by network and device
   matchState String?   // likely | confirmed (same email later) | wrong (different email later) | undone (the earlier browser came back)

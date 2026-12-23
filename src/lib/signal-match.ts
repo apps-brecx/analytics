@@ -311,24 +311,23 @@ async function join(visitorId: string, earlierId: string, why: string[], via: "c
 }
 
 /** Shopify says which customer clicked the email this visit came from (lib/shopify-email-clicks.ts): theirs, likely. */
-export async function nameByClick(visitorId: string, customerId: string, emailHash: string): Promise<boolean> {
-  const person = await prisma.person.upsert({ where: { emailHash }, create: { emailHash, customerId }, update: {}, select: { id: true } });
+export async function nameByClick(visitorId: string, emailHash: string): Promise<boolean> {
+  const person = await prisma.person.upsert({ where: { emailHash }, create: { emailHash }, update: {}, select: { id: true } });
   const r = await prisma.visitor.updateMany({
     where: { id: visitorId, personId: null, matchState: null, saidEmail: null },
-    data: { personId: person.id, matchOf: CLICK + customerId, matchState: "likely", matchVia: "email", matchedAt: new Date(), matchWhy: ["Came from a Shopify email that, by Shopify's records, only this customer clicked in the seconds before"] },
+    data: { personId: person.id, matchOf: CLICK + emailHash, matchState: "likely", matchVia: "email", matchedAt: new Date(), matchWhy: ["Came from a Shopify email that, by Shopify's records, only this customer clicked in the seconds before"] },
   });
   return r.count > 0;
 }
-/** matchOf of a click match: a customer, not another browser. */
-export const CLICK = "customer:";
+/** matchOf of a click match: this and the email hash, not another browser. */
+export const CLICK = "click:";
 
 /** A browser gave an email: check every likely match it is part of. linkVisitor has already moved it to that email's person. */
 export async function settleMatches(visitorId: string, email: string) {
   const pairs = await prisma.visitor.findMany({ where: { matchState: "likely", matchOf: { not: null }, OR: [{ id: visitorId }, { matchOf: visitorId }] }, select: { id: true, matchOf: true, saidEmail: true } });
   for (const p of pairs) {
     if (p.matchOf!.startsWith(CLICK)) {
-      const c = await prisma.customer.findUnique({ where: { id: p.matchOf!.slice(CLICK.length) }, select: { emailHash: true } });
-      if (c?.emailHash) await prisma.visitor.update({ where: { id: p.id }, data: { matchState: c.emailHash === email ? "confirmed" : "wrong" } });
+      await prisma.visitor.update({ where: { id: p.id }, data: { matchState: p.matchOf!.slice(CLICK.length) === email ? "confirmed" : "wrong" } });
       continue;
     }
     const otherId = p.id === visitorId ? p.matchOf! : p.id;
