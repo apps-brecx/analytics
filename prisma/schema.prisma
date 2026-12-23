@@ -524,9 +524,29 @@ model Visitor {
   lastSeen   DateTime
   firstChannel String?
   internal   String?   // set when this browser is the team's own (see lib/internal-traffic.ts)
+  deviceKey  String?   // hash of device, screen, processor, language and time zone (lib/signal-match.ts)
+  saidEmail  String?   // hashed email this browser itself gave (typed, signed in, email click)
+  matchOf    String?   // the earlier browser this one was matched to by network and device
+  matchState String?   // likely | confirmed (same email later) | wrong (different email later) | undone (the earlier browser came back)
+  matchWhy   String[]  @default([]) // the reasons, in plain words
+  matchedAt  DateTime?
   sessions   WebSession[]
 
   @@index([personId])
+  @@index([matchOf])
+  @@index([matchState])
+}
+
+// Which browsers were seen on which internet connection. The address is a keyed hash, never the address
+// itself; rows go 60 days after the browser was last seen there (lib/signal-match.ts).
+model VisitorNet {
+  netKey    String
+  visitorId String
+  firstSeen DateTime
+  lastSeen  DateTime
+
+  @@id([netKey, visitorId])
+  @@index([lastSeen])
 }
 
 model WebSession {
@@ -569,6 +589,7 @@ model WebSession {
   botScore     Int?      // 1-99 chance this visit is a bot (lib/bot-score.ts); 70+ also sets isBot
   botWhy       String[]  @default([]) // the reasons, in plain words, most important first
   botAt        DateTime? // when the score was last worked out
+  matchTest    String?   // returning visit replayed as if its ID were gone (lib/signal-match.ts): right | wrong | none
   human        Boolean?  // did something only a person does (moved the mouse, touched, typed, added to cart...). false = not yet: not counted. null = pixel too old to tell
 
   @@index([startedAt])

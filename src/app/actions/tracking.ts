@@ -10,6 +10,7 @@ export async function saveTracking(form: FormData) {
   const before = await trackingConfig();
   const on = (k: string) => form.get(k) === "on";
   const cfg = await saveTrackingConfig({
+    signalMatch: on("signalMatch"),
     shopifyBrowserId: on("shopifyBrowserId"), shopifyCheckouts: on("shopifyCheckouts"), shopifyOrders: on("shopifyOrders"),
     klaviyo: {
       sendVisits: on("sendVisits"), recognizeClicks: on("recognizeClicks"),

@@ -3,6 +3,7 @@
 import { seenPageSql } from "./pages";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../db";
+import { likelyName } from "../signal-match";
 import { hot, timedSql } from "../timed";
 import { STORE_TZ, utcBounds, type Range } from "../tz";
 import { HUMAN, PAGE_TYPE, dayOf, deviceSql, n, type Device } from "./common";
@@ -284,7 +285,7 @@ const WHO_JOIN = Prisma.sql`
       UNION ALL SELECT c2.id, 3 FROM "Customer" c2 WHERE wp."emailHash" IS NOT NULL AND c2."emailHash" = wp."emailHash"
       UNION ALL SELECT o2."customerId", 4 FROM "Order" o2 WHERE o2."visitorId" = s."visitorId"
     ) k JOIN "Customer" c ON c.id = k.cid ORDER BY k.pr, c."ordersCount" DESC LIMIT 1) wc ON true`;
-const WHO_COLS = Prisma.sql`wc.id "customerId", NULLIF(TRIM(CONCAT_WS(' ', wc."firstName", wc."lastName")), '') "whoName", wc.email "whoEmail", (wp."emailHash" IS NOT NULL OR wc.id IS NOT NULL) known`;
+const WHO_COLS = Prisma.sql`wc.id "customerId", NULLIF(TRIM(CONCAT_WS(' ', wc."firstName", wc."lastName")), '') "whoName", wc.email "whoEmail", (wp."emailHash" IS NOT NULL OR wc.id IS NOT NULL) known, (wv."matchState" = 'likely' AND s."orderId" IS NULL) likely`;
 export type Who = { customerId: string | null; who: string | null; known: boolean };
 /** Who each visit was, by visit id (only visits we know something about are in the map). */
 export async function sessionWho(ids: string[]) {
@@ -293,7 +294,7 @@ export async function sessionWho(ids: string[]) {
   const rows = await timedSql<Row>`SELECT s.id, ${WHO_COLS} FROM "WebSession" s ${WHO_JOIN} WHERE s.id IN (${Prisma.join(ids)})`;
   for (const r of rows) {
     if (!r.known && !r.customerId) continue;
-    out.set(String(r.id), { customerId: (r.customerId as string | null) ?? null, who: (r.whoName as string | null) || (r.whoEmail as string | null) || null, known: Boolean(r.known) });
+    out.set(String(r.id), { customerId: (r.customerId as string | null) ?? null, who: likelyName((r.whoName as string | null) || (r.whoEmail as string | null) || null, r.likely), known: Boolean(r.known) });
   }
   return out;
 }
@@ -407,7 +408,7 @@ export async function whoDetail(visitorId: string, sessionId?: string) {
   const [short, visitor] = await Promise.all([
     sessionId ? sessionWho([sessionId]).then((m) => m.get(sessionId) ?? null)
       : timedSql<Row>`SELECT s.id FROM "WebSession" s WHERE s."visitorId" = ${visitorId} ORDER BY s."orderId" IS NULL, s."startedAt" DESC LIMIT 1`.then(async ([r]) => (r ? (await sessionWho([String(r.id)])).get(String(r.id)) ?? null : null)),
-    prisma.visitor.findUnique({ where: { id: visitorId }, select: { personId: true, person: { select: { emailHash: true, createdAt: true } } } }),
+    prisma.visitor.findUnique({ where: { id: visitorId }, select: { personId: true, matchState: true, matchWhy: true, matchOf: true, person: { select: { emailHash: true, createdAt: true } } } }),
   ]);
   const [customer, browsers] = await Promise.all([
     short?.customerId ? prisma.customer.findUnique({ where: { id: short.customerId }, select: { id: true, firstName: true, lastName: true, email: true, phone: true, ordersCount: true, totalSpent: true, firstOrderAt: true, lastOrderAt: true, province: true, country: true } }) : null,
@@ -418,6 +419,8 @@ export async function whoDetail(visitorId: string, sessionId?: string) {
     customer: customer ? { ...customer, name: [customer.firstName, customer.lastName].filter(Boolean).join(" ").trim() || null, totalSpent: n(customer.totalSpent) } : null,
     /** Our tracking knows their email (typed on the site, or from an email link) even if they never ordered. */
     knownEmail: Boolean(visitor?.person?.emailHash), knownSince: visitor?.person?.createdAt ?? null, browsers,
+    /** Matched to an earlier browser by connection and device, not by something they told us. */
+    match: visitor?.matchOf && (visitor.matchState === "likely" || visitor.matchState === "confirmed") ? { state: visitor.matchState, why: visitor.matchWhy, of: visitor.matchOf } : null,
   };
 }
 export type WhoDetail = Awaited<ReturnType<typeof whoDetail>>;

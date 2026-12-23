@@ -17,6 +17,7 @@ import { prisma } from "../db";
 import { channelLabel } from "../channels";
 import { getConn } from "../connect/store";
 import { linkVisitor, sha256 } from "../identity";
+import { CERTAIN, NOT_REFUSED } from "../signal-match";
 import { trackingConfig, type KlaviyoField } from "../tracking-config";
 import { k } from "./klaviyo";
 
@@ -157,6 +158,7 @@ export async function sendVisits(max = 300) {
       JOIN "Visitor" v ON v."personId" = p.id
       JOIN "WebSession" s ON s."visitorId" = v.id
      WHERE p."emailHash" IS NOT NULL AND s."klaviyoAt" IS NULL AND NOT s."isBot" AND s."marketing" IS NOT FALSE
+       AND ${NOT_REFUSED} AND ${CERTAIN} -- never write a likely match onto someone's Klaviyo profile
        AND s."endedAt" < now() - interval '30 minutes' AND s."startedAt" > now() - (${hours}::int * interval '1 hour')
      ORDER BY s."startedAt" LIMIT ${max}`;
   if (!rows.length) return { sent: 0 };

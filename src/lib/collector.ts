@@ -6,6 +6,7 @@ import { linkVisitor, sha256, type Key } from "./identity";
 import { trackingConfig } from "./tracking-config";
 import { moneyOrNull } from "./clean";
 import { isInternalIp, isReason, markSession, type Reason } from "./internal-traffic";
+import { learnSignals, matchVisitor, testMatch, undoIfBack } from "./signal-match";
 import { BOT_AT, BOT_UA, firstScore, rememberBot, HUMAN_PROOF } from "./bot-score";
 const ID = /^[A-Za-z0-9_-]{8,64}$/;
 
@@ -196,6 +197,14 @@ export async function ingest(b: IncomingBatch, meta: { ua: string; country?: str
   if (maxStep > session.maxStep) await prisma.webSession.updateMany({ where: { id: b.s, maxStep: { lt: maxStep } }, data: { maxStep } });
   // The purchase ties the order to this visitor (our own checkout pixel, no Shopify signal).
   if (orderId) await prisma.order.updateMany({ where: { id: orderId, visitorId: null }, data: { visitorId: b.v } });
+  // Events that waited in the browser (q) say nothing about whether it is still in use now.
+  if (!b.q && session.human !== false) await undoIfBack(b.v, events[events.length - 1].ts).catch((err) => console.error("[match]", (err as Error).message));
+  // No browser ID, email or sign-in to go by? Look for the same shopper by connection and device.
+  // Only once a person has shown up: most page loads are bots, and they must cost nothing here.
+  if (!ua.isBot && !internal && !session.internal && session.human !== false && marketing !== false) {
+    const signals = { visitorId: b.v, sessionId: b.s, batch: b, ua: meta.ua || b.ua || "", ip: meta.ip ?? null, country: meta.country ?? session.country, proof };
+    await testMatch(signals).then(() => learnSignals(signals)).then(() => matchVisitor(signals)).catch((err) => console.error("[match]", (err as Error).message));
+  }
   return { accepted: events.length };
 }
 

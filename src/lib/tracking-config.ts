@@ -1,6 +1,6 @@
 // Switches for the tracking set-up, changed on the Tracking page (signed-in browsers only).
 // Our own collection (the script on syruvia.com, our server, our database) is always on.
-// Shopify signals are switches and start OFF (we do not rely on Shopify).
+// Shopify signals are switches and start ON: extra ways to recognize a shopper our own script could not name.
 // Klaviyo sync starts ON: visits go to Klaviyo; nothing is built in Klaviyo with them.
 import { prisma } from "./db";
 
@@ -17,6 +17,8 @@ export const KLAVIYO_FIELDS = [
 export type KlaviyoField = (typeof KLAVIYO_FIELDS)[number]["key"];
 
 export type TrackingConfig = {
+  /** Recognize a returning shopper whose browser lost our ID by internet address and device (lib/signal-match.ts). */
+  signalMatch: boolean;
   /** Use Shopify's browser id (from the Shopify pixel) to find a shopper again after our cookie is gone. */
   shopifyBrowserId: boolean;
   /** Read email, phone and customer from Shopify's checkout webhooks, sent server to server. */
@@ -35,7 +37,8 @@ export type TrackingConfig = {
 };
 
 export const DEFAULT_CONFIG: TrackingConfig = {
-  shopifyBrowserId: false, shopifyCheckouts: false, shopifyOrders: false,
+  signalMatch: true,
+  shopifyBrowserId: true, shopifyCheckouts: true, shopifyOrders: true,
   klaviyo: { sendVisits: true, recognizeClicks: true, fields: KLAVIYO_FIELDS.map((f) => f.key), backfillDays: 30 },
 };
 export const BACKFILL_CHOICES = [0, 7, 30, 90];
@@ -45,11 +48,13 @@ const KEY = "tracking_config";
 export function normalizeConfig(v: unknown): TrackingConfig {
   const x = (v ?? {}) as Partial<TrackingConfig> & { klaviyo?: Partial<TrackingConfig["klaviyo"]> };
   const k: Partial<TrackingConfig["klaviyo"]> = x.klaviyo ?? {};
+  const flag = (key: "signalMatch" | "shopifyBrowserId" | "shopifyCheckouts" | "shopifyOrders") => (typeof x[key] === "boolean" ? x[key]! : DEFAULT_CONFIG[key]);
   const known = new Set<string>(KLAVIYO_FIELDS.map((f) => f.key));
   return {
-    shopifyBrowserId: x.shopifyBrowserId === true,
-    shopifyCheckouts: x.shopifyCheckouts === true,
-    shopifyOrders: x.shopifyOrders === true,
+    signalMatch: flag("signalMatch"),
+    shopifyBrowserId: flag("shopifyBrowserId"),
+    shopifyCheckouts: flag("shopifyCheckouts"),
+    shopifyOrders: flag("shopifyOrders"),
     klaviyo: {
       sendVisits: typeof k.sendVisits === "boolean" ? k.sendVisits : DEFAULT_CONFIG.klaviyo.sendVisits,
       recognizeClicks: typeof k.recognizeClicks === "boolean" ? k.recognizeClicks : DEFAULT_CONFIG.klaviyo.recognizeClicks,

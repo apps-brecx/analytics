@@ -13,6 +13,7 @@
 //   anonymous visitor to a known person, never two known people.
 import { createHash } from "node:crypto";
 import { prisma } from "./db";
+import { settleMatches } from "./signal-match";
 
 export type KeyKind = "email" | "phone" | "customer" | "client" | "kx" | "browser";
 export type Key = { kind: KeyKind; value: string };
@@ -131,6 +132,10 @@ export async function linkVisitor(visitorId: string, raw: (Key | null | undefine
   // This browser, and browsers that only shared a key so far, join the target.
   const join = [visitorId, ...ov.filter((o) => !o.personId || plan.mergeIds.includes(o.personId)).map((o) => o.id)];
   await prisma.visitor.updateMany({ where: { id: { in: join } }, data: { personId: targetId } });
+  if (presented) {
+    await prisma.visitor.updateMany({ where: { id: visitorId }, data: { saidEmail: presented } });
+    await settleMatches(visitorId, presented);
+  }
 
   // Keys: new ones go to the target; ones that only pointed at a browser, or at a merged
   // person, move to it. A key that belongs to another known person stays with them.

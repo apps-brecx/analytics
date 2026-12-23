@@ -215,7 +215,7 @@ export function HeatmapView({ path, device, mode, from, to }: { path: string; de
               : snapState === "locked" ? "Sign in to see the page picture." : ""}
           </span>
         </div>
-        <div ref={outer} onScroll={onScroll} className="heat-stage mx-auto overflow-y-auto overflow-x-hidden rounded-lg border border-[var(--border)] bg-white" style={{ width: Math.round(dims.w * dims.scale) + 2, height: Math.min(viewH, 760) }}>
+        <div ref={outer} onScroll={onScroll} className="heat-stage mx-auto max-w-full overflow-y-auto overflow-x-hidden rounded-lg border border-[var(--border)] bg-white" style={{ width: Math.round(dims.w * dims.scale) + 2, height: Math.min(viewH, 760) }}>
           <div style={{ height: Math.round(dims.h * dims.scale), position: "relative" }}>
             <div style={{ position: "sticky", top: 0, height: Math.min(viewH, 760), overflow: "hidden" }}>
               <div style={{ width: dims.w, height: dims.vh, transform: `scale(${dims.scale})`, transformOrigin: "0 0", position: "relative" }}>

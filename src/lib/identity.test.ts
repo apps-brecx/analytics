@@ -78,18 +78,21 @@ describe("visitProperties", () => {
 
 import { DEFAULT_CONFIG, normalizeConfig } from "./tracking-config";
 describe("tracking switches", () => {
-  it("start with every Shopify signal off and Klaviyo sync on", () => {
+  it("start with every signal and Klaviyo sync on", () => {
     expect(normalizeConfig(undefined)).toEqual(DEFAULT_CONFIG);
-    expect(DEFAULT_CONFIG.shopifyBrowserId || DEFAULT_CONFIG.shopifyCheckouts || DEFAULT_CONFIG.shopifyOrders).toBe(false);
+    expect(DEFAULT_CONFIG.signalMatch && DEFAULT_CONFIG.shopifyBrowserId && DEFAULT_CONFIG.shopifyCheckouts && DEFAULT_CONFIG.shopifyOrders).toBe(true);
     expect(DEFAULT_CONFIG.klaviyo.sendVisits && DEFAULT_CONFIG.klaviyo.recognizeClicks).toBe(true);
   });
   it("keep Klaviyo off once the owner switched it off", () => {
     const c = normalizeConfig({ klaviyo: { sendVisits: false, recognizeClicks: false } });
     expect(c.klaviyo.sendVisits || c.klaviyo.recognizeClicks).toBe(false);
   });
+  it("keep a Shopify signal off once it was switched off", () => {
+    expect(normalizeConfig({ shopifyOrders: false }).shopifyOrders).toBe(false);
+  });
   it("drop unknown fields and odd values", () => {
     const c = normalizeConfig({ shopifyOrders: "yes", klaviyo: { sendVisits: true, fields: ["source", "secret"], backfillDays: 5 } });
-    expect(c.shopifyOrders).toBe(false);
+    expect(c.shopifyOrders).toBe(true); // not a yes or no: the default
     expect(c.klaviyo.fields).toEqual(["source"]);
     expect(c.klaviyo.backfillDays).toBe(30);
   });

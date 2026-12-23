@@ -8,6 +8,7 @@
 // Each breakdown leaves out its own filter (like Live now), so the other rows stay visible to switch to.
 import { Prisma } from "@prisma/client";
 import { prisma } from "../db";
+import { likelyName } from "../signal-match";
 import { cached, timedSql } from "../timed";
 import { STORE_TZ, utcBounds, type Range } from "../tz";
 import { HUMAN, deviceOf, deviceSql, n, type Device } from "./common";
@@ -175,7 +176,7 @@ async function peopleNow(range: Range, vf: VisitorFilters, channels: string[], l
                array_agg(g."rawStep" ORDER BY g."startedAt") steps
           FROM g GROUP BY g."visitorId" ORDER BY MAX(g."endedAt") DESC LIMIT ${limit} OFFSET ${offset}
       )
-      SELECT pp.*, p."emailHash" IS NOT NULL known, ord.n orders, ord.v revenue, ord.last "lastOrderId", c.id "customerId", c."firstName", c."lastName", c."ordersCount",
+      SELECT pp.*, EXISTS (SELECT 1 FROM "Visitor" m WHERE m.id = pp.id AND m."matchState" = 'likely') likely, p."emailHash" IS NOT NULL known, ord.n orders, ord.v revenue, ord.last "lastOrderId", c.id "customerId", c."firstName", c."lastName", c."ordersCount",
              (SELECT COUNT(*) FROM "Replay" r WHERE r."sessionId" = ANY (pp.ids))::int recorded,
              (SELECT x.id FROM unnest(pp.ids) WITH ORDINALITY x(id, i) WHERE EXISTS (SELECT 1 FROM "Replay" r WHERE r."sessionId" = x.id) ORDER BY x.i LIMIT 1) "lastRecordedId"
         FROM pp LEFT JOIN "Person" p ON p.id = pp."personId" LEFT JOIN "Customer" c ON c.id = p."customerId"
@@ -194,7 +195,7 @@ async function peopleNow(range: Range, vf: VisitorFilters, channels: string[], l
     total: n(c.n),
     pageNames: await pageNames(rows.map((r) => String(r.landing ?? "/"))),
     people: rows.map((r) => ({
-      id: String(r.id), name: r.customerId ? short(r.firstName, r.lastName) : null, isNew: (r.firstSeen as Date) >= b.gte, known: Boolean(r.known),
+      id: String(r.id), name: r.customerId ? likelyName(short(r.firstName, r.lastName), r.likely) : null, isNew: (r.firstSeen as Date) >= b.gte, known: Boolean(r.known),
       customerId: (r.customerId as string) ?? null, customerOrders: n(r.ordersCount),
       firstSeen: (r.firstSeen as Date).toISOString(), lastSeen: (r.lastSeen as Date).toISOString(),
       visits: n(r.visits), pages: n(r.pages), engagedMs: n(r.engaged), step: n(r.step), steps: boughtSquare(((r.steps as number[]) ?? []).map(Number), n(r.orders)),
