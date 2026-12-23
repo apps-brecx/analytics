@@ -16,6 +16,11 @@
 // the same email on both browsers confirms it, a different email or the old browser coming back takes
 // it apart. When too many turn out wrong, new matching stops by itself.
 //
+// The same phone in two places: Facebook and Instagram open links in a browser of their own, which shares nothing with
+// Safari or Chrome. A new browser is also matched to one on the same phone and connection where one of the two is such an app,
+// when they were used within a day of each other and share the ad click or a product page (on a shared address: the ad
+// click). Both stay in use, so the earlier one coming back proves nothing here.
+//
 // The internet address itself is never stored, only a keyed hash that can be compared, for 60 days.
 // Nothing is learned or matched where the visitor refused marketing, or in Europe, where this needs a yes first.
 import { createHmac } from "node:crypto";
@@ -36,7 +41,8 @@ const RARE_SHARE = 0.02;
 const KEEP_DAYS = 60;
 /** Stop making new matches when more than this share of the checked ones were wrong. */
 const MAX_WRONG = 0.1, MIN_CHECKED = 20;
-const EUROPE = new Set("AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE IS LI NO GB CH".split(" "));
+/** Needs a yes first there (GDPR), so nobody is recognized by signals. */
+export const EUROPE = new Set("AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE IS LI NO GB CH".split(" "));
 
 /** SQL, with the visitor as v: this browser belongs to its person by something the shopper told us, not by a likely match. */
 export const CERTAIN = Prisma.sql`(v."saidEmail" IS NOT NULL OR (v."matchState" IS DISTINCT FROM 'likely'
@@ -111,10 +117,36 @@ export function pickEarlier(cands: Earlier[], now: { firstSeen: Date; version: n
   return fits.reduce((a, c) => (c.lastSeen > a.lastSeen ? c : a));
 }
 
+/** Facebook, Instagram, TikTok: a browser inside an app. */
+export const inApp = (ua: string) => ["facebook", "instagram", "tiktok"].includes(familyOf(ua));
+export type OnPhone = { id: string; group: string; lastSeen: Date; app: boolean; sameClick: boolean; sameProduct: boolean };
+/** The one browser on the same phone that this app browser (or the browser next to the app) belongs with. Pure. */
+export function pickOnPhone(cands: OnPhone[], now: { at: Date; app: boolean }, net: { own: boolean; shoppers: number }): OnPhone | null {
+  if (net.shoppers > CROWD) return null;
+  // Everyone with this phone on this connection counts against a match, whether or not they share anything else.
+  if (new Set(cands.map((c) => c.group)).size !== 1) return null;
+  const fits = cands.filter((c) => (c.app || now.app) && now.at.getTime() - c.lastSeen.getTime() <= DAY && (c.sameClick || (net.own && c.sameProduct)));
+  return fits.length ? fits.reduce((a, c) => (c.lastSeen > a.lastSeen ? c : a)) : null;
+}
+
+/** Town and provider of a visit, outside Europe. */
+export async function savePlace(sessionId: string, country: string | null, p: { city?: string | null; region?: string | null; network?: string | null }) {
+  if (country && EUROPE.has(country.toUpperCase())) return;
+  await prisma.webSession.updateMany({ where: { id: sessionId, city: null }, data: { city: p.city ?? null, region: p.region ?? undefined, network: p.network ?? null } });
+}
+
 type Signals = { visitorId: string; sessionId: string; batch: IncomingBatch; ua: string; ip: string | null; country: string | null; proof: boolean };
 
 async function allowedHere(s: Signals) {
   return !(s.country && EUROPE.has(s.country.toUpperCase())) && (await trackingConfig()).signalMatch;
+}
+
+/** This visit came with an address we have not noted for this browser since the visit began. */
+export async function addressIsNew(s: Signals, startedAt: Date): Promise<boolean> {
+  const netKey = s.ip ? netKeyOf(s.ip) : null;
+  if (!netKey) return false;
+  const seen = await prisma.visitorNet.findUnique({ where: { netKey_visitorId: { netKey, visitorId: s.visitorId } }, select: { lastSeen: true } });
+  return !seen || seen.lastSeen < startedAt;
 }
 
 /** Remember this browser's device and connection, so it can be found again after its ID is gone. */
@@ -123,7 +155,9 @@ export async function learnSignals(s: Signals) {
   const start = await prisma.event.findFirst({ where: { sessionId: s.sessionId, type: "session_start" }, orderBy: { ts: "asc" }, select: { props: true } });
   const sig = deviceSignature(s.batch, s.ua, (start?.props ?? undefined) as Start);
   const deviceKey = sig && hash("device", sig);
-  if (deviceKey) await prisma.visitor.updateMany({ where: { id: s.visitorId, OR: [{ deviceKey: null }, { deviceKey: { not: deviceKey } }] }, data: { deviceKey } });
+  // os, screen, processor, time zone and language, without the browser's name or the model only some browsers tell
+  const phoneKey = sig && /^(iphone|android)\|/.test(sig) ? hash("phone", sig.split("|").filter((_, i) => i !== 1 && i !== 2).join("|")) : null;
+  if (deviceKey) await prisma.visitor.updateMany({ where: { id: s.visitorId, OR: [{ deviceKey: null }, { deviceKey: { not: deviceKey } }, ...(phoneKey ? [{ phoneKey: null }] : [])] }, data: { deviceKey, phoneKey } });
   const netKey = s.ip ? netKeyOf(s.ip) : null;
   if (!netKey) return;
   const now = new Date();
@@ -144,21 +178,24 @@ async function popularity() {
   return popular;
 }
 
-let trust: { at: number; ok: boolean } | null = null;
+const trust = new Map<string, { at: number; ok: boolean }>();
 /** Matching goes on only while what we learn afterwards keeps agreeing with it. */
 export const trustworthy = (c: { confirmed: number; wrong: number }) => c.confirmed + c.wrong < MIN_CHECKED || c.wrong / (c.confirmed + c.wrong) <= MAX_WRONG;
-export async function matchCounts() {
-  const rows = await prisma.visitor.groupBy({ by: ["matchState"], where: { matchState: { not: null } }, _count: true });
+export async function matchCounts(via: "cleared" | "app") {
+  // matches made before "matchVia" existed were all after cleared cookies
+  const rows = await prisma.visitor.groupBy({ by: ["matchState"], where: { matchState: { not: null }, ...(via === "app" ? { matchVia: "app" } : { OR: [{ matchVia: null }, { matchVia: "cleared" }] }) }, _count: true });
   const of = (k: string) => rows.find((r) => r.matchState === k)?._count ?? 0;
   const c = { likely: of("likely"), confirmed: of("confirmed"), wrong: of("wrong"), undone: of("undone") };
   const tests = await prisma.webSession.groupBy({ by: ["matchTest"], where: { startedAt: { gte: new Date(Date.now() - 30 * DAY) }, matchTest: { not: null } }, _count: true });
   const t = (k: string) => tests.find((r) => r.matchTest === k)?._count ?? 0;
   const test = { right: t("right"), wrong: t("wrong"), none: t("none") };
-  return { ...c, test, trusted: trustworthy(c) && trustworthy({ confirmed: test.right, wrong: test.wrong }) };
+  // the replay test is about cleared cookies only
+  return { ...c, test, trusted: trustworthy(c) && (via === "app" || trustworthy({ confirmed: test.right, wrong: test.wrong })) };
 }
-async function trusted() {
-  if (!trust || Date.now() - trust.at > 600_000) trust = { at: Date.now(), ok: (await matchCounts()).trusted };
-  return trust.ok;
+async function trusted(via: "cleared" | "app") {
+  let t = trust.get(via);
+  if (!t || Date.now() - t.at > 600_000) trust.set(via, (t = { at: Date.now(), ok: (await matchCounts(via)).trusted }));
+  return t.ok;
 }
 
 /** Everything on this connection with this device, and the one earlier browser the rules pick from it.
@@ -205,12 +242,13 @@ async function find(s: Signals, me: { deviceKey: string; at: Date }, self: Date 
 /** For a browser on its first visit that nothing else has recognized: find the shopper it was before. */
 export async function matchVisitor(s: Signals): Promise<string | null> {
   if (!s.ip || !(s.proof || s.batch.e.some((e) => e.t === "product_viewed" || e.t === "campaign_click")) || !(await allowedHere(s))) return null;
-  const me = await prisma.visitor.findUnique({ where: { id: s.visitorId }, select: { personId: true, deviceKey: true, matchState: true, firstSeen: true } });
+  const me = await prisma.visitor.findUnique({ where: { id: s.visitorId }, select: { personId: true, deviceKey: true, phoneKey: true, matchState: true, firstSeen: true } });
   if (!me?.deviceKey || me.personId || me.matchState) return null;
   const mine = await prisma.webSession.findMany({ where: { visitorId: s.visitorId }, select: { id: true, human: true }, take: 2 });
   if (mine.length !== 1 || mine[0].id !== s.sessionId || mine[0].human === false) return null; // only a first visit, by a person
   const found = await find(s, { deviceKey: me.deviceKey, at: me.firstSeen }, null);
-  if (!found || !(await trusted())) return null;
+  if (!found) return me.phoneKey ? matchOnPhone(s, { phoneKey: me.phoneKey, at: me.firstSeen }) : null;
+  if (!(await trusted("cleared"))) return null;
   const { hit, own } = found;
   const why = [
     own ? "Same home or office internet connection" : "Same internet address",
@@ -219,7 +257,37 @@ export async function matchVisitor(s: Signals): Promise<string | null> {
     ...(hit.sameClick ? ["Came from the very same ad click"] : []),
     ...(hit.rareProduct ? ["Looked at the same product, one few shoppers open"] : []),
   ];
-  return join(s.visitorId, hit.id, why);
+  return join(s.visitorId, hit.id, why, "cleared");
+}
+
+/** An app's own browser and the phone's browser, on one phone. */
+async function matchOnPhone(s: Signals, me: { phoneKey: string; at: Date }): Promise<string | null> {
+  const netKey = netKeyOf(s.ip!);
+  if (!netKey) return null;
+  const since = new Date(me.at.getTime() - SHARED_DAYS * DAY);
+  const onNet = await prisma.$queryRaw<{ id: string; grp: string; phoneKey: string | null; lastSeen: Date; ua: string | null }[]>`
+    SELECT v.id, COALESCE(v."personId", v.id) grp, v."phoneKey", v."lastSeen", w.ua FROM "VisitorNet" n JOIN "Visitor" v ON v.id = n."visitorId"
+      JOIN LATERAL (SELECT w."userAgent" ua FROM "WebSession" w WHERE w."visitorId" = v.id AND NOT w."isBot" ORDER BY w."startedAt" DESC LIMIT 1) w ON true
+     WHERE n."netKey" = ${netKey} AND n."lastSeen" >= ${since} AND v.id <> ${s.visitorId} AND v.internal IS NULL LIMIT 200`;
+  const same = onNet.filter((v) => v.phoneKey === me.phoneKey);
+  if (!same.length || !(inApp(s.ua) || same.some((v) => inApp(v.ua ?? "")))) return null;
+  const ids = same.map((v) => v.id);
+  const [own, clicks, products] = await Promise.all([
+    isOwnLine(s.ip!),
+    prisma.$queryRaw<{ visitorId: string }[]>`SELECT DISTINCT o."visitorId" FROM "WebSession" m JOIN "WebSession" o ON o."clickId" = m."clickId"
+       WHERE m.id = ${s.sessionId} AND m."clickId" IS NOT NULL AND o."visitorId" IN (${Prisma.join(ids)})`,
+    prisma.$queryRaw<{ visitorId: string }[]>`SELECT DISTINCT o."visitorId" FROM "WebSession" w JOIN "Event" o ON o."sessionId" = w.id AND o.type = 'product_viewed'
+       WHERE w."visitorId" IN (${Prisma.join(ids)}) AND o.ts >= ${new Date(me.at.getTime() - DAY)} AND o.path IN (SELECT path FROM "Event" WHERE "sessionId" = ${s.sessionId} AND type = 'product_viewed')`,
+  ]);
+  const has = (rows: { visitorId: string }[], id: string) => rows.some((r) => r.visitorId === id);
+  const hit = pickOnPhone(same.map((v) => ({ id: v.id, group: v.grp, lastSeen: v.lastSeen, app: inApp(v.ua ?? ""), sameClick: has(clicks, v.id), sameProduct: has(products, v.id) })),
+    { at: me.at, app: inApp(s.ua) }, { own, shoppers: new Set(onNet.map((v) => v.grp)).size });
+  if (!hit || !(await trusted("app"))) return null;
+  return join(s.visitorId, hit.id, [
+    "Same phone on the same internet connection, within a day",
+    hit.app ? "Came first inside an app (Facebook, Instagram or TikTok), then in the phone's own browser" : "Seen first in the phone's own browser, then inside an app (Facebook, Instagram or TikTok)",
+    hit.sameClick ? "Came from the very same ad click" : "Looked at the same product in both",
+  ], "app");
 }
 
 /** The accuracy test, on real shoppers whose answer we know: when a browser that still has its ID comes back, work
@@ -237,23 +305,39 @@ export async function testMatch(s: Signals) {
 }
 
 /** Join both browsers into one person, marked as a likely match. */
-async function join(visitorId: string, earlierId: string, why: string[]): Promise<string | null> {
+async function join(visitorId: string, earlierId: string, why: string[], via: "cleared" | "app"): Promise<string | null> {
   return prisma.$transaction(async (tx) => {
     // lock the earlier browser, so two new ones matched at the same moment share one person
     const [old] = await tx.$queryRaw<{ personId: string | null }[]>`SELECT "personId" FROM "Visitor" WHERE id = ${earlierId} FOR UPDATE`;
     if (!old) return null;
     const personId = old.personId ?? (await tx.person.create({ data: {} })).id;
-    const mine = await tx.visitor.updateMany({ where: { id: visitorId, personId: null, matchState: null }, data: { personId, matchOf: earlierId, matchState: "likely", matchWhy: why, matchedAt: new Date() } });
+    const mine = await tx.visitor.updateMany({ where: { id: visitorId, personId: null, matchState: null }, data: { personId, matchOf: earlierId, matchState: "likely", matchWhy: why, matchVia: via, matchedAt: new Date() } });
     if (!mine.count) { if (!old.personId) await tx.person.delete({ where: { id: personId } }); return null; }
     if (!old.personId) await tx.visitor.update({ where: { id: earlierId }, data: { personId } });
     return personId;
   });
 }
 
+/** Shopify says which customer clicked the email this visit came from (lib/shopify-email-clicks.ts): theirs, likely. */
+export async function nameByClick(visitorId: string, emailHash: string): Promise<boolean> {
+  const person = await prisma.person.upsert({ where: { emailHash }, create: { emailHash }, update: {}, select: { id: true } });
+  const r = await prisma.visitor.updateMany({
+    where: { id: visitorId, personId: null, matchState: null, saidEmail: null },
+    data: { personId: person.id, matchOf: CLICK + emailHash, matchState: "likely", matchVia: "email", matchedAt: new Date(), matchWhy: ["Came from a Shopify email that, by Shopify's records, only this customer clicked in the seconds before"] },
+  });
+  return r.count > 0;
+}
+/** matchOf of a click match: this and the email hash, not another browser. */
+export const CLICK = "click:";
+
 /** A browser gave an email: check every likely match it is part of. linkVisitor has already moved it to that email's person. */
 export async function settleMatches(visitorId: string, email: string) {
   const pairs = await prisma.visitor.findMany({ where: { matchState: "likely", matchOf: { not: null }, OR: [{ id: visitorId }, { matchOf: visitorId }] }, select: { id: true, matchOf: true, saidEmail: true } });
   for (const p of pairs) {
+    if (p.matchOf!.startsWith(CLICK)) {
+      await prisma.visitor.update({ where: { id: p.id }, data: { matchState: p.matchOf!.slice(CLICK.length) === email ? "confirmed" : "wrong" } });
+      continue;
+    }
     const otherId = p.id === visitorId ? p.matchOf! : p.id;
     const other = await prisma.visitor.findUnique({ where: { id: otherId }, select: { saidEmail: true } });
     if (!other?.saidEmail) continue; // the other one never said who they are: still only likely
@@ -263,7 +347,7 @@ export async function settleMatches(visitorId: string, email: string) {
 
 /** The earlier browser is back, so its ID was never cleared: they are two browsers. Take likely matches to it apart. */
 export async function undoIfBack(visitorId: string, at: Date) {
-  const pairs = await prisma.visitor.findMany({ where: { matchOf: visitorId, matchState: "likely", firstSeen: { lt: at } }, select: { id: true, saidEmail: true } });
+  const pairs = await prisma.visitor.findMany({ where: { matchOf: visitorId, matchState: "likely", NOT: { matchVia: "app" }, firstSeen: { lt: at } }, select: { id: true, saidEmail: true } });
   for (const p of pairs) {
     // whichever of the two said who they are keeps the person; the other goes back to being on its own
     await prisma.visitor.update({ where: { id: p.id }, data: { matchState: "undone", ...(p.saidEmail ? {} : { personId: null }) } });

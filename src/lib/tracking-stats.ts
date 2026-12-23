@@ -2,6 +2,7 @@
 // Every query is limited to a recent window so the page stays quick on the busy tables.
 import { prisma } from "./db";
 import { matchCounts } from "./signal-match";
+import { emailClickCounts } from "./shopify-email-clicks";
 
 const CHECKOUT_TYPES = ["checkout_started", "checkout_contact_info_submitted", "checkout_address_info_submitted", "checkout_shipping_info_submitted", "payment_info_submitted", "checkout_completed"];
 
@@ -35,9 +36,9 @@ export async function trackingStats() {
     prisma.$queryRaw<{ sent: number; profiles: number }[]>`
       SELECT (SELECT COUNT(*)::int FROM "WebSession" WHERE "klaviyoAt" IS NOT NULL AND "startedAt" >= ${month}) sent, (SELECT COUNT(*)::int FROM "KlaviyoProfile") profiles`,
   ]);
-  const [legacyEmail, match, [net]] = await Promise.all([
-    prisma.person.count({ where: { emailHash: { not: null } } }), matchCounts(),
+  const [legacyEmail, match, app, emailClicks, [net]] = await Promise.all([
+    prisma.person.count({ where: { emailHash: { not: null } } }), matchCounts("cleared"), matchCounts("app"), emailClickCounts(),
     prisma.$queryRaw<{ connections: number; browsers: number; last: Date | null }[]>`SELECT COUNT(DISTINCT "netKey")::int connections, COUNT(DISTINCT "visitorId")::int browsers, MAX("lastSeen") last FROM "VisitorNet"`,
   ]);
-  return { events: ev, visitors: vis, keys, klaviyo: klav, people: legacyEmail, match: { ...match, ...net } };
+  return { events: ev, visitors: vis, keys, klaviyo: klav, people: legacyEmail, match: { ...match, ...net }, app, emailClicks };
 }

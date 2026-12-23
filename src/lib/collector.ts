@@ -6,7 +6,7 @@ import { linkVisitor, sha256, type Key } from "./identity";
 import { trackingConfig } from "./tracking-config";
 import { moneyOrNull } from "./clean";
 import { isInternalIp, isReason, markSession, type Reason } from "./internal-traffic";
-import { learnSignals, matchVisitor, testMatch, undoIfBack } from "./signal-match";
+import { addressIsNew, learnSignals, savePlace, matchVisitor, testMatch, undoIfBack } from "./signal-match";
 import { BOT_AT, BOT_UA, firstScore, rememberBot, HUMAN_PROOF } from "./bot-score";
 const ID = /^[A-Za-z0-9_-]{8,64}$/;
 
@@ -56,7 +56,7 @@ async function rememberBrowsers(keys: Key[]) {
   if (known.length) await prisma.identityKey.createMany({ data: known.map((v) => ({ kind: "browser", value: v.id, visitorId: v.id })), skipDuplicates: true });
 }
 
-export async function ingest(b: IncomingBatch, meta: { ua: string; country?: string | null; region?: string | null; ip?: string | null }) {
+export async function ingest(b: IncomingBatch, meta: { ua: string; country?: string | null; region?: string | null; city?: string | null; network?: string | null; ip?: string | null }) {
   const now = new Date();
   const ua = parseUa(meta.ua || b.ua);
   // Shopify's browser id is used only while its switch on the Tracking page is on.
@@ -170,6 +170,9 @@ export async function ingest(b: IncomingBatch, meta: { ua: string; country?: str
     } });
   }
 
+  // The place arrives with the one message a visit sends through the store's own route, usually not its first.
+  if (b.mk !== false && (meta.city || meta.network || (meta.region && !session.region))) await savePlace(b.s, session.country ?? meta.country ?? null, meta);
+
   // Several batches of one visit often land at the same moment (the checkout pixel sends the
   // purchase, the email and the page view separately). Each batch writes only what it saw, as
   // increments or "raise to", so a batch without the purchase can't wipe out the one with it.
@@ -203,6 +206,8 @@ export async function ingest(b: IncomingBatch, meta: { ua: string; country?: str
   // Only once a person has shown up: most page loads are bots, and they must cost nothing here.
   if (!ua.isBot && !internal && !session.internal && session.human !== false && marketing !== false) {
     const signals = { visitorId: b.v, sessionId: b.s, batch: b, ua: meta.ua || b.ua || "", ip: meta.ip ?? null, country: meta.country ?? session.country, proof };
+    // The message that proved a person often comes through the store's route without an address: the next one that has it counts.
+    if (!proof && session.human) signals.proof = await addressIsNew(signals, session.startedAt);
     await testMatch(signals).then(() => learnSignals(signals)).then(() => matchVisitor(signals)).catch((err) => console.error("[match]", (err as Error).message));
   }
   return { accepted: events.length };

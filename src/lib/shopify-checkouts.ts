@@ -5,6 +5,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "./db";
 import { shopifyGql } from "./integrations/shopify";
+import { customerEmails } from "./customer-emails";
 import { linkVisitor } from "./identity";
 import { trackingConfig } from "./tracking-config";
 
@@ -75,15 +76,17 @@ export async function syncShopifyCheckouts(opts: { budgetMs?: number } = {}) {
 }
 
 /** A checkout Shopify ties to a customer names the browser it was opened on ("Shopify checkouts" switch). */
-export async function nameCheckoutVisitors(): Promise<number> {
+export async function nameCheckoutVisitors(emailsOf = customerEmails): Promise<number> {
   if (!(await trackingConfig()).shopifyCheckouts) return 0;
   const rows = await prisma.$queryRaw<{ visitorId: string; customerId: string }[]>`
     SELECT DISTINCT ON (k."visitorId") k."visitorId", k."customerId" FROM "ShopifyCheckout" k
-      JOIN "Visitor" v ON v.id = k."visitorId" JOIN "Customer" c ON c.id = k."customerId"
-     WHERE k."createdAt" >= now() - interval '30 days' AND v."saidEmail" IS NULL AND v.internal IS NULL AND c."emailHash" IS NOT NULL
+      JOIN "Visitor" v ON v.id = k."visitorId"
+     WHERE k."createdAt" >= now() - interval '30 days' AND v."saidEmail" IS NULL AND v.internal IS NULL AND k."customerId" IS NOT NULL
      ORDER BY k."visitorId", k."updatedAt" DESC LIMIT 200`;
-  for (const r of rows) await linkVisitor(r.visitorId, [{ kind: "customer", value: r.customerId }]);
-  return rows.length;
+  const emails = await emailsOf(rows.map((r) => r.customerId));
+  const known = rows.filter((r) => emails.has(r.customerId));
+  for (const r of known) await linkVisitor(r.visitorId, [{ kind: "customer", value: r.customerId }, { kind: "email", value: emails.get(r.customerId)! }]);
+  return known.length;
 }
 
 /** The visit a checkout belongs to: the cart's visit id if we have that visit, else the visit whose checkout steps carry the token. */

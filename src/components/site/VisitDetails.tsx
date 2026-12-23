@@ -62,7 +62,7 @@ export function GoogleSearch({ facts, device, startedAt }: { facts: VisitFacts; 
 
 /** "About this visit": everything we know about the visit and the shopper, in four columns. */
 export function VisitDetails({ s, facts, who, order, outcome, visitorHref }: {
-  s: { id: string; visitorId: string; channel: string; device: string | null; campaignName?: string | null; campaignKey?: string | null; adGroupName?: string | null; adGroupKey?: string | null; browser: string | null; os: string | null; country: string | null; region: string | null; engagedMs: number; pageviews: number };
+  s: { id: string; visitorId: string; channel: string; device: string | null; campaignName?: string | null; campaignKey?: string | null; adGroupName?: string | null; adGroupKey?: string | null; browser: string | null; os: string | null; country: string | null; region: string | null; city?: string | null; network?: string | null; engagedMs: number; pageviews: number };
   facts: VisitFacts; who: WhoDetail; order: Order; outcome: Outcome; visitorHref: string;
 }) {
   const { from, person, visit } = facts;
@@ -117,7 +117,7 @@ export function VisitDetails({ s, facts, who, order, outcome, visitorHref }: {
             {person.lastVisit && <div className="muted text-xs">Visit before: {clock(new Date(person.lastVisit.at))} from {person.lastVisit.channel}</div>}
           </Row>
           {who.browsers > 1 && <Row k="Devices">{who.match?.state === "likely" ? "Likely the same" : "Same"} person on {who.browsers} browsers</Row>}
-          {who.match && <Row k="Recognized by">{who.match.state === "confirmed" ? "Connection and device, then confirmed by the same email" : "Connection and device (likely, not certain)"}
+          {who.match && <Row k="Recognized by">{who.match.of.startsWith("click:") ? "Shopify email click" : "Connection and device"}{who.match.state === "confirmed" ? ", then confirmed by the same email" : " (likely, not certain)"}
             {who.match.why.map((w) => <div key={w} className="muted text-xs">{w}</div>)}</Row>}
           <Row k="Marketing OK">{person.marketing == null ? <span className="muted">Not reported</span> : person.marketing ? "Yes" : "No"}</Row>
           {person.customer && person.customer.tags.length > 0 && <Row k="Tags">{person.customer.tags.join(", ")}</Row>}
@@ -142,7 +142,7 @@ export function VisitDetails({ s, facts, who, order, outcome, visitorHref }: {
           <Row k="Device">{DEVICE[s.device ?? ""] ?? s.device ?? "Unknown"}</Row>
           <Row k="Browser">{s.browser ?? "Unknown"}</Row>
           <Row k="System">{s.os ?? "Unknown"}</Row>
-          <Row k="Location">{country ?? "Unknown"}{s.region ? `, ${s.region}` : ""}</Row>
+          <Row k="Location">{[s.city, s.region, country].filter(Boolean).join(", ") || "Unknown"}{s.network && <div className="muted text-xs">{s.network}</div>}</Row>
           <Row k="Browser id"><Link href={visitorHref} className="hover:underline">{visitorName(s.visitorId)}</Link><div className="muted text-xs">Every visit from this browser</div></Row>
         </Col>
       </div>

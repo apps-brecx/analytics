@@ -525,6 +525,8 @@ model Visitor {
   firstChannel String?
   internal   String?   // set when this browser is the team's own (see lib/internal-traffic.ts)
   deviceKey  String?   // hash of device, screen, processor, language and time zone (lib/signal-match.ts)
+  phoneKey   String?   // the same without browser and model: one phone seen in an app's browser and in Safari or Chrome
+  matchVia   String?   // cleared (same browser, lost its ID) | app (an app's browser and the phone's own) | email (Shopify email click; matchOf = click:<email hash>)
   saidEmail  String?   // hashed email this browser itself gave (typed, signed in, email click)
   matchOf    String?   // the earlier browser this one was matched to by network and device
   matchState String?   // likely | confirmed (same email later) | wrong (different email later) | undone (the earlier browser came back)
@@ -589,6 +591,9 @@ model WebSession {
   botScore     Int?      // 1-99 chance this visit is a bot (lib/bot-score.ts); 70+ also sets isBot
   botWhy       String[]  @default([]) // the reasons, in plain words, most important first
   botAt        DateTime? // when the score was last worked out
+  city         String?   // from the store's Cloudflare route, by internet address; outside Europe only
+  network      String?   // the internet provider, same source
+  emailClick   String?   // who clicked the Shopify email (lib/shopify-email-clicks.ts): named | none | several, or right | wrong when we already knew
   matchTest    String?   // returning visit replayed as if its ID were gone (lib/signal-match.ts): right | wrong | none
   human        Boolean?  // did something only a person does (moved the mouse, touched, typed, added to cart...). false = not yet: not counted. null = pixel too old to tell
 

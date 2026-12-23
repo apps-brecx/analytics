@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { browserVersion, deviceSignature, ownLine, pickEarlier, trustworthy, type Earlier } from "./signal-match";
+import { browserVersion, deviceSignature, ownLine, pickEarlier, pickOnPhone, trustworthy, type Earlier, type OnPhone } from "./signal-match";
 import type { IncomingBatch } from "./events";
 
 const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1";
@@ -64,4 +64,18 @@ it("stops matching when too many turn out wrong", () => {
   expect(trustworthy({ confirmed: 3, wrong: 5 })).toBe(true); // too few to judge
   expect(trustworthy({ confirmed: 27, wrong: 3 })).toBe(true);
   expect(trustworthy({ confirmed: 20, wrong: 5 })).toBe(false);
+});
+
+describe("pickOnPhone", () => {
+  const o = (id: string, over: Partial<OnPhone> = {}): OnPhone => ({ id, group: id, lastSeen: day(12), app: true, sameClick: false, sameProduct: true, ...over });
+  const at = { at: new Date(day(12).getTime() + 3_600_000), app: false }, home = { own: true, shoppers: 2 }, shared = { own: false, shoppers: 2 };
+  it("joins an app's browser and the phone's own over the same product at home", () => expect(pickOnPhone([o("a")], at, home)?.id).toBe("a"));
+  it("needs an app on one side", () => { expect(pickOnPhone([o("a", { app: false })], at, home)).toBeNull(); expect(pickOnPhone([o("a", { app: false })], { ...at, app: true }, home)?.id).toBe("a"); });
+  it("needs something in common", () => expect(pickOnPhone([o("a", { sameProduct: false })], at, home)).toBeNull());
+  it("needs the ad click on a shared address", () => { expect(pickOnPhone([o("a")], at, shared)).toBeNull(); expect(pickOnPhone([o("a", { sameClick: true })], at, shared)?.id).toBe("a"); });
+  it("leaves two of the same phone alone, a day later alone, and a crowd alone", () => {
+    expect(pickOnPhone([o("a"), o("b", { sameProduct: false })], at, home)).toBeNull();
+    expect(pickOnPhone([o("a", { lastSeen: day(10) })], at, home)).toBeNull();
+    expect(pickOnPhone([o("a")], at, { own: true, shoppers: 7 })).toBeNull();
+  });
 });

@@ -104,6 +104,15 @@ export default async function Tracking({ searchParams }: { searchParams: SP }) {
               <td className="num">{fmt(st.match.likely + st.match.confirmed)}</td>
               <td className="text-xs">{st.match.last ? ago(st.match.last) : <span className="muted">not yet</span>}</td>
             </tr>
+            <tr>
+              <td>Same phone, inside Facebook, Instagram or TikTok and in its own browser</td><td className="muted text-xs">Our server and our site script</td>
+              <td className="num">{fmt(st.app.likely + st.app.confirmed)}</td><td className="text-xs"><span className="muted">{st.app.likely + st.app.confirmed ? `${fmt(st.app.confirmed)} proved right, ${fmt(st.app.wrong)} wrong` : "not yet"}</span></td>
+            </tr>
+            <tr>
+              <td>Clicked a Shopify email</td><td className="muted text-xs">Shopify&apos;s list of who clicked, matched by the second</td>
+              <td className="num">{fmt(st.emailClicks.named)}</td>
+              <td className="text-xs"><span className="muted">{st.emailClicks.right + st.emailClicks.wrong ? `test on known shoppers: ${fmt(st.emailClicks.right)} right, ${fmt(st.emailClicks.wrong)} wrong` : "not yet"}{st.emailClicks.proven ? "" : " (names nobody until the test is passed)"}</span></td>
+            </tr>
           </tbody>
         </DataTable>
         <p className="muted px-[10px] pt-2 text-xs">Connection and device: {fmt(st.match.likely)} likely matches now, {fmt(st.match.confirmed)} proved right by the same email later, {fmt(st.match.wrong)} proved wrong by a different email and taken apart, {fmt(st.match.undone)} taken apart because the earlier browser came back.{!st.match.trusted && " New matching has stopped by itself, because too many turned out wrong."} Accuracy test on returning shoppers whose ID we still have, last 30 days: {st.match.test.right + st.match.test.wrong ? `${pct(st.match.test.right, st.match.test.right + st.match.test.wrong)} right (${fmt(st.match.test.right)} right, ${fmt(st.match.test.wrong)} wrong), and ${fmt(st.match.test.none)} left unmatched` : "no results yet"}. Learned so far: {fmt(st.match.browsers)} browsers on {fmt(st.match.connections)} connections.</p>
