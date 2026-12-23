@@ -76,14 +76,14 @@ export function StarButton({ href, label }: { href: string; label: string }) {
   );
 }
 
-/** The star beside a page's title: keeps the page you're on, whatever it is (one product, one order, one report). */
-export function TitleStar() {
+/** The star beside a page's title: keeps the page you're on, whatever it is (one product, one order, one report). `name` when it isn't inside the title. */
+export function TitleStar({ name }: { name?: string }) {
   const path = usePathname() ?? "/", sp = useSearchParams();
   const { stars, toggle } = useStars();
   const href = hrefToStar(path, sp), on = stars.some((s) => s.href === href);
   return (
     <button type="button" className={`title-star ${on ? "on" : ""}`} aria-pressed={on} aria-label={on ? "Remove star from this page" : "Star this page"} title={on ? "Remove from Starred" : "Keep in Starred, in the menu"}
-      onClick={(e) => toggle(href, e.currentTarget.parentElement?.textContent ?? "")}>
+      onClick={(e) => toggle(href, name ?? e.currentTarget.parentElement?.textContent ?? "")}>
       <StarIcon on={on} size={16} />
     </button>
   );
@@ -104,7 +104,7 @@ export function StarredRows({ lit: here, rename, rowClass }: { lit: string | nul
           </div>
         );
       })}
-      {!stars.length && <p className="sb-hint">{rowClass === "pn-row" ? "Tap the star beside any page to keep it here." : "Hover any page and click its star to keep it here."}</p>}
+      {!stars.length && <p className="sb-hint">{rowClass === "pn-row" ? "Tap the star beside a page's name to keep it here." : "Hover any page and click its star to keep it here."}</p>}
       {error && <p className="sb-hint" role="alert">{error}</p>}
     </>
   );

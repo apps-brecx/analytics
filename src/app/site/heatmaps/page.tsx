@@ -28,7 +28,7 @@ export default async function Heatmaps({ searchParams }: { searchParams: SP }) {
 
   return (
     <Shell path="/site/heatmaps" sp={searchParams}>
-      <PageHead title={page ? `Heat map: ${page}` : "Heat maps"} sub={fmtRange(f.range)} />
+      <PageHead title={page ? `Heat map: ${page}` : "Heat maps"} sub={fmtRange(f.range)} keep={Boolean(page)} />
       <SiteTabs f={f} active="/site/pages" />
       <PageViews f={f} active="heat" device={device === "mobile" ? "mobile" : "all"} details={page ? { type: typeOfPath(normPath(page), tpl), path: normPath(page) } : null} heat={page} />
       {!page ? <Empty title="No page views recorded for these dates" /> : (

@@ -168,6 +168,7 @@ export function OrdersBoard({ rows, codes, keep = "", multiDay = false, initial 
 
       <div className="flex flex-wrap items-center gap-2">
         <PageSearch value={f.q} onChange={(q) => set({ q })} placeholder="Search orders, products, codes" label="Search these orders" className="w-full sm:w-72" />
+        <div className="one-row flex min-w-0 items-center gap-2 md:contents">
         <PickMany label="Product" noun={["product", "products"]} value={f.products} onChange={(products) => set({ products })}
           options={products.map((p) => ({ value: p.key, label: p.title, hint: `${int(p.units)} sold · ${int(p.orders)} orders${p.onSale ? " · sale price" : ""}` }))} search />
         <PickMany label="Promotion" noun={["promotion", "promotions"]} value={f.promos} onChange={(promos) => set({ promos })}
@@ -180,6 +181,7 @@ export function OrdersBoard({ rows, codes, keep = "", multiDay = false, initial 
         <Select ariaLabel="Order total" prefix="Total" options={VALUE_BANDS} value={f.value} onChange={(v) => set({ value: v as ValueBand })} />
         {pills.map(([label, off]) => <button key={label} type="button" className="btn on" onClick={() => set(off)} title="Remove this filter">{label} <span aria-hidden>×</span></button>)}
         {filtered && <button type="button" className="ui-link text-sm" onClick={() => { setF(NO_FILTER); setShow("all"); }}>Clear filters</button>}
+        </div>
       </div>
 
       {rows.length > 0 && (

@@ -11,12 +11,13 @@ import { LOOK_VIEWER, ids, pages } from "./addresses";
 
 const BASE = (process.env.BASE || "http://localhost:3000").replace(/\/$/, "");
 const SHOTS = process.env.SHOTS;
-const HEIGHT = 30, CORNER = 6, TEXT = 13;
+// On phones the same controls are taller, so a thumb hits them, and text boxes use 16px or iPhones zoom the page (phone.css).
+const SIZE = { computer: { HEIGHT: 30, CORNER: 6, TEXT: 13, BOX: 13 }, phone: { HEIGHT: 36, CORNER: 6, TEXT: 13, BOX: 16 } };
 
 type Found = { what: string; why: string };
 
 /** Everything clickable on screen that is drawn as a box, and how it differs from the standard. Runs inside the page. */
-function measure({ HEIGHT, CORNER, TEXT }: { HEIGHT: number; CORNER: number; TEXT: number }): Found[] {
+function measure({ HEIGHT, CORNER, TEXT, BOX }: { HEIGHT: number; CORNER: number; TEXT: number; BOX: number }): Found[] {
   // Things that are boxes but not buttons, each with its own one shape.
   const NOT_A_BUTTON = [
     ".ask-launch", // the round question button
@@ -37,10 +38,10 @@ function measure({ HEIGHT, CORNER, TEXT }: { HEIGHT: number; CORNER: number; TEX
     if (!box && !shared) continue;
     const inSeg = !!e.parentElement?.closest(".seg");
     if (!shared && b.height > 44) continue; // a whole card or row you can click
-    const want = inSeg ? 24 : HEIGHT, why: string[] = [];
+    const want = inSeg ? HEIGHT - 6 : HEIGHT, text = e.matches("input.input") ? BOX : TEXT, why: string[] = [];
     if (Math.abs(b.height - want) > 0.6) why.push(`${Math.round(b.height * 10) / 10}px high, not ${want}`);
     if (!inSeg && Math.abs(parseFloat(s.borderTopLeftRadius) - CORNER) > 0.1) why.push(`corners ${s.borderTopLeftRadius}, not ${CORNER}px`);
-    if (!e.matches(".seg") && (e.textContent?.trim() || e.matches("input, select")) && parseFloat(s.fontSize) !== TEXT) why.push(`text ${s.fontSize}, not ${TEXT}px`);
+    if (!e.matches(".seg") && (e.textContent?.trim() || e.matches("input, select")) && parseFloat(s.fontSize) !== text) why.push(`text ${s.fontSize}, not ${text}px`);
     if (why.length) out.push({ what: `${e.tagName.toLowerCase()}.${(e.getAttribute("class") || "").trim().split(/\s+/).slice(0, 4).join(".")} "${(e.innerText || e.getAttribute("aria-label") || e.getAttribute("placeholder") || "").trim().replace(/\s+/g, " ").slice(0, 40)}"`, why: why.join("; ") });
   }
   return out;
@@ -74,7 +75,7 @@ async function main() {
     for (let j = jobs.shift(); j; j = jobs.shift()) {
       const where = `${j.url}${j.phone ? " (phone)" : ""}`, page = await ctx[+j.phone].newPage();
       page.setDefaultTimeout(4_000);
-      const look = async (at: string) => { for (const f of await page.evaluate(measure, { HEIGHT, CORNER, TEXT })) add(`${f.what}: ${f.why}`, at); };
+      const look = async (at: string) => { for (const f of await page.evaluate(measure, SIZE[j.phone ? "phone" : "computer"])) add(`${f.what}: ${f.why}`, at); };
       try {
         await open(page, j.url);
         if (await page.locator("[data-page-error]").count()) throw new Error("the page shows its error message");

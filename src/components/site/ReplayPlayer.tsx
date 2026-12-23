@@ -235,8 +235,8 @@ export function ReplayPlayer({ sessionId, items, sessionStart, why, ckLink }: { 
       const under = ask && ask.width && ask.left < right ? Math.max(0, window.innerHeight - ask.top + 6) : 0;
       // and the right-hand controls never sit where it floats
       setAskPad(ask && ask.width && ask.left < right && window.innerWidth >= 640 ? Math.round(right - ask.left + 4) : 0);
-      // phones: leave room for the top bar, the bottom menu and the Ask button, so the controls stay uncovered
-      if (window.innerWidth < 640) h = Math.min(ideal, window.innerHeight - chrome - 56 - under);
+      // phones: leave room for the top bar and the bottom bar, so the controls stay uncovered
+      if (window.innerWidth < 640) h = Math.min(ideal, window.innerHeight - chrome - 60 - (document.querySelector<HTMLElement>("nav.pn")?.offsetHeight ?? 0));
       else {
         const top = sh.getBoundingClientRect().top + window.scrollY;
         h = Math.min(ideal, window.innerHeight - Math.min(top, 460) - chrome - Math.max(20, under));

@@ -4,7 +4,8 @@ import { FilterBar } from "./FilterBar";
 import { AutoRefresh } from "./AutoRefresh";
 import { cookies } from "next/headers";
 import { SideMenu } from "./shell/SideMenu";
-import { PhoneNav, PhoneSubs } from "./shell/PhoneNav";
+import { InstallBanner } from "./shell/InstallApp";
+import { PhoneNav, PhoneSubs, PhoneTitle } from "./shell/PhoneNav";
 import { SB_COOKIE, readSideMenu } from "./shell/sideMenuState";
 import { SyncStatus } from "./shell/SyncStatus";
 import { UserMenu } from "./shell/UserMenu";
@@ -127,14 +128,15 @@ export async function Shell({ path, sp, children }: { path: string; sp: SP; chil
         <div className="sticky top-0 z-30">
           <FilterBar preset={f.preset} range={f.range} compare={f.compare} compareRange={f.compareRange} today={f.today} model={f.model} window={f.window}
             channels={f.allChannels} sets={sets} showAttribution={ATTR_PAGES.has(path)} ownDates={OWN_DATES[path] ?? null}
-            lead={<div className="hdr-search"><GlobalSearch pages={NAV} compact /></div>} trail={<><span className="hidden sm:inline-flex">{synced}</span><UserMenu me={me} /></>} userId={me?.id ?? null} canEdit={me?.role !== "viewer"} />
+            lead={<><PhoneTitle on={on} /><div className="hdr-search"><GlobalSearch pages={NAV} compact /></div></>} trail={<><span className="hidden sm:inline-flex">{synced}</span><span className="hidden md:inline-flex"><UserMenu me={me} /></span></>} userId={me?.id ?? null} canEdit={me?.role !== "viewer"} />
         </div>
+        <PhoneSubs menu={menu} on={on} />
         <RememberDates userId={me?.id ?? null} headerQs={headerQs(f)} menuPages={MENU_PAGES} />
         <TeamBrowser signedIn={!!me} />
         <BackTrail labels={PAGE_LABELS} />
         {AUTO_REFRESH.has(path) && <AutoRefresh seconds={60} />}
-        <main className="app-main px-4 py-4 sm:px-6"><PhoneSubs menu={menu} on={on} />{children}</main>
-        <PhoneNav menu={menu} on={on} alerts={alerts} />
+        <main className="app-main px-4 py-4 sm:px-6">{path === "/" && <InstallBanner />}{children}</main>
+        <PhoneNav menu={menu} on={on} alerts={alerts} me={me && { name: me.name, email: me.email }} />
         <SelectionBar />
       </div>
     </div>

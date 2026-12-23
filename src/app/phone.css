@@ -1,0 +1,126 @@
+/* Everything that only applies on phones (below 768px, where the side menu gives way to the bottom bar). It comes after
+   globals.css, so a rule here wins over the same rule there. The colours, corners and controls are the shared ones;
+   phones only make them bigger to tap, keep rows of filters on one line, and move the page's name into the top bar. */
+@media (max-width: 767px) {
+  :root { --control-h: 36px; --pn-h: 60px; --side: 14px; --pn-room: calc(var(--pn-h) + env(safe-area-inset-bottom)); }
+  html { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  body { touch-action: manipulation; }
+  /* a tap answers straight away, since there is no hover */
+  :is(.btn, .ui-icon-btn, .pn > *, .pn-tabs > a, .pm-tile, .pn-row, .ui-option, .tab, .seg > *):active { opacity: .6; }
+  /* iPhones zoom the whole page into any text box with smaller text */
+  :is(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea).input { font-size: 16px; }
+  .seg > * { height: calc(var(--control-h) - 6px); padding: 0 12px; }
+
+  /* top bar: the page's name, then search, dates and filters */
+  .hdr-bar, .hdr-loading { height: 52px; gap: 6px; padding: 0 max(var(--side), env(safe-area-inset-right)) 0 max(var(--side), env(safe-area-inset-left)); }
+  .hdr-title { display: flex; flex: 1 1 0; align-items: center; min-width: 0; font-size: 17px; font-weight: 650; letter-spacing: -.015em; }
+  .hdr-title .title-star { width: 32px; height: 36px; margin-left: 0; }
+  .hdr-bar :is(.ui-prefix, .hdr-sep, .hdr-dates-off, .ui-dates, .hdr-trail:not(:has(.hdr-ghost))), .hdr-bar > .ui-trigger .ui-chevron, .hdr-bar > .ui-trigger .ui-long { display: none; }
+  .hdr-bar > .ui-trigger .ui-short { display: inline; }
+  .hdr-bar > .ui-trigger { padding: 0 10px; }
+  .hdr-bar > .ui-trigger[aria-haspopup] > svg { display: none; }
+  .hdr-search .srch-trigger { background: var(--surface-1); border-color: var(--border-strong); }
+  .hdr-search { width: auto; }
+  .hdr-search .srch-trigger { width: var(--control-h); padding: 0; justify-content: center; }
+  .hdr-search .srch-trigger > :not(svg) { display: none; }
+  .hdr-more { display: inline-flex !important; }
+  .hdr-extra { display: none; }
+  .hdr-ghost { display: none; } /* the bar across the top and the faded page already say it is loading */
+  .hdr-bar.more-open .hdr-extra { flex-direction: column; flex-wrap: nowrap; padding: 12px var(--side) 14px; border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
+  .hdr-bar.more-open .hdr-extra .ui-trigger { width: 100%; height: 44px; font-size: 14px; }
+  .hdr-bar.more-open .hdr-extra .ui-trigger > .ui-chevron { margin-left: auto; }
+
+  /* the pages of the group you're in */
+  .pn-tabs { display: flex; gap: 4px; overflow-x: auto; padding: 0 calc(var(--side) - 8px); background: var(--surface-1); border-bottom: 1px solid var(--border); scrollbar-width: none; overscroll-behavior-x: contain; position: relative; }
+  .pn-tabs > a { flex: none; padding: 9px 10px 10px; font-size: 14px; font-weight: 500; color: var(--text-secondary); white-space: nowrap; border-bottom: 2.5px solid transparent; }
+  .pn-tabs > a.on { color: var(--accent); font-weight: 600; border-color: var(--accent); }
+  .sec-tabs { display: none; }
+
+  /* the page */
+  .app-main { gap: 14px; padding: 14px max(var(--side), env(safe-area-inset-right)) calc(var(--pn-room) + 28px) max(var(--side), env(safe-area-inset-left)) !important; }
+  .page-head.in-bar h1.page { display: none; }
+  .page-head.in-bar.only-name { display: none; }
+  .page-head { gap: 10px; min-height: 0; }
+  /* one plain button sits beside the grey line instead of under it */
+  .page-head.in-bar:has(> .page-actions > .btn:only-child) { flex-wrap: nowrap; }
+  .page-head.in-bar:has(> .page-actions > .btn:only-child) > .page-title { flex: 1 1 0; }
+  .page-head.in-bar > .page-actions:has(> .btn:only-child) { width: auto; margin: 0; padding: 0; }
+  .page-title { flex-basis: 100%; }
+  h1.page { font-size: 19px; }
+  .page-sub { line-height: 1.4; }
+  .page-actions { width: 100%; }
+  .tab { padding: 9px 12px; font-size: 14px; }
+
+  /* a row of filters stays one row: swipe it sideways */
+  .one-row, .page-actions { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; margin-inline: calc(-1 * var(--side)); padding-inline: var(--side); }
+  .page-actions { width: calc(100% + 2 * var(--side)); max-width: none; }
+  .one-row > *, .page-actions > * { flex: none; }
+  .one-row > .seg, .page-actions > .seg { max-width: none; }
+  .page-actions:has(> .psrch) { flex-wrap: wrap; }
+  .rb-toolbar > .input { flex: 1 1 100%; }
+  .card > .one-row { margin-inline: -12px; padding-inline: 12px; }
+  .psrch { max-width: none; }
+
+  /* headline numbers: two to a row, and an odd one out takes the whole last row instead of leaving a hole */
+  .kpis.grid-cols-2 > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+
+  /* the small trend line goes under its words, not beside them */
+  .tile-foot { flex: 1; flex-direction: column; align-items: flex-start; gap: 4px; }
+  .tile-foot > svg { width: 100%; }
+
+  /* tables: a column of words is as wide as its words (up to a point) instead of one word per line */
+  table.data { width: max-content; min-width: 100%; }
+  table.data td { max-width: 240px; }
+  #profit-lines table.data, #profit-lines.data { width: 100%; }
+  .table-bar, .table-tools { gap: 8px; }
+
+  /* bottom bar */
+  .pn { position: fixed; inset: auto 0 0; z-index: 50; display: grid; height: var(--pn-room); padding: 0 max(4px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(4px, env(safe-area-inset-left)); background: var(--surface-1); border-top: 1px solid var(--border); }
+  .pn > * { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 0; font-size: 11px; font-weight: 500; color: var(--text-secondary); }
+  .pn-ico { position: relative; display: grid; place-items: center; width: 52px; height: 28px; border-radius: 99px; transition: background-color .15s; }
+  .pn > .on { color: var(--accent); font-weight: 600; }
+  .pn > .on .pn-ico { background: color-mix(in srgb, var(--accent) 13%, transparent); }
+  .pn-ico .sb-count { position: absolute; top: -3px; left: 29px; min-width: 16px; height: 16px; padding: 0 4px; font-size: 10px; line-height: 16px; }
+  .pn-lab { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 13px; }
+  .pn > .pn-ask { justify-content: flex-end; padding-bottom: 7px; color: var(--text-primary); }
+  .pn-ask-dot { display: grid; place-items: center; width: 50px; height: 50px; flex: none; margin-top: -26px; border-radius: 99px; background: var(--accent); color: #fff; box-shadow: 0 0 0 4px var(--surface-1), 0 6px 14px -2px color-mix(in srgb, var(--accent) 55%, transparent); }
+  .ask-launch { display: none; }
+
+  /* menu: slides up over the page, every page one tap away */
+  html.pn-open { overflow: hidden; }
+  .pn-sheet { position: fixed; inset: 0; z-index: 49; background: rgb(16 24 40 / .45); animation: ui-fade .15s ease-out; }
+  .pn-panel { position: absolute; inset: auto 0 0; max-height: calc(100dvh - 40px); overflow-y: auto; overscroll-behavior: contain; padding: 8px var(--side) calc(var(--pn-room) + 34px); background: var(--bg); border-radius: 16px 16px 0 0; outline: none; animation: pn-up .22s cubic-bezier(.2, .8, .2, 1); }
+  @keyframes pn-up { from { transform: translateY(40%); opacity: .4; } }
+  .pm-grab { width: 36px; height: 4px; margin: 0 auto 10px; border-radius: 99px; background: var(--border-strong); }
+  .pm-head { display: flex; align-items: center; gap: 7px; margin: 18px 2px 8px; font-size: 13px; font-weight: 600; color: var(--text-secondary); }
+  .pm-grab + .pm-head { margin-top: 4px; }
+  .pm-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .pm-alone { margin-top: 14px; }
+  .pm-tile { display: flex; align-items: center; min-height: 46px; padding: 8px 12px; border-radius: var(--radius-lg); border: 1px solid var(--border); background: var(--surface-1); font-size: 14px; font-weight: 500; line-height: 1.25; }
+  .pm-tile.on { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--surface-1)); }
+  .pm-stars { overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface-1); }
+  .pm-stars .sb-line { position: relative; }
+  .pm-stars .sb-line + .sb-line { border-top: 1px solid var(--grid); }
+  .pn-row { display: flex; align-items: center; min-height: 46px; padding: 8px 52px 8px 12px; font-size: 14px; font-weight: 500; }
+  .pn-row.on { color: var(--accent); }
+  .pn-panel .star { right: 2px; width: 44px; height: 44px; color: var(--text-secondary); }
+  .pn-panel .star.on { color: #d97706; }
+  .pn-panel .sb-hint { padding: 12px; font-size: 13px; color: var(--text-secondary); }
+  .pm-me, .pm-app, .app-banner { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; text-align: left; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface-1); }
+  .pm-me { margin-top: 20px; }
+  .pm-app { margin-bottom: 14px; }
+  :is(.pm-me, .pm-app, .app-banner) :is(b, small) { display: block; }
+  :is(.pm-me, .pm-app, .app-banner) b { font-size: 14px; font-weight: 600; }
+  :is(.pm-me, .pm-app, .app-banner) small { font-size: 12px; color: var(--text-secondary); }
+  .app-banner { gap: 10px; padding-right: 4px; }
+  .pm-face { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: 99px; background: color-mix(in srgb, var(--accent) 13%, var(--surface-1)); color: var(--accent); font-size: 13px; font-weight: 600; }
+
+  /* bars that float over the page sit above the bottom bar */
+  .sel-bar { z-index: 48; left: var(--side); right: var(--side); bottom: calc(var(--pn-room) + 26px); transform: none; justify-content: space-between; white-space: nowrap; }
+  .hb-bar { bottom: calc(12px + env(safe-area-inset-bottom)); }
+}
+
+/* the steps for adding the app by hand (any width: the menu's pop-up is drawn at the end of the page) */
+.app-steps { display: grid; gap: 14px; padding: 6px 0 8px; font-size: 15px; }
+.app-steps > li { display: flex; align-items: center; gap: 12px; }
+.app-step-n { display: grid; place-items: center; width: 26px; height: 26px; flex: none; border-radius: 99px; background: color-mix(in srgb, var(--accent) 13%, var(--surface-1)); color: var(--accent); font-size: 13px; font-weight: 600; }
