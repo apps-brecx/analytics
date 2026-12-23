@@ -24,8 +24,8 @@ export type Section = { href: string; label: string; icon: string; subs?: [href:
 /** The two parts of the menu: the pages, in one list under the starred ones, and Settings at the bottom. */
 export type Group = "main" | "setup";
 export const GROUPS: Group[] = ["main", "setup"];
-/** Always along the bottom on a phone, in the menu's order; the rest is behind "Menu". */
-export const PHONE_BAR = ["/", "/live", "/site", "/reports"];
+/** Always along the bottom on a phone, around the Ask button; every page is behind "Menu". */
+export const PHONE_BAR = ["/", "/live", "/site"];
 export type Menu = Record<Group, Section[]>;
 /** A section as one person arranged it: hidden flags travel with it so the editor can show and undo them. */
 export type MySub = { href: string; label: string; hidden: boolean; std: string };

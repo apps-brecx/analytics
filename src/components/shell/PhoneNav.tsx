@@ -1,77 +1,123 @@
 "use client";
 import { NavLink as Link } from "./NavLink";
-import { useEffect, useState } from "react";
+import PlainLink from "next/link";
+import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
+import { signOut } from "@/app/actions/users";
 import { NavIcon } from "./NavIcon";
-import { StarredRows, fromOwnLine, useLit } from "./Stars";
-import { AlertCount, Chevron, SubRows, useHere } from "./SideMenu";
-import { GROUPS, PHONE_BAR, inSection, type Menu } from "@/lib/side-menu";
+import { StarredRows, TitleStar, fromOwnLine, useLit, useStars } from "./Stars";
+import { AlertCount, useHere } from "./SideMenu";
+import { InstallRow } from "./InstallApp";
+import { initials } from "./UserMenu";
+import { GROUPS, PHONE_BAR, inSection, menuPageOf, type Menu } from "@/lib/side-menu";
+
+type Me = { name: string; email: string } | null;
 
 /**
- * The phone menu (below 768px, where the side menu is hidden): the always-there pages along the bottom, and
- * "Menu" for the starred pages and every other group.
+ * The phone's bottom bar (below 768px, where the side menu is hidden): Home, Live now and Website, the round Ask button
+ * in the middle, and Menu, which slides up every page at once, one tap each. `me` is left out while a page is loading.
  */
-export function PhoneNav({ menu, on: menuPage, alerts }: { menu: Menu; on: string; alerts: number }) {
+export function PhoneNav({ menu, on: menuPage, alerts = 0, me }: { menu: Menu; on: string; alerts?: number; me?: Me }) {
   const page = useHere(menu, menuPage);
-  const { starred, on } = useLit(page);
+  const { starred } = useLit(page);
   const [open, setOpen] = useState(false);
+  const sheet = useRef<HTMLElement>(null);
   const bar = menu.main.filter((s) => PHONE_BAR.includes(s.href));
-  const groups = [...menu.main.filter((s) => !bar.includes(s)), ...menu.setup];
-  const [shown, setShown] = useState<string[]>(() => groups.filter((s) => inSection(s, on)).map((s) => s.href));
+  const alone = [...menu.main, ...menu.setup].filter((s) => !s.subs?.length && !bar.includes(s));
+  const groups = [...menu.main, ...menu.setup].filter((s) => s.subs?.length);
   const path = usePathname();
   useEffect(() => setOpen(false), [path]);
   useEffect(() => {
     document.documentElement.classList.toggle("pn-open", open);
     if (!open) return;
+    sheet.current?.focus({ preventScroll: true });
     const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
     window.addEventListener("keydown", esc);
     return () => { window.removeEventListener("keydown", esc); document.documentElement.classList.remove("pn-open"); };
   }, [open]);
   const inTop = bar.some((s) => inSection(s, page));
+  const tile = (href: string, label: string) => (
+    <Link key={href} href={href} onClick={() => { fromOwnLine(href); setOpen(false); }} className={`pm-tile ${href === page ? "on" : ""}`} aria-current={href === page ? "page" : undefined}>{label}</Link>
+  );
+  const items = bar.map((s) => {
+    const lit = !open && inSection(s, page), href = s.subs?.[0][0] ?? s.href;
+    return <Link key={s.href} href={href} onClick={() => fromOwnLine(href)} className={lit ? "on" : ""} aria-current={lit ? "page" : undefined}><span className="pn-ico"><NavIcon name={s.icon} size={20} />{s.href === "/" && <AlertCount n={alerts} />}</span><span className="pn-lab">{s.label}</span></Link>;
+  });
+  items.push(
+    <button key="menu" type="button" className={open || !inTop ? "on" : ""} onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+      <span className="pn-ico"><NavIcon name="menu" size={20} /></span><span className="pn-lab">Menu</span>
+    </button>,
+  );
+  items.splice(Math.ceil(items.length / 2), 0,
+    <button key="ask" type="button" className="pn-ask" data-ask-ui aria-label="Ask a question" onClick={() => { setOpen(false); window.dispatchEvent(new Event("ask:open")); }}>
+      <span className="pn-ask-dot"><NavIcon name="ask" size={22} /></span><span className="pn-lab">Ask</span>
+    </button>,
+  );
   return (
     <>
       {open && (
         <div className="pn-sheet md:hidden" role="dialog" aria-modal="true" aria-label="Menu" onClick={() => setOpen(false)}>
-          <nav className="pn-panel" onClick={(e) => e.stopPropagation()}>
-            <div className="pn-group first">Starred</div>
-            <StarredRows lit={starred} rowClass="pn-row" />
-            <div className="pn-gap" />
-            {groups.map((s) => {
-              const is = shown.includes(s.href);
-              return (
-                <div key={s.href}>
-                  <button type="button" className={`pn-row w-full ${inSection(s, on) ? "in" : ""}`} aria-expanded={is} onClick={() => setShown(is ? [] : [s.href])}><NavIcon name={s.icon} /><span className="sb-text">{s.label}</span><Chevron /></button>
-                  {is && s.subs && <div className="pn-subs"><SubRows s={s} on={on} rowClass="pn-row" /></div>}
-                </div>
-              );
-            })}
+          <nav ref={sheet} tabIndex={-1} className="pn-panel" onClick={(e) => e.stopPropagation()}>
+            <div className="pm-grab" aria-hidden />
+            <InstallRow />
+            <h2 className="pm-head"><NavIcon name="star" />Starred</h2>
+            <div className="pm-stars"><StarredRows lit={starred} rowClass="pn-row" /></div>
+            {alone.length > 0 && <div className="pm-tiles pm-alone">{alone.map((s) => tile(s.href, s.label))}</div>}
+            {groups.map((s) => (
+              <section key={s.href}>
+                <h2 className="pm-head"><NavIcon name={s.icon} />{s.label}</h2>
+                <div className="pm-tiles">{s.subs!.map(([href, label]) => tile(href, label))}</div>
+              </section>
+            ))}
+            {me !== undefined && (
+              <div className="pm-me">
+                {me ? <>
+                  <span className="pm-face" aria-hidden>{initials(me.name)}</span>
+                  <span className="min-w-0 flex-1"><b className="truncate">{me.name}</b><small className="truncate">{me.email}</small></span>
+                  <form action={signOut}><button type="submit" className="btn">Sign out</button></form>
+                </> : <>
+                  <span className="min-w-0 flex-1"><b>Not signed in</b><small>Sign in to keep your own dates and Home</small></span>
+                  <PlainLink href={`/signin?next=${encodeURIComponent(path ?? "/")}`} className="btn">Sign in</PlainLink>
+                </>}
+              </div>
+            )}
           </nav>
         </div>
       )}
-      <nav className="pn md:hidden" aria-label="Pages" style={{ gridTemplateColumns: `repeat(${bar.length + 1}, 1fr)` }}>
-        {bar.map((s) => {
-          const lit = !open && inSection(s, page);
-          return <Link key={s.href} href={s.subs?.[0][0] ?? s.href} onClick={() => fromOwnLine(s.subs?.[0][0] ?? s.href)} className={lit ? "on" : ""} aria-current={lit ? "page" : undefined}><span className="pn-ico"><NavIcon name={s.icon} />{s.href === "/" && <AlertCount n={alerts} />}</span><span className="pn-lab">{s.label}</span></Link>;
-        })}
-        <button type="button" className={open || !inTop ? "on" : ""} onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-          <span className="pn-ico"><NavIcon name="menu" /></span><span className="pn-lab">Menu</span>
-        </button>
-      </nav>
+      <nav className="pn md:hidden" aria-label="Pages" style={{ gridTemplateColumns: `repeat(${items.length}, 1fr)` }}>{items}</nav>
     </>
   );
 }
 
-/** Sections whose pages already show their own tabs on phones. */
-const OWN_TABS = new Set(["/customers", "/site"]);
+/** Names that don't fit beside the top bar's buttons on a phone. */
+const SHORT: Record<string, string> = { "/marketing": "Channels" };
 
-/** On phones, the pages of the section you're in, as a row of links above the page (unless the page has tabs). */
+/** On phones, the name of the page you're on, at the left of the top bar, with its star. One order or product shows its group's name. */
+export function PhoneTitle({ on }: { on: string }) {
+  const { names } = useStars();
+  const path = usePathname() ?? "/";
+  const own = names[path];
+  const group = menuPageOf(path, Object.keys(names)); // one order, product, recording...: the page it is listed on
+  return <div className="hdr-title md:hidden"><span className="truncate">{SHORT[path] ?? own ?? SHORT[group] ?? names[group] ?? (path.startsWith("/ads/") ? "Ads" : names[on]) ?? "Syruvia"}</span>{own && path !== "/search" && <TitleStar name={own} />}</div>;
+}
+
+/** On phones, the pages of the group you're in, as a row of tabs under the top bar. Left out on one order, product or customer, which has its own way back. */
 export function PhoneSubs({ menu, on: menuPage }: { menu: Menu; on: string }) {
+  const { names } = useStars();
+  const path = usePathname() ?? "/";
   const on = useHere(menu, menuPage);
+  const row = useRef<HTMLElement>(null);
   const sec = GROUPS.flatMap((g) => menu[g]).find((s) => inSection(s, on));
-  if (!sec || OWN_TABS.has(sec.href) || (sec.subs?.length ?? 0) < 2) return null;
+  const shown = Boolean(sec && (sec.subs?.length ?? 0) > 1 && (names[path] || on === path));
+  // The tab you're on is always in view, however far along the row it is.
+  useEffect(() => {
+    const r = row.current, t = r?.querySelector<HTMLElement>(".on");
+    if (r && t) r.scrollLeft = t.offsetLeft - (r.clientWidth - t.offsetWidth) / 2;
+  }, [on, shown]);
+  if (!shown) return null;
   return (
-    <div className="pn-chips md:hidden" aria-label={`${sec.label} pages`}>
-      {sec.subs!.map(([href, label]) => <Link key={href} href={href} className={href === on ? "on" : ""} aria-current={href === on ? "page" : undefined}>{label}</Link>)}
-    </div>
+    <nav ref={row} className="pn-tabs md:hidden" aria-label={`${sec!.label} pages`}>
+      {sec!.subs!.map(([href, label]) => <Link key={href} href={href} className={href === on ? "on" : ""} aria-current={href === on ? "page" : undefined}>{label}</Link>)}
+    </nav>
   );
 }

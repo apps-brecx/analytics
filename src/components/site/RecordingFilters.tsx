@@ -44,7 +44,7 @@ export function RecordingFilters({ views, view, sorts, sort, main, more, current
 
   return (
     <section className={`card space-y-2 p-3 ${pending ? "opacity-70" : ""}`} aria-label="Filter recordings">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="one-row flex flex-wrap items-center gap-2">
         <Select ariaLabel="Which visits" prefix="Show" wide className={view ? "on" : ""} options={views} value={view} onChange={(v) => go({ show: v || null })} />
         {main.slice(0, 3).map(select)}
         {mainRanges.map(range)}

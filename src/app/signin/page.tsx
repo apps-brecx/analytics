@@ -19,7 +19,8 @@ export default async function SignIn({ searchParams }: { searchParams: SP }) {
     <div className="signin-page">
       <div className="signin-card">
         <div className="mb-5 flex items-center gap-2">
-          <span className="grid h-7 w-7 place-items-center rounded-md bg-[var(--accent)] text-sm font-bold text-white" aria-hidden>S</span>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/icon-192.png" alt="" width={32} height={32} />
           <span className="text-sm font-semibold">Syruvia Analytics</span>
         </div>
         {me ? (

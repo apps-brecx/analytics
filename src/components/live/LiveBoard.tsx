@@ -149,7 +149,7 @@ export function LiveBoard({ initial, fetcher }: { initial: LiveData; fetcher?: (
       </>} />
 
       {/* Filters */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="one-row flex flex-wrap items-center gap-2">
         <Select ariaLabel="Device" prefix="Device" value={f.device} onChange={(v) => set({ device: v as Filters["device"] })} options={[{ value: "all", label: "All" }, { value: "mobile", label: "Phone & tablet" }, { value: "desktop", label: "Computer" }]} />
         <Select ariaLabel="Came from" prefix="Came from" value={f.source} onChange={(v) => set({ source: v })} wide options={[{ value: "all", label: "Anywhere" }, ...sources.map(([c, n]) => ({ value: c, label: channelLabel(c), hint: `${n} on site` }))]} />
         <Select ariaLabel="Visitors" prefix="Visitors" value={f.who} onChange={(v) => set({ who: v as Who })} options={[{ value: "all", label: "Everyone" }, { value: "new", label: "First visit" }, { value: "returning", label: "Been here before" }, { value: "customers", label: "Past customers" }]} />

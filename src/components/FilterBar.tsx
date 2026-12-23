@@ -28,6 +28,7 @@ const WINDOW_TIP: Record<number, string> = {
  *  1 the dates beside "Last 30 days", 2 the words before each value ("Sales channels", "Model"…),
  *  3 the search box's words (icon only), 4 shorter values ("30 days", "Previous", "4/9"), 5 the arrows,
  *  6 comparison, channels, model and lookback move behind a "More filters" button (they open in a row under it),
+ *  (phones always use that button: their bar is the page's name, search, dates and filters, see phone.css)
  *  and only past that does the row scroll sideways. Hover or the button's label always gives the full text. */
 const FIT_STEPS = 7;
 const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
@@ -47,6 +48,7 @@ export function FilterBar(props: { preset: Preset; range: Range; compare: "previ
   const fit = useCallback(() => {
     const el = bar.current;
     if (!el) return;
+    if (window.matchMedia("(max-width: 767px)").matches) { el.dataset.fit = "phone"; return; } // phones have their own fixed layout (phone.css)
     if (el.classList.contains("more-open")) return; // the opened filters row is meant to sit under the bar
     for (let step = 0; step <= FIT_STEPS; step++) {
       el.dataset.fit = String(step);

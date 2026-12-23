@@ -5,7 +5,7 @@ import { useRef, useState } from "react";
 import { signOut } from "@/app/actions/users";
 import { Popover } from "../ui/Popover";
 
-function initials(name: string) {
+export function initials(name: string) {
   const w = name.split(" ").filter(Boolean);
   return ((w[0]?.[0] ?? "?") + (w.length > 1 ? w[w.length - 1][0] : "")).toUpperCase();
 }

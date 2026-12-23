@@ -99,7 +99,7 @@ export function VisitorsBoard({ board: b, people, total, pageNames, vf, page, pe
   return (
     <div className={`lv space-y-3 transition-opacity ${pending ? "opacity-60" : ""}`} aria-busy={pending}>
       {/* Filters */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="one-row flex flex-wrap items-center gap-2">
         <Select ariaLabel="Came from" prefix="Came from" value={vf.src ?? "all"} onChange={(v) => go({ src: v === "all" ? null : v })} wide
           options={[{ value: "all", label: "Anywhere" }, ...b.sources.map((r) => ({ value: r.key, label: channelLabel(r.key), hint: `${num(r.n)} people` })), ...(vf.src && !b.sources.some((r) => r.key === vf.src) ? [{ value: vf.src, label: channelLabel(vf.src) }] : [])]} />
         <Select ariaLabel="Visitors" prefix="Visitors" value={vf.who} onChange={(v) => go({ who: v === "all" ? null : v })}

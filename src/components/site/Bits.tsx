@@ -49,7 +49,7 @@ export function Tile({ label, value, sub, status, series, href, statusLabel, inf
       </div>
       <div className="kpi-v">{value}</div>
       <VsLine c={vs} />
-      <div className="flex items-end justify-between gap-2">
+      <div className="tile-foot flex items-end justify-between gap-2">
         <span className="muted text-xs">{sub}</span>
         {series && series.length > 1 && <Spark values={series} />}
       </div>

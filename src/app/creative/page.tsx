@@ -71,7 +71,7 @@ export default async function Creative({ searchParams }: { searchParams: SP }) {
         <Stat label="Tiring or losing" v={fmt(losing, "int")} hint={`${fmt(rows.filter((_, i) => verdicts[i].tone === "bad").reduce((s, r) => s + r.spend, 0), "money")} spend`} info="tiring" vs={vs(losing, was?.losing, "int", { good: "down" })} />
       </section>
 
-      <div className="flex flex-wrap items-center gap-2 text-sm">
+      <div className="one-row flex flex-wrap items-center gap-2 text-sm">
         <span className="section mr-1">Platform</span>
         <span className="seg" role="group" aria-label="Platform">
         {[null, "meta", "google", "tiktok"].map((p) => (
