@@ -11,6 +11,8 @@ npx tsx scripts/reports-check.ts
 npx tsx scripts/money-check.ts
 # Shoppers who cleared their cookies: who is recognized, who is left alone.
 npx tsx scripts/match-check.ts
+# Every counted visit brings its source to attribution, whenever its first sign of a person comes.
+npx tsx scripts/source-check.ts
 npm run build
 PORT=${PORT:-3999} LIVE_SYNC=off npx next start -p "${PORT:-3999}" > page-check-server.log 2>&1 &
 SERVER=$!

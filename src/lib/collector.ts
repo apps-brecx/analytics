@@ -5,6 +5,7 @@ import { EVENT_TYPES, STEP_OF, type IncomingBatch } from "./events";
 import { linkVisitor, sha256, type Key } from "./identity";
 import { trackingConfig } from "./tracking-config";
 import { moneyOrNull } from "./clean";
+import { addTouchpoint } from "./touchpoints";
 import { isInternalIp, isReason, markSession, type Reason } from "./internal-traffic";
 import { addressIsNew, learnSignals, savePlace, matchVisitor, testMatch, undoIfBack } from "./signal-match";
 import { BOT_AT, BOT_UA, firstScore, rememberBot, HUMAN_PROOF } from "./bot-score";
@@ -99,6 +100,7 @@ export async function ingest(b: IncomingBatch, meta: { ua: string; country?: str
   const said = events.map((e) => (e.t === "internal" ? e.p?.why : null)).find(isReason);
   const internal: Reason | null = (isReason(visitor.internal) ? visitor.internal : null) ?? said ?? ((await isInternalIp(meta.ip ?? null)) ? "ip" : null);
 
+  let counted = false; // this message is what made the visit count
   let session = await prisma.webSession.findUnique({ where: { id: b.s } });
   if (!session) {
     const landing = events.find((e) => e.url)?.url ?? "";
@@ -127,26 +129,15 @@ export async function ingest(b: IncomingBatch, meta: { ua: string; country?: str
       return null;
     });
     session = made ?? (await prisma.webSession.findUniqueOrThrow({ where: { id: b.s } }));
-    // One ad click is one touchpoint: a tab reopened hours later still carries the same
-    // gclid/fbclid in its address, which would otherwise count as a second click.
-    const repeat = c.clickId ? await prisma.webSession.findFirst({ where: { visitorId: b.v, clickId: c.clickId.slice(0, 300), id: { not: b.s } }, select: { id: true } }) : null;
-    if (made && !made.isBot && !repeat) {
-      await prisma.touchpoint.create({ data: {
-        personKey: b.v, visitorId: b.v, sessionId: b.s, ts: first.ts, channel: c.channel,
-        platform: platformOf(c.channel),
-        campaignId: clip(c.campaignId || c.campaign, 200), adsetId: clip(q.get("adset_id"), 64), adId: session.adId,
-      } });
-      const v = await prisma.visitor.findUnique({ where: { id: b.v }, select: { firstChannel: true } });
-      if (!v?.firstChannel) await prisma.visitor.update({ where: { id: b.v }, data: { firstChannel: c.channel } });
-    }
+    if (made && !made.isBot) counted = true;
   }
 
   if (internal && !session.internal) await markSession(b.s, internal);
   // The first sign of a person: the visit is counted from now on (unless it is the team's or names itself a bot).
   if (proof && session.human === false) {
-    await prisma.webSession.updateMany({ where: { id: b.s, human: false }, data: {
-      human: true, isBot: !!session.internal || ua.isBot || (session.botScore ?? 0) >= 95,
-    } });
+    const isBot = !!internal || !!session.internal || ua.isBot || (session.botScore ?? 0) >= 95;
+    const { count } = await prisma.webSession.updateMany({ where: { id: b.s, human: false }, data: { human: true, isBot } });
+    if (count && !isBot) counted = true;
     session = { ...session, human: true };
   }
 
@@ -189,6 +180,9 @@ export async function ingest(b: IncomingBatch, meta: { ua: string; country?: str
   }
   if (!ua.isBot) await rememberBrowsers(batchKeys(b)).then(() => linkVisitor(b.v, batchKeys(b))).catch((err) => console.error("[identity]", (err as Error).message));
   await prisma.event.createMany({ data: events.map((e) => ({ ts: e.ts, visitorId: b.v, sessionId: b.s, type: e.t, path: pathOf(e.url), url: clip(e.url, 1000), props: (e.p ?? undefined) as object | undefined })) });
+  // Where a counted visit came from, for attribution (after its events: the first one holds the ad's address).
+  // One that fails here is added by the live task "visit-sources".
+  if (counted) await addTouchpoint(b.s).catch((err) => console.error("[touchpoint]", (err as Error).message));
   const last = events[events.length - 1].ts;
   // Consent can be withdrawn mid-visit: a "no" sticks for the rest of the visit.
   const marketing = b.mk === false ? false : session.marketing ?? (typeof b.mk === "boolean" ? b.mk : null);

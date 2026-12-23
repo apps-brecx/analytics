@@ -3,6 +3,7 @@
 // is asked for on a short timer here. The Render cron jobs stay as the safety
 // net and do the heavy work (history loads, the full re-cost, refitting the
 // attribution model).
+import { fillTouchpoints } from "../touchpoints";
 import { markKnownTeamVisits } from "../internal-traffic";
 import { pruneSignals } from "../signal-match";
 import { nameEmailClicks } from "../shopify-email-clicks";
@@ -194,6 +195,8 @@ const TASKS: Task[] = [
   { name: "impact", everyMs: every("IMPACT", 30), firstMs: 255_000, run: impact },
   { name: "identity-backfill", everyMs: 30 * MIN, firstMs: 195_000, run: () => backfillOrderLinks() },
   { name: "checkout-links", everyMs: 10 * MIN, firstMs: 210_000, run: async () => ({ ...(await linkCheckoutOrders()), visits: await linkOrderVisits() }) },
+  // Every counted visit has its source in attribution; one that was missed is added and its orders are credited again.
+  { name: "visit-sources", everyMs: 10 * MIN, firstMs: 120_000, run: () => fillTouchpoints({ onOrders: async (ids) => { for (let i = 0; i < ids.length; i += 100) await attributeOrders(ids.slice(i, i + 100)); } }) },
   // Shopify's abandoned checkouts, tied to our visits (links and codes on a visit page).
   { name: "shopify-checkouts", everyMs: every("SHOPIFY_CHECKOUTS", 10), firstMs: 240_000, run: () => syncShopifyCheckouts() },
   // the team's own visits we can recognise without an address (team emails, theme editor, previews, admin)

@@ -25,15 +25,22 @@ export async function runAttribution(opts: { days?: number } = {}) {
   });
 
   // person keys: visitor -> person, so all devices of one person count together
-  const visitors = await prisma.visitor.findMany({ where: { lastSeen: { gte: lookback } }, select: { id: true, personId: true } });
-  const personOf = new Map(visitors.map((v) => [v.id, v.personId ?? v.id]));
+  // Only visitors tied to a person are read. A visitor without one is its own key, and bots make
+  // hundreds of thousands of those: reading them all ran the job out of memory on 2026-12-23.
+  const visitors = await prisma.visitor.findMany({ where: { lastSeen: { gte: lookback }, personId: { not: null } }, select: { id: true, personId: true } });
+  const personOf = new Map(visitors.map((v) => [v.id, v.personId!]));
   const keyFor = (o: (typeof orders)[number]) => (o.visitorId ? personOf.get(o.visitorId) ?? o.visitorId : `order:${o.id}`);
 
   // touchpoints by person key (visitorId or personId)
-  const tps = await prisma.touchpoint.findMany({ where: { ts: { gte: lookback } } });
+  // A visit later scored a bot, or the team's own, keeps its touchpoint row, but is no journey: 57,000 of 78,000 rows
+  // were bots on 2026-12-23, and each counted as a journey that didn't buy. A visit that bought always counts.
+  const tps = await prisma.$queryRaw<{ ts: Date; visitorId: string | null; personKey: string; channel: string; platform: string | null; campaignId: string | null; adsetId: string | null; adId: string | null; isClick: boolean }[]>`
+    SELECT t.ts, t."visitorId", t."personKey", t.channel, t.platform, t."campaignId", t."adsetId", t."adId", t."isClick"
+      FROM "Touchpoint" t LEFT JOIN "WebSession" s ON s.id = t."sessionId"
+     WHERE t.ts >= ${lookback} AND (s.id IS NULL OR NOT s."isBot" OR s."orderId" IS NOT NULL)`;
   const byKey = new Map<string, Touch[]>();
   for (const t of tps) {
-    const k = t.visitorId ? personOf.get(t.visitorId) ?? t.personKey : t.personKey;
+    const k = t.visitorId ? personOf.get(t.visitorId) ?? t.visitorId : t.personKey;
     const list = byKey.get(k) ?? [];
     list.push({ ts: t.ts.getTime(), channel: t.channel, platform: t.platform, campaignId: t.campaignId, adsetId: t.adsetId, adId: t.adId, isClick: t.isClick });
     byKey.set(k, list);

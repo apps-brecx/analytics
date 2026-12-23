@@ -4,6 +4,7 @@
 // compared field by field (orders against Shopify, ads against Meta, label costs against
 // Veeqo, order costs against Inventory Hub). Plus whether each connection works.
 // Results are stored in Setting "data_checks" and shown on Data health.
+import { touchpointGap } from "./touchpoints";
 import { Prisma } from "@prisma/client";
 import { prisma } from "./db";
 import { hubCreds, metaCreds, shopifyCreds, veeqoKey, klaviyoAuth, googleCreds, tiktokCreds } from "./connect/creds";
@@ -670,6 +671,9 @@ export async function checkTracking(): Promise<{ checks: Check[]; note: string }
     FROM "Order" o WHERE o."channelKey" = 'online_store' AND NOT o.test AND o."totalSales" > 0 AND o."visitorId" IS NOT NULL
      AND o."processedAt" >= now() - interval '7 days' AND o."processedAt" < now() - interval '15 minutes'`;
   if (b?.total) out.push({ area, label: `Website orders with a tracked visitor that show as a visit that bought (${b.marked} of ${b.total}); must be at least 97%`, period: "last 7 days", unit: "pct", ours: b.marked / b.total, theirs: 0.97, ok: b.marked / b.total >= 0.97 });
+  // A visit whose source never reached attribution makes its order look direct (4 in 10 between 12-20 and 12-23).
+  const gap = await touchpointGap(new Date(Date.now() - 86_400_000));
+  if (gap.visits >= 30) out.push({ area, label: `Visits whose source reached Attribution (${gap.visits - gap.missing} of ${gap.visits}); must be at least 99%`, period: "last 24 hours", unit: "pct", ours: 1 - gap.missing / gap.visits, theirs: 0.99, ok: gap.missing / gap.visits <= 0.01 });
   // Shopify's abandoned checkouts tied to the store visit they came from (cart carries our visit id, or the checkout
   // steps carry its token). Drops when the theme loses our tracking line or checkout steps stop reaching us.
   const [ck] = await prisma.$queryRaw<{ total: number; linked: number }[]>`SELECT COUNT(*)::int total,
