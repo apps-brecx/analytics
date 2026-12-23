@@ -5,6 +5,8 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "./db";
 import { shopifyGql } from "./integrations/shopify";
+import { linkVisitor } from "./identity";
+import { trackingConfig } from "./tracking-config";
 
 const CURSOR_KEY = "shopify_checkouts_cursor";
 const FIRST_DAYS = 15; // recordings are kept 14 days
@@ -69,7 +71,19 @@ export async function syncShopifyCheckouts(opts: { budgetMs?: number } = {}) {
     const sessionId = await visitFor(null, c.token, c.createdAt);
     if (sessionId) { linked++; await prisma.shopifyCheckout.update({ where: { id: c.id }, data: { sessionId } }); }
   }
-  return { read, linked, retried: open.length, done: !after, ms: Date.now() - t0 };
+  return { read, linked, named: await nameCheckoutVisitors(), retried: open.length, done: !after, ms: Date.now() - t0 };
+}
+
+/** A checkout Shopify ties to a customer names the browser it was opened on ("Shopify checkouts" switch). */
+async function nameCheckoutVisitors(): Promise<number> {
+  if (!(await trackingConfig()).shopifyCheckouts) return 0;
+  const rows = await prisma.$queryRaw<{ visitorId: string; customerId: string }[]>`
+    SELECT DISTINCT ON (k."visitorId") k."visitorId", k."customerId" FROM "ShopifyCheckout" k
+      JOIN "Visitor" v ON v.id = k."visitorId" JOIN "Customer" c ON c.id = k."customerId"
+     WHERE k."createdAt" >= now() - interval '30 days' AND v."saidEmail" IS NULL AND v.internal IS NULL AND c."emailHash" IS NOT NULL
+     ORDER BY k."visitorId", k."updatedAt" DESC LIMIT 200`;
+  for (const r of rows) await linkVisitor(r.visitorId, [{ kind: "customer", value: r.customerId }]);
+  return rows.length;
 }
 
 /** The visit a checkout belongs to: the cart's visit id if we have that visit, else the visit whose checkout steps carry the token. */
