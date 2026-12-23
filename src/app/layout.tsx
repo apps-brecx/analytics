@@ -1,3 +1,4 @@
+import { SelectGuard } from "@/components/url/SelectGuard";
 import type { Metadata, Viewport } from "next";
 import "@fontsource-variable/inter";
 import "./globals.css";
@@ -34,6 +35,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <Suspense fallback={null}><RouteBusy /></Suspense>
         {children}
         <ChatPanel />
+        <SelectGuard />
         <TableSort />
         <AppHelper />
       </body>

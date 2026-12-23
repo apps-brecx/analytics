@@ -1,3 +1,4 @@
+import { UrlText } from "@/components/url/UrlText";
 import { PageHead } from "@/components/ui/PageHead";
 import { DataTable } from "@/components/ui/DataTable";
 import { safeDecode } from "@/lib/clean";
@@ -127,7 +128,7 @@ export default async function AdPage({ params, searchParams }: { params: { id: s
               {d.account && <div><dt>Ad account</dt><dd>{d.account}</dd></div>}
               {e.objective && <div><dt>Objective</dt><dd>{statusWord(e.objective)}</dd></div>}
               {e.createdTime && <div><dt>Created</dt><dd>{dateShort(e.createdTime)}</dd></div>}
-              {e.landingUrl && <div><dt>Sends people to</dt><dd className="rec-id" title={e.landingUrl}>{e.landingUrl.replace(/^https?:\/\/[^/]+/, "").slice(0, 40) || "/"}</dd></div>}
+              {e.landingUrl && <div><dt>Sends people to</dt><dd className="rec-id"><UrlText url={e.landingUrl} full /></dd></div>}
             </dl>
             <p className="muted mt-2 text-xs">Spend comes from {PLATFORM[e.platform] ?? "the platform"} by this id. Orders are credited when a visit before the order carried this id in its ad link.</p>
           </section>

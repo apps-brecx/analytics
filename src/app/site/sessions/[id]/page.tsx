@@ -71,7 +71,7 @@ function checkoutItem(type: string, p: P, path: string | null): Omit<TimelineIte
   return null;
 }
 
-function toItems(events: { ts: Date; type: string; path: string | null; props: unknown }[], ck: Ck = null): TimelineItem[] {
+function toItems(events: { ts: Date; type: string; path: string | null; url?: string | null; props: unknown }[], ck: Ck = null): TimelineItem[] {
   const out: TimelineItem[] = [];
   const seenErr = new Set<string>();
   // Checkout is Shopify's page: we only hear its steps. A store page right after them means they left checkout.
@@ -89,8 +89,8 @@ function toItems(events: { ts: Date; type: string; path: string | null; props: u
     switch (e.type) {
       case "ck_page": case "ck_click": case "ck_field": case "ck_submit": case "ck_error": { const it = checkoutItem(e.type, p, e.path); if (it) out.push({ t, ...it }); break; }
       case "identify": if (str(p.form) === "login") out.push({ t, kind: "other", label: "Logged in to their account" }); break;
-      case "page_view": out.push({ t, kind: "page", label: `Opened ${e.path ?? "a page"}`, sub: str(p.title) || undefined }); break;
-      case "click": out.push({ t, kind: "click", label: `Clicked ${elementLabel(str(p.text), str(p.el))}`, sub: str(p.href) ? `→ ${str(p.href)}` : undefined }); break;
+      case "page_view": out.push({ t, kind: "page", label: `Opened ${e.path ?? "a page"}`, sub: str(p.title) || undefined, url: e.url || e.path || undefined }); break;
+      case "click": out.push({ t, kind: "click", label: `Clicked ${elementLabel(str(p.text), str(p.el))}`, sub: str(p.href) ? `→ ${str(p.href)}` : undefined, url: str(p.href) || undefined }); break;
       case "rage_click": out.push({ t, kind: "rage", label: `Rage clicked ${elementLabel(str(p.text), str(p.el))}`, sub: p.resp === 0 ? "Clicked repeatedly and the page did not react" : "Clicked the same spot many times in a row" }); break;
       case "dead_click": out.push({ t, kind: "dead", label: `Clicked ${elementLabel(str(p.text), str(p.el))}`, sub: "Looks clickable, nothing happened" }); break;
       case "add_to_cart": out.push({ t, kind: "cart", label: "Added to cart" }); break;

@@ -1,3 +1,4 @@
+import { UrlText } from "@/components/url/UrlText";
 import { PageHead } from "@/components/ui/PageHead";
 import { CellBar, DataTable } from "@/components/ui/DataTable";
 import { TableTools } from "@/components/ui/TableTools";
@@ -293,7 +294,7 @@ function OrdersView({ rows, page, keep, entName }: { rows: OrderRow[]; page: Cha
               <td className="text-xs">
                 {o.visit ? <>
                   <span className="whitespace-nowrap">{agoWord(lag ?? 0)} before</span>
-                  <span className="muted block max-w-[14rem] truncate" title={o.visit.url ?? undefined}>{pathOf(o.visit.url) ?? "/"}{o.visit.from === "shopify" ? " (Shopify's record)" : ""}</span>
+                  <span className="muted block max-w-[18rem]"><UrlText url={o.visit.url ?? "/"} label={pathOf(o.visit.url) ?? "/"} />{o.visit.from === "shopify" ? " (Shopify's record)" : ""}</span>
                 </> : <span className="muted">not found</span>}
                 {o.firstVisitAt && (o.visitsBefore ?? 0) > 1 && (
                   <span className="muted block whitespace-nowrap">First visit {agoWord((+o.processedAt - +o.firstVisitAt) / 3_600_000)} before · {o.visitsBefore} visits</span>

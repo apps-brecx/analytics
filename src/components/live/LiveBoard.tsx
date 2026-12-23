@@ -1,4 +1,5 @@
 "use client";
+import { UrlText } from "@/components/url/UrlText";
 // The Live now page: who is on the site right now, what they are doing, and how today is going.
 // The server sends one snapshot (lib/site/live.ts); this re-reads it every 10 seconds while the tab is open
 // and does every filter and count in the browser, so clicking around costs the database nothing.
@@ -524,9 +525,9 @@ function Drawer({ v, now, onClose }: { v: LiveVisitor; now: number; onClose: () 
           </div>
 
           <dl className="lv-facts">
-            <dt>Now on</dt><dd>{v.pageTitle}<span className="muted block text-xs">{v.page}</span></dd>
+            <dt>Now on</dt><dd>{v.pageTitle}<span className="muted block text-xs"><UrlText url={v.page} /></span></dd>
             <dt>Came from</dt><dd>{ch ? <Link className="rec-link" href={ch}>{channelLabel(v.channel)}</Link> : channelLabel(v.channel)}{v.campaign && <span className="muted block text-xs">{v.campaignHref ? <Link className="rec-link" href={v.campaignHref}>{v.campaign}</Link> : v.campaign}</span>}</dd>
-            <dt>Landed on</dt><dd className="truncate">{v.landing}</dd>
+            <dt>Landed on</dt><dd><UrlText url={v.landing} /></dd>
             <dt>On site</dt><dd>{ago(v.lastAt - v.startedAt)} · {v.pages} page{v.pages === 1 ? "" : "s"} · last move {ago(idle)} ago</dd>
             {v.rage > 0 && <><dt>Trouble</dt><dd style={{ color: "var(--bad-text)" }}>{v.rage} rage click{v.rage === 1 ? "" : "s"}</dd></>}
             {v.errors > 0 && <><dt>Page errors</dt><dd className="muted">{v.errors} script error{v.errors === 1 ? "" : "s"} on the store&apos;s pages <Link className="lv-link" href="/site/friction">see which →</Link></dd></>}
