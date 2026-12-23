@@ -1,5 +1,5 @@
 "use client";
-import { createContext, useContext, useSyncExternalStore } from "react";
+import { createContext, useContext, useEffect, useSyncExternalStore } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { arrangeStars, setStar } from "@/app/actions/menu";
 import { hrefToStar, type Star } from "@/lib/stars";
@@ -41,6 +41,24 @@ export function useStars() {
   return { stars, names: base.names, toggle, arrange, error };
 }
 
+// The page last opened from its own line in the menu rather than from Starred. Only set by a click.
+let ownLine: string | null = null;
+export const fromOwnLine = (href: string | null) => { ownLine = href; listeners.forEach((l) => l()); };
+
+/**
+ * A starred page is lit up under Starred only, and its group stays shut, unless the person opened it from its own
+ * line. `starred` is the starred address you're on (or null); `on` is the menu page to light up in the groups.
+ */
+export function useLit(page: string): { starred: string | null; on: string } {
+  const path = usePathname() ?? "/", sp = useSearchParams();
+  const { stars } = useStars();
+  const own = useSyncExternalStore(subscribe, () => ownLine, () => null);
+  useEffect(() => { if (ownLine && ownLine !== page) fromOwnLine(null); }, [page]);
+  const here = hrefToStar(path, sp);
+  const starred = [here, page].find((h) => stars.some((s) => s.href === h)) ?? null;
+  return starred && !(own === page && starred === page) ? { starred, on: "" } : { starred: null, on: page };
+}
+
 const StarIcon = ({ on, size }: { on: boolean; size: number }) => (
   <svg width={size} height={size} viewBox="0 0 16 16" fill={on ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" aria-hidden>
     <path d="M8 1.8l1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.6l-3.8 2 .7-4.3-3.1-3 4.3-.6z" />
@@ -71,20 +89,17 @@ export function TitleStar() {
   );
 }
 
-/** The Starred list, in the side menu, its icons-only form and the phone menu. `shown` are pages already lit up in an open group. */
-export function StarredRows({ on, shown, rename, rowClass }: { on: string; shown: string[]; rename?: Record<string, string>; rowClass: string }) {
-  const path = usePathname() ?? "/", sp = useSearchParams();
+/** The Starred list, in the side menu, its icons-only form and the phone menu. `lit` is the starred page you're on (see useLit). */
+export function StarredRows({ lit: here, rename, rowClass }: { lit: string | null; rename?: Record<string, string>; rowClass: string }) {
   const { stars, names, error } = useStars();
-  const here = hrefToStar(path, sp);
-  const exact = stars.some((s) => s.href === here);
   return (
     <>
       {stars.map((s) => {
-        const lit = !shown.includes(s.href) && (s.href === here || (!exact && s.href === on));
+        const lit = s.href === here;
         const label = rename?.[s.href] ?? names[s.href] ?? s.label;
         return (
           <div key={s.href} className="sb-line">
-            <NavLink href={s.href} className={`${rowClass} ${lit ? "on" : ""}`} aria-current={lit ? "page" : undefined} title={label}><span className="sb-text">{label}</span></NavLink>
+            <NavLink href={s.href} onClick={() => fromOwnLine(null)} className={`${rowClass} ${lit ? "on" : ""}`} aria-current={lit ? "page" : undefined} title={label}><span className="sb-text">{label}</span></NavLink>
             <StarButton href={s.href} label={label} />
           </div>
         );

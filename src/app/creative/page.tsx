@@ -75,13 +75,13 @@ export default async function Creative({ searchParams }: { searchParams: SP }) {
         <span className="section mr-1">Platform</span>
         <span className="seg" role="group" aria-label="Platform">
         {[null, "meta", "google", "tiktok"].map((p) => (
-          <Link key={p ?? "all"} href={`/creative${qs(f, { platform: p, sort })}`} className={p === platform ? "on" : ""} aria-current={p === platform ? "true" : undefined}>{p ? PLATFORM[p] : "All"}</Link>
+          <Link prefetch={false} key={p ?? "all"} href={`/creative${qs(f, { platform: p, sort })}`} className={p === platform ? "on" : ""} aria-current={p === platform ? "true" : undefined}>{p ? PLATFORM[p] : "All"}</Link>
         ))}
         </span>
         <span className="section ml-4 mr-1">Top 12 cards by</span>
         <span className="seg" role="group" aria-label="Top 12 cards by">
         {Object.entries(SORTS).map(([k, [label]]) => (
-          <Link key={k} href={`/creative${qs(f, { platform, sort: k })}`} className={k === sort ? "on" : ""} aria-current={k === sort ? "true" : undefined}>{label}</Link>
+          <Link prefetch={false} key={k} href={`/creative${qs(f, { platform, sort: k })}`} className={k === sort ? "on" : ""} aria-current={k === sort ? "true" : undefined}>{label}</Link>
         ))}
         </span>
       </div>

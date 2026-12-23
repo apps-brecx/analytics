@@ -36,11 +36,11 @@ export default async function Heatmaps({ searchParams }: { searchParams: SP }) {
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <PagePicker page={page} options={pages.map((p) => ({ value: link({ page: p.path }), label: p.path, hint: `${p.views.toLocaleString()} views · ${p.clicks.toLocaleString()} clicks${p.rage ? ` · ${p.rage} rage` : ""}${p.dead ? ` · ${p.dead} dead` : ""}` }))} current={link({ page })} />
             <div className="seg" role="group" aria-label="Show">
-              {MODES.map(([k, label]) => <Link key={k} href={link({ mode: k === "click" ? null : k })} className={k === mode ? "on" : ""}>{label}</Link>)}
+              {MODES.map(([k, label]) => <Link prefetch={false} key={k} href={link({ mode: k === "click" ? null : k })} className={k === mode ? "on" : ""}>{label}</Link>)}
             </div>
             <div className="seg" role="group" aria-label="Device">
-              <Link href={link({ dev: null })} className={device === "desktop" ? "on" : ""}>Desktop</Link>
-              <Link href={link({ dev: "mobile" })} className={device === "mobile" ? "on" : ""}>Phone</Link>
+              <Link prefetch={false} href={link({ dev: null })} className={device === "desktop" ? "on" : ""}>Desktop</Link>
+              <Link prefetch={false} href={link({ dev: "mobile" })} className={device === "mobile" ? "on" : ""}>Phone</Link>
             </div>
           </div>
           <HeatmapView key={`${page}|${device}|${mode}`} path={page} device={device} mode={mode} from={f.range.from} to={f.range.to} />

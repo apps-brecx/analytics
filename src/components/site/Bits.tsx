@@ -23,7 +23,7 @@ export function DeviceSwitch({ f, base, device, keep = {} }: { f: Filters; base:
   return (
     <div className="seg" role="group" aria-label="Device">
       {(["all", "mobile", "desktop"] as Device[]).map((d) => (
-        <Link key={d} href={`${base}${qs(f, { ...keep, dev: d === "all" ? null : d })}`} className={d === device ? "on" : ""} aria-current={d === device ? "true" : undefined}>{d === "all" ? "All devices" : d === "mobile" ? "Phone and tablet" : "Desktop"}</Link>
+        <Link prefetch={false} key={d} href={`${base}${qs(f, { ...keep, dev: d === "all" ? null : d })}`} className={d === device ? "on" : ""} aria-current={d === device ? "true" : undefined}>{d === "all" ? "All devices" : d === "mobile" ? "Phone and tablet" : "Desktop"}</Link>
       ))}
     </div>
   );
@@ -100,8 +100,8 @@ export function Pager({ base, f, keep, page, total, per }: { base: string; f: Fi
     <div className="flex items-center justify-between pt-2 text-sm">
       <span className="muted">{(page * per + 1).toLocaleString()} to {Math.min(total, (page + 1) * per).toLocaleString()} of {total.toLocaleString()}</span>
       <span className="flex gap-2">
-        {page > 0 && <Link className="btn" href={`${base}${qs(f, { ...keep, p: page > 1 ? String(page) : null })}`}>Newer</Link>}
-        {page + 1 < pages && <Link className="btn" href={`${base}${qs(f, { ...keep, p: String(page + 2) })}`}>Older</Link>}
+        {page > 0 && <Link prefetch={false} className="btn" href={`${base}${qs(f, { ...keep, p: page > 1 ? String(page) : null })}`}>Newer</Link>}
+        {page + 1 < pages && <Link prefetch={false} className="btn" href={`${base}${qs(f, { ...keep, p: String(page + 2) })}`}>Older</Link>}
       </span>
     </div>
   );

@@ -101,8 +101,8 @@ export default async function LtvPage({ searchParams }: { searchParams: SP }) {
         <div className="mb-2 flex flex-wrap items-center gap-2">
           <h2 className="section mr-2">Monthly cohorts<InfoTip term="cohorts" /></h2>
           <span className="seg" role="group" aria-label="Show">
-          <Link href={`/customers/ltv${qs(f, { ...keep, months: null })}`} className={view === "value" ? "on" : ""} aria-current={view === "value" ? "true" : undefined}>Sales per customer (running total)</Link>
-          <Link href={`/customers/ltv${qs(f, { ...keep, months: "retention" })}`} className={view === "retention" ? "on" : ""} aria-current={view === "retention" ? "true" : undefined}>% who bought that month</Link>
+          <Link prefetch={false} href={`/customers/ltv${qs(f, { ...keep, months: null })}`} className={view === "value" ? "on" : ""} aria-current={view === "value" ? "true" : undefined}>Sales per customer (running total)</Link>
+          <Link prefetch={false} href={`/customers/ltv${qs(f, { ...keep, months: "retention" })}`} className={view === "retention" ? "on" : ""} aria-current={view === "retention" ? "true" : undefined}>% who bought that month</Link>
           </span>
         </div>
         <DataTable>

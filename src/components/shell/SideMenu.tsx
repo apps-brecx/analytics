@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { usePathname } from "next/navigation";
 import { NavIcon } from "./NavIcon";
 import { MenuEditor } from "./MenuEditor";
-import { StarButton, StarredRows } from "./Stars";
+import { StarButton, StarredRows, fromOwnLine, useLit } from "./Stars";
 import { useOpenGroups } from "./openGroups";
 import { GROUPS, inSection, type Menu, type MyMenu, type Section } from "@/lib/side-menu";
 import { SB_COOKIE, SB_DEFAULT, SB_MAX, SB_MIN, SB_MINI } from "./sideMenuState";
@@ -28,13 +28,14 @@ export const Chevron = () => <svg className="sb-chev" width="12" height="12" vie
 
 /**
  * The side menu: starred pages first, then every page in one list, Settings at the bottom. Website and Reports open
- * their page and their arrow opens the pages under them; the names of the other groups only open and close. Any page can be starred. Drag its right edge to resize (184 to 360 px; drag
+ * their page and their arrow opens the pages under them; the names of the other groups only open and close. One group
+ * is open at a time. Any page can be starred; a starred page is lit up under Starred and leaves its group shut. Drag its right edge to resize (184 to 360 px; drag
  * far left to shrink it to icons), double-click the edge to reset, or use the button at the bottom (or Ctrl+\) to
  * switch between full and icons only. Size and open groups are kept in cookies so the server draws the menu the same
  * way on the next page.
  */
 export function SideMenu({ menu, on: menuPage, initial, open: startOpen, alerts = 0, mine }: { menu: Menu; on: string; initial: { mini: boolean; width: number }; open: string[]; alerts?: number; /** This person's menu for the editor; left out while a page is loading. */ mine?: MyMenu }) {
-  const on = useHere(menu, menuPage);
+  const { starred, on } = useLit(useHere(menu, menuPage));
   const [mini, setMini] = useState(initial.mini);
   const [editing, setEditing] = useState(false);
   const [width, setWidth] = useState(initial.width);
@@ -71,7 +72,6 @@ export function SideMenu({ menu, on: menuPage, initial, open: startOpen, alerts 
   const rail = mini && !editing;
   // Names this person gave to pages, for the starred list.
   const rename = Object.fromEntries((mine ? GROUPS.flatMap((g) => mine[g].flatMap((s) => (s.subs.length ? s.subs : [s]))) : []).filter((x) => x.label !== x.std).map((x) => [x.href, x.label]));
-  const shown = GROUPS.flatMap((g) => menu[g].flatMap((s) => (!s.subs ? [s.href] : open.includes(s.href) ? s.subs.map(([h]) => h) : [])));
   const list = (l: Section[]) => l.map((s) => <Line key={s.href} s={s} on={on} open={open.includes(s.href)} toggle={() => toggleGroup(s.href)} alerts={s.href === "/" ? alerts : 0} />);
 
   return (
@@ -81,10 +81,10 @@ export function SideMenu({ menu, on: menuPage, initial, open: startOpen, alerts 
           <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-[var(--accent)] text-xs font-bold text-white" aria-hidden>S</span>
           <span className="sb-label text-sm font-semibold">Syruvia Analytics</span>
         </Link>
-        {editing && mine ? <MenuEditor start={mine} onClose={() => setEditing(false)} /> : rail ? <Rail menu={menu} on={on} alerts={alerts} rename={rename} /> : (
+        {editing && mine ? <MenuEditor start={mine} onClose={() => setEditing(false)} /> : rail ? <Rail menu={menu} on={on} starred={starred} alerts={alerts} rename={rename} /> : (
           <>
             <div className="group">Starred</div>
-            <div className="sb-starred"><StarredRows on={on} shown={shown} rename={rename} rowClass="sub" /></div>
+            <div className="sb-starred"><StarredRows lit={starred} rename={rename} rowClass="sub" /></div>
             {list(menu.main)}
             <div className="sb-foot">{list(menu.setup)}</div>
           </>
@@ -109,7 +109,7 @@ export function SubRows({ s, on, rowClass }: { s: Section; on: string; rowClass:
     <>
       {s.subs!.map(([href, label]) => (
         <div key={href} className="sb-line">
-          <Link href={href} className={`${rowClass} ${href === on ? "on" : ""}`} aria-current={href === on ? "page" : undefined}><span className="sb-text">{label}</span></Link>
+          <Link href={href} onClick={() => fromOwnLine(href)} className={`${rowClass} ${href === on ? "on" : ""}`} aria-current={href === on ? "page" : undefined}><span className="sb-text">{label}</span></Link>
           <StarButton href={href} label={label} />
         </div>
       ))}
@@ -122,7 +122,7 @@ function Line({ s, on, open, toggle, alerts }: { s: Section; on: string; open: b
   const here = inSection(s, on);
   if (!s.subs) return (
     <div className="sb-line">
-      <Link href={s.href} className={`item ${here ? "on" : ""}`} aria-current={here ? "page" : undefined}><NavIcon name={s.icon} /><span className="sb-label">{s.label}</span><AlertCount n={alerts} /></Link>
+      <Link href={s.href} onClick={() => fromOwnLine(s.href)} className={`item ${here ? "on" : ""}`} aria-current={here ? "page" : undefined}><NavIcon name={s.icon} /><span className="sb-label">{s.label}</span><AlertCount n={alerts} /></Link>
       <StarButton href={s.href} label={s.label} />
     </div>
   );
@@ -133,7 +133,7 @@ function Line({ s, on, open, toggle, alerts }: { s: Section; on: string; open: b
         <button type="button" className={cls} aria-expanded={open} onClick={toggle}><NavIcon name={s.icon} /><span className="sb-label">{s.label}</span><Chevron /></button>
       ) : (
         <div className="sb-line">
-          <Link href={s.subs[0][0]} className={cls} aria-current={here && !open ? "page" : undefined}><NavIcon name={s.icon} /><span className="sb-label">{s.label}</span></Link>
+          <Link href={s.subs[0][0]} onClick={() => fromOwnLine(s.subs![0][0])} className={cls} aria-current={here && !open ? "page" : undefined}><NavIcon name={s.icon} /><span className="sb-label">{s.label}</span></Link>
           <button type="button" className="sb-arrow" aria-expanded={open} aria-label={`${open ? "Close" : "Open"} the pages under ${s.label}`} onClick={toggle}><Chevron /></button>
         </div>
       )}
@@ -143,7 +143,7 @@ function Line({ s, on, open, toggle, alerts }: { s: Section; on: string; open: b
 }
 
 /** The icons-only menu: pointing at (or clicking) an icon opens its pages beside it. */
-function Rail({ menu, on, alerts, rename }: { menu: Menu; on: string; alerts: number; rename: Record<string, string> }) {
+function Rail({ menu, on, starred, alerts, rename }: { menu: Menu; on: string; starred: string | null; alerts: number; rename: Record<string, string> }) {
   const [fly, setFly] = useState<{ id: string; top?: number; bottom?: number } | null>(null);
   const shut = useRef<ReturnType<typeof setTimeout>>();
   const box = useRef<HTMLDivElement>(null);
@@ -165,7 +165,7 @@ function Rail({ menu, on, alerts, rename }: { menu: Menu; on: string; alerts: nu
   const hide = () => { clearTimeout(shut.current); shut.current = setTimeout(() => setFly(null), 160); };
   const item = (id: string, label: string, icon: string, lit: boolean, href: string | null, rows: React.ReactNode, n = 0) => (
     <div key={id} className="sb-rail" onMouseEnter={(e) => show(id, e.currentTarget)} onMouseLeave={hide}>
-      {href ? <Link href={href} className={`item ${lit ? "on" : ""}`} aria-label={label} aria-current={lit ? "page" : undefined} onFocus={(e) => show(id, e.currentTarget)}><NavIcon name={icon} /><AlertCount n={n} /></Link>
+      {href ? <Link href={href} onClick={() => fromOwnLine(href)} className={`item ${lit ? "on" : ""}`} aria-label={label} aria-current={lit ? "page" : undefined} onFocus={(e) => show(id, e.currentTarget)}><NavIcon name={icon} /><AlertCount n={n} /></Link>
         : <button type="button" className={`item ${lit ? "on" : ""}`} aria-label={label} aria-expanded={fly?.id === id} onClick={(e) => show(id, e.currentTarget)}><NavIcon name={icon} /></button>}
       {fly?.id === id && <div className="sb-fly" style={{ top: fly.top, bottom: fly.bottom }}><div className="sb-fly-head">{label}</div>{rows}</div>}
     </div>
@@ -173,7 +173,7 @@ function Rail({ menu, on, alerts, rename }: { menu: Menu; on: string; alerts: nu
   const sec = (s: Section) => item(s.href, s.label, s.icon, inSection(s, on), s.folder ? null : s.subs?.[0][0] ?? s.href, s.subs ? <SubRows s={s} on={on} rowClass="sub" /> : null, s.href === "/" ? alerts : 0);
   return (
     <div ref={box} className="contents">
-      {item("starred", "Starred", "star", false, null, <StarredRows on={on} shown={[]} rename={rename} rowClass="sub" />)}
+      {item("starred", "Starred", "star", starred !== null, null, <StarredRows lit={starred} rename={rename} rowClass="sub" />)}
       {menu.main.map(sec)}
       <div className="sb-foot">{menu.setup.map(sec)}</div>
     </div>

@@ -98,8 +98,8 @@ export default async function Pages({ searchParams }: { searchParams: SP }) {
           <section className="card flush min-w-0">
             <div className="panel-head flex-wrap gap-2">
               <div className="seg" role="group" aria-label="Show">
-                <Link href={link({ view: null, q: null })} className={!each ? "on" : ""} aria-current={!each ? "true" : undefined}>By page type</Link>
-                <Link href={link({ view: "each" })} className={each ? "on" : ""} aria-current={each ? "true" : undefined}>Every page</Link>
+                <Link prefetch={false} href={link({ view: null, q: null })} className={!each ? "on" : ""} aria-current={!each ? "true" : undefined}>By page type</Link>
+                <Link prefetch={false} href={link({ view: "each" })} className={each ? "on" : ""} aria-current={each ? "true" : undefined}>Every page</Link>
               </div>
               <form action="/site/pages" className="flex items-center gap-2" role="search">
                 {Object.entries(Object.fromEntries(new URLSearchParams(qs(f, { ...keep, q: null }).slice(1)))).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}

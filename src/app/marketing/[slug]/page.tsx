@@ -114,8 +114,8 @@ export default async function ChannelPageView({ params, searchParams }: { params
 
       {isAds ? (
         <Panel title={words[level][0]} right={<>
-          <div className="seg" role="tablist">{(["campaign", "adset", ...(hasAdLevel ? ["ad"] : [])] as AdLevel[]).map((l) => <Link key={l} href={here({ level: l === "campaign" ? null : l, page: null })} className={l === level ? "on" : ""}>{words[l][0]}</Link>)}</div>
-          <div className="seg">{(["ran", "active"] as const).map((s) => <Link key={s} href={here({ show: s === "ran" ? null : s, page: null })} className={s === show ? "on" : ""}>{s === "ran" ? "Ran in these dates" : "Active now"}</Link>)}</div>
+          <div className="seg" role="tablist">{(["campaign", "adset", ...(hasAdLevel ? ["ad"] : [])] as AdLevel[]).map((l) => <Link prefetch={false} key={l} href={here({ level: l === "campaign" ? null : l, page: null })} className={l === level ? "on" : ""}>{words[l][0]}</Link>)}</div>
+          <div className="seg">{(["ran", "active"] as const).map((s) => <Link prefetch={false} key={s} href={here({ show: s === "ran" ? null : s, page: null })} className={s === show ? "on" : ""}>{s === "ran" ? "Ran in these dates" : "Active now"}</Link>)}</div>
           {ads.length > 0 && <TableTools table="ads-level" name={`${page.label} ${words[level][0]}`} cols={adCols(words[level][1], level !== "campaign", page.label.replace(/ Ads$/, ""))} off={["Impressions", "Clicks", "CPC", `${page.label.replace(/ Ads$/, "")} ROAS`]} />}
           <ModelPick value={f.model} />
         </>}>
@@ -148,9 +148,9 @@ export default async function ChannelPageView({ params, searchParams }: { params
         {isOwner ? <MoreRows><OrdersView rows={shown} page={page} keep={keep} entName={entName} /></MoreRows> : <p className="panel-body muted text-sm"><Link href="/signin" className="rec-link">Sign in</Link> to see single orders and customers.</p>}
         {isOwner && orders.length > PER && (
           <div className="panel-body flex items-center gap-3 text-sm">
-            {pg > 1 && <Link className="rec-link" href={here({ page: String(pg - 1) }) + "#orders"}>Newer</Link>}
+            {pg > 1 && <Link prefetch={false} className="rec-link" href={here({ page: String(pg - 1) }) + "#orders"}>Newer</Link>}
             <span className="muted">{(pg - 1) * PER + 1}–{Math.min(pg * PER, orders.length)} of {fmt(orders.length, "int")}</span>
-            {pg * PER < orders.length && <Link className="rec-link" href={here({ page: String(pg + 1) }) + "#orders"}>Older</Link>}
+            {pg * PER < orders.length && <Link prefetch={false} className="rec-link" href={here({ page: String(pg + 1) }) + "#orders"}>Older</Link>}
           </div>
         )}
       </Panel>

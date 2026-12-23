@@ -62,9 +62,9 @@ export default async function Channels({ searchParams }: { searchParams: SP }) {
       <PageTabs f={f} active="/marketing" tabs={CHANNEL_TABS} label="Channels and attribution" />
 
       {platform && <nav className="seg" aria-label="Level">
-          <Link href={link({ channel: null, level: null })} className={level === "channel" ? "on" : ""} aria-current={level === "channel" ? "true" : undefined}>All channels</Link>
+          <Link prefetch={false} href={link({ channel: null, level: null })} className={level === "channel" ? "on" : ""} aria-current={level === "channel" ? "true" : undefined}>All channels</Link>
           {(["campaign", "adset", "ad"] as Level[]).map((l) => (
-            <Link key={l} href={link({ level: l })} className={level === l ? "on" : ""} aria-current={level === l ? "true" : undefined}>{channelLabel(channel!)}: {LEVEL_LABEL[l]}</Link>
+            <Link prefetch={false} key={l} href={link({ level: l })} className={level === l ? "on" : ""} aria-current={level === l ? "true" : undefined}>{channelLabel(channel!)}: {LEVEL_LABEL[l]}</Link>
           ))}
           </nav>}
 

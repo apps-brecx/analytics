@@ -132,7 +132,7 @@ export default async function Funnel({ searchParams }: { searchParams: SP }) {
           <h2 className="section mr-2">Funnel by<InfoTip term="funnelBy" /></h2>
           <span className="seg" role="group" aria-label="Funnel by">
           {(Object.keys(SEGMENTS) as Segment[]).map((s) => (
-            <Link key={s} href={`/funnel${qs(f, { by: s })}`} className={s === by ? "on" : ""} aria-current={s === by ? "true" : undefined}>{SEGMENTS[s]}</Link>
+            <Link prefetch={false} key={s} href={`/funnel${qs(f, { by: s })}`} className={s === by ? "on" : ""} aria-current={s === by ? "true" : undefined}>{SEGMENTS[s]}</Link>
           ))}
           </span>
         </div>
