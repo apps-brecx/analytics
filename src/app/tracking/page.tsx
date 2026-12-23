@@ -99,12 +99,25 @@ export default async function Tracking({ searchParams }: { searchParams: SP }) {
                 </tr>
               );
             })}
+            <tr>
+              <td>Same internet connection and device</td><td className="muted text-xs">Our server and our site script, when a browser lost our ID (cleared cookies)</td>
+              <td className="num">{fmt(st.match.likely + st.match.confirmed)}</td>
+              <td className="text-xs">{st.match.last ? ago(st.match.last) : <span className="muted">not yet</span>}</td>
+            </tr>
           </tbody>
         </DataTable>
+        <p className="muted px-[10px] pt-2 text-xs">Connection and device: {fmt(st.match.likely)} likely matches now, {fmt(st.match.confirmed)} proved right by the same email later, {fmt(st.match.wrong)} proved wrong by a different email and taken apart, {fmt(st.match.undone)} taken apart because the earlier browser came back.{!st.match.trusted && " New matching has stopped by itself, because too many turned out wrong."} Accuracy test on returning shoppers whose ID we still have, last 30 days: {st.match.test.right + st.match.test.wrong ? `${pct(st.match.test.right, st.match.test.right + st.match.test.wrong)} right (${fmt(st.match.test.right)} right, ${fmt(st.match.test.wrong)} wrong), and ${fmt(st.match.test.none)} left unmatched` : "no results yet"}. Learned so far: {fmt(st.match.browsers)} browsers on {fmt(st.match.connections)} connections.</p>
         <p className="muted px-[10px] py-2 text-xs">Emails and phone numbers are stored only as one-way hashes. Two people with different emails are never merged; a shared device follows whoever identified on it last.</p>
       </Panel>
 
       <form action={saveTracking} className="grid gap-3 xl:grid-cols-2">
+        <Panel title="Recognize shoppers after cleared cookies" pad right={canEdit ? <button className="btn btn-primary">Save</button> : undefined}>
+          <div className="text-sm">
+            <Switch name="signalMatch" on={cfg.signalMatch} title="Match by internet connection and device" disabled={!canEdit}>
+              When a shopper clears their cookies and comes back, we find their earlier visits by internet address together with device model, screen, processor, language, time zone and browser. On phone carriers and other shared addresses the visits must also share an ad click or a rarely viewed product. If two shoppers fit, nobody is matched. A match shows as likely, and is never used for Klaviyo profiles or ad audiences until the shopper gives an email. The address itself is not stored, only a scrambled version for 60 days. Visitors in Europe and those who refused marketing are left out.
+            </Switch>
+          </div>
+        </Panel>
         <Panel title="Shopify signals (optional)" pad right={canEdit ? <button className="btn btn-primary">Save</button> : owner.isOwner ? <span className="muted">View access</span> : <a href="/signin?next=/tracking" className="link">Sign in to change these</a>}>
           <div className="text-sm">
             <Switch name="shopifyBrowserId" on={cfg.shopifyBrowserId} title="Shopify's browser id" disabled={!canEdit}>

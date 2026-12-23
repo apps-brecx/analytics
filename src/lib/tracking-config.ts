@@ -17,6 +17,8 @@ export const KLAVIYO_FIELDS = [
 export type KlaviyoField = (typeof KLAVIYO_FIELDS)[number]["key"];
 
 export type TrackingConfig = {
+  /** Recognize a returning shopper whose browser lost our ID by internet address and device (lib/signal-match.ts). */
+  signalMatch: boolean;
   /** Use Shopify's browser id (from the Shopify pixel) to find a shopper again after our cookie is gone. */
   shopifyBrowserId: boolean;
   /** Read email, phone and customer from Shopify's checkout webhooks, sent server to server. */
@@ -35,6 +37,7 @@ export type TrackingConfig = {
 };
 
 export const DEFAULT_CONFIG: TrackingConfig = {
+  signalMatch: true,
   shopifyBrowserId: false, shopifyCheckouts: false, shopifyOrders: false,
   klaviyo: { sendVisits: true, recognizeClicks: true, fields: KLAVIYO_FIELDS.map((f) => f.key), backfillDays: 30 },
 };
@@ -47,6 +50,7 @@ export function normalizeConfig(v: unknown): TrackingConfig {
   const k: Partial<TrackingConfig["klaviyo"]> = x.klaviyo ?? {};
   const known = new Set<string>(KLAVIYO_FIELDS.map((f) => f.key));
   return {
+    signalMatch: typeof x.signalMatch === "boolean" ? x.signalMatch : DEFAULT_CONFIG.signalMatch,
     shopifyBrowserId: x.shopifyBrowserId === true,
     shopifyCheckouts: x.shopifyCheckouts === true,
     shopifyOrders: x.shopifyOrders === true,

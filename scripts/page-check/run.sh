@@ -9,6 +9,8 @@ npx tsx scripts/run.ts attribution > /dev/null
 npx tsx scripts/reports-check.ts
 # The Profit and Discounts pages must show the same numbers as Home.
 npx tsx scripts/money-check.ts
+# Shoppers who cleared their cookies: who is recognized, who is left alone.
+npx tsx scripts/match-check.ts
 npm run build
 PORT=${PORT:-3999} LIVE_SYNC=off npx next start -p "${PORT:-3999}" > page-check-server.log 2>&1 &
 SERVER=$!

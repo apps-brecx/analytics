@@ -13,6 +13,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "./db";
 import { parseUa } from "./collector";
+import { CERTAIN } from "./signal-match";
 
 export type InternalIp = { ip: string; label: string; at: string; by: string | null };
 export type InternalConfig = { ips: InternalIp[] };
@@ -151,7 +152,7 @@ export async function markKnownTeamVisits(): Promise<{ visits: number }> {
   let visits = 0;
   const team = await prisma.$queryRaw<{ id: string }[]>`
     SELECT v.id FROM "Visitor" v JOIN "Person" p ON p.id = v."personId"
-     WHERE v.internal IS NULL AND p."emailHash" IN (SELECT encode(sha256(convert_to(lower(trim(email)), 'UTF8')), 'hex') FROM "TeamMember")`;
+     WHERE v.internal IS NULL AND ${CERTAIN} AND p."emailHash" IN (SELECT encode(sha256(convert_to(lower(trim(email)), 'UTF8')), 'hex') FROM "TeamMember")`;
   visits += await markVisitors(team.map((t) => t.id), "team");
   const since = new Date(Date.now() - 400 * 86_400_000);
   visits += await prisma.$executeRaw`

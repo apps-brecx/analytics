@@ -7,6 +7,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "../db";
 import { AUDIENCE_CHANNELS } from "./config";
+import { CERTAIN, NOT_REFUSED } from "../signal-match";
 
 export type SegmentKey = "buyers_2y" | "big_spenders" | "lapsed" | "recent_30d" | "repeat" | "close_to_buying";
 export type Segment = { key: SegmentKey; name: string; use: string; rule: string };
@@ -41,7 +42,7 @@ function query(key: SegmentKey, channels: string[]): Prisma.Sql {
       SELECT DISTINCT p."emailHash" AS h FROM "Person" p
       JOIN "Visitor" v ON v."personId" = p.id
       JOIN "Event" e ON e."visitorId" = v.id
-      WHERE p."emailHash" IS NOT NULL AND e.type IN ('add_to_cart', 'checkout_started') AND e.ts > now() - interval '14 days'
+      WHERE p."emailHash" IS NOT NULL AND e.type IN ('add_to_cart', 'checkout_started') AND e.ts > now() - interval '14 days' AND ${CERTAIN} AND ${NOT_REFUSED}
         AND NOT EXISTS (SELECT 1 FROM "Order" o WHERE o."emailHash" = p."emailHash" AND o."processedAt" > e.ts)
         AND p."emailHash" NOT IN (SELECT h FROM (${BLOCKED}) b)
         AND NOT EXISTS (SELECT 1 FROM "Order" o WHERE o."emailHash" = p."emailHash" AND coalesce(o.country, 'US') <> 'US')`;

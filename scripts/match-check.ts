@@ -1,0 +1,114 @@
+// TEST DATA ONLY: walks shoppers through cleared cookies on a local database, through the real collector, and checks who
+// is recognized, who is left alone, and what happens when they later say who they are (lib/signal-match.ts).
+import dns from "node:dns/promises";
+import { syncBuiltinESMExports } from "node:module";
+import { createHash } from "node:crypto";
+import { Prisma } from "@prisma/client";
+
+if (!/localhost|127\.0\.0\.1/.test(process.env.DATABASE_URL ?? "")) { console.error("Refusing: this is for a local test database."); process.exit(1); }
+// 73.x = home lines named by the provider, everything else a phone carrier. No real lookups.
+dns.reverse = async (ip: string) => [ip.startsWith("73.") ? `c-${ip.replace(/\./g, "-")}.hsd1.ny.comcast.net` : `x.sub-${ip.replace(/\./g, "-")}.myvzw.com`];
+syncBuiltinESMExports();
+
+const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1";
+const run = Date.now().toString(36);
+const email = (s: string) => createHash("sha256").update(`${s}-${run}@example.com`).digest("hex");
+
+async function main() {
+  const { prisma } = await import("../src/lib/db");
+  const { ingest } = await import("../src/lib/collector");
+  const { CERTAIN } = await import("../src/lib/signal-match");
+  const id = (v: string) => `match-${run}-${v}`;
+  let n = 0;
+  type Opt = { ip: string; url?: string; sh?: number; country?: string; mk?: boolean; still?: boolean };
+  /** A visit as the pixel sends it: the page first, then the first touch. */
+  const visit = async (v: string, o: Opt) => {
+    const s = `${id(v)}-s${++n}`, url = o.url ?? "https://syruvia.com/", meta = { ua: IPHONE, ip: o.ip, country: o.country ?? "US" };
+    const b = { v: id(v), s, sw: 402, tz: "America/New_York", lang: "en-US", mk: o.mk ?? true };
+    await ingest({ ...b, e: [{ t: "session_start", ts: Date.now(), url, ref: null, p: { wd: 0, sw: 402, sh: o.sh ?? 874, hc: 4 } }, { t: "page_view", ts: Date.now(), url }] } as never, meta);
+    if (!o.still) await ingest({ ...b, e: [{ t: "moved", ts: Date.now(), url, p: { by: "touchstart" } }] } as never, meta);
+    await new Promise((r) => setTimeout(r, 5));
+    return { say: (e: string) => ingest({ ...b, e: [{ t: "identify", ts: Date.now(), url, p: { emailHash: email(e) } }] } as never, meta) };
+  };
+  const look = (v: string) => prisma.visitor.findUniqueOrThrow({ where: { id: id(v) } });
+  const certain = async (v: string) => (await prisma.$queryRaw<{ ok: boolean }[]>(Prisma.sql`SELECT ${CERTAIN} ok FROM "Visitor" v WHERE v.id = ${id(v)}`))[0].ok;
+  let bad = 0;
+  const check = (what: string, ok: boolean) => { console.log(`${ok ? "ok  " : "FAIL"} ${what}`); if (!ok) bad++; };
+  const block = 1 + (Date.now() % 250); // fresh addresses every run
+  let host = 0;
+  const home = () => `73.9.${block}.${++host}`, phone = () => `174.9.${block}.${++host}`;
+
+  let ip = home();
+  await visit("a1", { ip }); const a2v = await visit("a2", { ip });
+  let [x, y] = [await look("a1"), await look("a2")];
+  check("home internet, same phone, cookies cleared: recognized", !!y.personId && y.personId === x.personId && y.matchState === "likely" && y.matchOf === x.id);
+  check("a likely match is not certain on either browser", !(await certain("a1")) && !(await certain("a2")));
+  await a2v.say("anna");
+  [x, y] = [await look("a1"), await look("a2")];
+  check("one of them gives an email: still likely, only that browser is certain", y.matchState === "likely" && x.personId === y.personId && (await certain("a2")) && !(await certain("a1")));
+
+  ip = home();
+  const b1 = await visit("b1", { ip }); await b1.say("bob"); const b2 = await visit("b2", { ip }); 
+  check("a known shopper is found again", (await look("b2")).personId === (await look("b1")).personId && !(await certain("b2")) && (await certain("b1")));
+  await b2.say("bob");
+  check("the same email later confirms it", (await look("b2")).matchState === "confirmed" && (await certain("b2")));
+
+  ip = home();
+  const d1 = await visit("d1", { ip }); await d1.say("dan"); const d2 = await visit("d2", { ip }); await d2.say("dora");
+  [x, y] = [await look("d1"), await look("d2")];
+  check("a different email later takes it apart", y.matchState === "wrong" && !!y.personId && x.personId !== y.personId);
+
+  ip = home();
+  await visit("e1", { ip }); await visit("e2", { ip }); await visit("e1", { ip });
+  [x, y] = [await look("e1"), await look("e2")];
+  check("the earlier browser comes back: taken apart", y.matchState === "undone" && y.personId === null);
+
+  const testOf = async (v: string) => (await prisma.webSession.findFirst({ where: { visitorId: id(v) }, orderBy: { startedAt: "desc" }, select: { matchTest: true } }))?.matchTest;
+  ip = home();
+  await visit("t1", { ip }); await visit("t1", { ip });
+  check("accuracy test: a returning browser would have been found", (await testOf("t1")) === "right");
+  const other = home(); await visit("t2", { ip: other }); await visit("t1", { ip: other });
+  check("accuracy test: picking somebody else counts as wrong", (await testOf("t1")) === "wrong" && (await look("t1")).personId === null);
+
+  ip = home();
+  await visit("f1", { ip }); await visit("f2", { ip }); await visit("f3", { ip });
+  check("cleared twice: all three are one shopper", (await look("f3")).personId === (await look("f1")).personId && !!(await look("f3")).personId);
+
+  ip = home();
+  await visit("g1", { ip }); await visit("g2", { ip, sh: 956 });
+  check("another phone in the same home is left alone", (await look("g2")).personId === null);
+  const g = home(); await visit("g3", { ip: g });
+  check("the same phone model in another home is left alone", (await look("g3")).personId === null);
+
+  ip = phone();
+  await visit("h1", { ip }); await visit("h2", { ip });
+  check("phone carrier address alone: left alone", (await look("h2")).personId === null);
+  const click = `https://syruvia.com/?fbclid=click${run}xyz`; ip = phone();
+  await visit("i1", { ip, url: click }); await visit("i2", { ip, url: click });
+  check("phone carrier address and the same ad click: recognized", (await look("i2")).matchState === "likely");
+
+  ip = home();
+  await visit("j1", { ip, country: "DE" }); await visit("j2", { ip, country: "DE" });
+  check("visitors in Europe are left out", (await look("j2")).personId === null && (await look("j2")).deviceKey === null);
+  ip = home();
+  await visit("k1", { ip, mk: false }); await visit("k2", { ip, mk: false });
+  check("visitors who refused marketing are left out", (await look("k2")).personId === null && (await look("k2")).deviceKey === null);
+  ip = home();
+  await visit("l1", { ip, still: true }); await visit("l2", { ip });
+  check("a page load with no person behind it is never matched to", (await look("l2")).personId === null);
+  ip = home();
+  for (let i = 0; i < 8; i++) await visit(`m${i}`, { ip, sh: 900 + i });
+  await visit("m0b", { ip, sh: 900 });
+  check("a crowded connection matches nobody", (await look("m0b")).personId === null);
+  check("no address is stored as written", !(await prisma.visitorNet.findMany({ select: { netKey: true } })).some((r) => /[.:]/.test(r.netKey)));
+
+  // leave nothing behind for the page checks that follow
+  const mine = { startsWith: `match-${run}-` };
+  const people = (await prisma.visitor.findMany({ where: { id: mine, personId: { not: null } }, select: { personId: true } })).map((v) => v.personId!);
+  await prisma.event.deleteMany({ where: { visitorId: mine } }); await prisma.touchpoint.deleteMany({ where: { visitorId: mine } });
+  await prisma.webSession.deleteMany({ where: { visitorId: mine } }); await prisma.visitorNet.deleteMany({ where: { visitorId: mine } });
+  await prisma.visitor.deleteMany({ where: { id: mine } }); await prisma.identityKey.deleteMany({ where: { personId: { in: people } } }); await prisma.person.deleteMany({ where: { id: { in: people } } });
+  await prisma.$disconnect();
+  if (bad) { console.error(`${bad} checks failed`); process.exit(1); }
+}
+main().catch((e) => { console.error(e); process.exit(1); });

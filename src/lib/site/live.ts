@@ -6,6 +6,7 @@ import { AD_NAME_COLS, AD_NAME_JOIN } from "./queries";
 import { safeDecode } from "../clean";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../db";
+import { likelyName } from "../signal-match";
 import { cached } from "../timed";
 import { STORE_TZ, startOfDayUtc, todayKey } from "../tz";
 import { addDayKey } from "../days";
@@ -169,13 +170,13 @@ export async function liveData(channels: string[], now = new Date()): Promise<Li
     id: string; visitorId: string; startedAt: Date; endedAt: Date; landingPage: string | null; channel: string; source: string | null; campaign: string | null;
     device: string | null; browser: string | null; country: string | null; pageviews: number; engagedMs: number; maxStep: number; orderId: string | null;
     revenue: number | null; rageClicks: number; errors: number; exitPath: string | null; firstSeen: Date; customerId: string | null; firstName: string | null;
-    lastName: string | null; ordersCount: number | null; recorded: boolean; term: string | null;
+    lastName: string | null; likely: boolean; ordersCount: number | null; recorded: boolean; term: string | null;
     searchTerms: { q: string; clicks: number }[] | null; searchExact: boolean | null; searchKeyword: string | null;
     campaignKey: string | null; campaignName: string | null; botScore: number | null; botWhy: string[] | null;
   }[]>`
     SELECT s.id, s."visitorId", s."botScore", s."botWhy", s."startedAt", s."endedAt", s."landingPage", s.channel, s.source, s.campaign, s.device, s.browser, s.country,
            s.pageviews, s."engagedMs", s."maxStep", s."orderId", s.revenue::float8 AS revenue, s."rageClicks", s.errors, s."exitPath",
-           v."firstSeen", c.id AS "customerId", c."firstName", c."lastName", c."ordersCount",
+           v."firstSeen", (v."matchState" = 'likely') AS likely, c.id AS "customerId", c."firstName", c."lastName", c."ordersCount",
            EXISTS (SELECT 1 FROM "Replay" r WHERE r."sessionId" = s.id) AS recorded,
            s.term, vs.terms "searchTerms", vs.exact "searchExact", vs.keyword "searchKeyword", ${AD_NAME_COLS}
     FROM "WebSession" s
@@ -234,7 +235,7 @@ export async function liveData(channels: string[], now = new Date()): Promise<Li
   const visitors: LiveVisitor[] = eachSafe(sessions, "visit", (s) => {
     const page = s.exitPath ?? s.landingPage ?? "/";
     const cart = cartOf.get(s.id);
-    const named = shortName(s.firstName, s.lastName);
+    const named = likelyName(shortName(s.firstName, s.lastName), s.likely);
     return {
       id: s.id, visitorId: s.visitorId, name: named ?? visitorName(s.visitorId), known: Boolean(s.customerId), customerId: s.customerId, orders: s.ordersCount ?? 0,
       status: statusOf(s), page, pageTitle: pageName(page, titles), landing: s.landingPage ?? "/",
