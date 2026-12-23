@@ -70,7 +70,7 @@ export function BarList({ items, active, onPick, cols, widths, ariaLabel, head }
 }) {
   const max = Math.max(1, ...items.map((i) => i.value));
   return (
-    <div className="bx-list" role="group" aria-label={ariaLabel} style={{ ["--bx-tpl" as string]: `minmax(0, 1fr) ${(widths ?? cols.map(() => "4.5rem")).join(" ")}` }}>
+    <div className="bx-list" role="group" aria-label={ariaLabel} style={{ ["--bx-n" as string]: cols.length, ["--bx-tpl" as string]: `minmax(0, 1fr) ${(widths ?? cols.map(() => "4.5rem")).join(" ")}` }}>
       <div className="bx-lhead"><span>{head ?? ""}</span>{cols.map((c) => <span key={c}>{c}</span>)}</div>
       {items.map((it) => {
         const on = active === it.key, dim = active != null && !on;

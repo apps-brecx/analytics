@@ -1,7 +1,7 @@
-import { PageTitle } from "@/components/PageTitle";
+import { PageHead } from "@/components/ui/PageHead";
 import Link from "next/link";
 import { Shell } from "@/components/Shell";
-import { Empty, Note, SiteTabs, Tile, type Status } from "@/components/site/Bits";
+import { Empty, Note, SiteTabs, DeviceSwitch, Tile, type Status } from "@/components/site/Bits";
 import { FunnelViz } from "@/components/site/FunnelViz";
 import { FlowViz } from "@/components/site/FlowViz";
 import { getFilters, qs } from "@/lib/filters";
@@ -26,11 +26,8 @@ export default async function SiteHealth({ searchParams }: { searchParams: SP })
   ]);
   const head = (
     <>
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <PageTitle>Website</PageTitle>
-        <span className="muted text-sm">Real visitors only · {fmtRange(f.range)}{o.botsHidden ? ` · ${o.botsHidden.toLocaleString()} bot visits hidden` : ""}</span>
-      </div>
-      <SiteTabs f={f} active="/site" device={device} />
+      <PageHead title="Website" sub={<>Real visitors only · {fmtRange(f.range)}{o.botsHidden ? ` · ${o.botsHidden.toLocaleString()} bot visits hidden` : ""}</>} actions={<DeviceSwitch f={f} base="/site" device={device} />} />
+      <SiteTabs f={f} active="/site" dev={device} />
     </>
   );
   if (!o.sessions) {
@@ -82,7 +79,7 @@ export default async function SiteHealth({ searchParams }: { searchParams: SP })
             {exits.map((e) => (
               <Link key={e.path} href={sess({ exit: e.path })} className="block text-sm hover:opacity-80" title="Watch visits that ended here">
                 <div className="flex justify-between gap-3"><span className="truncate">{e.path}</span><span className="tabular-nums">{e.exits.toLocaleString()} <span className="muted text-xs">left · {pct(rate(e.exits, e.views))} of its visitors</span></span></div>
-                <div className="mt-1 h-2 rounded bg-[var(--grid)]"><div className="h-2 rounded" style={{ width: `${(e.exits / maxExit) * 100}%`, background: "var(--series-2)" }} /></div>
+                <div className="mt-1 h-1.5 rounded bg-[var(--grid)]"><div className="h-1.5 rounded" style={{ width: `${(e.exits / maxExit) * 100}%`, background: "var(--series-2)" }} /></div>
               </Link>
             ))}
           </div>

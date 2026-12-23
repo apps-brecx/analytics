@@ -1,4 +1,4 @@
-import { PageTitle } from "@/components/PageTitle";
+import { PageHead } from "@/components/ui/PageHead";
 import Link from "next/link";
 import { Shell } from "@/components/Shell";
 import { Empty, Note, SiteTabs } from "@/components/site/Bits";
@@ -28,17 +28,14 @@ export default async function Heatmaps({ searchParams }: { searchParams: SP }) {
 
   return (
     <Shell path="/site/heatmaps" sp={searchParams}>
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <PageTitle>{page ? `Heat map: ${page}` : "Heat maps"}</PageTitle>
-        <span className="muted text-sm">{fmtRange(f.range)}</span>
-      </div>
-      <SiteTabs f={f} active="/site/heatmaps" tab="/site/pages" device="all" showDevice={false} />
+      <PageHead title={page ? `Heat map: ${page}` : "Heat maps"} sub={fmtRange(f.range)} />
+      <SiteTabs f={f} active="/site/pages" />
       <PageViews f={f} active="heat" device={device === "mobile" ? "mobile" : "all"} details={page ? { type: typeOfPath(normPath(page), tpl), path: normPath(page) } : null} heat={page} />
       {!page ? <Empty title="No page views recorded for these dates" /> : (
         <section className="card min-w-0 p-4">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <PagePicker page={page} options={pages.map((p) => ({ value: link({ page: p.path }), label: p.path, hint: `${p.views.toLocaleString()} views · ${p.clicks.toLocaleString()} clicks${p.rage ? ` · ${p.rage} rage` : ""}${p.dead ? ` · ${p.dead} dead` : ""}` }))} current={link({ page })} />
-            <div className="seg seg-wrap" role="group" aria-label="Show">
+            <div className="seg" role="group" aria-label="Show">
               {MODES.map(([k, label]) => <Link prefetch={false} key={k} href={link({ mode: k === "click" ? null : k })} className={k === mode ? "on" : ""}>{label}</Link>)}
             </div>
             <div className="seg" role="group" aria-label="Device">

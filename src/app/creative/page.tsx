@@ -1,4 +1,4 @@
-import { PageTitle } from "@/components/PageTitle";
+import { PageHead } from "@/components/ui/PageHead";
 import { TableTools } from "@/components/ui/TableTools";
 import { DataTable, TableNote } from "@/components/ui/DataTable";
 import Link from "next/link";
@@ -52,7 +52,7 @@ export default async function Creative({ searchParams }: { searchParams: SP }) {
   if (!all.length) {
     return (
       <Shell path="/creative" sp={searchParams}>
-        <PageTitle>Ads</PageTitle>
+        <PageHead title="Ads" />
         <div className="card p-4 text-sm">No ad data yet. Connect Meta, Google Ads and TikTok (see Connections) and every ad shows here with its real, credited results.</div>
       </Shell>
     );
@@ -60,10 +60,7 @@ export default async function Creative({ searchParams }: { searchParams: SP }) {
 
   return (
     <Shell path="/creative" sp={searchParams}>
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <PageTitle>Ads</PageTitle>
-        <span className="muted text-sm">Every ad, credited by {byModel(f.model)} · {fmtRange(f.range)}</span>
-      </div>
+      <PageHead title="Ads" sub={<>Every ad, credited by {byModel(f.model)} · {fmtRange(f.range)}</>} />
 
       <section className="kpis grid-cols-2 md:grid-cols-6">
         <Stat label="Ads with spend" v={fmt(withSpend, "int")} info="adsWithSpend" vs={vs(withSpend, was?.withSpend, "int", { good: "neutral" })} />
@@ -76,13 +73,13 @@ export default async function Creative({ searchParams }: { searchParams: SP }) {
 
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <span className="section mr-1">Platform</span>
-        <span className="seg seg-wrap" role="group" aria-label="Platform">
+        <span className="seg" role="group" aria-label="Platform">
         {[null, "meta", "google", "tiktok"].map((p) => (
           <Link prefetch={false} key={p ?? "all"} href={`/creative${qs(f, { platform: p, sort })}`} className={p === platform ? "on" : ""} aria-current={p === platform ? "true" : undefined}>{p ? PLATFORM[p] : "All"}</Link>
         ))}
         </span>
         <span className="section ml-4 mr-1">Top 12 cards by</span>
-        <span className="seg seg-wrap" role="group" aria-label="Top 12 cards by">
+        <span className="seg" role="group" aria-label="Top 12 cards by">
         {Object.entries(SORTS).map(([k, [label]]) => (
           <Link prefetch={false} key={k} href={`/creative${qs(f, { platform, sort: k })}`} className={k === sort ? "on" : ""} aria-current={k === sort ? "true" : undefined}>{label}</Link>
         ))}

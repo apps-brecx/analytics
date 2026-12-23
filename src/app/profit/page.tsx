@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { vs } from "@/components/Card";
-import { PageTitle } from "@/components/PageTitle";
+import { PageHead } from "@/components/ui/PageHead";
 import { Panel } from "@/components/Panel";
 import { Shell } from "@/components/Shell";
 import { Stat } from "@/components/Stat";
@@ -31,10 +31,7 @@ export default async function ProfitPage({ searchParams }: { searchParams: SP })
   const sum = (k: "orders" | "netSales" | "shippingCharged" | "cogs" | "shippingCost" | "paymentFees" | "channelFees" | "beforeAds") => channels.reduce((t, c) => t + c[k], 0);
   return (
     <Shell path="/profit" sp={searchParams}>
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <PageTitle>Profit</PageTitle>
-        <span className="muted text-sm">{fmtRange(f.range)}</span>
-      </div>
+      <PageHead title="Profit" sub={fmtRange(f.range)} />
 
       <section className="kpis grid-cols-2 md:grid-cols-5">
         <Stat label="Net sales" v={fmt(cur.netSales, "money")} info="netSales" vs={vs(cur.netSales, prev?.netSales, "money")} />

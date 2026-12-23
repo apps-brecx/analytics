@@ -19,7 +19,7 @@ export default async function SignIn({ searchParams }: { searchParams: SP }) {
     <div className="signin-page">
       <div className="signin-card">
         <div className="mb-5 flex items-center gap-2">
-          <span className="grid h-7 w-7 place-items-center rounded-md bg-[var(--accent)] text-[13px] font-bold text-white" aria-hidden>S</span>
+          <span className="grid h-7 w-7 place-items-center rounded-md bg-[var(--accent)] text-sm font-bold text-white" aria-hidden>S</span>
           <span className="text-sm font-semibold">Syruvia Analytics</span>
         </div>
         {me ? (
@@ -43,10 +43,10 @@ export default async function SignIn({ searchParams }: { searchParams: SP }) {
             {out && <p className="text-sm text-[var(--good-text)]" role="status">Signed out.</p>}
             {err && <p className="text-sm text-[var(--bad-text)]" role="alert">{err}</p>}
             {brecxEnabled() ? <>
-              <a href={`${brecxHref}&google=1`} className="btn btn-primary w-full gap-2 py-2">
+              <a href={`${brecxHref}&google=1`} className="btn btn-primary w-full">
                 <span className="rounded-full bg-white p-0.5"><GoogleIcon /></span> Continue with Google
               </a>
-              <a href={brecxHref} className="btn w-full py-2">Continue with your Brecx account</a>
+              <a href={brecxHref} className="btn w-full">Continue with your Brecx account</a>
             </> : <p className="muted text-sm">Signing in isn&apos;t set up on this server yet.</p>}
             {!required && <p className="muted border-t border-[var(--border)] pt-3 text-xs">Signing in is optional for now: it keeps your own dates and home screen. <Link href={next} className="ui-link">Continue without signing in</Link></p>}
           </div>

@@ -1,5 +1,4 @@
 "use client";
-import { PageTitle } from "@/components/PageTitle";
 // One saved card (My cards): build or change it in the builder, then put it in a report (an existing one or a new
 // one) or on Home. Cards are private to the person who saved them.
 import React, { useRef, useState } from "react";
@@ -12,6 +11,7 @@ import { toCsv } from "@/lib/reports/view";
 import { cardToHome, cardToReport, deleteCard, saveCard } from "@/app/actions/reports";
 import { BehindDrawer, Builder, type AiNote, type ReportRef } from "./Builder";
 import { ChartView, type PointClick } from "./charts";
+import { PageHead } from "@/components/ui/PageHead";
 import { useChart } from "./data";
 import { compareName, useReports } from "./ctx";
 import { Icon, Item, Menu, ReportItems, downloadPng, downloadText, say, uid } from "./bits";
@@ -84,11 +84,8 @@ export function CardView({ card, edit, reports }: { card: (SavedCardRow & { dele
 
   return (
     <div className="space-y-3">
-      <div className="rb-rhead">
-        <Link href={`/reports/cards?${qs}`} className="muted rb-crumb">My cards</Link><span className="muted">/</span>
-        <PageTitle className="truncate">{card.name}</PageTitle>
-        <div className="ml-auto flex flex-wrap items-center gap-2 rb-noprint">
-          <span className="muted text-xs">Only you can see your cards · saved {when(card.updatedAt)}</span>
+      <PageHead back={<><Link href={`/reports/cards?${qs}`} className="muted rb-crumb">My cards</Link><span className="muted">/</span></>} title={card.name}
+        sub={<span className="rb-noprint">Only you can see your cards · saved {when(card.updatedAt)}</span>} actions={<>
           <button className="btn" onClick={() => router.push(`/reports/cards/${card.id}?${qs}&edit=1`)}>Edit card</button>
           <AddToReport cardId={card.id} reports={reports} />
           <button className="btn" onClick={() => toHome(card.id)}>Add to Home</button>
@@ -97,8 +94,7 @@ export function CardView({ card, edit, reports }: { card: (SavedCardRow & { dele
               <Item onClick={() => { c(); downloadPng(box.current, card.name); }}>Download picture</Item></>}
             <Item onClick={async () => { c(); const r = await saveCard(null, { ...block, id: uid(), spec: { ...spec, title: `${spec.title} (copy)`.slice(0, 200) } }); if (r.ok) router.push(`/reports/cards/${r.id}?${qs}`); else say(r.error); }}>Duplicate</Item>
             <Item danger onClick={async () => { c(); const r = await deleteCard(card.id); if (r.ok) { say(`Deleted "${card.name}". You can bring it back from My cards for 30 days.`); router.push(`/reports/cards?${qs}`); } else say(r.error); }}>Delete card</Item></>}</Menu>
-        </div>
-      </div>
+        </>} />
       {card.deleted && <div className="rb-banner">This card is deleted and will be gone for good 30 days after it was deleted. <button className="ui-link" onClick={async () => { const r = await deleteCard(card.id, true); if (r.ok) { say("Brought back."); router.refresh(); } else say(r.error); }}>Bring it back</button></div>}
       <div ref={box} className="card rb-block">
         <div className="rb-block-h"><div className="min-w-0 flex-1"><span className="rb-btitle">{spec.title}</span></div></div>

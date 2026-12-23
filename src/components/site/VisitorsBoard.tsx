@@ -63,7 +63,7 @@ function Device({ d }: { d: string | null }) {
 }
 const Dot = ({ color }: { color: string }) => <span className="lv-dot" style={{ background: color }} />;
 function Chip({ color, children }: { color: string; children: React.ReactNode }) {
-  return <span className="lv-chip" style={{ color, borderColor: `color-mix(in srgb, ${color} 35%, transparent)`, background: `color-mix(in srgb, ${color} 8%, transparent)` }}>{children}</span>;
+  return <span className="tag" style={{ "--tag": color } as React.CSSProperties}>{children}</span>;
 }
 
 export function VisitorsBoard({ board: b, people, total, pageNames, vf, page, per, base, prev }: BoardProps) {
@@ -104,7 +104,7 @@ export function VisitorsBoard({ board: b, people, total, pageNames, vf, page, pe
           options={[{ value: "all", label: "Anywhere" }, ...b.sources.map((r) => ({ value: r.key, label: channelLabel(r.key), hint: `${num(r.n)} people` })), ...(vf.src && !b.sources.some((r) => r.key === vf.src) ? [{ value: vf.src, label: channelLabel(vf.src) }] : [])]} />
         <Select ariaLabel="Visitors" prefix="Visitors" value={vf.who} onChange={(v) => go({ who: v === "all" ? null : v })}
           options={(Object.keys(WHO_LABEL) as Who[]).map((k) => ({ value: k, label: WHO_LABEL[k] }))} />
-        {pills.map(([label, over]) => <button key={label} className="lv-filter" onClick={() => go(over)} title="Remove this filter">{label} <span aria-hidden>×</span></button>)}
+        {pills.map(([label, over]) => <button key={label} className="btn on" onClick={() => go(over)} title="Remove this filter">{label} <span aria-hidden>×</span></button>)}
         {filtered && <button className="lv-link text-xs" onClick={() => go({ dev: null, src: null, pg: null, cc: null, who: null, st: null })}>Clear filters</button>}
         {pending && <span className="muted text-xs">Updating…</span>}
       </div>
@@ -114,7 +114,7 @@ export function VisitorsBoard({ board: b, people, total, pageNames, vf, page, pe
         <div className={`lv-kpi has-corner${vf.st === "all" ? " on" : ""}`}>
           <button className="lv-hit" onClick={() => go({ st: null })} aria-label="Show everyone" />
           <div className="muted label-row text-xs"><span className="lbl">People</span></div>
-          <div className="lv-big">{num(b.people)}</div>
+          <div className="kpi-v">{num(b.people)}</div>
           <VsLine c={vs(b.people, prev?.people, num)} />
           <div className="muted text-xs">{num(b.visits)} visits · {pct(b.fresh, b.people)} first time here</div>
           <InfoTip corner term="visitorsPeople" />
@@ -123,7 +123,7 @@ export function VisitorsBoard({ board: b, people, total, pageNames, vf, page, pe
           <div key={s} className={`lv-kpi has-corner${vf.st === s ? " on" : ""}`}>
             <button className="lv-hit" onClick={() => toggle("st", s)} aria-label={`Show only people who: ${STEP[s].label}`} />
             <div className="muted label-row text-xs"><Dot color={STEP[s].color} /><span className="lbl">{STEP[s].label}</span></div>
-            <div className="lv-big">{num(b[s])}</div>
+            <div className="kpi-v">{num(b[s])}</div>
             <VsLine c={vs(b[s], prev?.[s], num)} />
             <div className="muted text-xs">{pct(b[s], b.people)} of people{s === "bought" && b.known ? ` · we know ${pct(b.known, b.people)} by email` : ""}</div>
             <InfoTip corner term={STEP[s].term} />
@@ -192,8 +192,8 @@ export function VisitorsBoard({ board: b, people, total, pageNames, vf, page, pe
           <div className="flex items-center justify-between border-t border-[var(--grid)] px-3.5 py-2 text-xs">
             <span className="muted">{num(page * per + 1)}–{num(Math.min(total, (page + 1) * per))} of {num(total)}</span>
             <span className="flex gap-2">
-              <button className="lv-btn" disabled={page === 0} onClick={() => go({ p: page > 1 ? String(page) : null })}>← Newer</button>
-              <button className="lv-btn" disabled={page + 1 >= pages} onClick={() => go({ p: String(page + 2) })}>Older →</button>
+              <button className="btn" disabled={page === 0} onClick={() => go({ p: page > 1 ? String(page) : null })}>← Newer</button>
+              <button className="btn" disabled={page + 1 >= pages} onClick={() => go({ p: String(page + 2) })}>Older →</button>
             </span>
           </div>
         )}
@@ -222,7 +222,7 @@ function Attention({ b, vf, toggle }: { b: Board; vf: VisitorFilters; toggle: (k
   return (
     <div className="card has-corner flex flex-wrap items-center gap-2 px-3 py-2">
       <span className="text-xs font-semibold">Worth a look</span>
-      {items.map((i) => <button key={i.key} className={`lv-alert${i.on ? " on" : ""}`} onClick={i.go}><Dot color={i.color} /><span>{i.text}</span></button>)}
+      {items.map((i) => <button key={i.key} className={`btn${i.on ? " on" : ""}`} onClick={i.go}><Dot color={i.color} /><span>{i.text}</span></button>)}
       <InfoTip corner term="visitorsAttention" />
     </div>
   );
@@ -271,17 +271,17 @@ function Drawer({ p, pageTitle, onClose }: { p: Person; pageTitle: (path: string
             <h2 className="truncate text-base font-semibold">{nameOf(p)}</h2>
             <div className="muted mt-0.5 text-xs">{p.customerId ? `Customer · ${p.customerOrders} order${p.customerOrders === 1 ? "" : "s"}` : p.isNew ? "First time here" : "Been here before"} · {flag(p.country)} {countryName(p.country)} · {p.device === "desktop" ? "Computer" : "Phone"}{p.browser ? ` · ${p.browser}` : ""}</div>
           </div>
-          <button className="lv-x" onClick={onClose} aria-label="Close">×</button>
+          <button className="ui-icon-btn" onClick={onClose} aria-label="Close">×</button>
         </div>
         <div className="space-y-4 overflow-y-auto px-4 py-3">
           <div className="grid grid-cols-2 gap-2">
             {p.lastRecordedId
-              ? <Link className="lv-action primary" href={`/site/sessions/${p.lastRecordedId}`}>▶ Watch {p.recorded > 1 ? "latest visit" : "their visit"}</Link>
-              : <Link className="lv-action" href={`/site/sessions/${p.lastSessionId}`}>Their latest visit</Link>}
-            <Link className="lv-action" href={`/site/visitors/${p.id}`}>All their visits</Link>
-            {p.customerId && <Link className="lv-action" href={`/customers/${p.customerId}`}>Customer record</Link>}
-            {p.lastOrderId && <Link className="lv-action" href={`/orders/${p.lastOrderId}`}>Their order{p.revenue ? ` (${money(p.revenue)})` : ""}</Link>}
-            <AddToList kind="visitor" id={p.id} label="Add to a list" className="lv-action" />
+              ? <Link className="btn btn-primary" href={`/site/sessions/${p.lastRecordedId}`}>▶ Watch {p.recorded > 1 ? "latest visit" : "their visit"}</Link>
+              : <Link className="btn" href={`/site/sessions/${p.lastSessionId}`}>Their latest visit</Link>}
+            <Link className="btn" href={`/site/visitors/${p.id}`}>All their visits</Link>
+            {p.customerId && <Link className="btn" href={`/customers/${p.customerId}`}>Customer record</Link>}
+            {p.lastOrderId && <Link className="btn" href={`/orders/${p.lastOrderId}`}>Their order{p.revenue ? ` (${money(p.revenue)})` : ""}</Link>}
+            <AddToList kind="visitor" id={p.id} label="Add to a list" className="btn" />
           </div>
           <div>
             <div className="lv-steps">

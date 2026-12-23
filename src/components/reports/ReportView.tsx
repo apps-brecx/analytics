@@ -1,10 +1,10 @@
 "use client";
-import { PageTitle } from "@/components/PageTitle";
 // One report: a 12-column grid of blocks (charts, tables, notes, section titles) that all follow the top bar's
 // dates, comparison and sales channels. Drag blocks to move them; the builder opens to add or change a chart.
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { PageHead } from "@/components/ui/PageHead";
 import { Chevron } from "@/components/ui/Popover";
 import { autoTitle, emptySpec, isGrain, type Block } from "@/lib/reports/blocks";
 import type { ReportFull } from "@/lib/reports/store";
@@ -140,13 +140,12 @@ export function ReportView({ report, edit }: { report: ReportFull; edit: string 
 
   return (
     <div className="space-y-3">
-      <div className="rb-rhead">
-        <Link href={`/reports?${withoutEdit(sp)}&tab=mine`} className="muted rb-crumb">Reports</Link><span className="muted">/</span>
-        {ro ? <PageTitle>{name}</PageTitle> : <input className="rb-name-in" value={name} aria-label="Report name" autoFocus={!blocks.length && name === "Untitled report"} onFocus={(e) => { if (name === "Untitled report") e.currentTarget.select(); }}
-          onChange={(e) => { const v = e.target.value; setName(v); clearTimeout(nameT.current); nameT.current = setTimeout(() => { if (v.trim()) saveReport(report.id, { name: v }); }, 700); }} />}
-        <button className="ui-icon-btn rb-noprint" aria-label={starred ? "Unstar" : "Star"} onClick={() => { setStarred(!starred); markReport(report.id, { starred: !starred }); }}>{Icon.star(starred)}</button>
-        <div className="ml-auto flex flex-wrap items-center gap-2 rb-noprint">
-          <span className="muted text-xs">{report.mine ? "Yours" : `By ${report.ownerName ?? "a teammate"}`} · saved {when(report.updatedAt)}{report.team !== "none" ? ` · team can ${report.team}` : ""}{report.link ? " · link on" : ""}</span>
+      <PageHead star={ro} back={<><Link href={`/reports?${withoutEdit(sp)}&tab=mine`} className="muted rb-crumb">Reports</Link><span className="muted">/</span></>}
+        title={<>{ro ? name : <input className="rb-name-in" value={name} aria-label="Report name" autoFocus={!blocks.length && name === "Untitled report"} onFocus={(e) => { if (name === "Untitled report") e.currentTarget.select(); }}
+            onChange={(e) => { const v = e.target.value; setName(v); clearTimeout(nameT.current); nameT.current = setTimeout(() => { if (v.trim()) saveReport(report.id, { name: v }); }, 700); }} />}</>}
+        tags={<button className="ui-icon-btn rb-noprint" aria-label={starred ? "Unstar" : "Star"} onClick={() => { setStarred(!starred); markReport(report.id, { starred: !starred }); }}>{Icon.star(starred)}</button>}
+        sub={<span className="rb-noprint">{report.mine ? "Yours" : `By ${report.ownerName ?? "a teammate"}`} · saved {when(report.updatedAt)}{report.team !== "none" ? ` · team can ${report.team}` : ""}{report.link ? " · link on" : ""}</span>}
+        actions={<>
           {!ro && <Menu label={<>{Icon.plus} Add</>} btn="Add a block" className="btn">{(c) => <>
             <Item onClick={() => { c(); add("chart"); }}>New card (chart, table or number)</Item><Item onClick={() => { c(); setDialog("cards"); }}>One of my saved cards</Item>
             <div className="rb-sep" /><Item onClick={() => { c(); add("text"); }}>Text note</Item><Item onClick={() => { c(); add("heading"); }}>Section title</Item></>}</Menu>}
@@ -161,8 +160,7 @@ export function ReportView({ report, edit }: { report: ReportFull; edit: string 
             <Item onClick={async () => { c(); const r = await duplicateReport(report.id); if (r.ok) { say("Made you a copy you can change."); router.push(`/reports/${r.id}?${withoutEdit(sp)}`); } else say(r.error); }}>Duplicate</Item>
             <Item onClick={() => { c(); setDialog("template"); }}>Save as a template</Item>
             {report.mine && <Item danger onClick={async () => { c(); const r = await deleteReport(report.id); if (r.ok) { say(`Deleted "${name}". You can bring it back from Reports for 30 days.`); router.push(`/reports?${withoutEdit(sp)}`); } else say(r.error); }}>Delete report</Item>}</>}</Menu>
-        </div>
-      </div>
+        </>} />
       {report.deleted && <div className="rb-banner">This report is deleted and will be gone for good 30 days after it was deleted. <button className="ui-link" onClick={async () => { const r = await deleteReport(report.id, true); if (r.ok) { say("Brought back."); router.refresh(); } else say(r.error); }}>Bring it back</button></div>}
       {ro && <div className="rb-banner rb-noprint">You can view this report. To change it, <button className="ui-link" onClick={async () => { const r = await duplicateReport(report.id); if (r.ok) router.push(`/reports/${r.id}?${withoutEdit(sp)}`); else say(r.error); }}>make your own copy</button>.</div>}
       {!ro && canAi && <AiBar busy={aiBusy} placeholder='Ask AI to add or change something: "add orders by sales channel as a table" or "make everything weekly"' onAsk={aiReport} />}

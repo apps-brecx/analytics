@@ -1,4 +1,4 @@
-import { PageTitle } from "@/components/PageTitle";
+import { PageHead } from "@/components/ui/PageHead";
 import { Shell } from "@/components/Shell";
 import { OrdersBoard } from "@/components/orders/OrdersBoard";
 import { getFilters, qs } from "@/lib/filters";
@@ -26,7 +26,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: SP })
   const prev = c && f.compareRange ? { ...figs(c), label: fmtRange(f.compareRange) } : null;
   return (
     <Shell path="/orders" sp={searchParams}>
-      <PageTitle>Orders</PageTitle>
+      <PageHead title="Orders" />
       {capped && <p className="muted text-sm">Showing the newest {ORDERS_PAGE_LIMIT.toLocaleString()} orders. Pick fewer days to see them all.</p>}
       <OrdersBoard rows={rows} codes={codes} keep={qs(f)} multiDay={f.range.from !== f.range.to} store={store} prev={prev}
         initial={promos.length ? { ...NO_FILTER, promos } : undefined} />

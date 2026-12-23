@@ -1,4 +1,4 @@
-import { PageTitle } from "@/components/PageTitle";
+import { PageHead } from "@/components/ui/PageHead";
 import { CellBar, DataTable } from "@/components/ui/DataTable";
 import { TableTools } from "@/components/ui/TableTools";
 import { MoreRows } from "@/components/ui/MoreRows";
@@ -82,12 +82,7 @@ export default async function ChannelPageView({ params, searchParams }: { params
 
   return (
     <Shell path="/marketing" sp={searchParams}>
-      <BackLink parent={["Marketing", `/marketing${keep}`]} here={page.label} />
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <PageTitle>{page.label}</PageTitle>
-        {conn && <Tag tone={conn === "connected" ? "good" : conn === "problem" ? "bad" : undefined}>{conn === "connected" ? "Connected" : conn === "problem" ? "Connection problem" : "Not connected"}</Tag>}
-        <span className="muted ml-auto text-sm">{fmtRange(f.range)} · {MODEL_LABELS[f.model]}, {f.window}-day window</span>
-      </div>
+      <PageHead back={<BackLink parent={["Marketing", `/marketing${keep}`]} here={page.label} />} title={page.label} tags={conn && <Tag tone={conn === "connected" ? "good" : conn === "problem" ? "bad" : undefined}>{conn === "connected" ? "Connected" : conn === "problem" ? "Connection problem" : "Not connected"}</Tag>} sub={<>{fmtRange(f.range)} · {MODEL_LABELS[f.model]}, {f.window}-day window</>} />
 
       {isAds || t.spend > 0 ? (
         <section className="kpis grid-cols-2 md:grid-cols-4">

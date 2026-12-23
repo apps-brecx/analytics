@@ -1,4 +1,4 @@
-import { PageTitle } from "@/components/PageTitle";
+import { PageHead } from "@/components/ui/PageHead";
 import { DataTable } from "@/components/ui/DataTable";
 import Link from "next/link";
 import { SelectAll, SelectBox } from "@/components/lists/SelectBox";
@@ -36,10 +36,7 @@ export default async function ReorderPage({ searchParams }: { searchParams: SP }
 
   return (
     <Shell path="/customers/reorder" sp={searchParams}>
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <PageTitle>Due to reorder</PageTitle>
-        <span className="muted text-sm">Selected sales channels · all orders on record</span>
-      </div>
+      <PageHead title="Due to reorder" sub="Selected sales channels · all orders on record" />
       <CustomerTabs f={f} active="/customers/reorder" />
 
       <section className="kpis grid-cols-2 md:grid-cols-4">
@@ -106,7 +103,7 @@ export default async function ReorderPage({ searchParams }: { searchParams: SP }
           </DataTable></MoreRows>
         </Panel>
       ) : (
-        <Note>The list of customers due to reorder needs a signed-in browser. <a href="/signin" className="underline">Sign in</a></Note>
+        <Note>The list of customers due to reorder needs a signed-in browser. <a href="/signin" className="link">Sign in</a></Note>
       )}
 
       <Note>

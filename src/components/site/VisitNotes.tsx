@@ -52,7 +52,7 @@ export function VisitNotes({ sessionId, initial, sessionStart }: { sessionId: st
         </ul>
       )}
       <div className="flex flex-wrap items-end gap-2 px-4 py-3">
-        <textarea className="input min-h-[38px] min-w-[260px] flex-1" rows={1} placeholder="Add a note about this visit…" value={text}
+        <textarea className="input min-w-[260px] flex-1" rows={1} placeholder="Add a note about this visit…" value={text}
           onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) add(); }} />
         <label className="muted flex items-center gap-1 text-xs"><input type="checkbox" checked={atMoment} onChange={(e) => setAtMoment(e.target.checked)} /> At the moment playing</label>
         <button type="button" className="btn btn-primary" disabled={!text.trim() || busy} onClick={add}>{busy ? "Saving…" : "Add note"}</button>

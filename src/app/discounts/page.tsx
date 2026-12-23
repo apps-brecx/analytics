@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Delta, vs, type Good } from "@/components/Card";
-import { PageTitle } from "@/components/PageTitle";
+import { PageHead } from "@/components/ui/PageHead";
 import { Panel } from "@/components/Panel";
 import { Shell } from "@/components/Shell";
 import { Stat } from "@/components/Stat";
@@ -39,10 +39,7 @@ export default async function DiscountsPage({ searchParams }: { searchParams: SP
 
   return (
     <Shell path="/discounts" sp={searchParams}>
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <PageTitle>Discounts</PageTitle>
-        <span className="muted text-sm">{fmtRange(f.range)}</span>
-      </div>
+      <PageHead title="Discounts" sub={fmtRange(f.range)} />
 
       <section className="kpis grid-cols-2 md:grid-cols-5">
         <Stat label="Discounts given" v={fmt(cur.discounts, "money")} info="discounts" vs={vs(cur.discounts, prev?.discounts, "money", { good: "down" })} />

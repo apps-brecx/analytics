@@ -1,4 +1,4 @@
-import { PageTitle } from "@/components/PageTitle";
+import { PageHead } from "@/components/ui/PageHead";
 import Link from "next/link";
 import { BackLink } from "@/components/back/BackLink";
 import { AddToList } from "@/components/lists/AddToList";
@@ -143,17 +143,10 @@ export default async function SessionPage({ params, searchParams }: { params: { 
   const searched = searchShort(facts.from.search);
   return (
     <Shell path="/site/sessions" sp={searchParams}>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <BackLink here={`Recording: ${d.who.customer ? d.who.customer.name || d.who.customer.email || visitorName(s.visitorId) : visitorName(s.visitorId)}`} />
-        <PageTitle>{d.who.customer ? <Link href={customerHref(d.who.customer.id)} className="hover:underline">{d.who.customer.name || d.who.customer.email || visitorName(s.visitorId)}</Link> : <Link href={`/site/visitors/${s.visitorId}${qs(f, {})}`} className="hover:underline">{visitorName(s.visitorId)}</Link>}</PageTitle>
-        <CountryTag c={s.country} />
-        <span className="muted inline-flex items-center gap-1 text-sm"><DeviceIcon device={s.device} />{s.browser}{s.os ? ` · ${s.os}` : ""}</span>
-        <span className="muted text-sm">{clock(new Date(s.startedAt))} · {dur(s.engagedMs)} active · {s.pageviews} pages</span>
-        <span className="visit-actions ml-auto flex items-center gap-1.5">
-          <AddToList kind="session" id={s.id} small />
+      <PageHead back={<BackLink here={`Recording: ${d.who.customer ? d.who.customer.name || d.who.customer.email || visitorName(s.visitorId) : visitorName(s.visitorId)}`} />} title={d.who.customer ? <Link href={customerHref(d.who.customer.id)} className="hover:underline">{d.who.customer.name || d.who.customer.email || visitorName(s.visitorId)}</Link> : <Link href={`/site/visitors/${s.visitorId}${qs(f, {})}`} className="hover:underline">{visitorName(s.visitorId)}</Link>} tags={<CountryTag c={s.country} />} sub={<><DeviceIcon device={s.device} />{s.browser}{s.os ? ` · ${s.os}` : ""} · {clock(new Date(s.startedAt))} · {dur(s.engagedMs)} active · {s.pageviews} pages</>} actions={<>
+          <AddToList kind="session" id={s.id} />
           <BreakdownButton ready={initial?.status === "done"} />
-        </span>
-      </div>
+      </>} />
       <div className="-mt-1 flex flex-wrap items-center gap-1.5">
           <Chip><ChannelLink channel={s.channel} className="hover:underline" />{s.campaignName && s.campaignKey ? <> · <Link href={`/ads/${encodeURIComponent(s.campaignKey)}`} className="hover:underline">{s.campaignName}</Link></> : s.campaign && !searched ? ` · ${s.campaign}` : ""}</Chip>
           {searched && <Chip>{searched}</Chip>}
@@ -167,9 +160,9 @@ export default async function SessionPage({ params, searchParams }: { params: { 
       <p className="muted -mt-1 flex flex-wrap items-center gap-x-3 text-xs">
         {d.order || ck || shopifyCustomer ? <>
           <span>Open in Shopify:</span>
-          {d.order && <a className="underline hover:text-[var(--text)]" href={shopifyAdminUrl("orders", d.order.id)} target="_blank" rel="noreferrer">Order {d.order.name} ↗</a>}
-          {ck && !d.order && <a className="underline hover:text-[var(--text)]" href={shopifyAdminUrl("checkouts", ck.id)} target="_blank" rel="noreferrer">Abandoned checkout{ck.total != null ? ` $${ck.total.toFixed(2)}` : ""} ↗</a>}
-          {shopifyCustomer && <a className="underline hover:text-[var(--text)]" href={shopifyAdminUrl("customers", shopifyCustomer)} target="_blank" rel="noreferrer">Customer ↗</a>}
+          {d.order && <a className="link" href={shopifyAdminUrl("orders", d.order.id)} target="_blank" rel="noreferrer">Order {d.order.name} ↗</a>}
+          {ck && !d.order && <a className="link" href={shopifyAdminUrl("checkouts", ck.id)} target="_blank" rel="noreferrer">Abandoned checkout{ck.total != null ? ` $${ck.total.toFixed(2)}` : ""} ↗</a>}
+          {shopifyCustomer && <a className="link" href={shopifyAdminUrl("customers", shopifyCustomer)} target="_blank" rel="noreferrer">Customer ↗</a>}
         </> : <span>Not in Shopify: no order, no checkout with contact details, and not a known customer.</span>}
       </p>
       <VisitBreakdown sessionId={s.id} sessionStart={new Date(s.startedAt).getTime()} initial={initial} reasons={reasons} recorded={s.recorded} canRun={owner.isOwner} enabled={enabled} />

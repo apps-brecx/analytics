@@ -1,4 +1,4 @@
-import { PageTitle } from "@/components/PageTitle";
+import { PageHead } from "@/components/ui/PageHead";
 import { TableNote } from "@/components/ui/DataTable";
 import { TableTools } from "@/components/ui/TableTools";
 import Link from "next/link";
@@ -58,20 +58,15 @@ export default async function Channels({ searchParams }: { searchParams: SP }) {
 
   return (
     <Shell path="/marketing" sp={searchParams}>
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <PageTitle>Channels &amp; attribution</PageTitle>
-        <span className="muted text-sm">{modelTitle(f.model)} · {f.window}-day click window · {fmtRange(f.range)}</span>
-      </div>
+      <PageHead title={<>Channels &amp; attribution</>} sub={<>{modelTitle(f.model)} · {f.window}-day click window · {fmtRange(f.range)}</>} />
       <PageTabs f={f} active="/marketing" tabs={CHANNEL_TABS} label="Channels and attribution" />
 
-      {platform && <nav className="flex flex-wrap items-center gap-2 text-sm" aria-label="Level">
-          <span className="seg">
+      {platform && <nav className="seg" aria-label="Level">
           <Link prefetch={false} href={link({ channel: null, level: null })} className={level === "channel" ? "on" : ""} aria-current={level === "channel" ? "true" : undefined}>All channels</Link>
-          {platform && (["campaign", "adset", "ad"] as Level[]).map((l) => (
+          {(["campaign", "adset", "ad"] as Level[]).map((l) => (
             <Link prefetch={false} key={l} href={link({ level: l })} className={level === l ? "on" : ""} aria-current={level === l ? "true" : undefined}>{channelLabel(channel!)}: {LEVEL_LABEL[l]}</Link>
           ))}
-          </span>
-        </nav>}
+          </nav>}
 
       <section className="kpis grid-cols-2 md:grid-cols-5">
         <Stat label="Spend" v={fmt(tot.spend, "money")} info="attrSpend" vs={vs(tot.spend, was?.spend, "money", { good: "neutral" })} />

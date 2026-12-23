@@ -1,6 +1,6 @@
-import { PageTitle } from "@/components/PageTitle";
 // The product record page's body: headline numbers, then three tabs (Overview, Profit and pricing, Customers).
 // Takes plain data only (no database calls), so the page and the preview render the same thing.
+import { PageHead } from "@/components/ui/PageHead";
 import { DataTable } from "@/components/ui/DataTable";
 import Link from "next/link";
 import { TrendChart } from "@/components/TrendChart";
@@ -94,18 +94,15 @@ export function ProductRecord({ d, tab, tabHref, productsHref, isOwner, actions,
 
   return (
     <>
-      {back ?? <Crumbs items={[["Products", productsHref], [d.title, null]]} />}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <PageHead back={<>{back}
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        {p?.imageUrl && <img src={p.imageUrl} alt="" width={44} height={44} className="h-11 w-11 rounded-md border border-[var(--border)] object-cover" />}
-        <PageTitle>{d.title}</PageTitle>
+        {p?.imageUrl && <img src={p.imageUrl} alt="" width={44} height={44} className="h-11 w-11 rounded-md border border-[var(--border)] object-cover" />}</>} title={d.title} sub={<>Selected sales channels · {fmtRange(d.range)}</>} actions={actions} tags={<>
         {p ? <Tag tone={p.status === "ACTIVE" ? "good" : undefined}>{p.status ? p.status.charAt(0) + p.status.slice(1).toLowerCase() : "Product"}</Tag> : <Tag>Not in the Shopify catalogue</Tag>}
         {p?.productType && <Tag>{p.productType}</Tag>}
-        {actions}
-        <span className="muted ml-auto text-sm">Selected sales channels · {fmtRange(d.range)}</span>
-      </div>
+      </>} />
+      {!back && <Crumbs items={[["Products", productsHref], [d.title, null]]} />}
 
-      <section className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
+      <section className="kpis grid-cols-2 md:grid-cols-4 xl:grid-cols-7">
         <Tile label="Units sold" info="productUnitsNet" value={fmt(total.sold - total.returned, "int")} sub={total.returned ? `after ${fmt(total.returned, "int")} returned` : "none returned"} vs={pTotal ? vs(total.sold - total.returned, pTotal.sold - pTotal.returned, "int") : undefined} />
         <Tile label="Total sales" info="productTotalSales" value={fmt(u.netSales, "money")} sub={total.discounts ? `after ${fmt(total.discounts, "money")} discounts` : undefined} vs={vs(u.netSales, pu?.netSales, "money")} />
         <Tile label="Orders" info="productOrdersWith" value={fmt(d.orders.rows.length, "int")} sub={d.orders.rows.length ? `${(d.orders.rows.length / Math.max(1, new Set(d.orders.rows.map((o) => o.customerId ?? o.id)).size)).toFixed(2)} per buyer` : undefined} vs={d.orders.prev ? vs(d.orders.rows.length, d.orders.prev.orders, "int") : undefined} />
@@ -293,7 +290,7 @@ function Profit({ d, u, total, sel, channels }: { d: ProductView; u: PerUnit; to
                 <tr key={l.label} className={l.strong ? "font-semibold" : undefined}>
                   <td className="whitespace-nowrap"><span className="muted inline-block w-3 font-normal">{l.sign}</span>{l.label}<InfoTip term={l.term} />{l.note && <div className={`ml-3 max-w-[20rem] whitespace-normal text-xs font-normal ${l.bad ? "text-[var(--warn-text)]" : "muted"}`}>{l.note}</div>}</td>
                   <td className="align-middle">
-                    <div className="h-2 rounded-sm" style={{ width: `${Math.max(0, Math.min(100, (Math.abs(l.v) / max) * 100))}%`, minWidth: l.v ? 2 : 0, background: l.strong ? (l.v < 0 ? "var(--st-critical)" : "var(--series-1)") : "color-mix(in srgb, var(--text-secondary) 45%, transparent)" }} />
+                    <div className="h-1.5 rounded-sm" style={{ width: `${Math.max(0, Math.min(100, (Math.abs(l.v) / max) * 100))}%`, minWidth: l.v ? 2 : 0, background: l.strong ? (l.v < 0 ? "var(--st-critical)" : "var(--series-1)") : "color-mix(in srgb, var(--text-secondary) 45%, transparent)" }} />
                   </td>
                   <td className={`num ${l.strong && l.v < 0 ? "text-[var(--bad-text)]" : ""}`}>{usd(l.v)}</td>
                   <td className="num">{fmt(l.v * u.units, "money")}</td>
@@ -394,7 +391,7 @@ function Profit({ d, u, total, sel, channels }: { d: ProductView; u: PerUnit; to
 // ---------------------------------------------------------------- Customers
 
 function Bar({ v, color = "var(--series-1)" }: { v: number; color?: string }) {
-  return <div className="h-2 rounded-sm" style={{ width: `${Math.max(0, Math.min(1, v)) * 100}%`, minWidth: v > 0 ? 2 : 0, background: color }} />;
+  return <div className="h-1.5 rounded-sm" style={{ width: `${Math.max(0, Math.min(1, v)) * 100}%`, minWidth: v > 0 ? 2 : 0, background: color }} />;
 }
 
 function CustomersTab({ d }: { d: ProductView }) {
@@ -460,8 +457,8 @@ function CustomersTab({ d }: { d: ProductView }) {
           {ltv ? (
             <div className="space-y-3 text-sm">
               <div className="grid grid-cols-2 gap-3">
-                <div><div className="muted text-xs">Started with this product</div><div className="text-[20px] font-semibold tabular-nums">{usd(per)}</div><div className="muted text-xs">{(ltv.orders / ltv.customers).toFixed(1)} orders · {fmt(ltv.customers, "int")} customers</div></div>
-                <div><div className="muted text-xs">Every new customer</div><div className="text-[20px] font-semibold tabular-nums">{usd(basePer)}</div><div className="muted text-xs">{(ltv.baseOrders / Math.max(ltv.baseCustomers, 1)).toFixed(1)} orders · {fmt(ltv.baseCustomers, "int")} customers</div></div>
+                <div><div className="muted text-xs">Started with this product</div><div className="kpi-v">{usd(per)}</div><div className="muted text-xs">{(ltv.orders / ltv.customers).toFixed(1)} orders · {fmt(ltv.customers, "int")} customers</div></div>
+                <div><div className="muted text-xs">Every new customer</div><div className="kpi-v">{usd(basePer)}</div><div className="muted text-xs">{(ltv.baseOrders / Math.max(ltv.baseCustomers, 1)).toFixed(1)} orders · {fmt(ltv.baseCustomers, "int")} customers</div></div>
               </div>
               <p>{per >= basePer ? `Customers who start with it spend ${pct0(div(per - basePer, basePer))} more in their first year than the average new customer.` : `Customers who start with it spend ${pct0(div(basePer - per, basePer))} less in their first year than the average new customer.`}</p>
             </div>
@@ -480,7 +477,7 @@ function CustomersTab({ d }: { d: ProductView }) {
               <Bar v={div(m.discUnits, m.units)} color="var(--series-2)" />
               {m.discUnits > 0 && <p className="muted mt-1 text-xs">{pct0(div(m.discAmount, m.grossAmount))} off on average across all units.</p>}
             </div>
-            {m.codes.length > 0 && <div className="flex flex-wrap items-center gap-1.5"><span className="muted text-xs">Most used codes:</span>{m.codes.map((x) => <span key={x.code} className="chip">{x.code} <span className="muted">{x.orders}</span></span>)}</div>}
+            {m.codes.length > 0 && <div className="flex flex-wrap items-center gap-1.5"><span className="muted text-xs">Most used codes:</span>{m.codes.map((x) => <span key={x.code} className="tag">{x.code} <span className="muted">{x.orders}</span></span>)}</div>}
           </div>
         </section>
       </div>

@@ -59,8 +59,8 @@ export function CheckoutEnd({ items, link, onReplay }: { items: Item[]; link: { 
         <div className="rp-ck-endtitle">{e.title}</div>
         {e.lines.map((l, i) => <div key={i} className="rp-ck-endline">{l}</div>)}
         <div className="mt-4 flex flex-wrap gap-2">
-          {link && <a className="btn btn-sm btn-primary" href={link.href} target="_blank" rel="noreferrer">{link.label} ↗</a>}
-          <button type="button" className="btn btn-sm" onClick={onReplay}>Watch again</button>
+          {link && <a className="btn btn-primary" href={link.href} target="_blank" rel="noreferrer">{link.label} ↗</a>}
+          <button type="button" className="btn" onClick={onReplay}>Watch again</button>
         </div>
       </div>
     </div>

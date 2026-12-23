@@ -332,7 +332,7 @@ export function ReplayPlayer({ sessionId, items, sessionStart, why, ckLink }: { 
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
       <div>
         {status === "none" && <div className="card p-8 text-center text-sm"><div className="font-medium">No recording for this visit</div><div className="mt-1">{why ?? "Video starts about 1 to 3 seconds after a page is usable."}</div><div className="muted mt-2 text-xs">Visits that left within the first seconds, visits that only touched checkout, older phones with little memory, and visitors who declined tracking have the step list on the right but no video.</div></div>}
-        {status === "locked" && <div className="card p-8 text-center text-sm"><div className="font-medium">Sign in to watch recordings</div><div className="muted mt-1"><a className="underline" href="/signin">Sign in</a> once on this device.</div></div>}
+        {status === "locked" && <div className="card p-8 text-center text-sm"><div className="font-medium">Sign in to watch recordings</div><div className="muted mt-1"><a className="link" href="/signin">Sign in</a> once on this device.</div></div>}
         {status === "error" && <div className="card p-8 text-center text-sm text-[var(--bad-text)]">The recording could not be loaded. Reload the page to try again.</div>}
       </div>
       <StepList shown={shown} current={-1} can={false} sessionStart={sessionStart} hideClicks={hideClicks} setHideClicks={setHideClicks} list={list} hoverList={hoverList} maxH="78vh" onPlay={() => {}} onHover={() => {}} outside={() => false} />
@@ -367,7 +367,7 @@ export function ReplayPlayer({ sessionId, items, sessionStart, why, ckLink }: { 
               <div className="rp-end" onClick={(e) => e.stopPropagation()}>
                 <div className="font-medium">End of recording</div>
                 {after.some((i) => i.kind === "checkout") && <div className="muted mt-1 max-w-[300px] text-xs">They went on to Shopify checkout, which can&apos;t be recorded. The steps list shows what they did there.</div>}
-                <button type="button" className="btn btn-sm mt-3" onClick={() => seek(0, true)}><ReplayIcon /> Watch again</button>
+                <button type="button" className="btn mt-3" onClick={() => seek(0, true)}><ReplayIcon /> Watch again</button>
               </div>
             )}
           </div>
@@ -480,7 +480,7 @@ function StepList({ shown, current, can, sessionStart, hideClicks, setHideClicks
                 className={`rp-step ${can ? "can" : ""} ${i === current ? "now" : ""} ${out ? "opacity-60" : ""}`}>
                 <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: DOT[it.kind] }} />
                 <span className="min-w-0 flex-1">
-                  <span className={`block truncate ${it.kind === "rage" || it.kind === "buy" ? "font-semibold" : ""} ${it.kind === "click" || it.kind === "error" ? "text-[13px]" : ""}`} title={it.label}>{it.label}</span>
+                  <span className={`block truncate ${it.kind === "rage" || it.kind === "buy" ? "font-semibold" : ""} ${it.kind === "click" || it.kind === "error" ? "text-sm" : ""}`} title={it.label}>{it.label}</span>
                   {it.sub && <span className="muted block truncate text-xs" title={it.sub}>{it.sub}</span>}
                 </span>
                 <span className="muted shrink-0 text-xs tabular-nums">{clockText(it.t - sessionStart)}</span>

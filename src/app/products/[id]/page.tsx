@@ -77,7 +77,7 @@ export default async function ProductPage({ params, searchParams }: { params: { 
 
   return (
     <Shell path="/products" sp={searchParams}>
-      <ProductRecord d={view} tab={tab} tabHref={tabHref} productsHref={`/products${qs(f, {})}`} isOwner={isOwner} actions={p && <AddToList kind="product" id={p.id} small />} back={<BackLink parent={["Products", `/products${qs(f, {})}`]} here={view.title} />} />
+      <ProductRecord d={view} tab={tab} tabHref={tabHref} productsHref={`/products${qs(f, {})}`} isOwner={isOwner} actions={p && <AddToList kind="product" id={p.id} />} back={<BackLink parent={["Products", `/products${qs(f, {})}`]} here={view.title} />} />
     </Shell>
   );
 }

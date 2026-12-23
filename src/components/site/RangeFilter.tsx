@@ -71,7 +71,7 @@ export function RangeFilter({ d, onApply }: { d: RangeDef; onApply: (min: number
   return (
     <>
       <button ref={btn} type="button" aria-haspopup="dialog" aria-expanded={open} aria-label={d.label}
-        className={`input ui-trigger ${open ? "open" : ""} max-w-[20rem] ${on ? "!border-[var(--accent)] font-medium" : ""}`} onClick={() => setOpen(!open)}>
+        className={`input ui-trigger ${open ? "open" : ""} max-w-[20rem] ${on ? "on" : ""}`} onClick={() => setOpen(!open)}>
         <span className="muted ui-prefix">{d.label}</span>
         <span className={`truncate ${on ? "" : "muted"}`}>{rangeText(d)}</span>
         <Chevron open={open} />
@@ -80,12 +80,12 @@ export function RangeFilter({ d, onApply }: { d: RangeDef; onApply: (min: number
         <form className="space-y-3 text-sm" onSubmit={(e) => { e.preventDefault(); apply(minV, maxV); }}>
           <div className="flex items-baseline justify-between gap-2">
             <span className="muted text-xs">{d.label}</span>
-            <span className="text-[15px] font-semibold" aria-live="polite">{picked}</span>
+            <span className="text-base font-semibold" aria-live="polite">{picked}</span>
           </div>
           <RangeSlider count={stops.length} lo={lo} hi={hi} onChange={change} label={d.label} valueText={valueText}
             ticks={[...TICKS[d.unit].map((v) => ({ at: stops.indexOf(v), text: tick(d.unit, v) })), { at: last, text: "No max" }]} />
           <div className="flex flex-wrap gap-1.5">
-            {PRESETS[d.unit].map((p) => <button key={p.label} type="button" className="chip hover:border-[var(--accent)]" onClick={() => apply(p.min, p.max)}>{p.label}</button>)}
+            {PRESETS[d.unit].map((p) => <button key={p.label} type="button" className="btn" onClick={() => apply(p.min, p.max)}>{p.label}</button>)}
           </div>
           <div className="flex items-center justify-end gap-2">
             {on && <button type="button" className="btn" onClick={() => apply(null, null)}>Clear</button>}

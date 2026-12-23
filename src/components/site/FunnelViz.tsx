@@ -18,7 +18,7 @@ export function FunnelViz({ stages, counts, leavers, sessionsHref }: { stages: s
         {stages.map((label, i) => (
           <div key={label} className="px-1 pb-2 text-center">
             <div className="muted text-xs">{label}</div>
-            <div className="text-xl font-semibold tabular-nums">{counts[i].toLocaleString()}</div>
+            <div className="kpi-v">{counts[i].toLocaleString()}</div>
             <div className="muted text-xs tabular-nums">{i === 0 ? "all visits" : `${pct(counts[i] / top)} of visits`}</div>
           </div>
         ))}
@@ -40,7 +40,7 @@ export function FunnelViz({ stages, counts, leavers, sessionsHref }: { stages: s
                   <span className={`font-semibold tabular-nums ${i === worst ? "text-[var(--bad-text)]" : ""}`}>↓ {lost[i].toLocaleString()} left</span>
                   <span className="muted tabular-nums">{pct(lostRate[i])}</span>
                 </div>
-                <div className="mt-1 flex h-2 overflow-hidden rounded bg-[var(--grid)]" title={`${pct(1 - lostRate[i])} continued, ${pct(lostRate[i])} left`}>
+                <div className="mt-1 flex h-1.5 overflow-hidden rounded bg-[var(--grid)]" title={`${pct(1 - lostRate[i])} continued, ${pct(lostRate[i])} left`}>
                   <div style={{ width: `${(1 - lostRate[i]) * 100}%`, background: "var(--series-1)" }} />
                 </div>
                 <div className="muted mt-1">{pct(1 - lostRate[i])} carried on</div>

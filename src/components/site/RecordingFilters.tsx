@@ -9,11 +9,11 @@ export type { RangeDef } from "./RangeFilter";
 export type FilterDef = { key: string; label: string; options: Option[] };
 
 /**
- * Recordings filters: the most used ones in one row, every other fact about a visit under "More filters".
+ * Recordings filters: which visits to show, then the most used ones in one row, every other fact about a visit under "More filters".
  * Each is a dropdown whose first choice is "Any"; picking one changes the address (so a filtered view is a link)
  * and goes back to page 1. Filters in use show as pills that remove themselves when clicked.
  */
-export function RecordingFilters({ main, more, current, mainRanges = [], moreRanges = [] }: { main: FilterDef[]; more: FilterDef[]; current: Record<string, string | null>; mainRanges?: RangeDef[]; moreRanges?: RangeDef[] }) {
+export function RecordingFilters({ views, view, sorts, sort, main, more, current, mainRanges = [], moreRanges = [] }: { views: Option[]; view: string; sorts: Option[]; sort: string; main: FilterDef[]; more: FilterDef[]; current: Record<string, string | null>; mainRanges?: RangeDef[]; moreRanges?: RangeDef[] }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   useBusy(pending);
@@ -38,35 +38,37 @@ export function RecordingFilters({ main, more, current, mainRanges = [], moreRan
 
   const select = (d: FilterDef) => (
     <Select key={d.key} ariaLabel={d.label} prefix={d.label} wide search={d.options.length > 10}
-      className={`max-w-[20rem] ${current[d.key] ? "!border-[var(--accent)] font-medium" : ""}`}
+      className={`max-w-[20rem] ${current[d.key] ? "on" : ""}`}
       options={[{ value: "", label: "Any" }, ...d.options]} value={current[d.key] ?? ""} onChange={(v) => go({ [d.key]: v || null })} />
   );
 
   return (
     <section className={`card space-y-2 p-3 ${pending ? "opacity-70" : ""}`} aria-label="Filter recordings">
       <div className="flex flex-wrap items-center gap-2">
+        <Select ariaLabel="Which visits" prefix="Show" wide className={view ? "on" : ""} options={views} value={view} onChange={(v) => go({ show: v || null })} />
         {main.slice(0, 3).map(select)}
         {mainRanges.map(range)}
         {main.slice(3).map(select)}
         <button type="button" className="btn" aria-expanded={open} onClick={() => setOpen(!open)}>
           {open ? "Fewer filters" : `More filters${moreOn ? ` (${moreOn})` : ""}`}
         </button>
+        <span className="sm:ml-auto"><Select ariaLabel="Order of the list" prefix="Sort" options={sorts} value={sort} onChange={(v) => go({ sort: v || null })} /></span>
       </div>
       {open && <div className="flex flex-wrap items-center gap-2 border-t border-[var(--border)] pt-2">{moreRanges.map(range)}{more.map(select)}</div>}
       {active.length + activeRanges.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5 border-t border-[var(--border)] pt-2 text-[13px]">
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-[var(--border)] pt-2 text-sm">
           <span className="muted">Showing visits with</span>
           {active.map((d) => (
-            <button key={d.key} type="button" className="chip !py-0.5 hover:border-[var(--accent)]" title="Remove this filter" onClick={() => go({ [d.key]: null })}>
+            <button key={d.key} type="button" className="btn on" title="Remove this filter" onClick={() => go({ [d.key]: null })}>
               <span className="muted">{d.label}:</span> {nameOf(d)} <span aria-hidden>×</span>
             </button>
           ))}
           {activeRanges.map((r) => (
-            <button key={r.key} type="button" className="chip !py-0.5 hover:border-[var(--accent)]" title="Remove this filter" onClick={() => setRange(r, null, null)}>
+            <button key={r.key} type="button" className="btn on" title="Remove this filter" onClick={() => setRange(r, null, null)}>
               <span className="muted">{r.label}:</span> {rangeText(r)} <span aria-hidden>×</span>
             </button>
           ))}
-          <button type="button" className="muted ml-1 underline" onClick={() => go(Object.fromEntries([...all.map((d) => [d.key, null]), ...ranges.flatMap((r) => [[`${r.key}min`, null], [`${r.key}max`, null]])]))}>Clear all</button>
+          <button type="button" className="link ml-1" onClick={() => go(Object.fromEntries([...all.map((d) => [d.key, null]), ...ranges.flatMap((r) => [[`${r.key}min`, null], [`${r.key}max`, null]])]))}>Clear all</button>
         </div>
       )}
     </section>

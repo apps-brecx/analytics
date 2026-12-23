@@ -74,7 +74,7 @@ export function PageSearch({ kind, placeholder, label, value, onChange, classNam
                 <span className="flex items-center gap-2"><span className="truncate font-medium">{h.title}</span>{h.flag && <Tag>{h.flag}</Tag>}</span>
                 <span className="muted block truncate text-xs">{h.sub}</span>
               </span>
-              {h.meta && <span className="shrink-0 text-[13px] tabular-nums">{h.meta}</span>}
+              {h.meta && <span className="shrink-0 text-sm tabular-nums">{h.meta}</span>}
             </a>
           ))}
           {hits.length > 0 && (
@@ -83,7 +83,7 @@ export function PageSearch({ kind, placeholder, label, value, onChange, classNam
               <span className="srch-all">{(group?.total ?? 0) > hits.length ? `See all ${many(group!.total)}` : "Open on the results page"} for &ldquo;{term}&rdquo;</span>
             </a>
           )}
-          {res && !hits.length && !failed && <div className="srch-empty">{res.locked ? <>Customers show up once you <a href="/signin" className="underline">sign in</a>.</> : <>Nothing matches &ldquo;{term}&rdquo;.</>}</div>}
+          {res && !hits.length && !failed && <div className="srch-empty">{res.locked ? <>Customers show up once you <a href="/signin" className="link">sign in</a>.</> : <>Nothing matches &ldquo;{term}&rdquo;.</>}</div>}
           {failed && <div className="srch-empty">Search could not be reached. Try again.</div>}
         </Popover>
       )}

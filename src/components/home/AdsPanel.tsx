@@ -122,9 +122,9 @@ function Group({ label, rows, rank, keep, parentShown, tone }: { label: string; 
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
                   <Link className="rec-link truncate" href={`${adHref(r.id!)}${keep}`} title={r.name}>{r.name}</Link>
-                  {r.status && !ACTIVE.test(r.status) && <span className="muted shrink-0 text-[11px]">{statusWord(r.status)}</span>}
+                  {r.status && !ACTIVE.test(r.status) && <span className="muted shrink-0 text-xs">{statusWord(r.status)}</span>}
                 </div>
-                {parentShown && r.parent && <div className="muted truncate text-[11px]" title={r.parent}>{r.parent}</div>}
+                {parentShown && r.parent && <div className="muted truncate text-xs" title={r.parent}>{r.parent}</div>}
               </div>
             </div>
           </td>

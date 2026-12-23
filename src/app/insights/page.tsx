@@ -1,4 +1,4 @@
-import { PageTitle } from "@/components/PageTitle";
+import { PageHead } from "@/components/ui/PageHead";
 import { DataTable } from "@/components/ui/DataTable";
 import { ownerState } from "@/lib/connect/owner";
 import { Shell } from "@/components/Shell";
@@ -26,10 +26,7 @@ export default async function Insights({ searchParams }: { searchParams: SP }) {
 
   return (
     <Shell path="/insights" sp={searchParams}>
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <PageTitle>Alerts</PageTitle>
-        {canEdit && <form action={runNow}><SubmitButton label="Re-check yesterday now" pending="Checking…" /></form>}
-      </div>
+      <PageHead title="Alerts" actions={canEdit && <form action={runNow}><SubmitButton label="Re-check yesterday now" pending="Checking…" /></form>} />
 
       <section className="card p-4">
         <h2 className="section">Daily summary{digest?.day ? `, ${digest.day}` : ""}</h2>

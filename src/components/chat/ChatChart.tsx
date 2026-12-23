@@ -32,7 +32,7 @@ function Bars({ spec }: { spec: ChartSpec }) {
       {spec.points.map((p) => (
         <li key={p.x} className="grid grid-cols-[minmax(0,9rem)_1fr_auto] items-center gap-2 text-xs">
           <span className="truncate" title={p.x}>{p.x}</span>
-          <span className="h-2.5 rounded-sm bg-[var(--grid)]">
+          <span className="h-1.5 rounded-sm bg-[var(--grid)]">
             <span className="block h-full rounded-sm bg-[var(--series-1)]" style={{ width: `${(Math.abs(p.y[0]) / max) * 100}%` }} />
           </span>
           <span className="tabular-nums text-[var(--text-secondary)]">{fmtValue(p.y[0], spec.format)}</span>

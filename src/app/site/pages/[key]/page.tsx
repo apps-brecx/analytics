@@ -1,10 +1,10 @@
-import { PageTitle } from "@/components/PageTitle";
+import { PageHead } from "@/components/ui/PageHead";
 import { DataTable } from "@/components/ui/DataTable";
 import { MoreRows } from "@/components/ui/MoreRows";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Shell } from "@/components/Shell";
-import { Empty, MiniBar, Note, SiteTabs } from "@/components/site/Bits";
+import { Empty, MiniBar, Note, SiteTabs, DeviceSwitch } from "@/components/site/Bits";
 import { KeyLine, PageSteps, ScrollDepth, halfwayPoint } from "@/components/site/PageCharts";
 import { BackLink } from "@/components/back/BackLink";
 import { ChartCard } from "@/components/charts/ChartCard";
@@ -31,7 +31,7 @@ const DEV: Record<string, string> = { mobile: "Phone and tablet", desktop: "Desk
 function Cells({ s, nobuy }: { s: PageStats; nobuy?: number }) {
   return (
     <>
-      <td className="num">{s.people.toLocaleString()}<div className="muted whitespace-nowrap text-[11.5px]">{s.visits.toLocaleString()} visits</div></td>
+      <td className="num">{s.people.toLocaleString()}<div className="muted whitespace-nowrap text-xs">{s.visits.toLocaleString()} visits</div></td>
       <td className="num">{pct(share(s.atc, s.visits))}</td>
       <td className="num">{pct(share(s.bought, s.visits))}</td>
       <td className="num">{pct(share(s.leftNoBuy, s.visits))}</td>
@@ -78,9 +78,8 @@ export default async function PageInsights({ params, searchParams }: { params: {
   if (!d) {
     return (
       <Shell path="/site/pages" sp={searchParams}>
-        <BackLink parent={back} here={title} />
-        <PageTitle>{title}</PageTitle>
-        <SiteTabs f={f} active={`/site/pages/${key}`} tab="/site/pages" device={device} keep={{ path }} />
+        <PageHead back={<BackLink parent={back} here={title} />} title={title} actions={<DeviceSwitch f={f} base={`/site/pages/${key}`} device={device} keep={{ path }} />} />
+        <SiteTabs f={f} active="/site/pages" dev={device} />
         <PageViews f={f} active="details" device={device} details={{ type: key, path }} heat={path} />
         <Empty title="Nobody opened this page in these dates">Pick a wider date range or another device.</Empty>
       </Shell>
@@ -109,21 +108,15 @@ export default async function PageInsights({ params, searchParams }: { params: {
 
   return (
     <Shell path="/site/pages" sp={searchParams}>
-      <BackLink parent={back} here={title} />
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <PageTitle>{title}</PageTitle>
-          <div className="muted text-sm">
+      <PageHead back={<BackLink parent={back} here={title} />} title={title} sub={<>
             {path ? <>One {type.one.toLowerCase()} · <span className="select-all">{path}</span></> : <>{type.what}{d.pages.length > 1 ? ` ${d.pages.length.toLocaleString()} different pages.` : ""}</>}
             {" "}· {fmtRange(f.range)}
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
+      </>} actions={<>
           {(d.pages.length > 1 || path) && <PagePicker page={title} options={pageOpts} current={self({})} />}
           <Link className="btn" href={recLink}>Watch these visits</Link>
-        </div>
-      </div>
-      <SiteTabs f={f} active={`/site/pages/${key}`} tab="/site/pages" device={device} keep={{ path }} />
+          <DeviceSwitch f={f} base={`/site/pages/${key}`} device={device} keep={{ path }} />
+      </>} />
+      <SiteTabs f={f} active="/site/pages" dev={device} />
       <PageViews f={f} active="details" device={device} details={{ type: key, path }} heat={isCheckout ? null : heatPath} />
 
       <div className="grid items-start gap-3 xl:grid-cols-[1.45fr_1fr]">
@@ -162,7 +155,7 @@ export default async function PageInsights({ params, searchParams }: { params: {
       {!isCheckout && sc.total > 0 && (
         <Panel title="How far down the page people got" pad infoText="Each row is the share of visits that scrolled at least that far down this page (the deepest point they reached, as a share of the page's height). Where the bar drops sharply is where people stop reading."
           right={heatPath ? <Link className="hover:underline" href={`/site/heatmaps${qs(f, { page: heatPath, mode: "scroll", dev: device === "mobile" ? "mobile" : null })}`}>See it on the page →</Link> : undefined}>
-          <div className="mb-3 flex flex-wrap gap-x-6 gap-y-1 text-[13.5px]">
+          <div className="mb-3 flex flex-wrap gap-x-6 gap-y-1 text-sm">
             {half != null && <span>Half of visitors stop before <b>{half}%</b> of the page.</span>}
             <span>Only <b>{pct(sc.reached[9])}</b> get to the last tenth{sc.reached[10] ? <> and <b>{pct(sc.reached[10])}</b> to the very bottom</> : null}.</span>
             {s.scAvg != null && <span className="muted">On average they get {Math.round(s.scAvg)}% of the way down.</span>}
@@ -238,7 +231,7 @@ export default async function PageInsights({ params, searchParams }: { params: {
             <tbody>
               {d.pages.map((p) => (
                 <tr key={p.topPath}>
-                  <td className="min-w-[14rem] max-w-[22rem]"><Link className="font-medium hover:underline" href={`/site/pages/${key}${qs(f, { dev, path: p.topPath })}`}>{p.label}</Link><div className="muted truncate text-[11.5px]">{p.topPath}</div></td>
+                  <td className="min-w-[14rem] max-w-[22rem]"><Link className="font-medium hover:underline" href={`/site/pages/${key}${qs(f, { dev, path: p.topPath })}`}>{p.label}</Link><div className="muted truncate text-xs">{p.topPath}</div></td>
                   <Cells s={p} nobuy={nobuy} />
                 </tr>
               ))}
@@ -256,7 +249,7 @@ export default async function PageInsights({ params, searchParams }: { params: {
               <tbody>
                 {d.devices.map((x) => {
                   const sp = d.speed.find((y) => y.devc === x.key);
-                  return <tr key={x.key}><td>{DEV[x.key] ?? x.key}{sp?.lcp != null && <div className="muted text-[11.5px]">loads in {(sp.lcp / 1000).toFixed(1)}s</div>}</td><Cells s={x} /></tr>;
+                  return <tr key={x.key}><td>{DEV[x.key] ?? x.key}{sp?.lcp != null && <div className="muted text-xs">loads in {(sp.lcp / 1000).toFixed(1)}s</div>}</td><Cells s={x} /></tr>;
                 })}
               </tbody>
             </DataTable>
@@ -275,7 +268,7 @@ export default async function PageInsights({ params, searchParams }: { params: {
         <Panel title="Most common next pages" infoText="The exact pages visitors opened right after this one. Click to open that page's details.">
           <DataTable>
             <thead><tr><th>Page</th><th className="num">Visits</th><th className="num">Share</th></tr></thead>
-            <tbody>{d.nextPages.map((p) => <tr key={p.key}><td>{p.to ? <Link className="hover:underline" href={`/site/pages/${p.to.type}${qs(f, { dev, path: p.to.path })}`}>{p.label}</Link> : p.label}<div className="muted text-[11.5px]">{p.key}</div></td><td className="num">{p.visits.toLocaleString()}</td><td className="num">{pct(share(p.visits, toTotal))}</td></tr>)}</tbody>
+            <tbody>{d.nextPages.map((p) => <tr key={p.key}><td>{p.to ? <Link className="hover:underline" href={`/site/pages/${p.to.type}${qs(f, { dev, path: p.to.path })}`}>{p.label}</Link> : p.label}<div className="muted text-xs">{p.key}</div></td><td className="num">{p.visits.toLocaleString()}</td><td className="num">{pct(share(p.visits, toTotal))}</td></tr>)}</tbody>
           </DataTable>
         </Panel>
       )}

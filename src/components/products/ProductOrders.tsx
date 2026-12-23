@@ -70,7 +70,7 @@ export function ProductOrders({ rows, days, keep = "", multiDay }: {
       {on.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <span className="muted">Showing only</span>
-          {on.map(([d, k]) => <button key={d} type="button" className="lv-filter" onClick={() => pick(d)(k)} title="Remove this filter">{PICK_NAME[d]}: {d === "time" ? hourName(Number(k)) : labelOf(d, k)} <span aria-hidden>×</span></button>)}
+          {on.map(([d, k]) => <button key={d} type="button" className="btn on" onClick={() => pick(d)(k)} title="Remove this filter">{PICK_NAME[d]}: {d === "time" ? hourName(Number(k)) : labelOf(d, k)} <span aria-hidden>×</span></button>)}
           <button type="button" className="ui-link" onClick={() => { setPicks({}); setShown(PAGE); }}>Clear filters</button>
           <span className="muted">· {int(facts.orders)} of {int(rows.length)} orders, {int(facts.units)} units, {$(facts.sales)}</span>
         </div>

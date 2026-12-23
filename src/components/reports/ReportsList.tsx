@@ -1,5 +1,4 @@
 "use client";
-import { PageTitle } from "@/components/PageTitle";
 // The Reports page: your reports, ones shared with you, templates, and an AI bar that starts a report from a sentence.
 import React, { useState } from "react";
 import Link from "next/link";
@@ -8,6 +7,7 @@ import { autoTitle, type Block } from "@/lib/reports/blocks";
 import type { ReportCard, SavedCardRow } from "@/lib/reports/store";
 import { TEMPLATES } from "@/lib/reports/templates";
 import { createReport, deleteCard, deleteReport, duplicateReport, markReport } from "@/app/actions/reports";
+import { PageHead } from "@/components/ui/PageHead";
 import { AiBar } from "./Builder";
 import { askAi } from "./data";
 import { useReports, useTopBar } from "./ctx";
@@ -72,12 +72,12 @@ export function ReportsList({ onCards, reports, deleted, cards, deletedCards }: 
 
   return (
     <div className="space-y-4">
-      <div className="page-head"><PageTitle>{onCards ? "My cards" : "Reports"}</PageTitle><span className="muted">Make cards (a chart, table or number), then put them together in reports or on Home.</span></div>
+      <PageHead title={onCards ? "My cards" : "Reports"} sub="Make cards (a chart, table or number), then put them together in reports or on Home." />
       {canAi && <AiBar busy={busy} placeholder='Describe a report and AI builds it: "sales of my top 4 products over the last 7 days, together and apart"' onAsk={fromSentence}
         examples={["sales of my 4 best sellers over the last 7 days, together and apart", "build me a Monday morning report", "ad spend vs ROAS by platform, last 30 days", "conversion by device this month"]} />}
       <div className="rb-toolbar">
         <div className="tabs" role="tablist">{([["cards", `My cards (${cards.length})`], ["mine", `My reports (${mine.length})`], ["shared", `Shared with me (${shared.length})`], ["templates", `Templates (${TEMPLATES.length + teamTemplates.length})`]] as const).map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={`tab ${tab === k ? "on" : ""}`} onClick={() => setTab(k)}>{l}</button>)}</div>
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center gap-2">
           {tab !== "templates" && <input className="input" placeholder={tab === "cards" ? "Search cards" : "Search reports"} value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 200 }} aria-label={tab === "cards" ? "Search cards" : "Search reports"} />}
           <button className="btn" onClick={newReport}>New report</button>
           <button className="btn btn-primary" onClick={newCard}>New card</button>

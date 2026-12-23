@@ -1,4 +1,4 @@
-import { PageTitle } from "@/components/PageTitle";
+import { PageHead } from "@/components/ui/PageHead";
 import { BackLink } from "@/components/back/BackLink";
 import { AddToList } from "@/components/lists/AddToList";
 import { notFound } from "next/navigation";
@@ -25,12 +25,7 @@ export default async function VisitorPage({ params, searchParams }: { params: { 
   const spent = orders.reduce((a, o) => a + Number(o.netSales ?? 0), 0);
   return (
     <Shell path="/site/visitors" sp={searchParams}>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <BackLink here={`Visitor: ${who.customer?.name || who.customer?.email || visitorName(v.id)}`} />
-        <PageTitle>{who.customer?.name || who.customer?.email || visitorName(v.id)}</PageTitle>
-        {last && <><CountryTag c={last.country} /><span className="muted inline-flex items-center gap-1 text-sm"><DeviceIcon device={last.device} />{last.browser}{last.os ? ` · ${last.os}` : ""}</span></>}
-        <span className="ml-auto"><AddToList kind="visitor" id={v.id} small /></span>
-      </div>
+      <PageHead back={<BackLink here={`Visitor: ${who.customer?.name || who.customer?.email || visitorName(v.id)}`} />} title={who.customer?.name || who.customer?.email || visitorName(v.id)} tags={last && <CountryTag c={last.country} />} sub={last && <><DeviceIcon device={last.device} />{last.browser}{last.os ? ` · ${last.os}` : ""}</>} actions={<AddToList kind="visitor" id={v.id} />} />
       <WhoCard who={who} order={null} visitorId={v.id} visitorHref={`/site/visitors/${v.id}${qs(f, {})}`} />
       <section className="kpis grid-cols-2 lg:grid-cols-5">
         <Tile label="First seen" infoText="When our tracking first saw this browser, and the channel of that first visit." value={clock(v.firstSeen)} sub={v.firstChannel ? `came from ${channelLabel(v.firstChannel)}` : undefined} />
@@ -40,7 +35,7 @@ export default async function VisitorPage({ params, searchParams }: { params: { 
         <Tile label="Orders" infoText="Orders placed from this browser, and their net sales added up." value={orders.length ? `${orders.length} · $${spent.toFixed(2)}` : "None yet"} sub={orders.map((o) => o.name).slice(0, 3).join(", ") || undefined} />
       </section>
       <section className="card">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] px-3 py-2"><span className="section">Every visit, newest first</span><StripLegend /></div>
+        <div className="panel-head"><h2 className="section">Every visit, newest first</h2><StripLegend /></div>
         {sessions.map((s) => <SessionRow key={s.id} s={s} strip={strips.get(s.id) ?? []} href={`/site/sessions/${s.id}${qs(f, {})}`} showVisitor={false} marks={marks.get(s.id)} />)}
         {!sessions.length && <div className="muted p-4 text-sm">No visits on record.</div>}
       </section>

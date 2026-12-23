@@ -58,7 +58,7 @@ export function ChartLines({ selected, byKey, onChange, onReset, canReset, dayOn
 
   return (
     <>
-      <button ref={btn} type="button" className={`btn btn-sm ui-trigger ${open ? "open" : ""}`} aria-haspopup="menu" aria-expanded={open}
+      <button ref={btn} type="button" className={`btn ui-trigger ${open ? "open" : ""}`} aria-haspopup="menu" aria-expanded={open}
         onClick={(e) => { e.stopPropagation(); setOpen((o) => !o); }}>
         Lines <span className="cl-count">{selected.length}</span><Chevron open={open} />
       </button>

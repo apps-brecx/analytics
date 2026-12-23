@@ -250,7 +250,7 @@ export function HeatmapView({ path, device, mode, from, to }: { path: string; de
                 {[0, 2, 4, 6, 8, 10, 12, 14, 16, 18].map((i) => (
                   <div key={i} className="grid grid-cols-[4.5rem_1fr_3rem] items-center gap-2 text-xs">
                     <span className="muted">{i === 0 ? "Top" : `${i * 5}% down`}</span>
-                    <span className="h-3 rounded bg-[var(--grid)]"><span className="block h-3 rounded" style={{ width: `${heat.reached[i] * 100}%`, background: "var(--series-1)" }} /></span>
+                    <span className="h-1.5 rounded bg-[var(--grid)]"><span className="block h-1.5 rounded" style={{ width: `${heat.reached[i] * 100}%`, background: "var(--series-1)" }} /></span>
                     <span className="text-right tabular-nums">{Math.round(heat.reached[i] * 100)}%</span>
                   </div>
                 ))}

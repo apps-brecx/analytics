@@ -24,7 +24,7 @@ export function BackLink({ parent, here, className = "" }: { parent?: [label: st
     read();
     return onTrailChange(read);
   }, [here]);
-  const cls = `back-link btn btn-sm min-w-0 max-w-[24rem] shrink-0 gap-1 ${className}`;
+  const cls = `back-link btn min-w-0 max-w-[24rem] shrink-0 gap-1 ${className}`;
   if (!prev) {
     if (!parent) return null;
     return <Link href={parent[1]} className={cls} title={`Go to ${parent[0]}`}><span aria-hidden>←</span><span className="truncate">{parent[0]}</span></Link>;

@@ -1,4 +1,4 @@
-import { PageTitle } from "@/components/PageTitle";
+import { PageHead } from "@/components/ui/PageHead";
 import { DataTable } from "@/components/ui/DataTable";
 import { Prisma } from "@prisma/client";
 import { channelHref, emailCampaignName, sourceHref } from "@/lib/marketing-links";
@@ -65,7 +65,7 @@ export default async function Email({ searchParams }: { searchParams: SP }) {
   if (!rows.length) {
     return (
       <Shell path="/email" sp={searchParams}>
-        <PageTitle>Email & SMS</PageTitle>
+        <PageHead title={<>Email & SMS</>} />
         <div className="card p-4 text-sm">
           {sync?.ok === false ? <>The Klaviyo sync failed: {sync.message}</> : <>No Klaviyo data for these dates yet. Add a read-only Klaviyo private API key (KLAVIYO_API_KEY) and the sync fills this page every 3 hours.</>}
         </div>
@@ -75,10 +75,7 @@ export default async function Email({ searchParams }: { searchParams: SP }) {
 
   return (
     <Shell path="/email" sp={searchParams}>
-      <div className="flex items-baseline justify-between">
-        <PageTitle>Email & SMS</PageTitle>
-        <span className="muted text-sm">Klaviyo · credit by {byModel(f.model)}, {f.window}-day window</span>
-      </div>
+      <PageHead title={<>Email & SMS</>} sub={<>Klaviyo · credit by {byModel(f.model)}, {f.window}-day window</>} />
 
       {(["email", "sms"] as const).map((c) => {
         const rec = sum(c, "recipients"), kRev = sum(c, "platRevenue"), hRev = credit(c), p = was(c);

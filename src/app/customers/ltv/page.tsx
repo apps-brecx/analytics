@@ -1,4 +1,4 @@
-import { PageTitle } from "@/components/PageTitle";
+import { PageHead } from "@/components/ui/PageHead";
 import { DataTable } from "@/components/ui/DataTable";
 import Link from "next/link";
 import { Shell } from "@/components/Shell";
@@ -41,14 +41,11 @@ export default async function LtvPage({ searchParams }: { searchParams: SP }) {
 
   return (
     <Shell path="/customers/ltv" sp={searchParams}>
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <PageTitle>Lifetime value</PageTitle>
-        <span className="muted text-sm">Selected sales channels{r.start ? ` · first orders ${day(r.start)} to ${day(r.end)}` : ""}</span>
-      </div>
-      <CustomerTabs f={f} active="/customers/ltv" right={<>
+      <PageHead title="Lifetime value" sub={<>Selected sales channels{r.start ? ` · first orders ${day(r.start)} to ${day(r.end)}` : ""}</>} actions={<>
         <Seg label="Value after" options={LTV_WINDOWS.map((d) => [String(d), d === 365 ? "1 year" : `${d} days`])} on={String(win)} href={(v) => link({ days: v === "180" ? null : v })} />
         <Seg label="Customers" options={Object.keys(LTV_COHORTS).map((k) => [k, k === "12m" ? "12 months" : k === "24m" ? "24 months" : "All"])} on={cohort} href={(v) => link({ cohort: v === "12m" ? null : v })} />
       </>} />
+      <CustomerTabs f={f} active="/customers/ltv" />
 
       {(by === "source" || by === "campaign") && r.noTags > 0 && (
         <div className="banner warn">Still loading Shopify&apos;s visit records with ad tags for {fmt(r.noTags, "int")} of {fmt(r.web, "int")} first orders ({fmt(rate(r.noTags, r.web), "pct")}). Until then those are read from the landing page and referrer only, so a click on a Facebook or Instagram ad can show as organic social. This fills in on its own within a few hours.</div>
@@ -56,7 +53,7 @@ export default async function LtvPage({ searchParams }: { searchParams: SP }) {
 
       {t.customers === 0 ? (
         <section className="card p-6 text-center">
-          <div className="text-[15px] font-semibold">Not enough history yet</div>
+          <div className="text-base font-semibold">Not enough history yet</div>
           <p className="muted mx-auto mt-1 max-w-xl text-sm">Lifetime value by day {win} needs customers whose first order was at least {win} days ago in the selected sales channels. Try a shorter window ({LTV_WINDOWS.filter((d) => d < win).map((d) => `${d} days`).join(" or ") || "none shorter"}) or pick more sales channels at the top.</p>
         </section>
       ) : <>

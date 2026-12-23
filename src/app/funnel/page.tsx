@@ -1,4 +1,4 @@
-import { PageTitle } from "@/components/PageTitle";
+import { PageHead } from "@/components/ui/PageHead";
 import { DataTable } from "@/components/ui/DataTable";
 import Link from "next/link";
 import { ChannelLink } from "@/components/marketing/ChannelLink";
@@ -36,7 +36,7 @@ export default async function Funnel({ searchParams }: { searchParams: SP }) {
   if (!all || !all.steps[0]) {
     return (
       <Shell path="/funnel" sp={searchParams}>
-        <PageTitle>Funnel</PageTitle>
+        <PageHead title="Funnel" />
         <div className="card p-4 text-sm">No visits recorded for these dates. The funnel fills once the storefront and checkout pixels are installed (see Data quality).</div>
       </Shell>
     );
@@ -50,11 +50,8 @@ export default async function Funnel({ searchParams }: { searchParams: SP }) {
 
   return (
     <Shell path="/funnel" sp={searchParams}>
-      <div className="flex items-baseline justify-between">
-        <PageTitle>Funnel</PageTitle>
-        <span className="muted text-sm">Online store visits (bots removed) · {fmtRange(f.range)}</span>
-      </div>
-      <SiteTabs f={f} active="/funnel" device="all" showDevice={false} />
+      <PageHead title="Funnel" sub={<>Online store visits (bots removed) · {fmtRange(f.range)}</>} />
+      <SiteTabs f={f} active="/funnel" />
 
       <section className="kpis grid-cols-2 md:grid-cols-4">
         <Stat label="Visitors" v={fmt(vb.visitors, "int")} info="visitors" vs={vs(vb.visitors, pvb?.visitors, "int")} />
@@ -191,7 +188,7 @@ export default async function Funnel({ searchParams }: { searchParams: SP }) {
 
         <section className="card p-4">
           <h2 className="section mb-2">Rage clicks, dead clicks and errors</h2>
-          <p className="text-sm">These are on <Link className="underline" href={`/site/friction${qs(f, {})}`}>Problems</Link>, each with recordings of the visits where it happened and a link to the heat map.</p>
+          <p className="text-sm">These are on <Link className="link" href={`/site/friction${qs(f, {})}`}>Problems</Link>, each with recordings of the visits where it happened and a link to the heat map.</p>
         </section>
       </div>
     </Shell>

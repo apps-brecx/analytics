@@ -1,8 +1,8 @@
 "use client";
-import { PageTitle } from "@/components/PageTitle";
 // The Live now page: who is on the site right now, what they are doing, and how today is going.
 // The server sends one snapshot (lib/site/live.ts); this re-reads it every 10 seconds while the tab is open
 // and does every filter and count in the browser, so clicking around costs the database nothing.
+import { PageHead } from "@/components/ui/PageHead";
 import Link from "next/link";
 import { AddToList } from "@/components/lists/AddToList";
 import { useEntryState } from "@/components/back/useEntryState";
@@ -59,7 +59,7 @@ function Dot({ color, pulse = false }: { color: string; pulse?: boolean }) {
   return <span className={`lv-dot${pulse ? " lv-pulse" : ""}`} style={{ background: color }} />;
 }
 function Chip({ color, children }: { color?: string; children: React.ReactNode }) {
-  return <span className="lv-chip" style={color ? { color, borderColor: `color-mix(in srgb, ${color} 35%, transparent)`, background: `color-mix(in srgb, ${color} 8%, transparent)` } : undefined}>{children}</span>;
+  return <span className="tag" style={color ? ({ "--tag": color } as React.CSSProperties) : undefined}>{children}</span>;
 }
 
 function useNow(start: number, every = 1000) {
@@ -137,29 +137,23 @@ export function LiveBoard({ initial, fetcher }: { initial: LiveData; fetcher?: (
   return (
     <div className="lv space-y-3">
       {/* Title row */}
-      <div className="page-head">
-        <div className="flex items-center gap-2">
-          <PageTitle>Live now</PageTitle>
-          <span className="lv-live">
+      <PageHead title="Live now" sub={<span className="lv-live">
             <Dot color={paused ? "var(--text-secondary)" : fail ? "var(--st-critical)" : "var(--st-good)"} pulse={!paused && !fail} />
             {paused ? "Paused" : fail ? "Can't reach the server, retrying" : `Updated ${ago(lag)} ago`}
-          </span>
-        </div>
-        <div className="flex items-center gap-2">
+      </span>} actions={<>
           <div className="seg" role="group" aria-label="Who counts as on the site">
             <button className={f.win === 5 ? "on" : ""} onClick={() => set({ win: 5 })}>Last 5 min</button>
             <button className={f.win === 30 ? "on" : ""} onClick={() => set({ win: 30 })}>Last 30 min</button>
           </div>
-          <button className="lv-btn" onClick={() => setPaused((p) => !p)} aria-pressed={paused}>{paused ? "▶ Resume" : "❚❚ Pause"}</button>
-        </div>
-      </div>
+          <button className="btn" onClick={() => setPaused((p) => !p)} aria-pressed={paused}><svg viewBox="0 0 14 14" fill="currentColor" aria-hidden>{paused ? <path d="M4 2.5v9l7-4.5z" /> : <path d="M3.5 2.5h2.5v9H3.5zM8 2.5h2.5v9H8z" />}</svg>{paused ? "Resume" : "Pause"}</button>
+      </>} />
 
       {/* Filters */}
       <div className="flex flex-wrap items-center gap-2">
         <Select ariaLabel="Device" prefix="Device" value={f.device} onChange={(v) => set({ device: v as Filters["device"] })} options={[{ value: "all", label: "All" }, { value: "mobile", label: "Phone & tablet" }, { value: "desktop", label: "Computer" }]} />
         <Select ariaLabel="Came from" prefix="Came from" value={f.source} onChange={(v) => set({ source: v })} wide options={[{ value: "all", label: "Anywhere" }, ...sources.map(([c, n]) => ({ value: c, label: channelLabel(c), hint: `${n} on site` }))]} />
         <Select ariaLabel="Visitors" prefix="Visitors" value={f.who} onChange={(v) => set({ who: v as Who })} options={[{ value: "all", label: "Everyone" }, { value: "new", label: "First visit" }, { value: "returning", label: "Been here before" }, { value: "customers", label: "Past customers" }]} />
-        {filterNames.map(([label, clear]) => <button key={label} className="lv-filter" onClick={clear} title="Remove this filter">{label} <span aria-hidden>×</span></button>)}
+        {filterNames.map(([label, clear]) => <button key={label} className="btn on" onClick={clear} title="Remove this filter">{label} <span aria-hidden>×</span></button>)}
         {filtered && <button className="lv-link text-xs" onClick={() => setF({ ...NO_FILTERS, win: f.win })}>Clear filters</button>}
       </div>
 
@@ -168,7 +162,7 @@ export function LiveBoard({ initial, fetcher }: { initial: LiveData; fetcher?: (
         <div className={`lv-kpi has-corner${f.stage === "all" ? " on" : ""}`}>
           <button className="lv-hit" onClick={() => set({ stage: "all" })} aria-label="Show everyone on the site" />
           <div className="muted label-row text-xs"><span className="lbl">On site now</span></div>
-          <div className="lv-big">{num(ORDER.reduce((a, s) => a + byStatus[s], 0))}</div>
+          <div className="kpi-v">{num(ORDER.reduce((a, s) => a + byStatus[s], 0))}</div>
           <div className="muted text-xs">{f.win === 5 ? "active in the last 5 min" : "active in the last 30 min"}</div>
           <InfoTip corner term="liveNow" />
         </div>
@@ -178,7 +172,7 @@ export function LiveBoard({ initial, fetcher }: { initial: LiveData; fetcher?: (
             <div key={s} className={`lv-kpi has-corner${f.stage === s ? " on" : ""}`}>
               <button className="lv-hit" onClick={() => set({ stage: f.stage === s ? "all" : s })} aria-label={`Show only people: ${STATUS[s].label}`} />
               <div className="muted label-row text-xs"><Dot color={STATUS[s].color} /><span className="lbl">{STATUS[s].label}</span></div>
-              <div className="lv-big">{byStatus[s]}</div>
+              <div className="kpi-v">{byStatus[s]}</div>
               <div className="muted text-xs">{s === "checkout" && cartSum > 0 ? `${money(cartSum)} in their carts` : "click to see who"}</div>
               <InfoTip corner term={STATUS[s].term} />
             </div>
@@ -243,7 +237,7 @@ function OrdersKpi({ p, sales, weekday }: { p: Pace; sales: Pace; weekday: strin
     <div className="lv-kpi has-corner col-span-2 sm:col-span-1 lg:col-span-2">
       <a href="#lv-orders" className="lv-hit" aria-label="See today's orders" />
       <div className="muted label-row text-xs"><span className="lbl">Orders today</span></div>
-      <div className="flex items-baseline gap-2"><span className="lv-big">{num(p.soFar)}</span><span className="text-sm font-medium">{money(sales.soFar)}</span></div>
+      <div className="flex items-baseline gap-2"><span className="kpi-v">{num(p.soFar)}</span><span className="text-sm font-medium">{money(sales.soFar)}</span></div>
       <div className="text-xs">{c ? <><span style={{ color: c.up ? "var(--good-text)" : "var(--bad-text)" }}>{c.up ? "▲" : "▼"} {c.pct}% {c.up ? "ahead of" : "behind"}</span><span className="muted"> a usual {weekday} by now</span></> : <span className="muted">No usual day to compare yet</span>}</div>
       <InfoTip corner term="liveOrders" />
     </div>
@@ -264,7 +258,7 @@ function Attention({ vs, f, set }: { vs: LiveVisitor[]; f: Filters; set: (p: Par
   return (
     <div className="card has-corner flex flex-wrap items-center gap-2 px-3 py-2">
       <span className="text-xs font-semibold">Worth a look</span>
-      {items.map((i) => <button key={i.key} className={`lv-alert${i.on ? " on" : ""}`} onClick={i.go}><Dot color={i.color} /><span>{i.text}</span></button>)}
+      {items.map((i) => <button key={i.key} className={`btn${i.on ? " on" : ""}`} onClick={i.go}><Dot color={i.color} /><span>{i.text}</span></button>)}
       <InfoTip corner term="liveAttention" />
     </div>
   );
@@ -306,7 +300,7 @@ function PacePanel({ data }: { data: LiveData }) {
       </div>
       <div className="panel-body">
         <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
-          <div><span className="text-xl font-semibold">{fmtV(p.soFar)}</span> <span className="muted">{noun} so far</span></div>
+          <div><span className="kpi-v">{fmtV(p.soFar)}</span> <span className="muted">{noun} so far</span></div>
           <div className="text-sm">{c ? <span style={{ color: c.up ? "var(--good-text)" : "var(--bad-text)" }}>{c.up ? "▲" : "▼"} {c.pct}% {c.up ? "ahead of" : "behind"} usual</span> : null} <span className="muted">(usual by now: {fmtV(p.typicalSoFar)})</span></div>
           {projected != null && <div className="text-sm"><span className="muted">Heading for about </span><b>{fmtV(projected)}</b><span className="muted"> today · a usual {data.weekday} ends at {fmtV(p.typicalDay)}</span></div>}
         </div>
@@ -369,8 +363,8 @@ function OrdersPanel({ data, onVisit, now }: { data: LiveData; onVisit: (session
               </span>
             </Link>
             {o.sessionId && (data.visitors.some((v) => v.id === o.sessionId)
-              ? <button className="lv-mini" title="See how they shopped" onClick={() => onVisit(o.sessionId!)}>Visit</button>
-              : <Link className="lv-mini" title="See how they shopped" href={`/site/sessions/${o.sessionId}`}>Visit</Link>)}
+              ? <button className="link shrink-0 text-xs" title="See how they shopped" onClick={() => onVisit(o.sessionId!)}>Visit</button>
+              : <Link className="link shrink-0 text-xs" title="See how they shopped" href={`/site/sessions/${o.sessionId}`}>Visit</Link>)}
           </li>
         ))}
         {!list.length && <li className="muted px-4 py-6 text-center text-sm">No orders yet today.</li>}
@@ -507,18 +501,18 @@ function Drawer({ v, now, onClose }: { v: LiveVisitor; now: number; onClose: () 
             <div className="muted mt-0.5 text-xs">{v.known ? `Past customer · ${v.orders} order${v.orders === 1 ? "" : "s"}` : v.returning ? "Has visited before" : "First visit"} · {flag(v.country)} {countryName(v.country)} · {deviceName(v.device)}{v.browser ? ` · ${v.browser}` : ""}</div>
             {v.botScore != null && v.botScore >= MAYBE_AT && <div className="mt-1"><BotBadge score={v.botScore} why={v.botWhy} full /></div>}
           </div>
-          <button className="lv-x" onClick={onClose} aria-label="Close">×</button>
+          <button className="ui-icon-btn" onClick={onClose} aria-label="Close">×</button>
         </div>
         <div className="space-y-4 overflow-y-auto px-4 py-3">
           <div className="grid grid-cols-2 gap-2">
             {v.recorded
-              ? <Link className="lv-action primary" href={`/site/sessions/${v.id}`}>▶ Watch this visit</Link>
-              : <span className="lv-action disabled" title="This visit has no recording (it may still be starting)">No recording yet</span>}
-            <Link className="lv-action" href={`/site/visitors/${v.visitorId}`}>All their visits</Link>
-            {v.customerId && <Link className="lv-action" href={`/customers/${v.customerId}`}>Customer record</Link>}
-            {v.orderId && <Link className="lv-action" href={`/orders/${v.orderId}`}>Their order{v.revenue ? ` (${money(v.revenue)})` : ""}</Link>}
-            <AddToList kind="session" id={v.id} label="Add visit to a list" className="lv-action" />
-            <AddToList kind="visitor" id={v.visitorId} label="Add visitor to a list" className="lv-action" />
+              ? <Link className="btn btn-primary" href={`/site/sessions/${v.id}`}>▶ Watch this visit</Link>
+              : <span className="btn off" title="This visit has no recording (it may still be starting)">No recording yet</span>}
+            <Link className="btn" href={`/site/visitors/${v.visitorId}`}>All their visits</Link>
+            {v.customerId && <Link className="btn" href={`/customers/${v.customerId}`}>Customer record</Link>}
+            {v.orderId && <Link className="btn" href={`/orders/${v.orderId}`}>Their order{v.revenue ? ` (${money(v.revenue)})` : ""}</Link>}
+            <AddToList kind="session" id={v.id} label="Add visit to a list" className="btn" />
+            <AddToList kind="visitor" id={v.visitorId} label="Add visitor to a list" className="btn" />
           </div>
           {v.recorded && <p className="muted -mt-2 text-xs">The recording plays up to about 10 seconds ago.</p>}
 

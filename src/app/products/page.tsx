@@ -1,4 +1,4 @@
-import { PageTitle } from "@/components/PageTitle";
+import { PageHead } from "@/components/ui/PageHead";
 import { CellBar, DataTable, TableNote } from "@/components/ui/DataTable";
 import { TableTools } from "@/components/ui/TableTools";
 import Link from "next/link";
@@ -58,10 +58,7 @@ export default async function Products({ searchParams }: { searchParams: SP }) {
 
   return (
     <Shell path="/products" sp={searchParams}>
-      <div className="flex items-baseline justify-between">
-        <PageTitle>Products</PageTitle>
-        <span className="muted text-sm">Selected sales channels · {fmtRange(f.range)}</span>
-      </div>
+      <PageHead title="Products" sub={<>Selected sales channels · {fmtRange(f.range)}</>} />
 
       <section className="kpis grid-cols-2 md:grid-cols-5">
         <Stat label="Products sold" v={fmt(rows.length, "int")} info="productsSold" vs={vs(rows.length, was?.n, "int")} />

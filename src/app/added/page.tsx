@@ -1,4 +1,4 @@
-import { PageTitle } from "@/components/PageTitle";
+import { PageHead } from "@/components/ui/PageHead";
 import { DATA_TABS, PageTabs } from "@/components/ui/PageTabs";
 import { DataTable } from "@/components/ui/DataTable";
 import { MoreRows } from "@/components/ui/MoreRows";
@@ -30,9 +30,9 @@ const short = (n: number) => (n >= 10_000 ? `${(n / 1000).toFixed(1).replace(/\.
 
 function Kpi({ label, value, note, vs }: { label: string; value: string; note?: React.ReactNode; vs?: Vs }) {
   return (
-    <div className="kpi bg-[var(--surface-1)] px-4 py-3">
+    <div className="kpi bg-[var(--surface-1)] px-3.5 py-2.5">
       <div className="muted text-xs">{label}</div>
-      <div className="mt-0.5 text-lg font-semibold tabular-nums">{value}</div>
+      <div className="mt-0.5 kpi-v">{value}</div>
       <VsLine c={vs} />
       {note && <div className="muted mt-0.5 text-xs">{note}</div>}
     </div>
@@ -72,10 +72,7 @@ export default async function TrackingAdded({ searchParams }: { searchParams: SP
 
   return (
     <Shell path="/added" sp={searchParams}>
-      <div className="page-head">
-        <PageTitle>Data quality</PageTitle>
-        <span className="muted">What our own tracking knows that Shopify, Meta, Google and Klaviyo did not get on their own. Every number is a count of real records, compared with what each platform reports.</span>
-      </div>
+      <PageHead title="Data quality" sub="What our own tracking knows that Shopify, Meta, Google and Klaviyo did not get on their own. Every number is a count of real records, compared with what each platform reports." />
       <PageTabs f={f} active="/added" tabs={DATA_TABS} label="Data quality" />
       {beforeStart && <div className="banner text-xs">Our tracking started recording on <b>{startDay}</b>. Nothing before that date can show here.</div>}
 

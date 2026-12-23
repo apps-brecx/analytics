@@ -1,4 +1,4 @@
-import { PageTitle } from "@/components/PageTitle";
+import { PageHead } from "@/components/ui/PageHead";
 import { DATA_TABS, PageTabs } from "@/components/ui/PageTabs";
 import { getFilters } from "@/lib/filters";
 import { DataTable, TableNote } from "@/components/ui/DataTable";
@@ -44,14 +44,14 @@ export default async function Health({ searchParams }: { searchParams: SP }) {
 
   return (
     <Shell path="/health" sp={searchParams}>
-      <PageTitle>Data quality</PageTitle>
+      <PageHead title="Data quality" />
       <PageTabs f={f} active="/health" tabs={DATA_TABS} label="Data quality" />
 
       <div className="kpis grid-cols-2 md:grid-cols-4">
-        <div className="card has-corner p-4"><div className="muted label-row text-xs"><span className="lbl">Orders tied to a visit (7 days)</span><InfoTip corner term="orderMatch" /></div><div className={`text-2xl font-semibold ${cov != null && cov < 0.9 ? "text-[var(--bad-text)]" : ""}`}>{cov == null ? "–" : fmt(cov, "pct")}</div><div className="muted text-xs">Target: above 90%</div></div>
-        <div className="card has-corner p-4"><div className="muted label-row text-xs"><span className="lbl">Events in the last 48 hours</span><InfoTip corner term="eventsReceived" /></div><div className="text-2xl font-semibold">{hourly.reduce((a, h) => a + h.n, 0).toLocaleString()}</div></div>
-        <div className="card has-corner p-4"><div className="muted label-row text-xs"><span className="lbl">Bot visits removed (7 days)</span><InfoTip corner term="botsRemoved" /></div><div className="text-2xl font-semibold">{botShare[0]?.all ? fmt(botShare[0].bots / botShare[0].all, "pct") : "–"}</div></div>
-        <div className="card has-corner p-4"><div className="muted label-row text-xs"><span className="lbl">Last event</span><InfoTip corner term="lastEvent" /></div><div className="text-2xl font-semibold">{hourly.length ? fmtMonthDayHour(hourly[hourly.length - 1].hour) : "none yet"}</div></div>
+        <div className="card has-corner px-3.5 py-2.5"><div className="muted label-row text-xs"><span className="lbl">Orders tied to a visit (7 days)</span><InfoTip corner term="orderMatch" /></div><div className={`kpi-v ${cov != null && cov < 0.9 ? "text-[var(--bad-text)]" : ""}`}>{cov == null ? "–" : fmt(cov, "pct")}</div><div className="muted text-xs">Target: above 90%</div></div>
+        <div className="card has-corner px-3.5 py-2.5"><div className="muted label-row text-xs"><span className="lbl">Events in the last 48 hours</span><InfoTip corner term="eventsReceived" /></div><div className="kpi-v">{hourly.reduce((a, h) => a + h.n, 0).toLocaleString()}</div></div>
+        <div className="card has-corner px-3.5 py-2.5"><div className="muted label-row text-xs"><span className="lbl">Bot visits removed (7 days)</span><InfoTip corner term="botsRemoved" /></div><div className="kpi-v">{botShare[0]?.all ? fmt(botShare[0].bots / botShare[0].all, "pct") : "–"}</div></div>
+        <div className="card has-corner px-3.5 py-2.5"><div className="muted label-row text-xs"><span className="lbl">Last event</span><InfoTip corner term="lastEvent" /></div><div className="kpi-v">{hourly.length ? fmtMonthDayHour(hourly[hourly.length - 1].hour) : "none yet"}</div></div>
       </div>
 
       <section className="card overflow-x-auto p-4">

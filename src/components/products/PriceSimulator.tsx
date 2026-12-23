@@ -66,7 +66,7 @@ function Box({ label, value, sub, tone }: { label: string; value: string; sub?: 
   return (
     <div className="rounded-md border border-[var(--border)] px-3 py-2.5">
       <div className="muted text-xs">{label}</div>
-      <div className={`text-[20px] font-semibold tabular-nums leading-tight ${tone === "bad" ? "text-[var(--bad-text)]" : ""}`}>{value}</div>
+      <div className={`kpi-v ${tone === "bad" ? "text-[var(--bad-text)]" : ""}`}>{value}</div>
       {sub && <div className="muted text-xs">{sub}</div>}
     </div>
   );

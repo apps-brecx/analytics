@@ -78,7 +78,7 @@ export function SideMenu({ menu, on: menuPage, initial, open: startOpen, alerts 
     <div className={`sb relative hidden shrink-0 md:block ${rail ? "mini" : ""} ${drag ? "dragging" : ""} ${editing ? "editing" : ""}`} style={{ width: w }}>
       <nav ref={nav} onScroll={(e) => { scrolled = e.currentTarget.scrollTop; }} className="sticky top-0 flex h-screen flex-col overflow-y-auto overflow-x-hidden px-2 pb-3 pt-3" aria-label="Pages">
         <Link href="/" className="sb-logo" title="Syruvia Analytics">
-          <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-[var(--accent)] text-[12px] font-bold text-white" aria-hidden>S</span>
+          <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-[var(--accent)] text-xs font-bold text-white" aria-hidden>S</span>
           <span className="sb-label text-sm font-semibold">Syruvia Analytics</span>
         </Link>
         {editing && mine ? <MenuEditor start={mine} onClose={() => setEditing(false)} /> : rail ? <Rail menu={menu} on={on} starred={starred} alerts={alerts} rename={rename} /> : (

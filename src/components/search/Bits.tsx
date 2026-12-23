@@ -18,10 +18,9 @@ export function KindIcon({ kind, size = 16 }: { kind: Kind | "page"; size?: numb
   return <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" strokeLinecap="round" aria-hidden className="shrink-0">{PATHS[kind]}</svg>;
 }
 
-/** A status word in a quiet outlined tag. Colour is a hint only; the word carries the meaning. */
+/** A status word in a quiet tag. Colour is a hint only; the word carries the meaning. */
 export function Tag({ children, tone }: { children: React.ReactNode; tone?: "good" | "bad" | "warn" }) {
-  const c = tone === "good" ? "var(--good-text)" : tone === "bad" ? "var(--bad-text)" : tone === "warn" ? "var(--st-serious)" : undefined;
-  return <span className="rec-tag" style={c ? { color: c, borderColor: `color-mix(in srgb, ${c} 45%, var(--border))` } : undefined}>{children}</span>;
+  return <span className={`tag ${tone === "good" ? "tag-new" : tone === "bad" ? "tag-bad" : tone === "warn" ? "tag-warn" : ""}`}>{children}</span>;
 }
 
 /** One search result as a row. */

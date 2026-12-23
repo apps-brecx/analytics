@@ -1,4 +1,4 @@
-import { PageTitle } from "@/components/PageTitle";
+import { PageHead } from "@/components/ui/PageHead";
 import { redirect } from "next/navigation";
 import { CHANNEL_TABS, PageTabs } from "@/components/ui/PageTabs";
 import { DataTable, TableNote } from "@/components/ui/DataTable";
@@ -41,10 +41,7 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
 
   return (
     <Shell path="/attribution" sp={searchParams}>
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <PageTitle>Channels &amp; attribution</PageTitle>
-        <span className="muted text-sm">{modelTitle(f.model)} · {f.window}-day click window · {fmtRange(f.range)}</span>
-      </div>
+      <PageHead title={<>Channels &amp; attribution</>} sub={<>{modelTitle(f.model)} · {f.window}-day click window · {fmtRange(f.range)}</>} />
 
       <PageTabs f={f} active="/attribution" tabs={CHANNEL_TABS} label="Channels and attribution" />
 
@@ -141,7 +138,7 @@ function Claim({ cell }: { cell: ClaimCell }) {
   if (cell.kind === "missing") {
     const text = cell.state === "connected" ? "No data for these dates" : cell.state === "problem" ? "Connection problem" : "Not connected";
     const why = cell.state === "connected" ? `${cell.platform} is connected but has sent nothing for these dates yet` : cell.state === "problem" ? `${cell.platform} needs attention on the Connections page` : `${cell.platform} is not connected yet, so there is no number to compare`;
-    return <Link href="/connections" className="muted text-xs underline" title={why}>{text}</Link>;
+    return <Link href="/connections" className="link text-xs" title={why}>{text}</Link>;
   }
   const view = cell.viewValue ? `, of which ${fmt(cell.viewValue, "money")} from people who saw an ad without clicking` : "";
   const partial = cell.loadedFrom ? ` Only days from ${cell.loadedFrom} are loaded so far (the rest of ${cell.platform}'s history is still loading), so this covers part of the range.` : "";

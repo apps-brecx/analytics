@@ -1,4 +1,5 @@
 "use client";
+import { PageHead } from "@/components/ui/PageHead";
 import { DataTable } from "@/components/ui/DataTable";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -41,7 +42,7 @@ type Props = {
   ctx: Ctx;                    // the page's dates and channels, for a card that was only just picked
   fixed: Record<FixedType, React.ReactNode>;
   canEdit: boolean;            // may make a layout the default for everyone
-  head: React.ReactNode;       // the page title and date line
+  head: React.ReactNode;       // the date line beside the page name
 };
 
 type FixedType = "platforms" | "attribution" | "worth" | "metaAds" | "googleAds";
@@ -166,15 +167,12 @@ export function HomeBoard(p: Props) {
 
   return (
     <div className={`hb-wrap ${editing ? "is-editing" : ""}`}>
-      <div className="page-head">
-        {p.head}
-        {!editing && (
-          <button type="button" className="btn btn-sm" onClick={() => { setEditing(true); setPane({ kind: "add" }); setDrawer(true); }}>
+      <PageHead title="Home" sub={p.head} actions={!editing && (
+          <button type="button" className="btn" onClick={() => { setEditing(true); setPane({ kind: "add" }); setDrawer(true); }}>
             <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden><path d="M2 3h5v5H2zM9 3h5v3H9zM9 8h5v5H9zM2 10h5v3H2z" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" /></svg>
             Customize
           </button>
-        )}
-      </div>
+      )} />
 
       {editing && (
         <div className="hb-hint">
@@ -218,9 +216,9 @@ export function HomeBoard(p: Props) {
       {editing && (
         <div className="hb-bar" role="toolbar" aria-label="Layout editing">
           <span className="hb-bar-text">{dirty ? "Unsaved changes" : "Editing layout"}</span>
-          <button type="button" className="btn btn-sm" onClick={() => { setPane({ kind: "add" }); setDrawer(true); }}><Plus /> Add blocks</button>
-          <button type="button" className="btn btn-sm" disabled={busy} onClick={cancel}>Cancel</button>
-          <button type="button" className="btn btn-sm btn-primary" disabled={busy || !dirty} onClick={() => save()}>{busy ? "Saving…" : "Save layout"}</button>
+          <button type="button" className="btn" onClick={() => { setPane({ kind: "add" }); setDrawer(true); }}><Plus /> Add blocks</button>
+          <button type="button" className="btn" disabled={busy} onClick={cancel}>Cancel</button>
+          <button type="button" className="btn btn-primary" disabled={busy || !dirty} onClick={() => save()}>{busy ? "Saving…" : "Save layout"}</button>
         </div>
       )}
 
@@ -228,10 +226,10 @@ export function HomeBoard(p: Props) {
         <aside className="hb-drawer" aria-label="Customize Home">
           <div className="hb-drawer-top">
             <div className="flex items-center justify-between gap-2">
-              <strong className="text-[13px]">Customize Home</strong>
+              <strong className="text-sm">Customize Home</strong>
               <span className="flex items-center gap-2">
                 <span className="muted text-xs">{dirty ? "Unsaved changes" : "No changes"}</span>
-                <button type="button" className="hb-tool" aria-label="Close panel" title="Close this panel (you stay in editing)" onClick={() => setDrawer(false)}>
+                <button type="button" className="ui-icon-btn" aria-label="Close panel" title="Close this panel (you stay in editing)" onClick={() => setDrawer(false)}>
                   <svg width="11" height="11" viewBox="0 0 14 14" aria-hidden><path d="M2 2l10 10M12 2L2 12" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
                 </button>
               </span>
@@ -506,8 +504,8 @@ function PeekCard({ c, p, byKey, inline = false, onAdd, onClose }: { c: Peek; p:
         {d.opens && <p className="muted">{d.opens}</p>}
         {inline && (
           <div className="mt-2 flex gap-2">
-            <button type="button" className="btn btn-sm btn-primary" onClick={onAdd}><Plus /> Add to page</button>
-            <button type="button" className="btn btn-sm" onClick={onClose}>Close</button>
+            <button type="button" className="btn btn-primary" onClick={onAdd}><Plus /> Add to page</button>
+            <button type="button" className="btn" onClick={onClose}>Close</button>
           </div>
         )}
       </div>
@@ -570,13 +568,13 @@ function BlockSettings({ b, p, byKey, update, remove, move, index, count }: {
 
       <div className="hb-field"><span>Position</span>
         <div className="flex gap-2">
-          <button type="button" className="btn btn-sm" disabled={index <= 0} onClick={() => move(-1)}>Move earlier</button>
-          <button type="button" className="btn btn-sm" disabled={index >= count - 1} onClick={() => move(1)}>Move later</button>
+          <button type="button" className="btn" disabled={index <= 0} onClick={() => move(-1)}>Move earlier</button>
+          <button type="button" className="btn" disabled={index >= count - 1} onClick={() => move(1)}>Move later</button>
         </div>
       </div>
 
       <div className="border-t border-[var(--border)] pt-3">
-        <button type="button" className="btn btn-sm hb-danger" onClick={remove}>Remove this block</button>
+        <button type="button" className="btn danger" onClick={remove}>Remove this block</button>
       </div>
     </div>
   );
@@ -595,9 +593,9 @@ function MetricList({ keys, byKey, max, min, onChange, addOptions, note }: {
           <li key={k}>
             <span className="truncate">{byKey.get(k)?.label ?? k}</span>
             <span className="flex shrink-0 gap-0.5">
-              <button type="button" className="hb-tool" aria-label="Move up" disabled={i === 0} onClick={() => mv(i, -1)}>↑</button>
-              <button type="button" className="hb-tool" aria-label="Move down" disabled={i === keys.length - 1} onClick={() => mv(i, 1)}>↓</button>
-              <button type="button" className="hb-tool" aria-label="Remove" disabled={keys.length <= min} onClick={() => onChange(keys.filter((x) => x !== k))}>×</button>
+              <button type="button" className="ui-icon-btn" aria-label="Move up" disabled={i === 0} onClick={() => mv(i, -1)}>↑</button>
+              <button type="button" className="ui-icon-btn" aria-label="Move down" disabled={i === keys.length - 1} onClick={() => mv(i, 1)}>↓</button>
+              <button type="button" className="ui-icon-btn" aria-label="Remove" disabled={keys.length <= min} onClick={() => onChange(keys.filter((x) => x !== k))}>×</button>
             </span>
           </li>
         ))}

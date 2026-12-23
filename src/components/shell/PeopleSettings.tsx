@@ -38,8 +38,8 @@ export function PeopleSettings({ people, meId, required, mailer }: {
                 <td className="text-xs">{p.email}</td>
                 <td />
                 <td className="whitespace-nowrap text-right"><span className="inline-flex gap-1.5">
-                  <button type="button" className="btn btn-sm btn-primary" disabled={pending} onClick={() => run(() => renamePerson(p.id, edit.name), () => setEdit(null))}>Save</button>
-                  <button type="button" className="btn btn-sm" onClick={() => setEdit(null)}>Cancel</button>
+                  <button type="button" className="btn btn-primary" disabled={pending} onClick={() => run(() => renamePerson(p.id, edit.name), () => setEdit(null))}>Save</button>
+                  <button type="button" className="btn" onClick={() => setEdit(null)}>Cancel</button>
                 </span></td>
               </tr>
             ) : (
@@ -48,8 +48,8 @@ export function PeopleSettings({ people, meId, required, mailer }: {
                 <td className="text-xs">{p.email}<span className="muted"> · {p.level ?? "not signed in with Brecx yet"}</span></td>
                 <td className="muted text-xs">{p.lastSeen}</td>
                 <td className="whitespace-nowrap text-right"><span className="inline-flex gap-1.5">
-                  <button type="button" className="btn btn-sm" disabled={pending} onClick={() => setEdit({ id: p.id, name: p.name })}>Edit</button>
-                  <button type="button" className="btn btn-sm" disabled={pending} onClick={() => { if (confirm(`Remove ${p.name}'s saved dates and home screen? To stop them signing in, take Analytics away on the Brecx admin page: until then they can sign in again.`)) run(() => removePerson(p.id)); }}>Remove</button>
+                  <button type="button" className="btn" disabled={pending} onClick={() => setEdit({ id: p.id, name: p.name })}>Edit</button>
+                  <button type="button" className="btn" disabled={pending} onClick={() => { if (confirm(`Remove ${p.name}'s saved dates and home screen? To stop them signing in, take Analytics away on the Brecx admin page: until then they can sign in again.`)) run(() => removePerson(p.id)); }}>Remove</button>
                 </span></td>
               </tr>
             ))}

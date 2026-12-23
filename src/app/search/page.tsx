@@ -1,4 +1,4 @@
-import { PageTitle } from "@/components/PageTitle";
+import { PageHead } from "@/components/ui/PageHead";
 import { DataTable } from "@/components/ui/DataTable";
 import Link from "next/link";
 import { SelectAll, SelectBox } from "@/components/lists/SelectBox";
@@ -37,17 +37,15 @@ export default async function SearchPage({ searchParams }: { searchParams: SP })
 
   return (
     <Shell path="/search" sp={searchParams}>
-      <div>
-        <PageTitle>Search</PageTitle>
-        <form action="/search" method="get" className="mt-3 flex max-w-3xl gap-2" role="search">
-          <input name="q" defaultValue={q} className="input flex-1 !py-2 !text-sm" placeholder="Order number, customer name or email, product, SKU, campaign, discount code" aria-label="Search" autoComplete="off" maxLength={80} autoFocus={short} />
+      <PageHead title="Search" />
+        <form action="/search" method="get" className="flex max-w-3xl gap-2" role="search">
+          <input name="q" defaultValue={q} className="input flex-1" placeholder="Order number, customer name or email, product, SKU, campaign, discount code" aria-label="Search" autoComplete="off" maxLength={80} autoFocus={short} />
           <button className="btn btn-primary">Search</button>
         </form>
-      </div>
 
       {short ? (
-        <section className="card max-w-3xl p-5 text-sm">
-          <h2 className="section mb-3">What you can look up</h2>
+        <section className="card max-w-3xl p-4 text-sm">
+          <h2 className="section">What you can look up</h2>
           <DataTable>
             <tbody>
               <tr><td className="w-56 font-medium">Order number</td><td className="muted">Items, what the customer paid, product cost, shipping label, payment fee, profit, where the order came from and the visits before it.</td></tr>

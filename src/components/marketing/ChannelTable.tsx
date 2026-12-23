@@ -27,9 +27,9 @@ export function ChannelTable({ rows, prev, level, drill, keep }: { rows: Channel
       <thead>
         <tr>
           <th>{level === "channel" ? "Channel" : "Name"}</th>
-          <th className="num">Spend<InfoTip term="spend" /></th>{all && <th className="num">Visits<InfoTip term="visits" /></th>}<th className="num">Orders<InfoTip term="creditedOrders" /></th><th className="num">New customers<InfoTip term="newOrdersCredited" /></th><th className="num" data-sort-start={rows.every((r, i) => !i || rows[i - 1].revenue >= r.revenue) ? "desc" : undefined}>Sales<InfoTip term="creditedRevenue" /></th>
-          <th className="num">ROAS<InfoTip term="roas" /></th><th className="num">New-customer ROAS<InfoTip term="ncRoas" /></th><th className="num">Cost per order<InfoTip term="cpa" /></th><th className="num">Cost per new customer<InfoTip term="ncCpa" /></th><th className="num">Profit after ads<InfoTip term="profitAfterAds" /></th>
-          <th className="num">Platform says<InfoTip term="platformClaim" /></th><th className="num">Over-claim<InfoTip term="overClaim" /></th><th className="num">CTR<InfoTip term="ctr" /></th>
+          <th className="num"><InfoTip term="spend" />Spend</th>{all && <th className="num"><InfoTip term="visits" />Visits</th>}<th className="num"><InfoTip term="creditedOrders" />Orders</th><th className="num"><InfoTip term="newOrdersCredited" />New customers</th><th className="num" data-sort-start={rows.every((r, i) => !i || rows[i - 1].revenue >= r.revenue) ? "desc" : undefined}><InfoTip term="creditedRevenue" />Sales</th>
+          <th className="num"><InfoTip term="roas" />ROAS</th><th className="num"><InfoTip term="ncRoas" />New-customer ROAS</th><th className="num"><InfoTip term="cpa" />Cost per order</th><th className="num"><InfoTip term="ncCpa" />Cost per new customer</th><th className="num"><InfoTip term="profitAfterAds" />Profit after ads</th>
+          <th className="num"><InfoTip term="platformClaim" />Platform says</th><th className="num"><InfoTip term="overClaim" />Over-claim</th><th className="num"><InfoTip term="ctr" />CTR</th>
         </tr>
       </thead>
       <tbody>
@@ -40,7 +40,7 @@ export function ChannelTable({ rows, prev, level, drill, keep }: { rows: Channel
             <tr key={r.key}>
               <td className="max-w-[22rem] truncate" title={name}>
                 {level === "channel" ? <ChannelLink channel={r.channel} keep={keep} /> : r.platform && r.key !== "(unknown)" && !r.name.startsWith(`${level} `) ? <Link href={`/ads/${encodeURIComponent(`${r.platform}:${level}:${r.key}`)}${keep}`} className="rec-link">{name}</Link> : name}
-                {href && <Link href={href} data-aside="" className="tag ml-2 hover:underline">Campaigns</Link>}
+                {href && <Link href={href} data-aside="" className="link ml-2 text-xs">Campaigns</Link>}
                 {r.status && r.status !== "ACTIVE" && r.status !== "ENABLED" && <span className="muted ml-1 text-xs">({r.status.toLowerCase()})</span>}
               </td>
               <td className="num">{r.spend ? <>{fmt(r.spend, "money")}<Chg v={r.spend} p={p?.spend} good="neutral" /></> : "–"}</td>
