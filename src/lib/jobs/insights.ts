@@ -130,3 +130,17 @@ export async function runInsights(opts: { day?: string; ai?: boolean } = {}) {
   }
   return { day, anomalies: findings.length, insights: digest.items.length };
 }
+
+/**
+ * The nightly run: yesterday, plus any of the last 7 days that got no digest because a night's run was cut
+ * short (a crash, a deploy), oldest first. A day that was done is never done again.
+ */
+export async function runNightlyInsights() {
+  const yesterday = addDayKey(todayKey(), -1);
+  const days = eachDay(addDayKey(yesterday, -6), yesterday);
+  const digests = await prisma.insight.findMany({ where: { kind: "daily_digest", createdAt: { gte: new Date(Date.now() - 10 * 86_400_000) } }, select: { data: true } });
+  const done = new Set(digests.map((d) => (d.data as { day?: string } | null)?.day));
+  const out = [];
+  for (const day of days) if (day === yesterday || !done.has(day)) out.push(await runInsights({ day }));
+  return { days: out };
+}

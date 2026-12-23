@@ -15,13 +15,13 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "./db";
 
 import { BOT_AT, MAYBE_AT } from "./bot-levels";
+import { BOT_UA } from "./bot-ua";
 export { BOT_AT, MAYBE_AT, botLabel } from "./bot-levels";
 
 /** A visit is over (for scoring) once nothing has arrived for this long. */
 const CLOSED_MS = 30 * 60_000;
 
-// Bots and tools that name themselves. Kept here and used by parseUa (collector) too.
-export const BOT_UA = /(bot\b|bot\/|bot;|crawl|spider|slurp|headless|lighthouse|pingdom|uptime|preview|facebookexternalhit|bingpreview|python|curl|wget|httpclient|phantom|selenium|puppeteer|playwright|lightpanda|googleother|google-inspectiontool|amzn-user|bytespider|gptbot|chatgpt|oai-searchbot|claude-|claudebot|anthropic|perplexity|ccbot|petalbot|semrush|ahrefs|mj12|dataforseo|yandex|baiduspider|sogou|duckassist|go-http-client|okhttp|axios|node-fetch|undici|scrapy|java\/|libwww|httpx|aiohttp|apache-http|postman|insomnia|cypress|zgrab|masscan|nuclei|censys|shodan|screaming frog|sitebulb|sitecheck|monitor|checkly|datadog|newrelic|statuscake|gtmetrix|pagespeed|webpagetest)/i;
+export { BOT_UA } from "./bot-ua";
 
 const SELLS_TO = new Set(["US", "CA"]);
 

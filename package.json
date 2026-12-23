@@ -7,7 +7,7 @@
     "build": "prisma generate && next build",
     "start": "next start -p ${PORT:-3000}",
     "lint": "next lint",
-    "job": "tsx scripts/run.ts",
+    "job": "NODE_OPTIONS=--max-old-space-size=320 tsx scripts/run.ts",
     "migrate": "prisma migrate deploy",
     "seed:demo": "tsx scripts/seed-demo.ts",
     "test": "vitest run",

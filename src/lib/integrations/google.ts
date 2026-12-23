@@ -215,7 +215,7 @@ async function recordPurchaseActions(c: G, cid: string, token: string, from: str
     conversion_action.primary_for_goal, conversion_action.include_in_conversions_metric, conversion_action.counting_type,
     conversion_action.attribution_model_settings.attribution_model, conversion_action.click_through_lookback_window_days
     FROM conversion_action WHERE conversion_action.category = 'PURCHASE'`);
-  const byAction = await search(c, cid, token, `SELECT segments.conversion_action, segments.conversion_action_name,
+  const byAction = await search(c, cid, token, `SELECT segments.conversion_action, segments.conversion_action_name, segments.conversion_action_category,
     metrics.conversions_by_conversion_date, metrics.all_conversions_by_conversion_date, metrics.conversions, metrics.all_conversions
     FROM customer WHERE segments.date BETWEEN '${from}' AND '${to}' AND segments.conversion_action_category = 'PURCHASE'`);
   const value = {

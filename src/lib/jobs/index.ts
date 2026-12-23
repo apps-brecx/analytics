@@ -1,7 +1,7 @@
 // Every scheduled job, its cadence and how to run it. scripts/run.ts runs one
 // by name; the Render cron services call `npm run job -- <name>`.
 import { runAttribution } from "./attribution";
-import { runInsights } from "./insights";
+import { runInsights, runNightlyInsights } from "./insights";
 import { applyCosts } from "../costs";
 import { fillFaireFees, fillOrderPromos, rebuildCustomers, refreshCostQuantities, shopifyGql, shopifySessionsByDay, syncOrders, syncProducts, syncTemplates } from "../integrations/shopify";
 import { syncPayoutFees } from "../integrations/shopify-payouts";
@@ -125,7 +125,7 @@ export const JOBS = {
     const payouts = await syncPayoutFees({ budgetMs: 5 * 60_000 }).catch((e) => ({ payoutFees: `failed: ${(e as Error).message}` }));
     return { ...faire, ...promos, ...payouts, costQuantities: costQty, bundles, orders: await applyCosts() };
   } },
-  insights: { every: "nightly 05:00 ET", run: async (a: string[]) => runInsights({ day: a[0] || undefined, ai: a[1] !== "no-ai" }) },
+  insights: { every: "nightly 05:00 ET", run: async (a: string[]) => (a[0] ? runInsights({ day: a[0], ai: a[1] !== "no-ai" }) : runNightlyInsights()) },
   attribution: { every: "nightly 04:00 ET", run: async (a: string[]) => runAttribution({ days: Number(a[0]) || 120 }) },
   // Ad platforms restate the last days (late conversions), so every run re-pulls 7 days.
   ads: { every: "hourly", run: async (a: string[]) => {
