@@ -100,6 +100,14 @@ async function main() {
   for (let i = 0; i < 8; i++) await visit(`m${i}`, { ip, sh: 900 + i });
   await visit("m0b", { ip, sh: 900 });
   check("a crowded connection matches nobody", (await look("m0b")).personId === null);
+  ip = home();
+  await visit("n1", { ip }); await visit("n2", { ip });
+  const cust = String(Date.now());
+  await prisma.customer.create({ data: { id: cust, emailHash: email("nora") } });
+  await prisma.shopifyCheckout.create({ data: { id: cust, visitorId: id("n2"), customerId: cust, createdAt: new Date(), updatedAt: new Date() } });
+  await (await import("../src/lib/shopify-checkouts")).nameCheckoutVisitors();
+  check("a Shopify checkout names the browser it was opened on, and that one is certain", (await look("n2")).saidEmail === email("nora") && (await certain("n2")) && !(await certain("n1")));
+  await prisma.shopifyCheckout.delete({ where: { id: cust } }); await prisma.customer.delete({ where: { id: cust } });
   check("no address is stored as written", !(await prisma.visitorNet.findMany({ select: { netKey: true } })).some((r) => /[.:]/.test(r.netKey)));
 
   // leave nothing behind for the page checks that follow

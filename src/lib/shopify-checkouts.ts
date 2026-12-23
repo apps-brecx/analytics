@@ -75,7 +75,7 @@ export async function syncShopifyCheckouts(opts: { budgetMs?: number } = {}) {
 }
 
 /** A checkout Shopify ties to a customer names the browser it was opened on ("Shopify checkouts" switch). */
-async function nameCheckoutVisitors(): Promise<number> {
+export async function nameCheckoutVisitors(): Promise<number> {
   if (!(await trackingConfig()).shopifyCheckouts) return 0;
   const rows = await prisma.$queryRaw<{ visitorId: string; customerId: string }[]>`
     SELECT DISTINCT ON (k."visitorId") k."visitorId", k."customerId" FROM "ShopifyCheckout" k
