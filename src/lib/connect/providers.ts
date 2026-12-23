@@ -5,6 +5,7 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypt
 import { env, getConn, saveConn, type Meta, type Secrets } from "./store";
 import { hubCreds, klaviyoAuth, shopifyCreds, googleCreds, metaCreds, tiktokCreds, anthropicKey, veeqoKey, impactCreds } from "./creds";
 import { GA_SCOPE, GSC_SCOPE } from "../integrations/google-searches";
+import { countGoogleOp } from "../integrations/google-quota";
 import { GOOGLE_ADS_BASE, googleAccessToken, googleAdsError, googleHeaders } from "../integrations/google";
 
 // Google Ads, plus Google Analytics and Search Console (read only) for what each Google visitor searched.
@@ -303,10 +304,12 @@ export async function refreshAccounts(id: ProviderId): Promise<void> {
       const g = await googleCreds();
       const t = await googleAccessToken(g);
       const base = { ...g, loginCustomerId: "" };
+      await countGoogleOp("FROM accessible_customers");
       const r = await json(await fetch(`${GOOGLE_ADS_BASE}/customers:listAccessibleCustomers`, { headers: googleHeaders(base, t) }));
       if (r.error) throw new Error(googleAdsError(r.error));
       const ids: string[] = (r.resourceNames ?? []).map((n: string) => n.split("/")[1]);
       for (const cid of ids) {
+        await countGoogleOp("FROM customer_client");
         const q = await json(await fetch(`${GOOGLE_ADS_BASE}/customers/${cid}/googleAds:search`, { method: "POST", headers: googleHeaders(base, t),
           body: JSON.stringify({ query: "SELECT customer_client.id, customer_client.descriptive_name, customer_client.manager, customer_client.level FROM customer_client WHERE customer_client.level <= 1" }) })).catch(() => null);
         // A project Google has not approved yet can list the logins but not read them: say so instead of listing nameless accounts.

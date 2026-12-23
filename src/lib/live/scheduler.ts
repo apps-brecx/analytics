@@ -10,6 +10,7 @@ import { googleCreds, hubCreds, impactCreds, metaCreds, tiktokCreds, veeqoKey } 
 import { syncImpact } from "../integrations/impact";
 import { getConn } from "../connect/store";
 import { syncGoogle } from "../integrations/google";
+import { claimGooglePull } from "../integrations/google-quota";
 import { syncKlaviyo } from "../integrations/klaviyo";
 import { metaUsagePct, syncMeta } from "../integrations/meta";
 import { fillOrderVisits, syncOrders, syncProducts } from "../integrations/shopify";
@@ -74,7 +75,11 @@ async function adsToday() {
     g = await googleCreds();
     if (!g.customerIds.length) out.google = `no ad accounts yet: ${(await getConn("google")).meta.check?.message ?? "not checked"}`;
   }
-  if (g.refreshToken && g.customerIds.length) out.google = await syncGoogle(from, to).catch((e) => (e as Error).message);
+  if (g.refreshToken && g.customerIds.length) {
+    // Google allows a fixed number of reads a day: every 10 minutes fits, and it slows down by itself if other jobs use more.
+    const turn = await claimGooglePull(g.customerIds.length);
+    out.google = turn.ok ? await syncGoogle(from, to, { light: true }).catch((e) => (e as Error).message) : `not due (every ${turn.everyMin} min)`;
+  }
   const t = await tiktokCreds();
   if (t.token && t.advertiserIds.length) out.tiktok = await syncTikTok(from, to).catch((e) => (e as Error).message);
   return out;

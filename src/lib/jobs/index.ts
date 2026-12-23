@@ -135,10 +135,15 @@ export const JOBS = {
     const impactOn = await impactCreds().then((c) => Boolean(c.sid && c.token));
     // Once a day, re-pull 30 days: Meta still corrects a few impressions or cents on older days now and then,
     // and the hourly data check compares the last 30 days.
-    const deepKey = "ads_deep_resync", deep = !a[0] && (await prisma.setting.findUnique({ where: { key: deepKey } }))?.value !== to;
+    // Google has its own marker, set only once its 30 days were really read, so a refused read is tried again next hour.
+    const deepKey = "ads_deep_resync", googleDeepKey = "ads_deep_resync_google";
+    const due = async (key: string) => !a[0] && (await prisma.setting.findUnique({ where: { key } }))?.value !== to;
+    const deepDone = (key: string) => prisma.setting.upsert({ where: { key }, create: { key, value: to }, update: { value: to } });
+    const deep = await due(deepKey), googleDeep = await due(googleDeepKey);
     for (const [name, fn] of [["meta", syncMeta], ["google", syncGoogle], ["tiktok", syncTikTok], ...(impactOn ? [["impact", syncImpact] as const] : [])] as const) {
       try {
-        out[name] = await fn(name === "impact" && !a[0] ? addDayKey(to, -59) : deep ? addDayKey(to, -29) : from, to);
+        out[name] = await fn(name === "impact" && !a[0] ? addDayKey(to, -59) : (name === "google" ? googleDeep : deep) ? addDayKey(to, -29) : from, to);
+        if (name === "google" && googleDeep) await deepDone(googleDeepKey);
         // First successful sync after connecting: load 13 months of history once.
         // A version suffix reloads a platform's history once when what we store changes
         // (Google v2: purchases only, on the day of purchase).
@@ -153,7 +158,7 @@ export const JOBS = {
         }
       } catch (e) { out[name] = (e as Error).message; }
     }
-    if (deep) await prisma.setting.upsert({ where: { key: deepKey }, create: { key: deepKey, value: to }, update: { value: to } });
+    if (deep) await deepDone(deepKey);
     // Spend by hour (for one-day charts) arrived after the daily history: load it once for the same 13 months.
     const hourKey = "ads_hourly_history_v1";
     if (!a[0] && !(await prisma.setting.findUnique({ where: { key: hourKey } }))) {
