@@ -141,6 +141,14 @@ async function allowedHere(s: Signals) {
   return !(s.country && EUROPE.has(s.country.toUpperCase())) && (await trackingConfig()).signalMatch;
 }
 
+/** This visit came with an address we have not noted for this browser since the visit began. */
+export async function addressIsNew(s: Signals, startedAt: Date): Promise<boolean> {
+  const netKey = s.ip ? netKeyOf(s.ip) : null;
+  if (!netKey) return false;
+  const seen = await prisma.visitorNet.findUnique({ where: { netKey_visitorId: { netKey, visitorId: s.visitorId } }, select: { lastSeen: true } });
+  return !seen || seen.lastSeen < startedAt;
+}
+
 /** Remember this browser's device and connection, so it can be found again after its ID is gone. */
 export async function learnSignals(s: Signals) {
   if (!s.proof || !(await allowedHere(s))) return;

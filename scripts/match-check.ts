@@ -20,13 +20,14 @@ async function main() {
   const { CERTAIN } = await import("../src/lib/signal-match");
   const id = (v: string) => `match-${run}-${v}`;
   let n = 0;
-  type Opt = { ip: string; url?: string; sh?: number; country?: string; mk?: boolean; still?: boolean; ua?: string; product?: string };
+  type Opt = { movedIp?: null; ip: string; url?: string; sh?: number; country?: string; mk?: boolean; still?: boolean; ua?: string; product?: string };
   /** A visit as the pixel sends it: the page first, then the first touch. */
   const visit = async (v: string, o: Opt) => {
     const s = `${id(v)}-s${++n}`, url = o.url ?? "https://syruvia.com/", meta = { ua: o.ua ?? IPHONE, ip: o.ip, country: o.country ?? "US" };
     const b = { v: id(v), s, sw: 402, tz: "America/New_York", lang: "en-US", mk: o.mk ?? true };
     await ingest({ ...b, e: [{ t: "session_start", ts: Date.now(), url, ref: null, p: { wd: 0, sw: 402, sh: o.sh ?? 874, hc: 4 } }, { t: "page_view", ts: Date.now(), url }, ...(o.product ? [{ t: "product_viewed", ts: Date.now(), url: o.product, p: {} }] : [])] } as never, meta);
-    if (!o.still) await ingest({ ...b, e: [{ t: "moved", ts: Date.now(), url, p: { by: "touchstart" } }] } as never, meta);
+    if (!o.still) await ingest({ ...b, e: [{ t: "moved", ts: Date.now(), url, p: { by: "touchstart" } }] } as never, o.movedIp === null ? { ...meta, ip: null } : meta);
+    if (o.movedIp === null) await ingest({ ...b, e: [{ t: "scroll", ts: Date.now(), url, p: {} }] } as never, meta);
     await new Promise((r) => setTimeout(r, 5));
     return { say: (e: string) => ingest({ ...b, e: [{ t: "identify", ts: Date.now(), url, p: { emailHash: email(e) } }] } as never, meta) };
   };
@@ -79,6 +80,10 @@ async function main() {
   check("another phone in the same home is left alone", (await look("g2")).personId === null);
   const g = home(); await visit("g3", { ip: g });
   check("the same phone model in another home is left alone", (await look("g3")).personId === null);
+
+  ip = home();
+  await visit("u1", { ip, movedIp: null }); await visit("u2", { ip, movedIp: null });
+  check("first touch sent without an address, a later message with it: recognized", (await look("u2")).matchOf === id("u1"));
 
   ip = phone();
   await visit("h1", { ip }); await visit("h2", { ip });

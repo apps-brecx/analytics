@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { ingest, validBatch } from "@/lib/collector";
-import { clientIp } from "@/lib/internal-traffic";
+import { clientIp, normalIp } from "@/lib/internal-traffic";
 
 export const dynamic = "force-dynamic";
 
@@ -45,8 +45,9 @@ export async function POST(req: Request) {
       region: said(req, "x-sa-region") ?? req.headers.get("x-vercel-ip-country-region") ?? null,
       city: said(req, "x-sa-city"), network: said(req, "x-sa-network"),
       // Real only when the page sent straight to our server: through the store's route (which adds
-      // x-sa-country) it is the route's own address, shared by everyone.
-      ip: req.headers.get("x-sa-country") ? null : clientIp(req.headers),
+      // x-sa-country) it is the route's own address, shared by everyone,
+      // and the shopper's comes in x-sa-ip. Never stored, only its keyed hash (lib/signal-match.ts).
+      ip: req.headers.get("x-sa-country") ? normalIp(req.headers.get("x-sa-ip") ?? "") : clientIp(req.headers),
     });
     const res = NextResponse.json(r, { headers });
     // Sent straight here from a page on the store's own site: the cookie is renewed only by the
