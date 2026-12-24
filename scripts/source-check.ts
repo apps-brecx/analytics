@@ -14,8 +14,10 @@ async function main() {
   let bad = 0;
   const check = (what: string, ok: boolean, got?: unknown) => { console.log(`${ok ? "ok  " : "FAIL"} ${what}`, ok ? "" : JSON.stringify(got)); if (!ok) bad++; };
   const send = (v: string, s: string, e: object[], ua = IPHONE) => ingest({ v: `src-${run}-${v}`, s: `src-${run}-${s}`, mk: true, e } as never, { ua, country: "US", ip: null });
-  const start = (click: string, proofNow = false) => [{ t: "session_start", ts: Date.now(), url: url + click, ref: "https://l.facebook.com/", p: { wd: 0 } }, { t: "page_view", ts: Date.now(), url: url + click }, ...(proofNow ? [{ t: "moved", ts: Date.now(), url }] : [])];
-  const moved = [{ t: "moved", ts: Date.now(), url: "https://syruvia.com/", p: {} }];
+  // The landing comes a second before the first movement, as with a real shopper: with one clock reading for both, either could be the visit's first event.
+  const t0 = Date.now() - 1000;
+  const start = (click: string, proofNow = false) => [{ t: "session_start", ts: t0, url: url + click, ref: "https://l.facebook.com/", p: { wd: 0 } }, { t: "page_view", ts: t0, url: url + click }, ...(proofNow ? [{ t: "moved", ts: t0 + 1000, url }] : [])];
+  const moved = [{ t: "moved", ts: t0 + 1000, url: "https://syruvia.com/", p: {} }];
   const tps = (s: string) => prisma.touchpoint.findMany({ where: { sessionId: `src-${run}-${s}` } });
 
   await send("a", "a1", start("click-a"));
