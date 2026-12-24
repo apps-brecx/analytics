@@ -13,6 +13,8 @@ npx tsx scripts/money-check.ts
 npx tsx scripts/match-check.ts
 # Every counted visit brings its source to attribution, whenever its first sign of a person comes.
 npx tsx scripts/source-check.ts
+# AI apps connected to the data: let in, same numbers as the pages, stopped when they should be.
+npx tsx scripts/mcp-check.ts
 npm run build
 PORT=${PORT:-3999} LIVE_SYNC=off npx next start -p "${PORT:-3999}" > page-check-server.log 2>&1 &
 SERVER=$!

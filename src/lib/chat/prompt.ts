@@ -131,6 +131,32 @@ FROM "OrderLine" l JOIN "Order" o ON o.id = l."orderId"
 WHERE l."unitCost" IS NULL AND NOT o.test AND o."cancelledAt" IS NULL AND o."channelKey" IN (<CHANNELS>) AND o."processedAt" >= <FROM> AND o."processedAt" < <AFTER>
 GROUP BY 1 ORDER BY revenue DESC LIMIT 25`;
 
+/** What each number means and how it is worked out. Also given to outside AI apps (lib/mcp). */
+export const numbersGuide = () => `# How the dashboard defines its numbers
+
+${metricText()}
+
+Marketing channels: ${Object.entries(MARKETING_CHANNELS).map(([k, v]) => `${k} (${v.label})`).join(", ")}.
+Attribution models: ${ALL_MODELS.map((m) => `${m} (${MODEL_LABELS[m]})`).join(", ")}. Windows in days: ${WINDOWS.join(", ")}. The default everywhere is house with a 30-day window.
+Website funnel steps (WebSession.maxStep): ${FUNNEL.map((f) => `${f.step} ${f.label}`).join(", ")}.`;
+
+/** The tables, their rules and tested queries. `channelsFrom`: where the reader finds the sales channel keys. */
+export const databaseGuide = (channelsFrom: string) => `# The database (PostgreSQL)
+
+Table names and camelCase column names are case-sensitive: always double-quote them ("Order", "processedAt"). A trailing ? marks a nullable column. Money is in US dollars.
+
+timestamp columns hold UTC. Report days run midnight to midnight in the store's time zone, ${STORE_TZ}. To get the store-local time of a timestamp: ("processedAt" AT TIME ZONE 'UTC') AT TIME ZONE '${STORE_TZ}'. To filter a range of store days, compare against local midnights converted back: "processedAt" >= ('2026-12-01'::timestamp AT TIME ZONE '${STORE_TZ}') AT TIME ZONE 'UTC'. date columns are plain calendar days and need no conversion.
+
+Customers' email addresses and phone numbers are not readable; their names are. Sign-in tokens, settings and the raw session recordings are not readable either.
+
+${schemaText()}
+
+# Ready-made queries
+
+Each was tested against this database and follows the dashboard's definitions. Start from the closest one instead of writing from scratch, and change only what the question needs. Fill in <CHANNELS> with the quoted sales channel keys from ${channelsFrom} ('online_store', 'shop'), <FROM> and <AFTER> with the local midnights of the first day and of the day after the last day, written as ('2026-12-01'::timestamp AT TIME ZONE '${STORE_TZ}') AT TIME ZONE 'UTC', and <FROMDAY> / <LASTDAY> with plain days for date columns.
+
+${RECIPES}`;
+
 let cached: string | null = null;
 
 export function systemPrompt(): string {
@@ -207,29 +233,9 @@ Don't end with a list of questions or an offer to help more.
 
 ${PAGES.map(([p, d]) => `${p}  ${d}`).join("\n")}
 
-# How the dashboard defines its numbers
+${numbersGuide()}
 
-${metricText()}
-
-Marketing channels: ${Object.entries(MARKETING_CHANNELS).map(([k, v]) => `${k} (${v.label})`).join(", ")}.
-Attribution models: ${ALL_MODELS.map((m) => `${m} (${MODEL_LABELS[m]})`).join(", ")}. Windows in days: ${WINDOWS.join(", ")}. The default everywhere is house with a 30-day window.
-Website funnel steps (WebSession.maxStep): ${FUNNEL.map((f) => `${f.step} ${f.label}`).join(", ")}.
-
-# The database (PostgreSQL)
-
-Table names and camelCase column names are case-sensitive: always double-quote them ("Order", "processedAt"). A trailing ? marks a nullable column. Money is in US dollars.
-
-timestamp columns hold UTC. Report days run midnight to midnight in the store's time zone, ${STORE_TZ}. To get the store-local time of a timestamp: ("processedAt" AT TIME ZONE 'UTC') AT TIME ZONE '${STORE_TZ}'. To filter a range of store days, compare against local midnights converted back: "processedAt" >= ('2026-12-01'::timestamp AT TIME ZONE '${STORE_TZ}') AT TIME ZONE 'UTC'. date columns are plain calendar days and need no conversion.
-
-Customers' email addresses and phone numbers are not readable; their names are. Sign-in tokens, settings and the raw session recordings are not readable either.
-
-${schemaText()}
-
-# Ready-made queries
-
-Each was tested against this database and follows the dashboard's definitions. Start from the closest one instead of writing from scratch, and change only what the question needs. Fill in <CHANNELS> with the quoted sales channel keys from the page block ('online_store', 'shop'), <FROM> and <AFTER> with the local midnights of the first day and of the day after the last day, written as ('2026-12-01'::timestamp AT TIME ZONE '${STORE_TZ}') AT TIME ZONE 'UTC', and <FROMDAY> / <LASTDAY> with plain days for date columns.
-
-${RECIPES}`);
+${databaseGuide("the page block")}`);
 }
 
 // Page text comes from the browser: keep it from closing the blocks it is wrapped in.

@@ -15,7 +15,7 @@ import { runReadOnly, sqlErrorMessage } from "./sql";
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "use YYYY-MM-DD");
 const range = { from: day.describe("First day, YYYY-MM-DD, store time zone"), to: day.describe("Last day (inclusive), YYYY-MM-DD") };
-const channels = z.array(z.string()).optional().describe("Sales channel keys to count. Leave out to use the channels selected on the page the owner is looking at.");
+const channels = z.array(z.string()).optional().describe("Sales channel keys to count. Leave out for the ones selected on the page the owner is looking at, or the dashboard's usual ones when there is no page.");
 
 const round = (v: number) => (Number.isFinite(v) ? Math.round(v * 10000) / 10000 : 0);
 const roundAll = (o: Record<string, number>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, round(v)]));

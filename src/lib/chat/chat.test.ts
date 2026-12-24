@@ -223,3 +223,14 @@ describe("fallback hand-off", () => {
     expect(liveToolCalls(plain).map((c) => c.id)).toEqual(["x"]);
   });
 });
+
+describe("keys and contacts in query results", () => {
+  it("keeps share links, sign-ins and checkout keys out", () => {
+    for (const q of ['SELECT * FROM "Report"', 'SELECT * FROM "AiApp"', 'SELECT "checkoutToken" FROM "Order"', 'SELECT token FROM "ShopifyCheckout"', 'SELECT "brecxId" FROM "TeamMember"']) expect(checkSql(q).ok, q).toBe(false);
+    expect(checkSql(`SELECT report FROM "SessionAnalysis" WHERE status = 'token'`).ok).toBe(true);
+  });
+  it("masks phone numbers and emails inside other text", () => {
+    expect(jsonSafe("(1,Ann,+13475550123,ann@x.com)")).toBe("(1,Ann,[phone hidden],[email hidden])");
+    expect(jsonSafe("2026-12-24T10:00:00+00:00")).toBe("2026-12-24T10:00:00+00:00");
+  });
+});

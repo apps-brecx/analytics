@@ -245,7 +245,7 @@ export function ChatPanel() {
       <span>{open && !picking ? "Close" : "Ask"}</span>
     </button>
   );
-  if (path === "/signin" || path.startsWith("/r/")) return null; // nothing to ask about before signing in
+  if (path === "/signin" || path === "/oauth/authorize" || path.startsWith("/r/")) return null; // nothing to ask about before signing in
   if (!open) return launcher;
 
   const pickBtn = (

@@ -76,6 +76,18 @@ export const currentUser = cache(async (): Promise<TeamMember | null> => {
   return { id: u.id, name: u.name, email: u.email, role };
 });
 
+/** The Brecx sign-in this browser is using, or null. Only means something next to currentUser(). */
+export function currentSid(): string | null {
+  try { return readSession(cookies().get(SESSION_COOKIE)?.value)?.sid ?? null; } catch { return null; }
+}
+
+/** Someone's level now, away from their browser (the AI apps they connected): the same rules as currentUser(). */
+export async function personLevel(userId: string, issued: Date, sid: string): Promise<BrecxRole | "none"> {
+  const u = await prisma.teamMember.findUnique({ where: { id: userId } });
+  if (!u || (u.signOutAt && issued < u.signOutAt)) return "none";
+  return levelOf(u, sid);
+}
+
 type Linked = { id: string; brecxId: string | null; brecxRole: string | null; brecxCheckedAt: Date | null };
 
 /** The person's level, by Brecx's word; "none": not let in any more. */
