@@ -11,6 +11,7 @@ import { FILTERS_EVENT } from "./ui/ModelPick";
 
 import { datesFromAddress, rememberDatesInBrowser } from "@/lib/remembered-dates";
 import { useBusy } from "@/components/shell/RouteBusy";
+import { CopyLink } from "./url/UrlText";
 
 const DATE_KEYS = ["range", "from", "to", "compare", "cfrom", "cto"];
 
@@ -170,6 +171,7 @@ export function FilterBar(props: { preset: Preset; range: Range; compare: "previ
           <Select ariaLabel="Lookback" prefix="Lookback" options={WINDOWS} value={String(props.window)} onChange={(v) => go({ window: v })} />
         </>
       )}
+      <CopyLink wide />
       </div>
       <button type="button" className={`input ui-trigger hdr-more ${more ? "open" : ""}`} aria-expanded={more} aria-label={`More filters${extra ? ` (${extra} changed)` : ""}`} title="Comparison, sales channels and more" onClick={() => setMore(!more)}>
         <FiltersIcon />{extra > 0 && <span className="hdr-badge">{extra}</span>}

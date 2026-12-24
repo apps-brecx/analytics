@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { Select, type Option } from "@/components/ui/Select";
 import { RangeFilter, rangeText, type RangeDef } from "./RangeFilter";
 import { useBusy } from "@/components/shell/RouteBusy";
+import { fullSearch } from "@/lib/address-mask";
 export type { RangeDef } from "./RangeFilter";
 
 export type FilterDef = { key: string; label: string; options: Option[] };
@@ -22,7 +23,7 @@ export function RecordingFilters({ views, view, sorts, sort, main, more, current
   const [open, setOpen] = useState(moreOn > 0);
 
   function go(changes: Record<string, string | null>) {
-    const sp = new URLSearchParams(window.location.search);
+    const sp = new URLSearchParams(fullSearch());
     for (const [k, v] of Object.entries(changes)) { if (v) sp.set(k, v); else sp.delete(k); }
     sp.delete("p");
     const q = sp.toString();

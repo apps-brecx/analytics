@@ -7,6 +7,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Select, type Option } from "../ui/Select";
+import { fullSearch } from "@/lib/address-mask";
 import { Markdown } from "./Markdown";
 import { deepDives, MAX_PICKS, textPick, type Pick } from "./pick";
 import { PickMode, type Picked } from "./PickMode";
@@ -43,7 +44,7 @@ function pageSnapshot() {
   const main = document.querySelector("main") as HTMLElement | null;
   return {
     path: window.location.pathname,
-    search: window.location.search,
+    search: fullSearch(),
     title: (main?.querySelector("h1")?.textContent ?? document.title).trim(),
     text: (main?.innerText ?? "").replace(/\n{3,}/g, "\n\n").slice(0, 14_000),
   };

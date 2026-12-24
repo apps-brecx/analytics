@@ -1,5 +1,6 @@
 "use client";
 import { usePathname, useSearchParams } from "next/navigation";
+import { fullSearch } from "@/lib/address-mask";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 
 /**
@@ -64,7 +65,7 @@ function linkTarget(e: MouseEvent): URL | null {
   try { url = new URL(a.href, location.href); } catch { return null; }
   if (url.origin !== location.origin || url.pathname.startsWith("/api/")) return null;
   // Only a jump within the page, or the page you are on: nothing loads.
-  if (url.pathname === location.pathname && url.search === location.search) return null;
+  if (url.pathname === location.pathname && url.search === fullSearch()) return null;
   return url;
 }
 

@@ -10,6 +10,8 @@
 // goes to the page it naturally belongs under, such as All recordings.
 // Browser only: every function here is called from effects and click handlers.
 
+import { fullAddress, fullSearch } from "./address-mask";
+
 export type TrailEntry = { k: string; url: string; label?: string; /** how far down you had scrolled when you left */ y?: number };
 
 const STORE = "sa_back_trail_v1";
@@ -57,7 +59,7 @@ let popped: { href: string; state: Record<string, unknown> } | null = null;
 if (typeof window !== "undefined") {
   window.addEventListener("popstate", (e) => {
     const st = (e.state as Record<string, unknown> | null) ?? {};
-    popped = { href: window.location.href, state: Object.fromEntries([MARK, VIEW].filter((k) => st[k] !== undefined).map((k) => [k, st[k]])) };
+    popped = { href: fullAddress(), state: Object.fromEntries([MARK, VIEW].filter((k) => st[k] !== undefined).map((k) => [k, st[k]])) };
   });
 }
 // Where the page on screen is scrolled to, saved on its trail step when you leave it.
@@ -66,7 +68,7 @@ let held = false; // a link was clicked: keep the place it was clicked from, wha
 if (typeof window !== "undefined") {
   window.addEventListener("scroll", () => {
     // Only while the address is still the page's own: once you click away, the jump to the top belongs to the next page.
-    if (!held && window.location.pathname + window.location.search === lastHref) lastY = window.scrollY;
+    if (!held && fullAddress() === lastHref) lastY = window.scrollY;
   }, { passive: true });
   document.addEventListener("click", (e) => {
     const a = (e.target as Element | null)?.closest?.("a[href]");
@@ -95,7 +97,7 @@ function restoreScroll(y: number) {
 
 function state(): Record<string, unknown> {
   const st = (window.history.state as Record<string, unknown> | null) ?? {};
-  if (popped && popped.href === window.location.href && st[MARK] === undefined) return { ...st, ...popped.state };
+  if (popped && popped.href === fullAddress() && st[MARK] === undefined) return { ...st, ...popped.state };
   return st;
 }
 function writeState(extra: Record<string, unknown>) {
@@ -116,7 +118,7 @@ export function setNavLabels(labels: Record<string, string>) { navLabels = label
 
 /** Bring the trail up to date with the page on screen. Safe to call any number of times. */
 export function syncTrail() {
-  const href = window.location.pathname + window.location.search;
+  const href = fullAddress();
   const st = state();
   const raw = (window.history.state as Record<string, unknown> | null) ?? {};
   if (href === lastHref && raw[MARK] === cur && (carry[VIEW] === undefined || raw[VIEW] !== undefined)) return;
@@ -126,7 +128,7 @@ export function syncTrail() {
   const left = lastHref != null ? cur : null, leftY = lastY; // the page you were just on, and its scroll
   held = false;
   let backY = 0;
-  const k = pageKey(window.location.pathname, window.location.search);
+  const k = pageKey(window.location.pathname, fullSearch());
   const mark = typeof st[MARK] === "number" ? (st[MARK] as number) : null;
   let m: number;
   if (mark != null && trail[mark]?.k === k) {

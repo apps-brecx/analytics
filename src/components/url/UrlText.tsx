@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { fullUrl } from "@/lib/store-url";
+import { fullAddress } from "@/lib/address-mask";
 
 export async function copyText(text: string) {
   try { await navigator.clipboard.writeText(text); return true; } catch { /* older browsers, or not allowed */ }
@@ -63,4 +64,17 @@ function shortShown(abs: string) {
     const rest = `${u.pathname}${u.search}${u.hash}`;
     return /(^|\.)syruvia\.com$/i.test(u.hostname) ? rest || "/" : `${u.hostname.replace(/^www\./, "")}${rest === "/" ? "" : rest}`;
   } catch { return abs; }
+}
+
+/** Beside a page's title: copies a link that opens this page on the dates and filters you see. The address bar leaves the dates out (lib/address-mask.ts).
+ *  `wide`: a full button with words, for the phone's filters panel. */
+export function CopyLink({ wide = false }: { wide?: boolean }) {
+  const [done, setDone] = useState(false);
+  return (
+    <button type="button" className={wide ? "btn copy-wide md:hidden" : `title-star copy-link ${done ? "done" : ""}`} aria-label={done ? "Link copied" : "Copy link to this page"} title={done ? "Link copied" : "Copy a link to this page with these dates and filters"}
+      onClick={async () => { if (await copyText(window.location.origin + fullAddress())) { setDone(true); setTimeout(() => setDone(false), 1600); } }}>
+      {done ? <DoneIcon /> : <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"><path d="M6.7 9.3a2.6 2.6 0 0 0 3.7 0l2.3-2.3A2.6 2.6 0 0 0 9 3.3l-.9.9M9.3 6.7a2.6 2.6 0 0 0-3.7 0L3.3 9A2.6 2.6 0 0 0 7 12.7l.9-.9" /></svg>}
+      {wide && (done ? "Link copied" : "Copy link to this page")}
+    </button>
+  );
 }
