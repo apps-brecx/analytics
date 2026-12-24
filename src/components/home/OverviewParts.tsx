@@ -1,11 +1,11 @@
 "use client";
 // The parts of Home's overview sections people can switch or point at. The figures come from the server (Overview.tsx).
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { cloneElement, useEffect, useRef, useState } from "react";
 import { Delta } from "@/components/Card";
 import { Panel } from "@/components/Panel";
 import type { ChannelRow, ProductLine, ProductLists, States, StockLine, Todo } from "@/lib/home-overview";
-import { BLOCKS, STEPS, WEEKDAYS, funnelSentence, int, pct, usd, worstStep, type PathCounts, type Times, type Who } from "@/lib/overview";
+import { BLOCKS, PAIRS, STEPS, WEEKDAYS, funnelSentence, int, pct, usd, worstStep, type PathCounts, type Times, type Who } from "@/lib/overview";
 import { fmtDay } from "@/lib/days";
 import SHAPES from "@/lib/us-states.json";
 import { Say } from "./OverviewBits";
@@ -17,6 +17,15 @@ const Open = ({ href, children }: { href: string; children: React.ReactNode }) =
 /** Change against the comparison dates; "new" when there was nothing before. */
 const Chg = ({ now, was }: { now: number; was: number | null }) => (was == null ? <span className="muted">–</span> : was <= 0 ? <span className="muted font-semibold">new</span> : <Delta value={now} prev={was} />);
 const Bar = ({ share, bad = false }: { share: number; bad?: boolean }) => <i className="ov-bar" style={{ width: `${Math.min(100, share * 100)}%`, ...(share > 0 ? {} : { minWidth: 0 }), ...(bad ? { background: "var(--bad-text)" } : {}) }} />;
+
+/**
+ * A list with a few rows always shown. The others only show as far as the card has height to spare, so a card beside a
+ * taller one fills up with more of its list instead of staying empty. They can't be tabbed to, as they may be out of sight.
+ */
+export function Rows({ few, children }: { few: number; children: React.ReactElement[] }) {
+  const more = children.slice(few);
+  return <>{children.slice(0, few)}{more.length > 0 && <div className="ov-extra">{more.map((x) => (x.type === Link ? cloneElement(x, { tabIndex: -1 }) : x))}</div>}</>;
+}
 
 // ------------------------------------------------------------------ what to do next
 
@@ -47,21 +56,21 @@ export function ChannelsPanel({ rows, keep }: { rows: ChannelRow[]; keep: string
   const of = (r: ChannelRow) => (view === "sales" ? r.sales : view === "after" ? r.after : r.newCustomers);
   const sorted = [...rows].sort((a, b) => of(b) - of(a)), max = Math.max(1, ...rows.map((r) => Math.abs(of(r))));
   return (
-    <Panel title="Sales by channel" infoText="Where each order came from, by the model picked at the top. After ads = what is left of those orders after product, shipping and fees, minus what the channel cost."
+    <Panel fill title="Sales by channel" infoText="Where each order came from, by the model picked at the top. After ads = what is left of those orders after product, shipping and fees, minus what the channel cost."
       right={<><Seg label="Show" value={view} onChange={setView} options={[["sales", "Sales"], ["after", "Profit after ads"], ["new", "New customers"]]} /><Open href={`/marketing${keep}`}>All channels</Open></>}>
       <div className="ov-row ov-chan is-head"><span>Channel</span><span /><span className="ov-n">Sales</span><span className="ov-n">Change</span><span className="ov-n">Spend</span><span className="ov-n">{view === "new" ? "New cust." : "After ads"}</span></div>
-      {sorted.slice(0, all ? undefined : FEW).map((r) => (
+      <Rows few={all ? sorted.length : FEW}>{sorted.map((r) => (
         <Link key={r.name} href={r.href} className="ov-row ov-chan">
           <span className="ov-nm">{r.name}</span><span><Bar share={Math.abs(of(r)) / max} bad={of(r) < 0} /></span>
           <span className={`ov-n ${view === "sales" ? "font-semibold" : ""}`}>{usd(r.sales)}</span><span className="ov-n"><Chg now={r.sales} was={r.was} /></span>
           <span className="ov-n muted">{r.spend ? usd(r.spend) : "–"}</span>
           <span className={`ov-n ${view !== "sales" ? "font-semibold" : ""} ${view !== "new" && r.after < 0 ? "text-[var(--bad-text)]" : ""}`}>{view === "new" ? int(r.newCustomers) : usd(r.after)}</span>
         </Link>
-      ))}
+      ))}</Rows>
       {!rows.length && <p className="muted px-4 py-3 text-sm">No sales in these dates.</p>}
       <div className="ov-note flex justify-between gap-3">
         <span>After ads is profit on the orders placed in these dates, minus the spend. It can differ a little from the Profit tile, which also counts refunds of older orders.</span>
-        {rows.length > FEW && <button type="button" className="link whitespace-nowrap font-medium" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show ${rows.length - FEW} more`}</button>}
+        {rows.length > FEW && <button type="button" className="link whitespace-nowrap font-medium" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${rows.length}`}</button>}
       </div>
     </Panel>
   );
@@ -110,11 +119,11 @@ export function DayBars({ rows, unit, spend = false }: { rows: { label: string; 
 export function LeavingPanel({ data, keep }: { data: Record<Who, number[]>; keep: string }) {
   const [who, setWho] = useState<Who>("all"), s = data[who], worst = worstStep(s);
   return (
-    <Panel title="Where shoppers leave" infoText="How many visits get to each step. The step in red loses the largest share of people who already had something in the cart."
+    <Panel fill title="Where shoppers leave" infoText="How many visits get to each step. The step in red loses the largest share of people who already had something in the cart."
       right={<><Seg label="Whose visits" value={who} onChange={setWho} options={[["all", "Everyone"], ["mobile", "Phone"], ["desktop", "Computer"]]} /><Open href={`/funnel${keep}`}>Open Funnel</Open></>}>
       <Say text={funnelSentence(who, data)} />
       {s[0] > 0 && (
-        <div className="ov-fun">
+        <div className="ov-fun" data-room={100}>
           {s.map((v, i) => (
             <div key={i} className="ov-step">
               <span className="ov-nm">{STEPS[i]}</span><span><i className="ov-fbar" style={{ width: `${(v / s[0]) * 100}%` }} /></span>
@@ -136,7 +145,7 @@ export function PathsPanel({ data, keep, since }: { data: { all: PathCounts; new
   const [who, setWho] = useState<"all" | "new" | "returning">("all"), { visits, wait } = data[who], total = visits.reduce((a, b) => a + b, 0);
   const f = (v: number) => <><b>{total ? Math.round((v / total) * 100) : 0}%</b> <span className="muted">{int(v)}</span></>;
   return (
-    <Panel title="Path to purchase" infoText="For website orders whose visits we saw: how many visits the person made before buying and how long after the first one they bought."
+    <Panel fill title="Path to purchase" infoText="For website orders whose visits we saw: how many visits the person made before buying and how long after the first one they bought."
       right={<><Seg label="Which customers" value={who} onChange={setWho} options={[["all", "Everyone"], ["new", "New"], ["returning", "Returning"]]} /><Open href={`/journeys${keep}`}>All paths</Open></>}>
       {total ? (
         <>
@@ -152,6 +161,7 @@ export function PathsPanel({ data, keep, since }: { data: { all: PathCounts; new
 
 // ------------------------------------------------------------------ products
 
+const FEW_PRODUCTS = 5;
 type ProductTab = Exclude<keyof ProductLists, "out">;
 const TABS: [ProductTab, string][] = [["top", "Best sellers"], ["up", "Going up"], ["down", "Going down"], ["low", "Running out"]];
 function Pic({ src }: { src: string | null }) {
@@ -162,16 +172,16 @@ export function ProductsPanel({ data, keep, compared }: { data: ProductLists; ke
   const [tab, setTab] = useState<ProductTab>("top"), low = tab === "low", href = (id: string) => `/products/${encodeURIComponent(id)}${keep}`;
   const heads = low ? ["In stock", "Lasts", "Sold", ""] : ["Sales", "Change", "Units", "Margin"], rows = data[tab];
   return (
-    <Panel title="Products" infoText="The products picked by the tab, for the dates and sales channels at the top. Running out always looks at the last 30 days on every sales channel."
+    <Panel fill title="Products" infoText="The products picked by the tab, for the dates and sales channels at the top. Running out always looks at the last 30 days on every sales channel."
       right={<><Seg label="Which products" value={tab} onChange={setTab} options={TABS.filter(([k]) => compared || (k !== "up" && k !== "down"))} /><Open href={`/products${keep}`}>All products</Open></>}>
       <div className="ov-row ov-prod is-head"><span /><span>Product</span>{heads.map((h, i) => <span key={i} className="ov-n">{h}</span>)}</div>
-      {low ? (rows as StockLine[]).map((r) => (
+      <Rows key={tab} few={FEW_PRODUCTS}>{low ? (rows as StockLine[]).map((r) => (
         <Link key={r.id} href={href(r.id)} className="ov-row ov-prod"><Pic src={r.image} /><span className="ov-nm">{r.title}</span><span className="ov-n font-semibold">{int(r.stock)}</span>
           <span className="ov-n">{r.days < 1 ? <span className="font-semibold text-[var(--bad-text)]">{r.stock < 1 ? "Out" : "Today"}</span> : <span className={r.days < 14 ? "font-semibold text-[var(--warn-text)]" : ""}>{r.days} {r.days === 1 ? "day" : "days"}</span>}</span><span className="ov-n muted">{int(r.sold)}</span><span /></Link>
       )) : (rows as ProductLine[]).map((r) => (
         <Link key={r.id} href={href(r.id)} className="ov-row ov-prod"><Pic src={r.image} /><span className="ov-nm">{r.title}</span><span className="ov-n font-semibold">{usd(r.sales)}</span>
           <span className="ov-n"><Chg now={r.sales} was={r.was} /></span><span className="ov-n">{int(r.units)}</span><span className="ov-n muted">{r.margin == null ? "–" : pct(r.margin, 0)}</span></Link>
-      ))}
+      ))}</Rows>
       {!rows.length && <p className="muted px-4 py-3 text-sm">{low ? "Nothing runs out in the next 60 days." : "No products to show for these dates."}</p>}
       <p className="ov-note">{low ? `${data.out > 2 ? `${data.out} products are out of stock; these are the 2 that sold most, then the next to run out. ` : ""}How long the stock lasts at the speed it sold in the last 30 days, all sales channels together. Packs made to order are left out.` : tab === "top" ? "Margin is what is left after product cost, before shipping and ads." : "The biggest changes in dollars against the comparison dates."}</p>
     </Panel>
@@ -208,7 +218,7 @@ export function StatesPanel({ data, compared }: { data: States; compared: boolea
   const top = [...all].sort((a, b) => (change ? Math.abs(b[1].sales - (b[1].was ?? 0)) - Math.abs(a[1].sales - (a[1].was ?? 0)) : b[1].sales - a[1].sales)).slice(0, 6);
   const t = tip && data.states[tip.s];
   return (
-    <Panel title="Sales by state" infoText="Net sales by the state each order ships to, for the dates at the top. Point at a state for its numbers."
+    <Panel fill title="Sales by state" infoText="Net sales by the state each order ships to, for the dates at the top. Point at a state for its numbers."
       right={compared ? <Seg label="Colour the map by" value={view} onChange={setView} options={[["sales", "Sales"], ["change", "Change"]]} /> : undefined}>
       <div className="ov-chart ov-map">
         <svg viewBox="0 0 975 610" role="img" aria-label={`Map of ${change ? "the change in sales" : "sales"} by state`}
@@ -243,11 +253,11 @@ export function TimesPanel({ data }: { data: Times }) {
   const [view, setView] = useState<"orders" | "sales">("orders"), f = (v: number) => <b>{view === "sales" ? usd(v) : v >= 10 ? int(v) : v.toFixed(1)}</b>;
   const draw = (names: string[], rows: { orders: number; sales: number }[]) => { const v = rows.map((r) => r[view]); return <Bars names={names} values={v} total={Math.max(...v)} f={f} />; };
   return (
-    <Panel title="Best days and hours" infoText="Averages over the whole days in the dates at the top (today is left out until it is over)."
+    <Panel fill title="Best days and hours" infoText="Averages over the whole days in the dates at the top (today is left out until it is over)."
       right={<Seg label="Count" value={view} onChange={setView} options={[["orders", "Orders"], ["sales", "Sales"]]} />}>
       <Say text={data.say} />
       {data.weekday && <><div className="ov-mh">An average day, in {view}</div>{draw(WEEKDAYS, data.weekday)}</>}
-      <div className="ov-mh">Time of day, New York time</div>{draw(BLOCKS, data.blocks)}
+      <div className="ov-mh">Time of day, New York time</div>{data.weekday ? draw(BLOCKS, data.blocks) : draw(PAIRS, data.pairs)}
       {(data.note || !data.weekday) && <p className="ov-note">{data.note ?? "Pick 7 or more days at the top to compare the days of the week."}</p>}
     </Panel>
   );

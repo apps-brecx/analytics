@@ -215,19 +215,22 @@ const median = (a: number[]) => { const s = [...a].sort((x, y) => x - y), m = s.
 const clock = (h: number) => `${h % 12 || 12}`, half = (h: number) => (h % 24 < 12 ? "AM" : "PM");
 /** "8 to 11 PM", "10 AM to 1 PM" */
 export const hoursLabel = (from: number, to: number) => (half(from) === half(to) ? `${clock(from)} to ${clock(to)} ${half(to)}` : `${clock(from)} ${half(from)} to ${clock(to)} ${half(to)}`);
+/** The same day in steps of two hours, for dates too short to compare weekdays. */
+export const PAIRS = Array.from({ length: 12 }, (_, i) => hoursLabel(i * 2, i * 2 + 2));
 
-export type Times = { days: number; weekday: { orders: number; sales: number }[] | null; blocks: { orders: number; sales: number }[]; say: string; note: string | null };
+export type Times = { days: number; weekday: { orders: number; sales: number }[] | null; blocks: { orders: number; sales: number }[]; pairs: { orders: number; sales: number }[]; say: string; note: string | null };
 /** Averages per weekday and per part of the day over whole days, and which weekdays one big day makes look better than they are. */
 export function bestTimes(rows: HourRow[], days: string[]): Times {
   const N = Math.max(1, days.length), inRange = new Set(days), mine = rows.filter((r) => inRange.has(r.day));
-  const blocks = BLOCKS.map((_, i) => { const x = mine.filter((r) => Math.floor(r.hour / 4) === i); return { orders: sum(x.map((r) => r.orders)) / N, sales: sum(x.map((r) => r.sales)) / N }; });
+  const steps = (size: number) => Array.from({ length: 24 / size }, (_, i) => { const x = mine.filter((r) => Math.floor(r.hour / size) === i); return { orders: sum(x.map((r) => r.orders)) / N, sales: sum(x.map((r) => r.sales)) / N }; });
+  const blocks = steps(4), pairs = steps(2);
   const byHour = Array.from({ length: 24 }, (_, h) => sum(mine.filter((r) => r.hour === h).map((r) => r.orders)));
   const win = Array.from({ length: 22 }, (_, h) => ({ h, n: byHour[h] + byHour[h + 1] + byHour[h + 2] })).sort((a, b) => b.n - a.n || a.h - b.h);
   const first = win[0], second = win.find((w) => Math.abs(w.h - first.h) > 3);
   const total = sum(byHour);
   const say = !total ? "No orders in these dates."
     : `People buy most from **${hoursLabel(first.h, first.h + 3)}**${second && second.n > (total * 3) / 24 ? ` and from **${hoursLabel(second.h, second.h + 3)}**` : ""}.`;
-  if (days.length < 7) return { days: days.length, weekday: null, blocks, say, note: null };
+  if (days.length < 7) return { days: days.length, weekday: null, blocks, pairs, say, note: null };
   const perDay = new Map(days.map((d) => [d, { orders: 0, sales: 0 }]));
   for (const r of mine) { const x = perDay.get(r.day)!; x.orders += r.orders; x.sales += r.sales; }
   const week = WEEKDAYS.map((_, i) => days.filter((d) => weekday(d) === i));
@@ -238,5 +241,5 @@ export function bestTimes(rows: HourRow[], days: string[]): Times {
     return big.length && rest.length ? [{ i, lift: avg[i].orders / Math.max(1, sum(rest.map((d) => perDay.get(d)!.orders)) / rest.length), big, usual: sum(rest.map((d) => perDay.get(d)!.orders)) / rest.length }] : [];
   }).filter((x) => x.lift > 1.15).sort((a, b) => b.lift - a.lift).slice(0, 2);
   const note = skew.length ? skew.map((x) => `${WEEKDAYS[x.i]} looks high because of ${x.big.map((d) => `${fmtDay(d, false)} (${int(perDay.get(d)!.orders)} orders)`).join(" and ")}; other ${WEEKDAYS[x.i]}s bring about ${int(x.usual)}.`).join(" ") : null;
-  return { days: days.length, weekday: avg, blocks, say, note };
+  return { days: days.length, weekday: avg, blocks, pairs, say, note };
 }

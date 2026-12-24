@@ -8,7 +8,7 @@ import {
 } from "@/lib/home-overview";
 import { SEARCH_GROUPS, adSentence, bars, channelState, emailSentence, health, int, lastWeek, openTrend, pct, searchSentence, usd, usd2, type Tone } from "@/lib/overview";
 import type { Totals } from "@/lib/metrics";
-import { ChannelsPanel, DayBars, LeavingPanel, PathsPanel, ProductsPanel, StatesPanel, TimesPanel, TodoList } from "./OverviewParts";
+import { ChannelsPanel, DayBars, LeavingPanel, PathsPanel, ProductsPanel, Rows, StatesPanel, TimesPanel, TodoList } from "./OverviewParts";
 import { Dot, Say } from "./OverviewBits";
 
 type Props = { type: OverviewType; o: OverviewOpts; totals: Totals; prev: Totals | null; keep: string };
@@ -55,7 +55,7 @@ const Open = ({ href, children = "Open" }: { href: string; children?: React.Reac
 async function TodoPanel({ keep }: { keep: string }) {
   const d = await todo();
   return (
-    <Panel title="What to do next" right={<Open href={`/insights${keep}`}>All alerts</Open>} infoText="What the last nightly check found, most important first. The dollar figure is a rough guess of the weekly sales at stake. Click a line to see what happened and what to do.">
+    <Panel fill title="What to do next" right={<Open href={`/insights${keep}`}>All alerts</Open>} infoText="What the last nightly check found, most important first. The dollar figure is a rough guess of the weekly sales at stake. Click a line to see what happened and what to do.">
       {d?.items.length ? <TodoList items={d.items} /> : <p className="muted px-4 py-3 text-sm">{d ? "Nothing needs you today." : "The first list is written tonight."}</p>}
     </Panel>
   );
@@ -70,6 +70,7 @@ function ChannelCard({ title, state, href, say, nums, chart, rows }: { title: st
   return (
     <section className="card flush ov-card min-w-0">
       <div className="panel-head"><h2 className="section">{title}</h2><div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs"><span className="ov-state"><Dot tone={state.tone} />{state.label}</span><Open href={href} /></div></div>
+      <div className="ov-body">
       <Say text={say} />
       <div className="ov-nums">
         {nums.map((x) => (
@@ -82,9 +83,10 @@ function ChannelCard({ title, state, href, say, nums, chart, rows }: { title: st
       </div>
       {chart}
       <div className="ov-mh ov-line">Health</div>
-      {rows.map((r) => (
+      <div className="ov-health">{rows.map((r) => (
         <div key={r.label} className="ov-kv"><span className="ov-dotted"><Dot tone={r.tone} />{r.label}</span><span className="ov-n"><b>{r.value}</b>{r.note && <span className="muted"> {r.note}</span>}</span></div>
-      ))}
+      ))}</div>
+      </div>
     </section>
   );
 }
@@ -151,7 +153,7 @@ async function EmailCard({ o, keep }: { o: OverviewOpts; keep: string }) {
 async function SearchesPanel({ o }: { o: OverviewOpts }) {
   const rows = await googleSearches(o), max = Math.max(1, ...rows.map((r) => r.visits));
   return (
-    <Panel title="What people searched on Google" infoText="Visits from Google, ads and unpaid, by what the person had searched for. Google keeps some searches private.">
+    <Panel fill title="What people searched on Google" infoText="Visits from Google, ads and unpaid, by what the person had searched for. Google keeps some searches private.">
       <Say text={searchSentence(rows)} />
       <div className="ov-row ov-gs is-head"><span>They searched for</span><span /><span className="ov-n">Visits</span><span className="ov-n">Orders</span><span className="ov-n">Sales</span></div>
       {rows.map((r) => (
@@ -166,20 +168,20 @@ async function SearchesPanel({ o }: { o: OverviewOpts }) {
 }
 
 async function FirstPagesPanel({ o, keep }: { o: OverviewOpts; keep: string }) {
-  const { rows, store } = await firstPages(o), max = Math.max(0.0001, ...rows.map((r) => r.bought / r.visits));
+  const { rows, store } = await firstPages(o), max = Math.max(0.0001, ...rows.slice(0, 5).map((r) => r.bought / r.visits));
   return (
-    <Panel title="First pages people land on" right={<Open href={`/site/pages${keep}`}>All pages</Open>} info="landingPages">
+    <Panel fill title="First pages people land on" right={<Open href={`/site/pages${keep}`}>All pages</Open>} info="landingPages">
       <div className="ov-row ov-land is-head"><span>Page</span><span className="ov-n">Visits</span><span className="ov-wide">Visits that bought</span><span className="ov-narrow">Bought</span><span className="ov-n">Sales</span></div>
-      {rows.map((r) => {
+      <Rows few={5}>{rows.map((r) => {
         const x = r.bought / r.visits;
         return (
           <div key={r.path} className="ov-row ov-land">
             <span className="ov-nm" title={r.path}>{r.name}</span><span className="ov-n">{int(r.visits)}</span>
-            <span className="flex items-center gap-2"><b className={`w-12 font-semibold tabular-nums ${store && x < store / 2 ? "text-[var(--bad-text)]" : ""}`}>{pct(x)}</b><i className="ov-bar" style={{ width: `${(x / max) * 48}px` }} /></span>
+            <span className="flex items-center gap-2"><b className={`w-12 font-semibold tabular-nums ${store && x < store / 2 ? "text-[var(--bad-text)]" : ""}`}>{pct(x)}</b><i className="ov-bar" style={{ width: `${Math.min(1, x / max) * 48}px` }} /></span>
             <span className="ov-n">{usd(r.sales)}</span>
           </div>
         );
-      })}
+      })}</Rows>
       {!rows.length && <p className="muted px-4 py-3 text-sm">No visits in these dates.</p>}
       {store != null && <p className="ov-note">The whole store turns {pct(store)} of visits into orders.</p>}
     </Panel>
@@ -201,7 +203,7 @@ async function CustomersPanel({ o, totals: t, prev: p, keep }: { o: OverviewOpts
     { label: "Customers who ever bought again", value: f.again == null ? "–" : pct(f.again, 0) },
   ];
   return (
-    <Panel title="New and returning customers" right={<Open href={`/customers${keep}`} />} infoText="New = the customer's first order with the store. Returning = every later order. Sales are net sales, the same as the tile at the top.">
+    <Panel fill title="New and returning customers" right={<Open href={`/customers${keep}`} />} infoText="New = the customer's first order with the store. Returning = every later order. Sales are net sales, the same as the tile at the top.">
       <div className="ov-split" aria-hidden><i style={{ width: `${(Math.max(0, t.newRevenue) / all) * 100}%`, background: sides[0].color }} /><i style={{ flex: 1, background: sides[1].color }} /></div>
       {sides.map((s) => (
         <div key={s.name} className="ov-cust">
