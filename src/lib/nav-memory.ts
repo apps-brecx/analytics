@@ -4,9 +4,8 @@
 //  2. Each menu page's own filters (Recordings filters, Visitors filters, sort orders...), kept per person on this
 //     browser, so going back to that page from the menu shows it the way you left it. Page numbers aren't kept.
 import { useSyncExternalStore } from "react";
+import { HEADER_KEYS } from "./address-mask"; // carried on every menu link instead of being remembered per page
 
-/** The header filters: carried on every menu link instead of being remembered per page. */
-export const HEADER_KEYS = ["range", "from", "to", "compare", "cfrom", "cto", "model", "window"];
 /** Never kept: where you were in a long list, one-off messages, and a channel or promotion picked on another page. */
 const NOT_KEPT = new Set(["p", "ch", "promo", "err", "ok", "saved", "setup", "out", "next", "mailer_err"]);
 /** Pages where "page" is a page number rather than a filter. */

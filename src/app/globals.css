@@ -310,6 +310,9 @@ button.hdr-ghost:hover { background: var(--surface-2); color: var(--text-primary
 .title-star { display: inline-grid; flex: none; place-items: center; width: 26px; height: 24px; margin-left: 6px; border-radius: var(--radius); color: var(--text-secondary); }
 .title-star:hover { background: var(--surface-2); color: var(--text-primary); }
 .title-star.on { color: #d97706; }
+.title-star.copy-link { margin-left: 0; }
+.title-star.copy-link.done { color: var(--good-text); }
+@media print { .title-star { display: none; } }
 .sb-subs { display: flex; flex-direction: column; gap: 1px; margin: 2px 0 6px 18px; padding-left: 8px; border-left: 1px solid var(--sb-active); }
 .sb .sub { display: block; overflow: hidden; text-overflow: ellipsis; padding: 4px 10px; border-radius: var(--radius); font-size: 12.5px; color: var(--sb-muted); white-space: nowrap; }
 .sb .sub:hover { background: var(--sb-hover); color: var(--sb-active-text); }
