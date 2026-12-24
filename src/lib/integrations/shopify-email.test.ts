@@ -12,9 +12,16 @@ describe("Shopify's email report", () => {
     expect(() => emailDays([row("2026-12-01")], "2026-12-01", "2026-12-02")).toThrow("no row for 2026-12-02");
     expect(() => emailDays([row("2026-12-01", "x")], "2026-12-01", "2026-12-01")).toThrow("no number");
   });
-  it("reads every day of the list once a day, and the last two days in between", () => {
-    expect(listDays({ full: "2026-12-24" }, "2026-12-24")).toEqual(["2026-12-23", "2026-12-24"]);
-    expect(listDays({ full: "2026-12-23" }, "2026-12-24")).toHaveLength(400);
-    expect(listDays(null, "2026-12-24").at(-1)).toBe("2026-12-24");
+  it("reads the list a few days at a time: the last two, then days never read, then those read longest ago", () => {
+    const today = "2026-12-24", read: Record<string, number> = {};
+    expect(listDays(null, today).slice(0, 3)).toEqual(["2026-12-24", "2026-12-23", "2026-12-22"]);
+    let runs = 0;
+    while (Object.keys(read).length < 400 && runs < 20) { runs++; for (const d of listDays({ read }, today)) read[d] = runs; }
+    expect(runs).toBe(5);
+    const next = listDays({ read }, today);
+    expect(next).toHaveLength(40);
+    const left = Object.keys(read).filter((d) => !next.includes(d)), newest = Math.max(...next.slice(2).map((d) => read[d]));
+    expect(left.every((d) => read[d] >= newest)).toBe(true);
+    expect(listDays({ read }, "2026-12-25")[0]).toBe("2026-12-25");
   });
 });
