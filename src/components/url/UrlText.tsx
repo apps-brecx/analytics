@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { fullUrl } from "@/lib/store-url";
 
-async function copyText(text: string) {
+export async function copyText(text: string) {
   try { await navigator.clipboard.writeText(text); return true; } catch { /* older browsers, or not allowed */ }
   try {
     const t = document.createElement("textarea");

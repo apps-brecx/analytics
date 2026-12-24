@@ -18,7 +18,7 @@ async function handle(req: Request) {
       "www-authenticate": `Bearer ${had ? 'error="invalid_token", ' : ""}resource_metadata="${base}/.well-known/oauth-protected-resource/mcp", scope="${SCOPE}"`,
     });
   }
-  const res = await mcp.fetch(req, { authInfo: { token: "", clientId: app.clientId, scopes: [SCOPE], resource: new URL(resourceOf(base)), extra: { app: { id: app.id, name: app.name } } } });
+  const res = await mcp.fetch(req, { authInfo: { token: "", clientId: app.clientId, scopes: [SCOPE], resource: new URL(resourceOf(base)), extra: { app: { id: app.id, name: app.name, host: app.host, personId: app.personId } } } });
   const headers = new Headers(res.headers);
   for (const [k, v] of Object.entries(CORS)) headers.set(k, v);
   headers.set("x-accel-buffering", "no");

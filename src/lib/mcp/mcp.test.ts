@@ -5,8 +5,14 @@ vi.mock("../db", () => ({ prisma: {} }));
 
 import { backTo, readAsk } from "./access";
 import { clientPage, findClient, parseRegistration, publicIp, redirectListed, redirectOk, redirectPlace } from "./clients";
+import { claudeCompanyLink, claudeLink, cursorLink, vscodeLink } from "./links";
 import { inTurn } from "./server";
 import { accessToken, clientToken, pkceOk, readAccess, readClient, readRefresh, refreshToken } from "./tokens";
+import { Prisma } from "@prisma/client";
+import { findTools } from "./data";
+import { written } from "./data/kit";
+import { CLOSED, TABLES } from "./data/tables";
+import { getsAll } from "./server";
 
 const BASE = "https://dash.example", CLAUDE = "https://claude.ai/api/mcp/auth_callback";
 const client = { name: "Claude", redirects: [CLAUDE] };
@@ -99,4 +105,47 @@ it("runs two lookups at a time, in order, and goes on after a failure", async ()
   expect(most).toBe(2);
   expect(order).toEqual([0, 1, 2, 3, 4, 5]);
   expect(r.filter((x) => x.status === "rejected")).toHaveLength(1);
+});
+
+it("fills the address in for each app, in the shape its documentation gives", () => {
+  const at = "https://dash.example/mcp";
+  for (const [link, path] of [[claudeLink(at), "/customize/connectors"], [claudeCompanyLink(at), "/admin-settings/connectors"]]) {
+    const u = new URL(link);
+    expect([u.origin, u.pathname, u.searchParams.get("modal"), u.searchParams.get("connectorName"), u.searchParams.get("connectorUrl")]).toEqual(["https://claude.ai", path, "add-custom-connector", "Syruvia Analytics", at]);
+  }
+  const c = new URL(cursorLink(at));
+  expect([c.protocol, c.host, c.pathname, c.searchParams.get("name")]).toEqual(["cursor:", "anysphere.cursor-deeplink", "/mcp/install", "Syruvia Analytics"]);
+  expect(JSON.parse(atob(c.searchParams.get("config")!))).toEqual({ url: at });
+  expect(vscodeLink(at).startsWith("vscode:mcp/install?")).toBe(true);
+  expect(JSON.parse(decodeURIComponent(vscodeLink(at).split("?")[1]))).toEqual({ name: "Syruvia Analytics", type: "http", url: at });
+});
+
+it("decides about every database table: readable by AI apps, or closed", () => {
+  const all = Prisma.dmmf.datamodel.models.map((m) => m.name).sort();
+  expect([...Object.keys(TABLES), ...CLOSED].sort()).toEqual(all);
+});
+
+it("leaves contact details and keys out of every answer", () => {
+  const out = JSON.parse(written({ email: "a@b.com", who: { firstName: "Ann", phoneHash: "x" }, url: "/x?e=a%40b.com", at: new Date(NaN), m: new Map([["k", 1.23456789]]) }));
+  expect(out).toEqual({ who: { firstName: "Ann" }, url: "/x?e=[email hidden]", at: null, m: { k: 1.2346 } });
+});
+
+it("says when a list was cut, and never cuts the days of a period", () => {
+  const list = Array.from({ length: 80 }, (_, n) => ({ n })), byDay = Array.from({ length: 400 }, (_, n) => ({ day: String(n), n }));
+  const x = JSON.parse(written({ list, byDay }, 50));
+  expect(x.shortened).toEqual(["list: first 50 of 80"]);
+  expect([x.data.list.length, x.data.byDay.length]).toEqual([50, 400]);
+  expect(written({ long: Array.from({ length: 500 }, () => "x".repeat(2000)) }, 500).length).toBeLessThan(95_000);
+});
+
+it("gives Claude every tool and other apps the short list", () => {
+  for (const a of [{ host: "claude.ai", name: "x" }, { host: "claude.com", name: "x" }, { host: "localhost", name: "Claude Code (syruvia)" }]) expect(getsAll(a), a.host).toBe(true);
+  for (const a of [{ host: "chatgpt.com", name: "ChatGPT" }, { host: "notclaude.ai", name: "x" }, { host: "cursor", name: "Cursor" }]) expect(getsAll(a), a.host).toBe(false);
+});
+
+it("finds tools by what they show", () => {
+  expect(findTools("profit by month")[0].name).toBe("profit_by_month");
+  expect(findTools("net sales").map((t) => t.name)).toContain("metric_net_sales");
+  expect(findTools("linear attribution model")[0].name).toMatch(/^attribution_model_linear/);
+  expect(findTools("zzzz")).toEqual([]);
 });
