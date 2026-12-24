@@ -3,7 +3,8 @@
 //    Klaviyo's rows, one row a day (source "shopify", kind "total"), so every page adds the two senders up the same way.
 //    Shopify claims no sales for them, so platRevenue and platOrders stay 0.
 //  - How many people are signed up for emails and texts today, and how many of those joined on each day (Setting
-//    "email_list"). Someone who joined and has since left is not counted on their day, so past days are read again daily.
+//    "email_list"). Someone who joined and has since left is not counted on their day, so past days keep being read again,
+//    a few each run: Shopify charges every day asked for against the allowance all our syncs share.
 import { prisma } from "../db";
 import { addDayKey, eachDay, todayKey } from "../tz";
 import { shopifyGql } from "./shopify";
@@ -18,8 +19,10 @@ export type EmailDay = { day: string } & Record<Metric, number>;
 
 const THROUGH = "shopify_email_through"; // last day read without a problem
 export const EMAIL_LIST = "email_list";
-export type EmailList = { at: string; email: number; sms: number; full: string; joined: Record<string, number> };
-const LIST_DAYS = 400, PER_CALL = 25;
+/** `joined`: people who joined, by day. `read`: when each day was last read, in minutes since 1970. */
+export type EmailList = { at: string; email: number; sms: number; joined: Record<string, number>; read: Record<string, number> };
+/** Shopify refuses a query over 1,000 points, and each day's count is 112. */
+const LIST_DAYS = 400, PER_CALL = 8, FIRST_RUNS = 96, EACH_RUN = 40;
 
 async function report(unit: "day" | "month", from: string, to: string): Promise<Rows> {
   const d = await shopifyGql<{ shopifyqlQuery: { parseErrors: string[]; tableData: { rows: Rows } | null } }>(
@@ -54,22 +57,24 @@ export async function rereadShopifyEmail(from: string, to: string) {
 const members = (alias: string, q: string) => `${alias}: customerSegmentMembers(first: 1, query: "${q}") { totalCount }`;
 const count = (fields: string[]) => shopifyGql<Record<string, { totalCount: number }>>(`query { ${fields.join(" ")} }`);
 
-/** Days whose joiners are read now: all of them once a day, else today and yesterday. */
-export function listDays(prev: Pick<EmailList, "full"> | null, today: string): string[] {
-  return eachDay(addDayKey(today, prev?.full === today ? -1 : -(LIST_DAYS - 1)), today);
+/** Days whose joiners are read in this run: today and yesterday, then days never read (newest first), then those read longest ago. */
+export function listDays(prev: Pick<EmailList, "read"> | null, today: string): string[] {
+  const read = prev?.read ?? {}, days = eachDay(addDayKey(today, -(LIST_DAYS - 1)), today).reverse();
+  const rest = days.slice(2).sort((a, b) => (read[a] ?? 0) - (read[b] ?? 0)); // a stable sort: ties stay newest first
+  return [...days.slice(0, 2), ...rest].slice(0, rest.some((d) => !read[d]) ? FIRST_RUNS : EACH_RUN);
 }
 
 async function readList(today: string): Promise<EmailList> {
   const prev = ((await prisma.setting.findUnique({ where: { key: EMAIL_LIST } }))?.value ?? null) as EmailList | null;
   const now = await count([members("email", "email_subscription_status = 'SUBSCRIBED'"), members("sms", "sms_subscription_status = 'SUBSCRIBED'")]);
-  const joined: Record<string, number> = prev?.full === today ? { ...prev.joined } : {};
-  const days = listDays(prev, today);
+  const oldest = addDayKey(today, -(LIST_DAYS - 1)), kept = (x?: Record<string, number>) => Object.fromEntries(Object.entries(x ?? {}).filter(([d]) => d >= oldest));
+  const joined = kept(prev?.joined), read = kept(prev?.read), days = listDays(prev, today);
   for (let i = 0; i < days.length; i += PER_CALL) {
     const part = days.slice(i, i + PER_CALL);
     const d = await count(part.map((x) => members(`d${x.replace(/-/g, "")}`, `email_subscription_status = 'SUBSCRIBED' AND customer_added_date >= ${x} AND customer_added_date <= ${x}`)));
-    for (const x of part) joined[x] = Number(d[`d${x.replace(/-/g, "")}`].totalCount);
+    for (const x of part) { joined[x] = Number(d[`d${x.replace(/-/g, "")}`].totalCount); read[x] = Math.floor(Date.now() / 60_000); }
   }
-  return { at: new Date().toISOString(), email: Number(now.email.totalCount), sms: Number(now.sms.totalCount), full: today, joined };
+  return { at: new Date().toISOString(), email: Number(now.email.totalCount), sms: Number(now.sms.totalCount), joined, read };
 }
 
 /** The hourly run. One half failing doesn't stop the other, but the run counts as failed so the checks report it. */
