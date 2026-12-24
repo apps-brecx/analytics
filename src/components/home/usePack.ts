@@ -30,9 +30,6 @@ function layout(grid: HTMLElement) {
     els[i].style.setProperty("--row", `${p.top + 1} / span ${Math.max(1, p.h)}`);
   });
   grid.classList.add("is-packed");
-  // "Show all" has nothing to add when every row already fits.
-  const full = [...grid.querySelectorAll<HTMLElement>(".ov-extra")].map((x) => [x, [...x.children].reduce((a, c) => a + (c as HTMLElement).offsetHeight, 0) <= x.clientHeight + 1] as const);
-  for (const [x, all] of full) x.toggleAttribute("data-full", all);
 }
 
 /** Fits Home's blocks together (lib/home-pack.ts) and again whenever the page's width or what a block shows changes. */

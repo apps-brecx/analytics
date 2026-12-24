@@ -4,11 +4,12 @@ import { Panel } from "@/components/Panel";
 import type { TermKey } from "@/lib/glossary";
 import { BLOCK_NAMES, type OverviewType } from "@/lib/home-layout";
 import {
-  adOverview, buyingTimes, channelRows, emailOverview, firstPages, googleSearches, leaving, paths, productLists, repeatFacts, salesByState, todo, trackingStart, type OverviewOpts,
+  adOverview, buyingTimes, channelSales, emailOverview, firstPages, googleSearches, leaving, paths, productLists, repeatFacts, salesByState, todo, trackingStart, type OverviewOpts,
 } from "@/lib/home-overview";
 import { SEARCH_GROUPS, adSentence, bars, channelState, emailSentence, health, int, lastWeek, openTrend, pct, searchSentence, usd, usd2, type Tone } from "@/lib/overview";
 import type { Totals } from "@/lib/metrics";
-import { ChannelsPanel, DayBars, LeavingPanel, PathsPanel, ProductsPanel, Rows, StatesPanel, TimesPanel, TodoList } from "./OverviewParts";
+import { ChannelsPanel } from "./ChannelsPanel";
+import { DayBars, LeavingPanel, PathsPanel, ProductsPanel, Rows, StatesPanel, TimesPanel, TodoList } from "./OverviewParts";
 import { Dot, Say } from "./OverviewBits";
 
 type Props = { type: OverviewType; o: OverviewOpts; totals: Totals; prev: Totals | null; keep: string };
@@ -26,7 +27,7 @@ export async function OverviewPanel(p: Props) {
 async function section({ type, o, totals, prev, keep }: Props) {
   switch (type) {
     case "todo": return TodoPanel({ keep });
-    case "channels": return <ChannelsPanel rows={await channelRows(o, keep)} keep={keep} />;
+    case "channels": return <ChannelsPanel data={await channelSales(o)} keep={keep} model={o.model} />;
     case "emailCard": return EmailCard({ o, keep });
     case "metaCard": return AdCard({ slug: "meta", o, totals, keep });
     case "googleCard": return AdCard({ slug: "google", o, totals, keep });

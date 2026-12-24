@@ -4,7 +4,7 @@ import Link from "next/link";
 import { cloneElement, useEffect, useRef, useState } from "react";
 import { Delta } from "@/components/Card";
 import { Panel } from "@/components/Panel";
-import type { ChannelRow, ProductLine, ProductLists, States, StockLine, Todo } from "@/lib/home-overview";
+import type { ProductLine, ProductLists, States, StockLine, Todo } from "@/lib/home-overview";
 import { BLOCKS, PAIRS, STEPS, WEEKDAYS, funnelSentence, int, pct, usd, worstStep, type PathCounts, type Times, type Who } from "@/lib/overview";
 import { fmtDay } from "@/lib/days";
 import SHAPES from "@/lib/us-states.json";
@@ -44,35 +44,6 @@ export function TodoList({ items }: { items: Todo["items"] }) {
         </li>
       ))}
     </ul>
-  );
-}
-
-// ------------------------------------------------------------------ channels
-
-type ChannelView = "sales" | "after" | "new";
-const FEW = 6;
-export function ChannelsPanel({ rows, keep }: { rows: ChannelRow[]; keep: string }) {
-  const [view, setView] = useState<ChannelView>("sales"), [all, setAll] = useState(false);
-  const of = (r: ChannelRow) => (view === "sales" ? r.sales : view === "after" ? r.after : r.newCustomers);
-  const sorted = [...rows].sort((a, b) => of(b) - of(a)), max = Math.max(1, ...rows.map((r) => Math.abs(of(r))));
-  return (
-    <Panel fill title="Sales by channel" infoText="Where each order came from, by the model picked at the top. After ads = what is left of those orders after product, shipping and fees, minus what the channel cost."
-      right={<><Seg label="Show" value={view} onChange={setView} options={[["sales", "Sales"], ["after", "Profit after ads"], ["new", "New customers"]]} /><Open href={`/marketing${keep}`}>All channels</Open></>}>
-      <div className="ov-row ov-chan is-head"><span>Channel</span><span /><span className="ov-n">Sales</span><span className="ov-n">Change</span><span className="ov-n">Spend</span><span className="ov-n">{view === "new" ? "New cust." : "After ads"}</span></div>
-      <Rows few={all ? sorted.length : FEW}>{sorted.map((r) => (
-        <Link key={r.name} href={r.href} className="ov-row ov-chan">
-          <span className="ov-nm">{r.name}</span><span><Bar share={Math.abs(of(r)) / max} bad={of(r) < 0} /></span>
-          <span className={`ov-n ${view === "sales" ? "font-semibold" : ""}`}>{usd(r.sales)}</span><span className="ov-n"><Chg now={r.sales} was={r.was} /></span>
-          <span className="ov-n muted">{r.spend ? usd(r.spend) : "–"}</span>
-          <span className={`ov-n ${view !== "sales" ? "font-semibold" : ""} ${view !== "new" && r.after < 0 ? "text-[var(--bad-text)]" : ""}`}>{view === "new" ? int(r.newCustomers) : usd(r.after)}</span>
-        </Link>
-      ))}</Rows>
-      {!rows.length && <p className="muted px-4 py-3 text-sm">No sales in these dates.</p>}
-      <div className="ov-note flex justify-between gap-3">
-        <span>After ads is profit on the orders placed in these dates, minus the spend. It can differ a little from the Profit tile, which also counts refunds of older orders.</span>
-        {rows.length > FEW && <button type="button" className="link whitespace-nowrap font-medium" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${rows.length}`}</button>}
-      </div>
-    </Panel>
   );
 }
 

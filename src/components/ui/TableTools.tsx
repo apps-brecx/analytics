@@ -11,10 +11,11 @@ type Saved = { off?: string[]; dense?: boolean; chg?: boolean };
  * `table` is the DataTable's id. `cols` names every column in order ("" = no name, e.g. tick boxes); the first `lock` always show.
  * `off` = columns hidden until someone turns them on. `sets` = ready-made groups of columns ("Sales", "Profit").
  * `change`: the cells carry their change in `.cell-chg`; "on" shows it to start with, "off" hides it.
+ * `only="columns"`: just the Columns button, for a table that shares its title bar with other controls.
  * It works by writing a small style sheet, so it never fights the page over the table's rows. Choices are kept in this browser.
  */
-export function TableTools({ table, name, cols, lock = 1, off = [], sets, change }: {
-  table: string; name: string; cols: string[]; lock?: number; off?: string[]; sets?: { label: string; cols: string[] }[]; change?: "on" | "off";
+export function TableTools({ table, name, cols, lock = 1, off = [], sets, change, only }: {
+  table: string; name: string; cols: string[]; lock?: number; off?: string[]; sets?: { label: string; cols: string[] }[]; change?: "on" | "off"; only?: "columns";
 }) {
   const key = `table:${table}`;
   const [v, setV] = useState<Saved>({});
@@ -42,12 +43,12 @@ export function TableTools({ table, name, cols, lock = 1, off = [], sets, change
         </div>
       )}
       {change && <button type="button" className={`btn ${chg ? "on" : ""}`} aria-pressed={chg} onClick={() => save({ chg: !chg })} title="Change vs the comparison dates picked at the top">Show change</button>}
-      <button type="button" className={`btn tool-wide ${v.dense ? "on" : ""}`} aria-pressed={!!v.dense} onClick={() => save({ dense: !v.dense })} title="Fit more rows on the screen">Compact</button>
+      {!only && <button type="button" className={`btn tool-wide ${v.dense ? "on" : ""}`} aria-pressed={!!v.dense} onClick={() => save({ dense: !v.dense })} title="Fit more rows on the screen">Compact</button>}
       <button ref={btn} type="button" className="btn" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>
         <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden><rect x="2" y="3" width="12" height="10" rx="1.5" /><path d="M6.2 3v10M9.8 3v10" /></svg>
         Columns <span className="muted tabular-nums">{free.length - hidden.length}/{free.length}</span>
       </button>
-      <button type="button" className="btn tool-wide" onClick={() => downloadTable(table, name)} title="Download the rows and columns showing as a spreadsheet file (CSV)">Download</button>
+      {!only && <button type="button" className="btn tool-wide" onClick={() => downloadTable(table, name)} title="Download the rows and columns showing as a spreadsheet file (CSV)">Download</button>}
       <Popover open={open} onClose={() => setOpen(false)} anchor={btn} label="Columns" className="cols-pop">
         <div className="cols-list">
           {free.map((c) => {

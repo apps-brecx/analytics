@@ -2,14 +2,15 @@
 // uses the same functions and rules as the page it links to. Results are kept for two minutes. The wording and the
 // arithmetic are in lib/overview.ts.
 import { Prisma } from "@prisma/client";
+import { attributionTable, type AttrRow } from "./attribution-report";
 import { prisma } from "./db";
 import type { DigestT } from "./ai";
 import { dayCut } from "./day-cut";
 import { funnel, landingPages } from "./funnel";
 import { EMAIL_LIST, type EmailList } from "./integrations/shopify-email";
 import { orderPaths } from "./journeys";
-import { allChannels, channelOverview } from "./marketing";
-import { channelHref, pageBySlug } from "./marketing-links";
+import { channelOverview, visitsByChannel } from "./marketing";
+import { pageBySlug } from "./marketing-links";
 import { attributedByChannel } from "./metrics";
 import { pageName, pathCounts, searchGroup, tellApart, daysLeft, bestTimes, type HourRow, type PathCounts, type SearchGroup, type SearchRow, type Times, type Who } from "./overview";
 import { productTable } from "./products";
@@ -46,14 +47,19 @@ export async function todo(): Promise<Todo | null> {
 
 // ------------------------------------------------------------------ channels
 
-export type ChannelRow = { name: string; href: string; sales: number; was: number | null; spend: number; after: number; newCustomers: number };
-export const channelRows = (o: OverviewOpts, qs: string) => keep(`channels:${qs}`, o, async (): Promise<ChannelRow[]> => {
-  const base = { channels: o.channels, model: o.model, window: o.window };
-  const [now, was] = await Promise.all([allChannels({ ...base, range: o.range }), o.compareRange ? allChannels({ ...base, range: o.compareRange }) : null]);
-  return now.filter((r) => r.orders || r.spend).map((r) => ({
-    name: r.page.label, href: channelHref(r.page.channel, qs) ?? "/marketing", sales: r.revenue, was: was ? was.find((x) => x.page.slug === r.page.slug)?.revenue ?? 0 : null,
-    spend: r.spend, after: r.profit - r.spend, newCustomers: r.newOrders,
-  }));
+export type ChannelRow = AttrRow & { visits: number };
+/** `today` = each channel's sales so far today, left out when today is all that is picked. */
+export type ChannelSales = { rows: ChannelRow[]; was: ChannelRow[] | null; today: Record<string, number> | null };
+/** One row per marketing channel, the same figures as the Channels page. */
+export const channelSales = (o: OverviewOpts) => keep("channels", o, async (): Promise<ChannelSales> => {
+  const base = { channels: o.channels, model: o.model, window: o.window, level: "channel" as const }, day = todayKey();
+  const read = async (range: Range) => {
+    const [rows, visits] = await Promise.all([attributionTable({ ...base, range }), visitsByChannel(range)]);
+    return rows.filter((r) => r.orders || r.spend || r.platValue).map((r) => ({ ...r, visits: visits.get(r.channel) ?? 0 }));
+  };
+  const onlyToday = o.range.from === day && o.range.to === day;
+  const [rows, was, now] = await Promise.all([read(o.range), o.compareRange ? read(o.compareRange) : null, onlyToday ? null : attributedByChannel({ from: day, to: day }, o.channels, o.model, o.window)]);
+  return { rows, was, today: now && Object.fromEntries(now.map((r) => [r.channel, n(r.revenue)])) };
 });
 
 export type AdOverview = { now: Awaited<ReturnType<typeof channelOverview>>; was: Awaited<ReturnType<typeof channelOverview>> | null };
