@@ -176,6 +176,12 @@ describe("throttleWaitMs", () => {
     expect(throttleWaitMs({ requestedQueryCost: 5000, throttleStatus: { maximumAvailable: 1000, currentlyAvailable: 0, restoreRate: 50 } }, 2)).toBe(23000);
     expect(throttleWaitMs(undefined, 1)).toBe(4000);
   });
+  it("waits as long as Shopify says when a report query is refused, even with general points left", async () => {
+    const { throttledWaitMs } = await import("./shopify");
+    const cost = { requestedQueryCost: 1, throttleStatus: { maximumAvailable: 2000, currentlyAvailable: 1999, restoreRate: 100 } };
+    expect(throttledWaitMs([{ message: "Rate limited. Please retry later.", extensions: { code: "THROTTLED", retryAfterSeconds: 47 } }], cost, 0)).toBe(47_000);
+    expect(throttledWaitMs([{ message: "Throttled", extensions: { code: "THROTTLED" } }], cost, 0)).toBe(1000);
+  });
 });
 
 describe("faireFees", () => {
