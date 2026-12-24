@@ -432,7 +432,7 @@
   window.addEventListener("unhandledrejection", function (e) { onErr(e.reason && e.reason.message || e.reason, "promise"); });
 
   // ---- session recording: loaded separately so the page is never slowed down. The server
-  // decides whether recording is on. Account and checkout pages are never recorded.
+  // decides whether recording is on. Checkout and password-setting pages are never recorded.
   // Search, cart and checkout events above are not affected by this skip.
   // window.__sa.recStage says how far the recorder got on this page; it goes out with web_vitals
   // (rs), so missing recordings can be counted by cause: hidden (tab never shown), wait (left before
@@ -440,7 +440,7 @@
   // server sent the empty recorder), run (recording), slow (low-memory phone, skipped on purpose),
   // team (the team's own visit, not recorded).
   // Keep in step with src/lib/site/record-privacy.ts and the same check in public/rec-core.js.
-  var NO_RECORD = /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?(?:challenge|checkouts?|orders|account|tools|\d+\/(?:checkouts|orders|account))(?:\/|$)/i;
+  var NO_RECORD = /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?(?:challenge|checkouts?|orders|account\/(?:reset|activate|invalid_token)|tools|\d+\/(?:checkouts|orders))(?:\/|$)/i;
   if (!NO_RECORD.test(path) && window.MutationObserver && window.fetch && !window.__sa.isInternal) {
     var recStarted = false;
     window.__sa.recStage = "wait";

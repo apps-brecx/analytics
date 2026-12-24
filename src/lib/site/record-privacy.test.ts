@@ -1,14 +1,14 @@
 import { readFileSync } from "node:fs";
 import { createContext, runInContext } from "node:vm";
 import { describe, expect, it } from "vitest";
-import { UNRECORDED_PATH_SOURCE, isUnrecordedPath } from "./record-privacy";
+import { HideTyped, UNRECORDED_PATH_SOURCE, isAccountPath, isUnrecordedPath } from "./record-privacy";
 
 describe("pages that are never recorded", () => {
-  it("skips account and checkout, including a locale prefix, and keeps search, cart and products", () => {
-    for (const path of ["/account", "/account/login", "/account/orders", "/en/account", "/en-us/account/addresses", "/checkout", "/checkouts/cn/abc", "/orders", "/fr/orders/123", "/challenge", "/tools", "/12345/checkouts/x"]) {
+  it("skips checkout and password-setting pages, including a locale prefix, and keeps account, search, cart and products", () => {
+    for (const path of ["/account/reset/1/key", "/account/activate/1/key", "/en/account/reset/1/key", "/checkout", "/checkouts/cn/abc", "/orders", "/fr/orders/123", "/challenge", "/tools", "/12345/checkouts/x"]) {
       expect(isUnrecordedPath(path), path).toBe(true);
     }
-    for (const path of ["/", "/search", "/search?q=vanilla", "/cart", "/products/vanilla-syrup", "/pages/our-story", "/accountant", "/collections/all"]) {
+    for (const path of ["/account", "/account/login", "/en-us/account/addresses", "/", "/search", "/search?q=vanilla", "/cart", "/products/vanilla-syrup", "/pages/our-story", "/accountant", "/collections/all"]) {
       expect(isUnrecordedPath(path), path).toBe(false);
     }
   });
@@ -70,29 +70,58 @@ function loadRecorder(pathname: string): MaskFns | null {
 describe("recorder masking", () => {
   const opts = loadRecorder("/products/vanilla-syrup");
 
-  it("stars typed text, emails and long numbers, and keeps a search query", () => {
+  it("shows what shoppers type and see, but never card details, passwords or one-time codes", () => {
     expect(opts).not.toBeNull();
-    const mask = opts!.maskInputFn;
-    const page = opts!.maskTextFn;
+    const mask = opts!.maskInputFn, page = opts!.maskTextFn;
     expect(opts!.maskAllInputs).toBe(true);
-    expect(mask("jane@example.com", field({ type: "email", name: "email" }))).toBe("*".repeat("jane@example.com".length));
-    expect(mask("hello there", field({ type: "text", name: "note" }))).toBe("***********");
+    expect(mask("jane@example.com", field({ type: "email", name: "email" }))).toBe("jane@example.com");
+    expect(mask("hello there", field({ name: "note" }))).toBe("hello there");
     expect(mask("vanilla syrup", field({ type: "search", name: "q" }))).toBe("vanilla syrup");
-    expect(mask("shopper@example.com", field({ type: "search", name: "q" }))).not.toContain("shopper");
-    expect(mask("4242424242424242", field({ type: "text", name: "cc-number" }))).toMatch(/^\*+$/);
-    expect(mask("secret", field({ type: "password" }))).toBe("******");
     expect(mask("Sugar Free", field({ tag: "select", type: "" }))).toBe("Sugar Free");
-    expect(page("Add to cart")).toBe("Add to cart");
-    expect(page("$12.99")).toBe("$12.99");
-    expect(page("Write to hi@syruvia.com or 555-123-4567")).not.toMatch(/hi@syruvia|555/);
+    expect(mask("4242424242424242", field({ name: "note" }))).toMatch(/^\*+$/);
+    expect(mask("123", field({ name: "cvv" }))).toBe("***");
+    expect(mask("secret", field({ type: "password" }))).toBe("******");
+    expect(mask("secret", field({ type: "text", password: true }))).toBe("******"); // "show password" pressed
+    expect(mask("secret", field({ type: "text", name: "customer[password]" }))).toBe("******");
+    expect(mask("482913", field({ name: "otp" }))).toBe("******");
+    expect(page("Write to hi@syruvia.com or 555-123-4567")).toBe("Write to hi@syruvia.com or 555-123-4567");
+    expect(page("Card 4242 4242 4242 4242")).toBe("Card **** **** **** ****");
   });
 
-  it("does not start on an account or checkout page", () => {
-    expect(loadRecorder("/account/login")).toBeNull();
-    expect(loadRecorder("/en/account")).toBeNull();
+  it("starts on account pages, not on checkout or password-setting pages", () => {
+    expect(loadRecorder("/account/login")).not.toBeNull();
+    expect(loadRecorder("/account/reset/1/key")).toBeNull();
     expect(loadRecorder("/checkouts/cn/abc")).toBeNull();
     expect(loadRecorder("/cart")).not.toBeNull();
-    expect(loadRecorder("/search")).not.toBeNull();
+  });
+});
+
+describe("what leaves the dashboard", () => {
+  const input = (id: number, attributes: Record<string, unknown>) => ({ type: 2, id, tagName: "input", attributes, childNodes: [] });
+  const page = () => [
+    { type: 2, timestamp: 1, data: { node: { type: 0, id: 1, childNodes: [
+      input(2, { type: "text", name: "first", value: "Jane" }), input(3, { type: "search", name: "q", value: "vanilla" }),
+      { type: 2, id: 4, tagName: "textarea", attributes: {}, childNodes: [{ type: 3, id: 5, textContent: "my note" }] },
+      { type: 2, id: 6, tagName: "p", attributes: {}, childNodes: [{ type: 3, id: 7, textContent: "Hi jane@example.com, 555-123-4567" }] },
+    ] } } },
+    { type: 3, timestamp: 2, data: { source: 5, id: 2, text: "Janet" } },
+    { type: 3, timestamp: 3, data: { source: 5, id: 3, text: "vanilla bean" } },
+    { type: 3, timestamp: 4, data: { source: 5, id: 99, text: "unknown field" } },
+    { type: 3, timestamp: 5, data: { source: 0, adds: [{ parentId: 1, node: input(8, { type: "email", value: "a@b.co" }) }], texts: [{ id: 5, value: "longer note" }, { id: 7, value: "Thanks" }], attributes: [{ id: 2, attributes: { value: "Janette" } }], removes: [] } },
+  ];
+  it("stars typed text, emails and long numbers, and keeps searches", () => {
+    const out = JSON.stringify(new HideTyped().apply(page()));
+    for (const w of ["Jane", "my note", "longer", "jane@", "555", "unknown field", "a@b.co"]) expect(out, w).not.toContain(w);
+    for (const w of ["vanilla bean", "Thanks", "Hi "]) expect(out, w).toContain(w);
+  });
+  it("stars every field when the page's first copy is missing", () => {
+    const h = new HideTyped();
+    h.apply(page()); h.reset();
+    expect(JSON.stringify(h.apply([{ type: 3, timestamp: 9, data: { source: 5, id: 3, text: "vanilla" } }]))).not.toContain("vanilla");
+  });
+  it("knows account pages", () => {
+    for (const p of ["/account", "/en/account/addresses", "/account/login?x=1", "/123/account"]) expect(isAccountPath(p), p).toBe(true);
+    for (const p of ["/", "/accountant", "/pages/account-help", null]) expect(isAccountPath(p)).toBe(false);
   });
 });
 
@@ -158,7 +187,7 @@ function loadPixel(pathname: string, search = ""): Pixel {
 }
 
 describe("storefront pixel", () => {
-  it("still tracks search and cart, and does not load the recorder on account pages", async () => {
+  it("still tracks search and cart, and loads the recorder on account pages but not on password-setting ones", async () => {
     const search = loadPixel("/search", "?q=vanilla+syrup");
     expect(search.events.map((e) => e.t)).toContain("search_submitted");
     expect(search.events.find((e) => e.t === "search_submitted")?.p?.q).toBe("vanilla syrup");
@@ -169,8 +198,10 @@ describe("storefront pixel", () => {
 
     const account = loadPixel("/account/login");
     expect(account.events.map((e) => e.t)).toContain("page_view");
-    expect(account.recStage).toBeUndefined();
-    expect(account.scripts).toEqual([]);
+    expect(account.scripts.some((src) => /rec\.js|\/r\.js/.test(src))).toBe(true);
+    const reset = loadPixel("/account/reset/1/key");
+    expect(reset.recStage).toBeUndefined();
+    expect(reset.scripts).toEqual([]);
 
     const cart = loadPixel("/cart");
     expect(cart.events.map((e) => e.t)).toContain("cart_viewed");

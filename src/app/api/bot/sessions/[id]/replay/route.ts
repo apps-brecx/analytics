@@ -1,4 +1,5 @@
-// Raw rrweb events for one session, for optional visual inspection. Same payload the owner's player uses.
+// Raw rrweb events for one session, for optional visual inspection. Typed text is starred and account pages are left out;
+// only the owner's player shows them.
 import { NextResponse } from "next/server";
 import { denyBot } from "@/lib/bot/auth";
 import { botLimit, busy } from "@/lib/bot/limit";
@@ -12,7 +13,7 @@ const ID = /^[A-Za-z0-9_-]{8,64}$/;
 
 async function handle(req: Request, { params }: { params: { id: string } }) {
   if (!ID.test(params.id)) return NextResponse.json({ error: "Bad id." }, { status: 400 });
-  const json = await sessionEventsJson(params.id);
+  const json = await sessionEventsJson(params.id, { hideTyped: true });
   if (!json) return NextResponse.json({ error: "Not found." }, { status: 404 });
   return new Response(json, { headers: { "content-type": "application/json", "cache-control": "private, no-store" } });
 }
