@@ -53,6 +53,14 @@ export function throttleWaitMs(cost: GqlCost | undefined, attempt: number): numb
   return Math.min(60_000, Math.ceil((Math.max(0, need - st.currentlyAvailable) / st.restoreRate) * 1000) + 1000 * (attempt + 1));
 }
 
+type GqlError = { message: string; extensions?: { code?: string; retryAfterSeconds?: number } };
+/** Report queries (ShopifyQL) have an allowance of their own that starts again each minute. When it is used up, the error
+ *  itself says how long to wait; the general throttle status next to it still shows plenty left. */
+export function throttledWaitMs(errors: GqlError[], cost: GqlCost | undefined, attempt: number): number {
+  const after = Math.max(0, ...errors.map((e) => Number(e.extensions?.retryAfterSeconds) || 0));
+  return after > 0 ? Math.min(120, after) * 1000 + 500 * attempt : throttleWaitMs(cost, attempt);
+}
+
 /** `patient: false`: when Shopify says to slow down, stop at once (SlowDown) instead of waiting for a turn. */
 export class SlowDown extends Error {}
 export async function shopifyGql<T>(query: string, variables: Record<string, unknown> = {}, opts: { patient?: boolean } = {}): Promise<T> {
@@ -71,9 +79,9 @@ export async function shopifyGql<T>(query: string, variables: Record<string, unk
       await sleep(ra > 0 ? Math.min(60, ra) * 1000 : Math.min(30_000, 1000 * 2 ** attempt));
       continue;
     }
-    const j = (await r.json()) as { data?: T; errors?: { message: string; extensions?: { code?: string } }[]; extensions?: { cost?: GqlCost } };
+    const j = (await r.json()) as { data?: T; errors?: GqlError[]; extensions?: { cost?: GqlCost } };
     if (opts.patient === false && j.errors?.some((e) => e.extensions?.code === "THROTTLED" || /rate limited/i.test(e.message))) throw new SlowDown("Shopify: rate limited");
-    if (j.errors?.some((e) => e.extensions?.code === "THROTTLED")) { await sleep(throttleWaitMs(j.extensions?.cost, attempt)); continue; }
+    if (j.errors?.some((e) => e.extensions?.code === "THROTTLED")) { await sleep(throttledWaitMs(j.errors, j.extensions?.cost, attempt)); continue; }
     if (j.errors?.length) throw new Error(`Shopify: ${j.errors.map((e) => e.message).join("; ")}`);
     return j.data as T;
   }
