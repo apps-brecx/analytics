@@ -651,17 +651,18 @@ export async function checkTracking(): Promise<{ checks: Check[]; note: string }
     out.push({ area, label: `Recorded pages with their video complete (${pg.whole} of ${pg.pages}); must be at least 97%`, period: "last 3 hours", unit: "pct", ours: pg.whole / pg.pages, theirs: 0.97, ok: pg.whole / pg.pages >= 0.97 });
   }
 
-  // Yesterday: visits that bought against Shopify's sessions that completed checkout. (Our visit count is
-  // not compared with Shopify's sessions any more: Shopify counts the bot waves as sessions, e.g. 14,691 on
-  // 12-20 with a 0.34% conversion rate, against ~2,400 a day before them, so that check failed every day
-  // while our count was right.) A drop in our tracking shows up here and in the hourly volume check above.
+  // Yesterday's website orders that have a real visit in our tracking, not just the checkout steps. Compared with the
+  // website's own orders, not with Shopify's sessions: those include bot waves (14,691 on 12-20, ~2,400 a day before),
+  // and its "sessions that completed checkout" include Shop app orders, which never open the store. On 12-23 that read
+  // 45 visits vs 61 while all 48 website orders had their visit.
   const y = addDayKey(todayKey(), -1);
-  const [ours] = await prisma.$queryRaw<{ n: number }[]>`SELECT COUNT(*)::int n FROM "WebSession" s
-    WHERE ((s."startedAt" AT TIME ZONE 'UTC') AT TIME ZONE ${STORE_TZ})::date = ${y}::date AND s."orderId" IS NOT NULL AND s.id NOT LIKE 'ck%' AND ${HUMAN}`;
-  const theirs = Number((await shopifyql(`FROM sessions SHOW sessions_that_completed_checkout SINCE ${y} UNTIL ${y}`))[0]?.sessions_that_completed_checkout ?? 0);
-  if (theirs >= 20) {
-    const r = (ours?.n ?? 0) / theirs;
-    out.push({ area, label: `Our visits that bought vs Shopify's sessions that completed checkout (${ours?.n ?? 0} vs ${theirs}); must be within 80% to 120%`, period: y, unit: "pct", ours: r, theirs: 1, ok: r >= 0.8 && r <= 1.2 });
+  const [seen] = await prisma.$queryRaw<{ total: number; linked: number }[]>`SELECT COUNT(*)::int total,
+      COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM "WebSession" s WHERE s."orderId" = o.id AND s.id NOT LIKE 'ck%' AND ${HUMAN}))::int linked
+    FROM "Order" o WHERE o."channelKey" = 'online_store' AND NOT o.test
+     AND ((o."processedAt" AT TIME ZONE 'UTC') AT TIME ZONE ${STORE_TZ})::date = ${y}::date`;
+  if (seen && seen.total >= 10) {
+    const r = seen.linked / seen.total;
+    out.push({ area, label: `Website orders with a visit to the store in our tracking (${seen.linked} of ${seen.total}); must be at least 90%`, period: y, unit: "pct", ours: r, theirs: 0.9, ok: r >= 0.9 });
   }
   const [m] = await prisma.$queryRaw<{ total: number; matched: number }[]>`SELECT COUNT(*)::int total, COUNT(*) FILTER (WHERE "visitorId" IS NOT NULL)::int matched FROM "Order"
     WHERE "channelKey" = 'online_store' AND NOT test AND (("processedAt" AT TIME ZONE 'UTC') AT TIME ZONE ${STORE_TZ})::date = ${y}::date`;
