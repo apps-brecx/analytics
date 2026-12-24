@@ -2,20 +2,17 @@
 import { revalidatePath } from "next/cache";
 import { requireEditor } from "@/lib/connect/owner";
 import { headers } from "next/headers";
-import { pruneReplays, saveReplayConfig } from "@/lib/site/replay";
+import { saveReplayConfig } from "@/lib/site/replay";
 import { addInternalIp, clientIp, removeInternalIp } from "@/lib/internal-traffic";
 import { currentUser } from "@/lib/users";
 
-/** Turn visitor recording on or off, or change how long recordings are kept. Owner's browser only. */
+/** Turn visitor recording on or off. Owner's browser only. */
 export async function setRecording(form: FormData) {
   await requireEditor();
-  const patch: { enabled?: boolean; retentionDays?: number } = {};
+  const patch: { enabled?: boolean } = {};
   const enabled = form.get("enabled");
   if (enabled === "1" || enabled === "0") patch.enabled = enabled === "1";
-  const days = Number(form.get("days"));
-  if ([3, 7, 14, 30].includes(days)) patch.retentionDays = days;
   await saveReplayConfig(patch);
-  if (patch.retentionDays) await pruneReplays();
   revalidatePath("/site/sessions");
 }
 

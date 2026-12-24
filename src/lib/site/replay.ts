@@ -4,9 +4,11 @@ import { gunzipSync, gzipSync } from "node:zlib";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../db";
 import { cleanText } from "../clean";
+import { HideTyped, isAccountPath } from "./record-privacy";
 
-export type ReplayConfig = { enabled: boolean; retentionDays: number; maxGb: number };
-export const REPLAY_DEFAULTS: ReplayConfig = { enabled: true, retentionDays: 14, maxGb: 6 };
+/** Recordings of people are kept forever; the database disk grows by itself (storageAutoscalingEnabled in render.yaml). */
+export type ReplayConfig = { enabled: boolean };
+export const REPLAY_DEFAULTS: ReplayConfig = { enabled: true };
 const KEY = "replay_config";
 const SESSION_CAP = 20_000_000; // compressed bytes kept per session
 export const CHUNK_MAX = 1_500_000;
@@ -69,11 +71,21 @@ export async function saveChunk(m: ChunkMeta, body: Buffer): Promise<boolean> {
   return true;
 }
 
-/** Text of a JSON array holding every recorded event of a session, in order. */
-export async function sessionEventsJson(sessionId: string): Promise<string | null> {
+/** The same chunks with typed text starred and account pages left out: for anything that is not the owner's player. */
+export function hideTypedChunks<T extends { page?: number; path?: string | null; data: Buffer | Uint8Array }>(chunks: T[]): T[] {
+  const hide = new HideTyped();
+  let page: number | undefined;
+  return chunks.filter((c) => !isAccountPath(c.path)).map((c) => {
+    if (c.page !== page) { page = c.page; hide.reset(); }
+    return { ...c, data: gzipSync(JSON.stringify(hide.apply(readEvents(c.data).sort((a, b) => a.timestamp - b.timestamp))), { level: 1 }) };
+  });
+}
+
+/** Text of a JSON array holding every recorded event of a session, in order. `hideTyped` for readers outside the dashboard. */
+export async function sessionEventsJson(sessionId: string, opts: { hideTyped?: boolean } = {}): Promise<string | null> {
   const chunks = await prisma.replayChunk.findMany({ where: { sessionId }, orderBy: [{ page: "asc" }, { seq: "asc" }], select: { page: true, seq: true, ts: true, path: true, vw: true, vh: true, data: true } });
   if (!chunks.length) return null;
-  return joinPages(chunks);
+  return joinPages(opts.hideTyped ? hideTypedChunks(chunks) : chunks);
 }
 
 export type StoredChunk = { page: number; seq: number; ts: Date; path: string | null; vw: number | null; vh: number | null; data: Buffer | Uint8Array };
@@ -173,8 +185,8 @@ export async function pageSnapshot(path: string, device: "desktop" | "mobile") {
   const f = first[0] ?? (await prisma.$queryRaw<{ sessionId: string; page: number; vw: number; vh: number; ts: Date }[]>`
     SELECT c."sessionId", c.page, c.vw, c.vh, c.ts FROM "ReplayChunk" c WHERE c.path = ${path} AND c.seq = 0 AND ${width} AND c.bytes > 1000 ORDER BY c.ts DESC LIMIT 1`)[0];
   if (!f) return null;
-  const chunks = await prisma.replayChunk.findMany({ where: { sessionId: f.sessionId, page: f.page, seq: { lte: 1 } }, orderBy: { seq: "asc" }, select: { data: true } });
-  return { vw: f.vw, vh: f.vh, takenAt: f.ts, eventsJson: joinChunks(chunks.map((c) => c.data)) };
+  const chunks = await prisma.replayChunk.findMany({ where: { sessionId: f.sessionId, page: f.page, seq: { lte: 1 } }, orderBy: { seq: "asc" }, select: { page: true, path: true, data: true } });
+  return { vw: f.vw, vh: f.vh, takenAt: f.ts, eventsJson: joinChunks(hideTypedChunks(chunks).map((c) => c.data)) };
 }
 
 export async function replayStorage() {
@@ -183,21 +195,14 @@ export async function replayStorage() {
 }
 
 /**
- * Delete recordings past the retention window, then the oldest ones until storage is under the cap.
- * Recordings of likely bots (lib/bot-score.ts) never push a person's recording out: they are the first
- * to go when storage is full, and they are kept only 2 days (time to check one, then they go).
+ * Recordings of people are never deleted. Only those of likely bots (lib/bot-score.ts) are, after 2 days (time to
+ * check one); a visit that placed an order or belongs to the team is not one.
  */
 export async function pruneReplays() {
-  const cfg = await replayConfig();
-  const cutoff = new Date(Date.now() - cfg.retentionDays * 86_400_000);
   const botCutoff = new Date(Date.now() - 2 * 86_400_000);
-  const cap = BigInt(Math.round(cfg.maxGb * 1e9));
   const over = await prisma.$queryRaw<{ sessionId: string }[]>`
-    SELECT "sessionId" FROM (
-      SELECT r."sessionId", r."lastAt", COALESCE(s."isBot" AND s.internal IS NULL, false) bot,
-             SUM(r.bytes::bigint) OVER (ORDER BY COALESCE(s."isBot" AND s.internal IS NULL, false), r."startedAt" DESC, r."sessionId") run
-        FROM "Replay" r LEFT JOIN "WebSession" s ON s.id = r."sessionId") r
-     WHERE r."lastAt" < ${cutoff} OR r.run > ${cap} OR (r.bot AND r."lastAt" < ${botCutoff})`;
+    SELECT r."sessionId" FROM "Replay" r JOIN "WebSession" s ON s.id = r."sessionId"
+     WHERE s."isBot" AND s.internal IS NULL AND s."orderId" IS NULL AND r."lastAt" < ${botCutoff}`;
   let removed = 0;
   for (let i = 0; i < over.length; i += 500) {
     const ids = over.slice(i, i + 500).map((o) => o.sessionId);
@@ -209,8 +214,8 @@ export async function pruneReplays() {
 
 /**
  * Tracking events of visits marked as bots, once they are 3 days old (their recordings go after 2 days, see above).
- * Bots sent 80% of all events in Dec 2026 (~200k a day, ~200 MB), and the database disk is fixed at 15 GB, so
- * keeping them would fill it within weeks and stop the whole dashboard and its tracking. The visit row itself
+ * Bots sent 80% of all events in Dec 2026 (~200k a day, ~200 MB), so keeping them would
+ * grow the paid disk for nothing. The visit row itself
  * stays (bot counts by day keep working); a visit that placed an order, or a team member's visit, keeps everything.
  * Goes through time in 6-hour steps from where it stopped last time, so each run only reads new rows.
  */

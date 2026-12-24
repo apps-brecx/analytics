@@ -23,6 +23,7 @@ databases:
     plan: pro-4gb  # 1 CPU, 4 GB ($55/mo): the whole database fits in memory
     region: ohio
     postgresMajorVersion: "17"
+    storageAutoscalingEnabled: true  # recordings are kept forever: at 90% full the disk grows by half ($0.30 per GB a month)
 
 services:
   - type: web

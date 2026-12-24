@@ -27,7 +27,7 @@ export async function POST(req: Request) {
   if (await sessionIsInternal(meta.s).catch(() => false)) return new NextResponse(null, { status: 204, headers });
   // A visit already scored as a likely bot (lib/bot-score.ts) keeps no recording: it would only fill the storage.
   if (await sessionIsBot(meta.s).catch(() => false)) return new NextResponse(null, { status: 204, headers });
-  // Account and checkout pages are not recorded. A recorder that still uploads one is dropped here.
+  // Checkout and password-setting pages are not recorded. A recorder that still uploads one is dropped here.
   if (isUnrecordedPath(meta.path)) return new NextResponse(null, { status: 204, headers });
   const len = Number(req.headers.get("content-length") ?? 0);
   if (len > CHUNK_MAX) return new NextResponse(null, { status: 413, headers });

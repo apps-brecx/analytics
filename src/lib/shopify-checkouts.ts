@@ -10,7 +10,7 @@ import { linkVisitor } from "./identity";
 import { trackingConfig } from "./tracking-config";
 
 const CURSOR_KEY = "shopify_checkouts_cursor";
-const FIRST_DAYS = 15; // recordings are kept 14 days
+const FIRST_DAYS = 15;
 
 /** Store handle for admin.shopify.com links ("1afd15-57" from 1afd15-57.myshopify.com). */
 export function storeHandle(shop = process.env.SHOPIFY_STORE_DOMAIN || "1afd15-57.myshopify.com"): string {

@@ -115,6 +115,7 @@ describe("GET /api/bot/sessions/[id]/replay", () => {
 
   it("returns the raw rrweb JSON", async () => {
     const res = await replay(req(`/api/bot/sessions/${id}/replay`, TOKEN), { params: { id } });
+    expect(sessionEventsJson).toHaveBeenCalledWith(id, { hideTyped: true });
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("application/json");
     expect(await res.json()).toEqual([{ type: 4, timestamp: 1 }]);
