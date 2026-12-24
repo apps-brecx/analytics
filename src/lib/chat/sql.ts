@@ -50,7 +50,8 @@ export function checkSql(input: string): SqlCheck {
 
 const HIDDEN = new Set(BLOCKED_COLUMNS.map((c) => c.toLowerCase()));
 const HASH = /\b[a-f0-9]{64}\b/gi; // a SHA-256 in hex, as email and phone fingerprints are kept
-const EMAIL = /[\w.+-]+@[\w-]+(\.[\w-]+)+/g;
+// %40: as an address looks inside a link. The look-behind keeps a long run of letters from being tried from every one of them.
+const EMAIL = /(?<![\w.+-])[\w.+-]+(@|%40)[\w-]+(\.[\w-]+)+/gi;
 const PHONE = /\+\d{10,15}\b/g; // as Shopify and Klaviyo keep them: +13475550123
 
 /** Text with anything shaped like a fingerprint, an email address or a phone number taken out. */
