@@ -20,10 +20,10 @@ async function main() {
   const { CERTAIN } = await import("../src/lib/signal-match");
   const id = (v: string) => `match-${run}-${v}`;
   let n = 0;
-  type Opt = { movedIp?: null; ip: string; url?: string; sh?: number; country?: string; mk?: boolean; still?: boolean; ua?: string; product?: string };
+  type Opt = { network?: string; movedIp?: null; ip: string; url?: string; sh?: number; country?: string; mk?: boolean; still?: boolean; ua?: string; product?: string };
   /** A visit as the pixel sends it: the page first, then the first touch. */
   const visit = async (v: string, o: Opt) => {
-    const s = `${id(v)}-s${++n}`, url = o.url ?? "https://syruvia.com/", meta = { ua: o.ua ?? IPHONE, ip: o.ip, country: o.country ?? "US" };
+    const s = `${id(v)}-s${++n}`, url = o.url ?? "https://syruvia.com/", meta = { ua: o.ua ?? IPHONE, ip: o.ip, country: o.country ?? "US", network: o.network };
     const b = { v: id(v), s, sw: 402, tz: "America/New_York", lang: "en-US", mk: o.mk ?? true };
     await ingest({ ...b, e: [{ t: "session_start", ts: Date.now(), url, ref: null, p: { wd: 0, sw: 402, sh: o.sh ?? 874, hc: 4 } }, { t: "page_view", ts: Date.now(), url }, ...(o.product ? [{ t: "product_viewed", ts: Date.now(), url: o.product, p: {} }] : [])] } as never, meta);
     if (!o.still) await ingest({ ...b, e: [{ t: "moved", ts: Date.now(), url, p: { by: "touchstart" } }] } as never, o.movedIp === null ? { ...meta, ip: null } : meta);
@@ -84,6 +84,16 @@ async function main() {
   ip = home();
   await visit("u1", { ip, movedIp: null }); await visit("u2", { ip, movedIp: null });
   check("first touch sent without an address, a later message with it: recognized", (await look("u2")).matchOf === id("u1"));
+
+  const six = (n: number) => `2600:1700:${block.toString(16)}:${(++host).toString(16)}:0:0:0:${n}`.toLowerCase();
+  ip = six(1);
+  await visit("w1", { ip, network: "AT&T Enterprises, LLC" }); await visit("w2", { ip: ip.replace(/:1$/, ":9"), network: "AT&T Enterprises, LLC" });
+  check("IPv6 at home, another address of the same network: recognized", (await look("w2")).matchOf === id("w1"));
+  ip = six(1);
+  await visit("x1", { ip, network: "Fastly, Inc." }); await visit("x2", { ip, network: "Fastly, Inc." });
+  check("IPv6 of a relay many people share: left alone", (await look("x2")).personId === null);
+  ip = home(); await visit("t3", { ip }); await prisma.visitorNet.deleteMany({ where: { visitorId: id("t3") } }); await visit("t3", { ip });
+  check("accuracy test: nothing is counted when no earlier address was noted", !(await testOf("t3")));
 
   ip = phone();
   await visit("h1", { ip }); await visit("h2", { ip });
@@ -153,7 +163,13 @@ async function main() {
   await nameEmailClicks(async () => [cust2], emails);
   check("a Shopify email click names nobody before the test is passed", (await look("q1")).personId === null);
   await prisma.webSession.createMany({ data: known });
-  await nameEmailClicks(async () => [cust2], emails);
+  // Shopify answers one question a run: several fit the wide look, the narrow one has to wait its turn
+  const { SlowDown } = await import("../src/lib/integrations/shopify");
+  let left = 1;
+  const oneARun = async (_: string, from: number, to: number) => { if (!left--) throw new SlowDown("Shopify: rate limited"); return to - from > 30_000 ? [cust2, "123456"] : [cust2]; };
+  await nameEmailClicks(oneARun, async (ids) => new Map(ids.filter((i) => i === cust2).map((i) => [i, email("quinn")] as const)));
+  left = 1;
+  await nameEmailClicks(oneARun, async (ids) => new Map(ids.filter((i) => i === cust2).map((i) => [i, email("quinn")] as const)));
   check("then it names the one customer who clicked, as likely", (await look("q1")).matchVia === "email" && (await look("q1")).matchState === "likely" && !(await certain("q1")));
   await q.say("quinn");
   check("and their email later confirms it", (await look("q1")).matchState === "confirmed" && (await certain("q1")));

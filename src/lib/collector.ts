@@ -199,7 +199,7 @@ export async function ingest(b: IncomingBatch, meta: { ua: string; country?: str
   // No browser ID, email or sign-in to go by? Look for the same shopper by connection and device.
   // Only once a person has shown up: most page loads are bots, and they must cost nothing here.
   if (!ua.isBot && !internal && !session.internal && session.human !== false && marketing !== false) {
-    const signals = { visitorId: b.v, sessionId: b.s, batch: b, ua: meta.ua || b.ua || "", ip: meta.ip ?? null, country: meta.country ?? session.country, proof };
+    const signals = { visitorId: b.v, sessionId: b.s, batch: b, ua: meta.ua || b.ua || "", ip: meta.ip ?? null, country: meta.country ?? session.country, network: meta.network ?? session.network, proof };
     // The message that proved a person often comes through the store's route without an address: the next one that has it counts.
     if (!proof && session.human) signals.proof = await addressIsNew(signals, session.startedAt);
     await testMatch(signals).then(() => learnSignals(signals)).then(() => matchVisitor(signals)).catch((err) => console.error("[match]", (err as Error).message));
