@@ -44,3 +44,7 @@ Dates are store days (`America/New_York`), `YYYY-MM-DD`, inclusive.
 - `GET /api/bot/sessions/:id/replay` — the raw rrweb JSON for that session.
 - `GET /api/bot/analyses?from=&to=&limit=&offset=&kind=` — saved `SessionAnalysis` and `VisitGroupAnalysis` rows. `kind` is `all` (default), `session`, or `group`.
 - Each person's last date range is remembered per browser (cookie `sa_d_<id>`) and on the server (`Setting user:<id>:dates`) for new browsers.
+
+## AI apps (MCP)
+
+`/mcp` lets Claude, ChatGPT and other AI apps read the data (Model Context Protocol, read-only). People add the address in the app and press Allow; Connections lists the connected apps and disconnects them. The code is in `src/lib/mcp`, the tools are the Ask panel's (`src/lib/chat/tools.ts`), so a tool added there is offered in both. `scripts/mcp-check.ts` checks it on a test database.

@@ -31,6 +31,31 @@ model TeamMember {
   brecxId        String?   @unique // their Brecx account; once set, only Brecx signs them in (lib/brecx.ts)
   brecxRole      String? // viewer | editor, as Brecx last said
   brecxCheckedAt DateTime? // when it last said so
+  aiApps         AiApp[]
+}
+
+/// An AI app (Claude, ChatGPT...) someone connected to the dashboard's data; see lib/mcp. Deleting the row disconnects it.
+model AiApp {
+  id            String     @id @default(cuid())
+  personId      String
+  person        TeamMember @relation(fields: [personId], references: [id], onDelete: Cascade)
+  sid           String // the Brecx sign-in it was approved from: when that stops counting, so does this
+  clientId      String
+  name          String // what the app calls itself
+  host          String // where approval sent the browser back to
+  redirectUri   String
+  resource      String // the address it may use, .../mcp
+  challenge     String // PKCE
+  codeHash      String     @unique // one-time code, hashed
+  codeExpiresAt DateTime
+  connectedAt   DateTime? // when the code was swapped; null: approved but never finished
+  refreshN      Int        @default(0) // which refresh token is the current one
+  refreshedAt   DateTime?
+  lastUsedAt    DateTime?
+  calls         Int        @default(0)
+  createdAt     DateTime   @default(now())
+
+  @@index([personId])
 }
 
 // Saved lists: a person's named group of orders, customers, products, ads, visitors or recordings.

@@ -5,9 +5,11 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "../db";
 
-export const BLOCKED_TABLES = ["Connection", "Setting", "ReplayChunk", "_prisma_migrations"];
+export const BLOCKED_TABLES = ["Connection", "Setting", "ReplayChunk", "AiApp", "Report", "_prisma_migrations"];
 // Customers' email addresses and phone numbers (and their hashes) never go to Claude. Names do, so it can name top customers.
-export const BLOCKED_COLUMNS = ["emailHash", "phoneHash", "email", "phone"];
+export const BLOCKED_COLUMNS = ["emailHash", "phoneHash", "email", "phone",
+  // Keys to things outside the dashboard: a shopper's checkout, and someone's sign-in.
+  "checkoutToken", "token", "brecxId"];
 
 export const SQL_TIMEOUT_MS = 15_000;
 export const SQL_MAX_ROWS = 200;
@@ -21,6 +23,9 @@ const DENY: [RegExp, string][] = [
   [/setting/i, "the Setting table and server settings are not available"],
   [/set_config/i, "changing server settings is not available"],
   [/replaychunk/i, "raw session recordings are not available (use Replay for recording counts)"],
+  [/aiapp/i, "the connected AI apps are not available"],
+  [/"Report"/, "saved reports are not available"], // holds the keys of share links; "report" (a column) is fine
+  [/checkouttoken|brecxid/i, "that column is not available"],
   [/prisma_migrations/i, "that table is not available"],
   [/emailhash|phonehash/i, "customer email and phone hashes are not available; join on \"customerId\" instead"],
   [/pg_|information_schema/i, "system catalogs and pg_ functions are not available; the tables and columns are listed in your instructions"],
@@ -39,12 +44,17 @@ export function checkSql(input: string): SqlCheck {
   for (const [re, why] of DENY) if (re.test(sql)) return { ok: false, error: `Not allowed: ${why}.` };
   // Outside quoted strings (so channel = 'email' still works): no email or phone columns.
   if (/\b(email|phone)\b/i.test(sql.replace(/'(?:[^']|'')*'/g, "''"))) return { ok: false, error: "Not allowed: customers' email addresses and phone numbers are not available. Count or join customers by \"customerId\" instead." };
+  if (/\btoken\b/i.test(sql.replace(/'(?:[^']|'')*'/g, "''"))) return { ok: false, error: "Not allowed: checkout tokens are not available." };
   return { ok: true, sql };
 }
 
 const HIDDEN = new Set(BLOCKED_COLUMNS.map((c) => c.toLowerCase()));
 const HASH = /\b[a-f0-9]{64}\b/gi; // a SHA-256 in hex, as email and phone fingerprints are kept
 const EMAIL = /[\w.+-]+@[\w-]+(\.[\w-]+)+/g;
+const PHONE = /\+\d{10,15}\b/g; // as Shopify and Klaviyo keep them: +13475550123
+
+/** Text with anything shaped like a fingerprint, an email address or a phone number taken out. */
+export const hideContacts = (v: string) => v.replace(HASH, "[hidden]").replace(EMAIL, "[email hidden]").replace(PHONE, "[phone hidden]");
 
 /**
  * Plain JSON from whatever the driver returned (BigInt, Decimal, Date, bytes).
@@ -57,7 +67,7 @@ export function jsonSafe(v: unknown): unknown {
   if (v == null) return null;
   if (typeof v === "bigint") return Number.isSafeInteger(Number(v)) ? Number(v) : v.toString();
   if (typeof v === "number") return Number.isFinite(v) ? v : null;
-  if (typeof v === "string") return v.replace(HASH, "[hidden]").replace(EMAIL, "[email hidden]");
+  if (typeof v === "string") return hideContacts(v);
   if (typeof v === "boolean") return v;
   if (v instanceof Date) return v.toISOString();
   if (v instanceof Uint8Array) return `[${v.byteLength} bytes]`;
