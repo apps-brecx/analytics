@@ -17,6 +17,7 @@ import { ORDER_MAP_VERSION, fillOrderVisits, shopifyGql } from "./integrations/s
 import { attributeOrders } from "./jobs/attribution";
 import { linkOrderVisits } from "./live/order";
 import { rereadShopifySpend, shopifySpendMonths } from "./integrations/shopify-spend";
+import { rereadShopifyEmail, shopifyEmailMonths } from "./integrations/shopify-email";
 import { DIRECT, veeqoOrderLabels } from "./integrations/veeqo";
 import { storeAgg } from "./metrics";
 import { productTable } from "./products";
@@ -108,6 +109,14 @@ const SPEND_AREA = "Shopify: Shop Campaigns and Shopify Email cost by month";
 export async function checkShopifySpend(): Promise<Check[]> {
   const to = addDayKey(todayKey(), -1), from = `${lastMonths(13).find((m) => `${m}-01` <= to)}-01`;
   return (await shopifySpendMonths(from, to)).map((m) => ({ ...check(SPEND_AREA, m.label, m.month, "money", m.ours, m.theirs), ok: Math.abs(m.ours - m.theirs) <= 1 }));
+}
+
+const EMAIL_AREA = "Shopify: Shopify Email sends, opens and clicks by month";
+const EMAIL_LABEL = { recipients: "Sends", opens: "Opens", clicks: "Clicks", unsubscribes: "Unsubscribes" };
+/** What Shopify Email sent and how people reacted, against Shopify's report. Opens and clicks still trickle in for days already read, hence the slack. */
+export async function checkShopifyEmail(): Promise<Check[]> {
+  const to = addDayKey(todayKey(), -1), from = `${lastMonths(13).find((m) => `${m}-01` <= to)}-01`;
+  return (await shopifyEmailMonths(from, to)).map((m) => ({ ...check(EMAIL_AREA, EMAIL_LABEL[m.metric], m.month, "int", m.ours, m.theirs), ok: Math.abs(m.ours - m.theirs) <= Math.max(20, m.theirs * 0.01) }));
 }
 
 /** Orders and net sales per sales channel, this month and last, against Shopify's sales report by channel. */
@@ -882,13 +891,19 @@ export async function repairFrom(failed: Check[]): Promise<string[]> {
     await rereadShopifySpend(labels, from, todayKey());
     return `${labels.join(" and ")} cost since ${from}: read again from Shopify`;
   });
+  const emails = at(EMAIL_AREA);
+  if (emails.length) await tryIt("Shopify Email sends, opens and clicks", async () => {
+    const from = emails.map((c) => `${c.period}-01`).sort()[0];
+    await rereadShopifyEmail(from, todayKey());
+    return `Shopify Email since ${from}: read again from Shopify`;
+  });
   if (at("Inventory Hub").length) await tryIt("Costs", async () => { await reCostOrders(addDayKey(y, -7)); return "Order costs of the last 8 days worked out again from Inventory Hub's costs"; });
   return done;
 }
 
 export async function runChecks(): Promise<CheckRun> {
   const steps: Step[] = [
-    ["Shopify months", checkShopifyMonths], ["Shopify channels", checkShopifyChannels], ["Shopify ad and email cost", checkShopifySpend], ["Shopify orders", () => checkOrderSample(25)],
+    ["Shopify months", checkShopifyMonths], ["Shopify channels", checkShopifyChannels], ["Shopify ad and email cost", checkShopifySpend], ["Shopify Email", checkShopifyEmail], ["Shopify orders", () => checkOrderSample(25)],
     ["Products", checkProducts], ["Customers", checkCustomers], ["Meta accounts", checkMeta], ["Meta ads", checkMetaAds], ["Google ads", checkGoogleAds],
     ["Klaviyo", checkKlaviyo], ["Inventory Hub", checkHubCosts], ["Veeqo", checkVeeqo],
     ["Sales channels filter", checkFiltersApplied], ["Pages agree", checkPagesAgree], ["Order details", checkOrderDetails], ["Website tracking", checkTracking],

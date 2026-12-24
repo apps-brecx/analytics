@@ -75,7 +75,7 @@ export default async function Email({ searchParams }: { searchParams: SP }) {
 
   return (
     <Shell path="/email" sp={searchParams}>
-      <PageHead title={<>Email & SMS</>} sub={<>Klaviyo · credit by {byModel(f.model)}, {f.window}-day window</>} />
+      <PageHead title={<>Email & SMS</>} sub={<>Klaviyo and Shopify Email · credit by {byModel(f.model)}, {f.window}-day window</>} />
 
       {(["email", "sms"] as const).map((c) => {
         const rec = sum(c, "recipients"), kRev = sum(c, "platRevenue"), hRev = credit(c), p = was(c);

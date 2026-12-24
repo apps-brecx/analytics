@@ -104,7 +104,7 @@ export default async function ChannelPageView({ params, searchParams }: { params
           <Tile label="Orders per visit" info="ordersPerVisit" value={seenVisits ? fmt(rate(seenOrders, seenVisits), "pct") : "–"} sub="only visits and orders our tracking saw" />
           <Tile label="Average order credited" info="avgOrderCredited" value={t.orders ? usd(t.revenue / t.orders) : "–"} vs={t.orders && p?.orders ? vs(t.revenue / t.orders, p.revenue / p.orders, usd) : undefined} />
           <Tile label="Time to order" info="timeToOrder" value={daysWord(jAll.medianDays)} sub={jAll.known ? `median · average ${daysWord(jAll.avgDays, true)}` : "no visits found"} />
-          {page.kind === "email" ? <Tile label="Klaviyo says" info="klaviyoClaim" value={platformReports ? fmt(t.platValue, "money") : "–"} sub={platformReports ? `${fmt(t.emailRecipients, "int")} sent, ${t.platPurchases.toFixed(0)} orders` : "Klaviyo sent nothing in these dates"} vs={platformReports && prev?.platformReports ? vs(t.platValue, p?.platValue, "money", { good: "neutral" }) : undefined} />
+          {page.kind === "email" ? <Tile label="Klaviyo says" info="klaviyoClaim" value={platformReports ? fmt(t.platValue, "money") : "–"} sub={platformReports ? `${t.platPurchases.toFixed(0)} orders` : "Klaviyo sent nothing in these dates"} vs={platformReports && prev?.platformReports ? vs(t.platValue, p?.platValue, "money", { good: "neutral" }) : undefined} />
             : <Tile label="Profit credited" info="creditedProfit" value={fmt(t.profit, "money")} sub="after COGS, shipping, fees" vs={vs(t.profit, p?.profit, "money")} />}
         </section>
       )}

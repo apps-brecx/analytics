@@ -27,7 +27,7 @@ export const ACTIVE = /^(active|enabled|enable)$/i;
 export type Totals = {
   spend: number; impressions: number; clicks: number; platPurchases: number; platValue: number; platViewValue: number | null;
   orders: number; newOrders: number; revenue: number; newRevenue: number; profit: number; visits: number;
-  emailRecipients: number; emailClicks: number; manualSpend: number;
+  emailRecipients: number; emailOpens: number; emailClicks: number; emailUnsubs: number; manualSpend: number;
 };
 
 export async function channelOverview(page: ChannelPage, o: Opts) {
@@ -48,7 +48,7 @@ export async function channelOverview(page: ChannelPage, o: Opts) {
              SUM(s."platPurchases" * ${w})::float8 purchases, SUM(s."platValue" * ${w})::float8 value, SUM(s."platValueView" * ${w})::float8 "viewValue", COUNT(s."platValueView")::int "viewRows"
         FROM "AdStatDaily" s WHERE s.platform = ${page.platform ?? "impact"} AND s.date >= ${from} AND s.date <= ${to} GROUP BY 1` : Promise.resolve([] as Row[]),
     groupCut(o.range, cut, (date) => prisma.manualSpend.groupBy({ by: ["date"], where: { channel: page.channel, date }, _sum: { amount: true } }), (x) => x.date.toISOString(), (_, c) => c.share),
-    page.kind === "email" ? groupCut(o.range, cut, (date) => prisma.emailStatDaily.groupBy({ by: ["date"], where: { channel: page.channel, date }, _sum: { platRevenue: true, platOrders: true, recipients: true, clicks: true } }), (x) => x.date.toISOString(), (_, c) => c.share) : Promise.resolve([]),
+    page.kind === "email" ? groupCut(o.range, cut, (date) => prisma.emailStatDaily.groupBy({ by: ["date", "source"], where: { channel: page.channel, date }, _sum: { platRevenue: true, platOrders: true, recipients: true, opens: true, clicks: true, unsubscribes: true } }), (x) => `${x.date.toISOString()}|${x.source}`, (_, c) => c.share) : Promise.resolve([]),
     prisma.$queryRaw<Row[]>`
       SELECT ${dayOf(Prisma.sql`s."startedAt"`)} AS day, COUNT(*)::int visits FROM "WebSession" s
        WHERE s.channel = ${page.channel} AND s."startedAt" >= ${b.gte} AND s."startedAt" < ${b.lt} AND ${HUMAN} GROUP BY 1`,
@@ -68,9 +68,10 @@ export async function channelOverview(page: ChannelPage, o: Opts) {
     platValue: sum(ads, "value") + email.reduce((a, e) => a + n(e._sum.platRevenue), 0),
     platViewValue: viewRows ? sum(ads, "viewValue") : null,
     orders: sum(credit, "orders"), newOrders: sum(credit, "newOrders"), revenue: sum(credit, "revenue"), newRevenue: sum(credit, "newRevenue"), profit: sum(credit, "profit"),
-    visits: sum(visits, "visits"), emailRecipients: email.reduce((a, e) => a + n(e._sum.recipients), 0), emailClicks: email.reduce((a, e) => a + n(e._sum.clicks), 0),
+    visits: sum(visits, "visits"), emailRecipients: email.reduce((a, e) => a + n(e._sum.recipients), 0), emailOpens: email.reduce((a, e) => a + n(e._sum.opens), 0),
+    emailClicks: email.reduce((a, e) => a + n(e._sum.clicks), 0), emailUnsubs: email.reduce((a, e) => a + n(e._sum.unsubscribes), 0),
   };
-  return { totals, series, platformReports: ads.length > 0 || email.length > 0 };
+  return { totals, series, platformReports: ads.length > 0 || email.some((e) => e.source === "klaviyo") };
 }
 
 /** Visits each marketing channel brought. */

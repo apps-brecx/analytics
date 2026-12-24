@@ -15,6 +15,7 @@ const ORDER_DAY = "Counted on the day each order was placed, from orders in the 
 const ADS = "From each ad platform's own reports, by the day the platform shows it in its ad account.";
 const PIXEL = "From our own tracking on syruvia.com (started Dec 9, 2026), real people only: known bots and one-page scraper visits are left out. Counted on the day the visit started (store time).";
 const CREDIT = "From our attribution: each order placed in these dates (not cancelled, picked sales channels) is shared between the channels clicked before it (our tracking's visits, or Shopify's record of the visit when our tracking missed it), using the model picked at the top. Counted on the order date.";
+const EMAILS = "From Klaviyo's own reports (campaigns count on the day they were sent, flows on the day each message went out) and Shopify's report on Shopify Email (each send, open and click on the day it happened). Both are read by themselves every hour.";
 const KLAVIYO = "From Klaviyo's own reports. Campaigns count on the day they were sent; flows on the day each message went out.";
 const PLAT_CLAIM = "The platform's own count: it includes people who only saw an ad without clicking, and platforms don't know about each other, so the same order can be claimed by several of them.";
 
@@ -93,8 +94,8 @@ const base = {
   // ------------------------------------------------------------ email & SMS (Summary cards)
   emailRevenue: { label: "Email revenue (Klaviyo-reported)", what: "Sales Klaviyo says its emails drove.", how: "Klaviyo's conversion value for emails: orders placed within its attribution window after an open or click. Opens count, so it over-claims.", from: KLAVIYO },
   smsRevenue: { label: "SMS revenue (Klaviyo-reported)", what: "Sales Klaviyo says its texts drove.", how: "Klaviyo's conversion value for SMS: orders placed within its attribution window after a text.", from: KLAVIYO },
-  emailClicks: { label: "Email clicks", what: "People who clicked a link in an email.", how: "Unique clicks on campaigns and flows (one per person per email).", from: KLAVIYO },
-  emailRecipients: { label: "Emails delivered", what: "How many emails were sent out.", how: "Recipients of campaigns and flows.", from: KLAVIYO },
+  emailClicks: { label: "Email clicks", what: "People who clicked a link in an email.", how: "Unique clicks in Klaviyo and Shopify Email (one per person per email).", from: EMAILS },
+  emailRecipients: { label: "Emails delivered", what: "How many emails were sent out.", how: "Everyone Klaviyo and Shopify Email sent a message to, once per message.", from: EMAILS },
 
   // ------------------------------------------------------------ attribution and ads (used on many pages)
   spend: { label: "Spend", what: "What was spent on ads.", how: "Spend from the ad platforms, plus what Shopify bills for Shop Campaigns and Shopify Email, plus spend added on the Costs page for channels with no connection.", from: ADS },
@@ -248,10 +249,10 @@ const base = {
   boughtTogether: { label: "Bought together", what: "Pairs of products that often end up in the same order.", how: "Orders in these dates (not cancelled) with both products.", from: ORDER_DAY },
 
   // ------------------------------------------------------------ email & SMS page
-  sends: { label: "Sends", what: "Messages delivered.", how: "Recipients of campaigns and flows.", from: KLAVIYO },
-  openRate: { label: "Open rate", what: "The share of emails opened.", how: "Unique opens ÷ sends. Apple Mail opens emails by itself, so this reads high.", from: KLAVIYO },
-  clickRate: { label: "Click rate", what: "The share of messages where someone clicked a link.", how: "Unique clicks ÷ sends.", from: KLAVIYO },
-  unsubRate: { label: "Unsubscribe rate", what: "The share of messages that led to an unsubscribe.", how: "Unsubscribes ÷ sends.", from: KLAVIYO },
+  sends: { label: "Sends", what: "Messages delivered.", how: "Everyone Klaviyo and Shopify Email sent a message to, once per message.", from: EMAILS },
+  openRate: { label: "Open rate", what: "The share of emails opened.", how: "Unique opens ÷ sends. Apple Mail opens emails by itself, so this reads high.", from: EMAILS },
+  clickRate: { label: "Click rate", what: "The share of messages where someone clicked a link.", how: "Unique clicks ÷ sends.", from: EMAILS },
+  unsubRate: { label: "Unsubscribe rate", what: "The share of messages that led to an unsubscribe.", how: "Unsubscribes ÷ sends.", from: EMAILS },
   klaviyoClaim: { label: "Klaviyo says it drove", what: "Sales Klaviyo gives itself.", how: "Klaviyo's conversion value: orders within its attribution window after an open or click (opens count).", from: `${KLAVIYO} ${PLAT_CLAIM}` },
   weCredit: { label: "We credit", what: "The part of real sales our model gives to email or SMS.", how: "Each order's net sales × the share of credit email or SMS gets.", from: CREDIT },
   creditedPer1000: { label: "Credited per 1,000 sends", what: "Sales our model credits for every 1,000 messages.", how: "We credit ÷ sends × 1,000." },

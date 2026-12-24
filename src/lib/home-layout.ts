@@ -18,6 +18,19 @@ const width = z.number().int().min(1).max(COLS);
 const metricKey = z.string().regex(/^[a-zA-Z0-9_]{1,40}$/);
 const title = z.string().max(80);
 
+/** The overview sections under the headline numbers, in the order the standard Home shows them. */
+export const OVERVIEW = ["todo", "channels", "emailCard", "metaCard", "googleCard", "leaving", "paths", "searches", "firstPages", "products", "customers", "states", "times"] as const;
+export type OverviewType = (typeof OVERVIEW)[number];
+/** What a section title says beside its name: the dates, the sales ads need to pay for themselves, or since when visits are counted. */
+export const HEAD_SUBS = ["dates", "ads", "site"] as const;
+export type HeadSub = (typeof HEAD_SUBS)[number];
+
+const overview = <T extends OverviewType>(type: T) => z.object({ id, type: z.literal(type), w: width });
+const OVERVIEW_BLOCKS = [
+  overview("todo"), overview("channels"), overview("emailCard"), overview("metaCard"), overview("googleCard"), overview("leaving"), overview("paths"),
+  overview("searches"), overview("firstPages"), overview("products"), overview("customers"), overview("states"), overview("times"),
+] as const;
+
 export const BlockSchema = z.discriminatedUnion("type", [
   z.object({ id, type: z.literal("metric"), w: width, metric: metricKey }),
   z.object({ id, type: z.literal("chart"), w: width, title, metrics: z.array(metricKey).min(1).max(MAX_LINES), style: z.enum(["line", "bars"]), h: z.enum(["s", "m", "l"]) }),
@@ -27,7 +40,8 @@ export const BlockSchema = z.discriminatedUnion("type", [
   z.object({ id, type: z.literal("worth"), w: width }),
   z.object({ id, type: z.literal("metaAds"), w: width }),
   z.object({ id, type: z.literal("googleAds"), w: width }),
-  z.object({ id, type: z.literal("heading"), w: width, title }),
+  z.object({ id, type: z.literal("heading"), w: width, title, sub: z.enum(HEAD_SUBS).optional() }),
+  ...OVERVIEW_BLOCKS,
   // A chart or table from a custom report, drawn live from the report (so changes to it show here too).
   z.object({ id, type: z.literal("report"), w: width, reportId: z.string().regex(/^[a-z0-9]{8,40}$/i), blockId: id }),
   // A card from the person's own My cards (Reports page), drawn live from the saved card.
@@ -37,22 +51,25 @@ export const BlockSchema = z.discriminatedUnion("type", [
  * `added`: blocks that came out after a layout was saved and were put into it once (see withNewBlocks), so a block the
  * person then takes off stays off.
  */
-export const LayoutSchema = z.object({ v: z.literal(1), blocks: z.array(BlockSchema).max(80), added: z.array(z.string().max(40)).max(40).optional() });
+export const LayoutSchema = z.object({ v: z.literal(1), blocks: z.array(BlockSchema).max(120), added: z.array(z.string().max(40)).max(40).optional() });
 
 export type Block = z.infer<typeof BlockSchema>;
 export type BlockType = Block["type"];
 export type Layout = z.infer<typeof LayoutSchema>;
 
 /** Narrowest each kind of block may get (in twelfths of the page width). */
-export const MIN_W: Record<BlockType, number> = { metric: 2, chart: 3, table: 3, platforms: 6, attribution: 6, worth: 3, heading: 2, metaAds: 8, googleAds: 8, report: 3, card: 3 };
+export const MIN_W: Record<BlockType, number> = { metric: 2, chart: 3, table: 3, platforms: 6, attribution: 6, worth: 3, heading: 2, metaAds: 8, googleAds: 8, report: 3, card: 3,
+  todo: 3, channels: 6, emailCard: 4, metaCard: 4, googleCard: 4, leaving: 5, paths: 4, searches: 5, firstPages: 4, products: 6, customers: 3, states: 6, times: 4 };
 export const BLOCK_NAMES: Record<BlockType, string> = {
   metric: "Number tile", chart: "Chart", table: "Metric table", platforms: "Ad platforms table", attribution: "Attributed revenue by channel", worth: "Worth a look", heading: "Section title",
   metaAds: "Meta ads: best and worst", googleAds: "Google Ads: best and worst", report: "Chart from a report", card: "Saved card",
+  todo: "What to do next", channels: "Sales by channel", emailCard: "Email and texts", metaCard: "Meta Ads", googleCard: "Google Ads", leaving: "Where shoppers leave", paths: "Path to purchase",
+  searches: "What people searched on Google", firstPages: "First pages people land on", products: "Products", customers: "New and returning customers", states: "Sales by state", times: "Best days and hours",
 };
 /** Blocks that can go in the default for everyone (a saved card is private to whoever saved it). */
 export const SHARED_ONLY = (b: Block) => b.type !== "card";
 export const WIDTHS: { w: number; label: string }[] = [
-  { w: 2, label: "1/6" }, { w: 3, label: "1/4" }, { w: 4, label: "1/3" }, { w: 6, label: "1/2" }, { w: 8, label: "2/3" }, { w: 9, label: "3/4" }, { w: 12, label: "Full" },
+  { w: 2, label: "1/6" }, { w: 3, label: "1/4" }, { w: 4, label: "1/3" }, { w: 5, label: "5/12" }, { w: 6, label: "1/2" }, { w: 7, label: "7/12" }, { w: 8, label: "2/3" }, { w: 9, label: "3/4" }, { w: 12, label: "Full" },
 ];
 /** Our six headline numbers, used when nobody has picked their own in Settings. */
 export const DEFAULT_STRIP = ["netSales", "orders", "aov", "adSpend", "mer", "contribution"];
@@ -114,53 +131,65 @@ export const homeWidth = (w: number) => (w >= 8 ? 12 : w <= 4 ? 4 : 6);
 let n = 0;
 export const newId = (type: string) => `${type}-${Date.now().toString(36)}${(n++).toString(36)}`;
 
+/** The overview below the headline tiles and the daily chart: a title, then its sections. */
+const SECTIONS: { title: string; sub: HeadSub; blocks: [OverviewType, number][] }[] = [
+  { title: "Where sales come from", sub: "dates", blocks: [["channels", 12]] },
+  { title: "How your marketing is doing", sub: "ads", blocks: [["emailCard", 4], ["metaCard", 4], ["googleCard", 4]] },
+  { title: "What shoppers do on the website", sub: "site", blocks: [["leaving", 7], ["paths", 5], ["searches", 7], ["firstPages", 5]] },
+  { title: "Products and customers", sub: "dates", blocks: [["products", 8], ["customers", 4]] },
+  { title: "Where and when people buy", sub: "dates", blocks: [["states", 7], ["times", 5]] },
+];
+const overviewBlocks = (): Block[] => SECTIONS.flatMap((s, i) => [
+  { id: `section-${i}`, type: "heading" as const, w: 12, title: s.title, sub: s.sub },
+  ...s.blocks.map(([type, w]) => ({ id: `${type}-0`, type, w }) as Block),
+]);
+
 /**
- * The standard Home page: the headline tiles, the daily chart beside "Worth a look" (unusual days and website
- * leaks), and the two channel panels. The per-section metric tables are left out to keep it short; anyone can add
- * them back with Customize ("Tables and panels").
+ * The standard Home page: the headline tiles, the daily chart beside "What to do next", then an overview of channels,
+ * marketing, the website, products, customers and places. It stays an overview: single ads, emails and searches are on
+ * their own pages. The metric tables and the older ad tables can be added with Customize ("Tables and panels").
  */
-export function defaultLayout(strip: string[], withPlatforms = true): Layout {
+export function defaultLayout(strip: string[]): Layout {
   return {
     v: 1,
     blocks: [
       ...strip.map((m, i) => ({ id: `metric-${i}`, type: "metric" as const, w: 2, metric: m })),
       { id: "chart-0", type: "chart", w: 8, title: "Performance by day", metrics: ["netSales", "adSpend", "contribution"], style: "line", h: "m" },
-      { id: "worth-0", type: "worth", w: 4 },
-      ...(withPlatforms ? [{ id: "platforms-0", type: "platforms" as const, w: 12 }] : []),
-      { id: "metaAds-0", type: "metaAds", w: 12 },
-      { id: "googleAds-0", type: "googleAds", w: 12 },
-      { id: "attribution-0", type: "attribution", w: 12 },
+      { id: "todo-0", type: "todo", w: 4 },
+      ...overviewBlocks(),
     ],
     added: [...NEW_BLOCKS],
   };
 }
 
-/** Blocks added to Home after people had saved their own layouts. Each is put into a saved layout once. */
-export const NEW_BLOCKS = ["metaAds", "googleAds"] as const;
+/**
+ * Changes to Home made after people had saved their own layouts, marked in a layout's `added` once it has them.
+ * "metaAds" and "googleAds" were the best-and-worst ad tables; "overview" is the December 2026 Home, which replaces them.
+ */
+export const NEW_BLOCKS = ["metaAds", "googleAds", "overview"] as const;
+/** The panels the overview replaces. */
+const REPLACED = new Set<BlockType>(["worth", "platforms", "attribution", "metaAds", "googleAds"]);
 
 /**
- * Put blocks that came out after this layout was saved into it, once: the ad sections go right after the
- * "Ad platforms" table (or after the first chart, else at the end). Marked in `added` so a block the person removes
- * with Customize doesn't come back.
+ * Give a layout saved before the overview came out the new Home, once: the person's own tiles, charts, tables, titles and
+ * saved cards stay as they arranged them, the panels the overview replaces go, "What to do next" goes beside the first
+ * chart, and the overview sections follow. Marked in `added`, so whatever they change with Customize afterwards stays.
  */
 export function withNewBlocks(layout: Layout): Layout {
-  const done = new Set(layout.added ?? []);
-  const missing = NEW_BLOCKS.filter((t) => !done.has(t) && !layout.blocks.some((b) => b.type === t));
   const added = [...new Set([...(layout.added ?? []), ...NEW_BLOCKS])];
-  if (!missing.length) return { ...layout, added };
-  const blocks = [...layout.blocks];
-  const after = (t: BlockType) => blocks.findIndex((b) => b.type === t);
-  let at = after("platforms") >= 0 ? after("platforms") + 1 : after("chart") >= 0 ? after("chart") + 1 : blocks.length;
-  // Past the "Worth a look" box that sits beside the chart, so the new full-width sections start on their own row.
-  while (at < blocks.length && blocks[at].type === "worth") at++;
+  if (layout.added?.includes("overview")) return { ...layout, added };
+  const fresh = new Set<string>([...OVERVIEW]);
+  const blocks = layout.blocks.filter((b) => !REPLACED.has(b.type) && !fresh.has(b.type));
   const ids = new Set(blocks.map((b) => b.id));
-  for (const t of missing) {
-    let id = `${t}-0`, k = 0;
-    while (ids.has(id)) id = `${t}-${++k}`;
+  const own = (b: Block): Block => {
+    let id = b.id, k = 0;
+    while (ids.has(id)) id = `${b.id}-${++k}`;
     ids.add(id);
-    blocks.splice(at++, 0, { id, type: t, w: 12 });
-  }
-  return { ...layout, blocks, added };
+    return { ...b, id };
+  };
+  const i = blocks.findIndex((b) => b.type === "chart"), beside = i >= 0 && blocks[i].w <= 8 ? Math.max(MIN_W.todo, COLS - blocks[i].w) : COLS;
+  blocks.splice(i >= 0 ? i + 1 : blocks.length, 0, own({ id: "todo-0", type: "todo", w: beside > 6 && beside < COLS ? 6 : beside }));
+  return { ...layout, blocks: [...blocks, ...overviewBlocks().map(own)], added };
 }
 
 /** Put a person's ticked chart lines onto a layout's charts (unknown metrics dropped; a chart left empty keeps its own). */

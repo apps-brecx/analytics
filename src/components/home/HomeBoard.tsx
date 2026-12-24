@@ -10,8 +10,8 @@ import { Select } from "@/components/ui/Select";
 import { fmt } from "@/lib/format";
 import type { CardDef } from "@/lib/metrics";
 import {
-  BLOCK_NAMES, CHART_HEIGHT, COLS, DAY_ONLY, MAX_LINES, MIN_W, NEW_BLOCKS, WIDTHS, homeWidth, isDaily, metricHref, metricPageName, newId,
-  type Block, type BlockType, type Layout,
+  BLOCK_NAMES, CHART_HEIGHT, COLS, DAY_ONLY, MAX_LINES, MIN_W, NEW_BLOCKS, OVERVIEW, WIDTHS, homeWidth, isDaily, metricHref, metricPageName, newId,
+  type Block, type BlockType, type HeadSub, type Layout, type OverviewType,
 } from "@/lib/home-layout";
 import { resetHomeLayout, saveChartLines, saveHomeLayout } from "@/app/actions/home";
 import { ChartLines } from "./ChartLines";
@@ -41,14 +41,17 @@ type Props = {
   savedCards: SavedCardRow[];  // this person's My cards from Reports, offered in "Add blocks"
   ctx: Ctx;                    // the page's dates and channels, for a card that was only just picked
   fixed: Record<FixedType, React.ReactNode>;
+  headSubs: Record<HeadSub, string>; // what a section title says beside its name
   canEdit: boolean;            // may make a layout the default for everyone
   head: React.ReactNode;       // the date line beside the page name
 };
 
-type FixedType = "platforms" | "attribution" | "worth" | "metaAds" | "googleAds";
+type FixedType = "platforms" | "attribution" | "worth" | "metaAds" | "googleAds" | OverviewType;
 type Pane = { kind: "add" } | { kind: "block"; id: string };
 
-const spanM = (w: number) => (w <= 2 ? 4 : w <= 6 ? 6 : 12);
+/** Sections that share a row with a wider one: on a middle-sized screen, where that one takes the whole row, they do too. */
+const FULL_M = new Set<string>(["todo", "emailCard", "paths", "firstPages", "customers", "times"]);
+const spanM = (b: Block) => (b.w <= 2 ? 4 : b.w <= 6 && !FULL_M.has(b.type) ? 6 : 12);
 const spanS = (w: number) => (w <= 2 ? 6 : 12);
 const widthLabel = (w: number) => WIDTHS.find((x) => x.w === w)?.label ?? `${w}/12`;
 const same = (a: Block[], b: Block[]) => JSON.stringify(a) === JSON.stringify(b);
@@ -183,7 +186,7 @@ export function HomeBoard(p: Props) {
 
       <div ref={grid} className="hb-grid">
         {blocks.map((b) => {
-          const style = { ["--w" as string]: b.w, ["--wm" as string]: spanM(b.w), ["--ws" as string]: spanS(b.w) } as React.CSSProperties;
+          const style = { ["--w" as string]: b.w, ["--wm" as string]: spanM(b), ["--ws" as string]: spanS(b.w) } as React.CSSProperties;
           const body = <BlockBody b={b} p={p} byKey={byKey} editing={editing} onDay={openDay} setLines={setLines} />;
           if (!editing) return <div key={b.id} id={`hb-${b.id}`} className={`hb-b t-${b.type}`} style={style}>{body}</div>;
           const isSel = selected?.id === b.id;
@@ -337,7 +340,7 @@ function BlockBody({ b, p, byKey, editing, onDay, setLines }: { b: Block; p: Pro
         </Panel>
       );
     }
-    case "heading": return <h2 className="hb-heading">{b.title || "Section"}</h2>;
+    case "heading": return <h2 className="hb-heading">{b.title || "Section"}{b.sub && <span>{p.headSubs[b.sub]}</span>}</h2>;
     case "report": return <HomeReportTile r={p.reports[b.id]} editing={editing} />;
     case "card": {
       if (p.reports[b.id]) return <HomeReportTile r={p.reports[b.id]} editing={editing} />;
@@ -357,6 +360,19 @@ type Peek = Cand & { top: number };
 const FIXED_TEXT: Record<FixedType | "heading", string> = {
   platforms: "Spend, revenue, ROAS, CPM, CTR and CPC for Meta, Google Ads and TikTok, by our model and as each platform reports it. Each platform name opens its channel page.",
   attribution: "Revenue the selected attribution model credits to each marketing channel, with spend, ROAS and how much each platform over-reports. Each channel name opens its page.",
+  todo: "The findings of the last nightly check, most important first, with what each is worth a week. Click one to see what happened and what to do.",
+  channels: "Sales, spend and what is left after ads for every marketing channel, by the model picked at the top. Each name opens its page.",
+  emailCard: "How email and texts are doing: sales, orders, share of all sales and profit, by day, and the health of the list (opens, clicks, unsubscribes, new people).",
+  metaCard: "How Meta Ads are doing: sales, spend, sales per $1 and profit, by day, and what is getting better or worse.",
+  googleCard: "How Google Ads are doing: sales, spend, sales per $1 and profit, by day, and what is getting better or worse.",
+  leaving: "How many visits look at a product, add to cart, start checkout and buy, and where the others leave. For everyone, phones or computers.",
+  paths: "How many visits people make before buying and how long they take, for new and returning customers.",
+  searches: "What Google visitors were searching for (us by name, a flavor, another brand) and how often each group buys.",
+  firstPages: "The five pages most visits start on, with how many of them bought.",
+  products: "Best sellers, the products that moved most against the comparison dates, and what is about to run out.",
+  customers: "Sales from first-time and returning customers, average orders, and who is due to buy again.",
+  states: "Sales by shipping state on a map, with the change against the comparison dates.",
+  times: "An average day of the week and time of day, in orders or sales.",
   worth: "Up to five things to look at first: days a number moved far from normal (last 14 days) and the biggest website leaks of the last 7 days. Each one links to where to dig in.",
   heading: "A title that splits the page into sections, like Sales or Ads.",
   metaAds: "Meta's spend, sales, ROAS (pick the model) and what Meta reports, then its best and worst ads, ad sets or campaigns for the dates. Each name opens that ad.",
@@ -447,8 +463,8 @@ function AddPanel({ p, blocks, byKey, add, restore }: { p: Props; blocks: Block[
               item(s, { label: `${p.sectionTitles[s] ?? s} table`, block: { type: "table", w: 4, title: p.sectionTitles[s] ?? s, metrics: p.cards.filter((c) => c.section === s).map((c) => c.key) } })
             ))}
             {item("own-table", { label: "Build your own table", open: true, block: { type: "table", w: 4, title: "My metrics", metrics: ["netSales"] } })}
-            {(["worth", "platforms", "metaAds", "googleAds", "attribution"] as const).map((t) => (
-              item(t, { label: BLOCK_NAMES[t], block: { type: t, w: t === "worth" ? 4 : 12 } }, has(t) ? <span className="muted text-xs">On the page</span> : undefined, has(t))
+            {([...OVERVIEW, "worth", "platforms", "metaAds", "googleAds", "attribution"] as const).map((t) => (
+              item(t, { label: BLOCK_NAMES[t], block: { type: t, w: MIN_W[t] <= 4 ? 4 : MIN_W[t] <= 6 ? 6 : 12 } as NoId<Block> }, has(t) ? <span className="muted text-xs">On the page</span> : undefined, has(t))
             ))}
             {item("heading", { label: "Section title", open: true, block: { type: "heading", w: 12, title: "New section" } })}
           </section>
@@ -482,7 +498,8 @@ function AddPanel({ p, blocks, byKey, add, restore }: { p: Props; blocks: Block[
   );
 }
 
-const PEEK_W: Record<BlockType, number> = { metric: 280, chart: 560, table: 440, platforms: 640, attribution: 640, worth: 360, heading: 320, metaAds: 640, googleAds: 640, report: 560, card: 560 };
+const PEEK_W: Record<BlockType, number> = { metric: 280, chart: 560, table: 440, platforms: 640, attribution: 640, worth: 360, heading: 320, metaAds: 640, googleAds: 640, report: 560, card: 560,
+  todo: 360, channels: 640, emailCard: 380, metaCard: 380, googleCard: 380, leaving: 560, paths: 440, searches: 560, firstPages: 440, products: 600, customers: 360, states: 600, times: 440 };
 
 /** What a block will look like with the current numbers, shown before it is added. */
 function PeekCard({ c, p, byKey, inline = false, onAdd, onClose }: { c: Peek; p: Props; byKey: Map<string, CardDef>; inline?: boolean; onAdd?: () => void; onClose?: () => void }) {

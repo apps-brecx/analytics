@@ -14,10 +14,13 @@ import { adsChoice, type AdsPlatform } from "@/lib/home-ads";
 import { getFilters, qs } from "@/lib/filters";
 import { CARDS, SECTIONS, adAgg, attributedByChannel, computeTotals } from "@/lib/metrics";
 import { homeSeries } from "@/lib/home-data";
-import { DEFAULT_STRIP, LAYOUT_KEY, chartLinesKey, cleanLayout, defaultLayout, personalLayoutKey, withChartLines, withNewBlocks } from "@/lib/home-layout";
+import { OverviewPanel, OverviewSkeleton } from "@/components/home/Overview";
+import { trackingStart, type OverviewOpts } from "@/lib/home-overview";
+import { usd2 } from "@/lib/overview";
+import { DEFAULT_STRIP, LAYOUT_KEY, OVERVIEW, chartLinesKey, cleanLayout, defaultLayout, personalLayoutKey, withChartLines, withNewBlocks, type OverviewType } from "@/lib/home-layout";
 import { ownerState } from "@/lib/connect/owner";
 import { viewerId } from "@/lib/viewer";
-import { fmtRange } from "@/lib/days";
+import { fmtDay, fmtRange } from "@/lib/days";
 import { MODEL_LABELS, OVERLAPPING_MODELS } from "@/lib/attribution";
 import { fmt } from "@/lib/format";
 import { prisma } from "@/lib/db";
@@ -57,12 +60,12 @@ export default async function Summary({ searchParams }: { searchParams: SP }) {
   const def = (k: string) => CARDS.find((c) => c.key === k)!;
 
   // The standard layout: the headline numbers picked earlier in Settings (or our six), the daily chart beside
-  // "Worth a look", and the two channel panels. The per-section tables can be added back with Customize.
+  // "What to do next", and the overview sections. The per-section tables can be added with Customize.
   const board = ((get("board_cards") ?? []) as string[]).filter((k) => known.has(k));
   const strip = board.length ? board : DEFAULT_STRIP;
-  const standard = defaultLayout(strip, platforms.length > 0);
+  const standard = defaultLayout(strip);
   // What this person sees: their own layout, else the default for everyone, else the standard one.
-  // Saved layouts get blocks that came out after they were saved (the ad sections), once.
+  // Layouts saved before the overview came out get it once, with the person's own blocks kept.
   const clean = (v: unknown) => { const l = cleanLayout(v, known); return l && withNewBlocks(l); };
   const teamDefault = clean(get(LAYOUT_KEY));
   const own = mine ? clean(get(mine)) : null;
@@ -80,6 +83,14 @@ export default async function Summary({ searchParams }: { searchParams: SP }) {
   const adsPanel = (pl: AdsPlatform, label: string) => onPage.has(pl === "meta" ? "metaAds" : "googleAds")
     ? <Suspense key={JSON.stringify([pl, adsChoice(pl, searchParams, f.model), qs(f)])} fallback={<AdsSkeleton label={label} />}><AdsPanel platform={pl} choice={adsChoice(pl, searchParams, f.model)} o={adsOpts} /></Suspense>
     : <AdsSkeleton label={label} />;
+
+  // The overview sections: each streams in on its own, and only the ones on this person's page are worked out.
+  const o: OverviewOpts = { range: f.range, compareRange: f.compareRange, channels: f.channels, model: f.model, window: f.window };
+  const since = onPage.has("heading") ? await trackingStart() : null;
+  const dates = fmtRange(f.range).replace(/, \d{4}$/, f.range.to.slice(0, 4) === f.today.slice(0, 4) ? "" : "$&");
+  const overview = Object.fromEntries(OVERVIEW.map((t) => [t, onPage.has(t)
+    ? <Suspense key={JSON.stringify([t, o])} fallback={<OverviewSkeleton type={t} />}><OverviewPanel type={t} o={o} totals={cur} prev={prev} keep={qs(f)} /></Suspense>
+    : <OverviewSkeleton type={t} />])) as Record<OverviewType, React.ReactNode>;
 
   const platformsPanel = (
     <Panel title="Ad platforms" right={<span>Sales and ROAS use our model. &quot;Platform says&quot; comes from each platform&apos;s own reports, which overlap.</span>}>
@@ -144,7 +155,8 @@ export default async function Summary({ searchParams }: { searchParams: SP }) {
         cards={CARDS} sections={SECTIONS} sectionTitles={SECTION_TITLES}
         cur={cur} prev={prev} daily={daily} targets={tgt} keep={qs(f)} reports={reports} savedCards={savedCards}
         ctx={{ range: f.range, compare: f.compare === "none" ? null : f.compareRange, compareMode: f.compare, preset: f.preset, channels: f.channels, today: f.today }}
-        fixed={{ platforms: platformsPanel, attribution: attributionPanel, worth: <Suspense fallback={<WorthSkeleton />}><WorthPanel keep={qs(f)} /></Suspense>, metaAds: adsPanel("meta", "Meta Ads"), googleAds: adsPanel("google", "Google Ads") }}
+        fixed={{ platforms: platformsPanel, attribution: attributionPanel, worth: <Suspense fallback={<WorthSkeleton />}><WorthPanel keep={qs(f)} /></Suspense>, metaAds: adsPanel("meta", "Meta Ads"), googleAds: adsPanel("google", "Google Ads"), ...overview }}
+        headSubs={{ dates, ads: `${dates}.${cur.breakEvenRoas ? ` Ads need ${usd2(cur.breakEvenRoas)} in sales for every $1 to break even` : ""}`, site: since && since > f.range.from ? `Since ${fmtDay(since, false)}, when visit tracking started` : dates }}
         head={
           <>{fmtRange(f.range)}{f.compareRange ? `, compared with ${fmtRange(f.compareRange)}` : ""}</>
         }

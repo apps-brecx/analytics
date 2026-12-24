@@ -488,8 +488,8 @@ model AdSpendHourly {
 
 model EmailStatDaily {
   id          String   @id @default(cuid())
-  source      String   // klaviyo
-  kind        String   // campaign | flow
+  source      String   // klaviyo | shopify
+  kind        String   // campaign | flow | total (all of Shopify Email that day, which claims no sales)
   externalId  String
   name        String
   channel     String   // email | sms

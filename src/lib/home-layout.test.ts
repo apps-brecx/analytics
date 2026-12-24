@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CARDS } from "./metrics";
-import { DAILY_METRICS, MAX_LINES, cleanLayout, defaultLayout, metricHref, withChartLines } from "./home-layout";
+import { BLOCK_NAMES, COLS, DAILY_METRICS, MAX_LINES, MIN_W, OVERVIEW, cleanLayout, defaultLayout, metricHref, withChartLines, withNewBlocks, type Layout } from "./home-layout";
 
 const known = new Set(["netSales", "orders", "adSpend", "contribution", "mer", "refundRate"]);
 
@@ -71,5 +71,53 @@ describe("chart lines", () => {
     const out = withChartLines(defaultLayout([]), { "chart-0": [...DAILY_METRICS] }, many);
     const chart = out.blocks.find((b) => b.id === "chart-0");
     expect(chart?.type === "chart" && chart.metrics.length).toBe(MAX_LINES);
+  });
+});
+
+describe("the overview", () => {
+  it("is in the standard Home once each, no narrower than allowed, filling every row", () => {
+    const { blocks } = defaultLayout([]);
+    for (const t of OVERVIEW) {
+      expect(blocks.filter((b) => b.type === t), t).toHaveLength(1);
+      expect(BLOCK_NAMES[t]).toBeTruthy();
+    }
+    let x = 0;
+    for (const b of blocks) {
+      expect(b.w, b.id).toBeGreaterThanOrEqual(MIN_W[b.type]);
+      x += b.w;
+      expect(x, b.id).toBeLessThanOrEqual(COLS);
+      if (x === COLS) x = 0;
+    }
+    expect(x).toBe(0);
+  });
+});
+
+describe("withNewBlocks", () => {
+  const chart = { id: "chart-0", type: "chart" as const, w: 8, title: "x", metrics: ["netSales"], style: "line" as const, h: "m" as const };
+  const saved: Layout = { v: 1, added: ["metaAds", "googleAds"], blocks: [
+    { id: "m", type: "metric", w: 2, metric: "orders" }, chart, { id: "worth-0", type: "worth", w: 4 }, { id: "platforms-0", type: "platforms", w: 12 },
+    { id: "metaAds-0", type: "metaAds", w: 12 }, { id: "section-0", type: "heading", w: 12, title: "Mine" }, { id: "c", type: "card", w: 6, cardId: "abcdefgh1" },
+  ] };
+  it("gives a saved layout the overview, keeping the person's own blocks in order", () => {
+    const l = withNewBlocks(saved), types = l.blocks.map((b) => b.type);
+    expect(l.blocks.slice(0, 5).map((b) => b.id)).toEqual(["m", "chart-0", "todo-0", "section-0", "c"]);
+    expect(types.filter((t) => (OVERVIEW as readonly string[]).includes(t))).toEqual([...OVERVIEW]);
+    for (const t of ["worth", "platforms", "attribution", "metaAds", "googleAds"] as const) expect(types).not.toContain(t);
+    expect(new Set(l.blocks.map((b) => b.id)).size).toBe(l.blocks.length);
+    expect(cleanLayout(l, new Set(["orders", "netSales"]))).toEqual(l);
+  });
+  it("does it once: what a person changes afterwards stays", () => {
+    const l = withNewBlocks(saved), changed: Layout = { ...l, blocks: [...l.blocks.filter((b) => b.type !== "states"), { id: "p", type: "platforms", w: 12 }] };
+    expect(withNewBlocks(changed)).toEqual(changed);
+  });
+  it("puts What to do next beside the first chart, or on its own row when there is no room", () => {
+    const w = (n: number) => withNewBlocks({ v: 1, blocks: [{ ...chart, w: n }] }).blocks[1];
+    expect(w(8)).toMatchObject({ type: "todo", w: 4 });
+    expect(w(12)).toMatchObject({ type: "todo", w: 12 });
+    expect(withNewBlocks({ v: 1, blocks: [] }).blocks[0]).toMatchObject({ type: "todo", w: 12 });
+  });
+  it("leaves the standard layout as it is", () => {
+    const d = defaultLayout(["netSales"]);
+    expect(withNewBlocks(d)).toEqual(d);
   });
 });
