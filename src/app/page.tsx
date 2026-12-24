@@ -84,6 +84,9 @@ export default async function Summary({ searchParams }: { searchParams: SP }) {
     ? <Suspense key={JSON.stringify([pl, adsChoice(pl, searchParams, f.model), qs(f)])} fallback={<AdsSkeleton label={label} />}><AdsPanel platform={pl} choice={adsChoice(pl, searchParams, f.model)} o={adsOpts} /></Suspense>
     : <AdsSkeleton label={label} />;
 
+  // Passing a section to the board is enough to run it, so a section that isn't on the page gets its placeholder instead.
+  const worthPanel = onPage.has("worth") ? <Suspense fallback={<WorthSkeleton />}><WorthPanel keep={qs(f)} /></Suspense> : <WorthSkeleton />;
+
   // The overview sections: each streams in on its own, and only the ones on this person's page are worked out.
   const o: OverviewOpts = { range: f.range, compareRange: f.compareRange, channels: f.channels, model: f.model, window: f.window };
   const since = onPage.has("heading") ? await trackingStart() : null;
@@ -155,7 +158,7 @@ export default async function Summary({ searchParams }: { searchParams: SP }) {
         cards={CARDS} sections={SECTIONS} sectionTitles={SECTION_TITLES}
         cur={cur} prev={prev} daily={daily} targets={tgt} keep={qs(f)} reports={reports} savedCards={savedCards}
         ctx={{ range: f.range, compare: f.compare === "none" ? null : f.compareRange, compareMode: f.compare, preset: f.preset, channels: f.channels, today: f.today }}
-        fixed={{ platforms: platformsPanel, attribution: attributionPanel, worth: <Suspense fallback={<WorthSkeleton />}><WorthPanel keep={qs(f)} /></Suspense>, metaAds: adsPanel("meta", "Meta Ads"), googleAds: adsPanel("google", "Google Ads"), ...overview }}
+        fixed={{ platforms: platformsPanel, attribution: attributionPanel, worth: worthPanel, metaAds: adsPanel("meta", "Meta Ads"), googleAds: adsPanel("google", "Google Ads"), ...overview }}
         headSubs={{ dates, ads: `${dates}.${cur.breakEvenRoas ? ` Ads need ${usd2(cur.breakEvenRoas)} in sales for every $1 to break even` : ""}`, site: since && since > f.range.from ? `Since ${fmtDay(since, false)}, when visit tracking started` : dates }}
         head={
           <>{fmtRange(f.range)}{f.compareRange ? `, compared with ${fmtRange(f.compareRange)}` : ""}</>

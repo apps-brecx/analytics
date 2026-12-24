@@ -21,7 +21,7 @@ function tick(v: number, f: Fmt) {
  * Points after `until` (hours still to come today) are left empty rather than drawn as zero.
  */
 export function HomeChart({ days, lines, style, height, onDay, colors, by = "day", until }: {
-  days: string[]; lines: ChartLine[]; style: "line" | "bars"; height: number; onDay?: (day: string) => void; colors?: string[];
+  days: string[]; lines: ChartLine[]; style: "line" | "bars"; height: number | string; onDay?: (day: string) => void; colors?: string[];
   by?: "day" | "hour"; until?: number;
 }) {
   const last = until ?? days.length - 1;

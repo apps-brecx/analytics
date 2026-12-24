@@ -16,6 +16,7 @@ import {
 import { resetHomeLayout, saveChartLines, saveHomeLayout } from "@/app/actions/home";
 import { ChartLines } from "./ChartLines";
 import { HomeChart, SERIES_COLORS } from "./HomeChart";
+import { usePack } from "./usePack";
 import type { Daily } from "@/lib/home-data";
 import { markNav } from "@/components/shell/RouteBusy";
 import { CardPreview, HomeReportTile } from "@/components/reports/HomeTile";
@@ -71,6 +72,7 @@ export function HomeBoard(p: Props) {
   const grid = useRef<HTMLDivElement>(null);
   const dirty = !same(blocks, base);
   useShow("hb-");
+  usePack(grid, blocks);
 
   // New data from the server (filters changed) while not editing: follow it.
   useEffect(() => { if (!editing) { setBlocks(p.layout.blocks); setBase(p.layout.blocks); } }, [p.layout, editing]);
@@ -188,11 +190,11 @@ export function HomeBoard(p: Props) {
         {blocks.map((b) => {
           const style = { ["--w" as string]: b.w, ["--wm" as string]: spanM(b), ["--ws" as string]: spanS(b.w) } as React.CSSProperties;
           const body = <BlockBody b={b} p={p} byKey={byKey} editing={editing} onDay={openDay} setLines={setLines} />;
-          if (!editing) return <div key={b.id} id={`hb-${b.id}`} className={`hb-b t-${b.type}`} style={style}>{body}</div>;
+          if (!editing) return <div key={b.id} id={`hb-${b.id}`} className={`hb-b hb-w${b.w} t-${b.type}`} style={style}>{body}</div>;
           const isSel = selected?.id === b.id;
           return (
             <div key={b.id} id={`hb-${b.id}`} style={style}
-              className={`hb-b t-${b.type} hb-edit ${isSel ? "is-sel" : ""} ${drag === b.id ? "is-drag" : ""} ${flash === b.id ? "is-new" : ""}`}
+              className={`hb-b hb-w${b.w} t-${b.type} hb-edit ${isSel ? "is-sel" : ""} ${drag === b.id ? "is-drag" : ""} ${flash === b.id ? "is-new" : ""}`}
               onPointerDown={(e) => { (e.currentTarget as HTMLElement).draggable = !(e.target as Element).closest(".hb-resize, .hb-tools"); }}
               onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", b.id); setDrag(b.id); }}
               onDragOver={(e) => onDragOver(e, b)}
@@ -311,8 +313,9 @@ function BlockBody({ b, p, byKey, editing, onDay, setLines }: { b: Block; p: Pro
       return (
         <Panel title={title} pad right={right}>
           {lines.length
-            ? <HomeChart days={p.daily.days} lines={lines} colors={colors} style={b.style} height={CHART_HEIGHT[b.h]} by={p.daily.by} until={p.daily.until}
-                onDay={editing || hourly ? undefined : onDay} />
+            ? <div className="hb-chart" data-room={CHART_HEIGHT[b.h] / 2} style={{ minHeight: CHART_HEIGHT[b.h] }}><div>
+                <HomeChart days={p.daily.days} lines={lines} colors={colors} style={b.style} height="100%" by={p.daily.by} until={p.daily.until} onDay={editing || hourly ? undefined : onDay} />
+              </div></div>
             : <div className="hb-chart-empty" style={{ height: CHART_HEIGHT[b.h] }}>{names(missing)} {missing.length > 1 ? "are" : "is"} only reported by the day, not by the hour. Pick 2 or more days at the top to see {missing.length > 1 ? "them" : "it"} here, or add a sales line with Lines.</div>}
           {lines.length > 0 && missing.length > 0 && (
             <p className="hb-chart-note">{names(missing)} {missing.length > 1 ? "are" : "is"} only reported by the day, not by the hour, so {missing.length > 1 ? "they show" : "it shows"} when 2 or more days are picked.</p>
@@ -368,7 +371,7 @@ const FIXED_TEXT: Record<FixedType | "heading", string> = {
   leaving: "How many visits look at a product, add to cart, start checkout and buy, and where the others leave. For everyone, phones or computers.",
   paths: "How many visits people make before buying and how long they take, for new and returning customers.",
   searches: "What Google visitors were searching for (us by name, a flavor, another brand) and how often each group buys.",
-  firstPages: "The five pages most visits start on, with how many of them bought.",
+  firstPages: "The pages most visits start on, with how many of them bought.",
   products: "Best sellers, the products that moved most against the comparison dates, and what is about to run out.",
   customers: "Sales from first-time and returning customers, average orders, and who is due to buy again.",
   states: "Sales by shipping state on a map, with the change against the comparison dates.",

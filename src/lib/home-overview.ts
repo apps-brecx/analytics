@@ -119,7 +119,7 @@ export const googleSearches = (o: OverviewOpts) => keep("searches", o, async ():
 export type FirstPage = { path: string; name: string; visits: number; bought: number; sales: number };
 export const firstPages = (o: OverviewOpts) => keep("landing", o, async (): Promise<{ rows: FirstPage[]; store: number | null }> => {
   const [land, { all }] = await Promise.all([landingPages(o.range), leaving(o)]);
-  const top = land.filter((r) => !/^\/checkout/.test(r.page)).slice(0, 5);
+  const top = land.filter((r) => !/^\/checkout/.test(r.page)).slice(0, 10);
   const handles = top.flatMap((r) => /^\/products\/([^/]+)/.exec(r.page)?.[1] ?? []);
   const names = new Map((handles.length ? await prisma.product.findMany({ where: { handle: { in: handles } }, select: { handle: true, title: true } }) : []).map((p) => [p.handle!, p.title]));
   return { rows: top.map((r) => ({ path: r.page, name: pageName(r.page, names), visits: r.sessions, bought: r.purchases, sales: r.revenue })), store: all[0] ? all[4] / all[0] : null };
@@ -130,7 +130,8 @@ export const firstPages = (o: OverviewOpts) => keep("landing", o, async (): Prom
 export type ProductLine = { id: string; title: string; image: string | null; sales: number; was: number | null; units: number; margin: number | null };
 export type StockLine = { id: string; title: string; image: string | null; stock: number; days: number; sold: number };
 export type ProductLists = { top: ProductLine[]; up: ProductLine[]; down: ProductLine[]; low: StockLine[]; out: number };
-const SHOWN = 5;
+/** The card shows five and, when it has height to spare, more of these. */
+const SHOWN = 10;
 
 export const productLists = (o: OverviewOpts) => keep("products", o, async (): Promise<ProductLists> => {
   const [now, was, stock, all] = await Promise.all([
