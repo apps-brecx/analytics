@@ -1,26 +1,26 @@
 import { disconnectAiApp } from "@/app/actions/ai-apps";
+import { ConnectAiButtons } from "@/components/ConnectAiButtons";
 import { ago } from "@/components/Shell";
 import { SubmitButton } from "@/components/SubmitButton";
 import { DataTable } from "@/components/ui/DataTable";
 import { UrlText } from "@/components/url/UrlText";
 import { prisma } from "@/lib/db";
 import { resourceOf } from "@/lib/mcp/access";
+import { claudeCompanyLink } from "@/lib/mcp/links";
 
 /** Connections: the address that lets Claude, ChatGPT and other AI apps read the dashboard's data, and which ones do. */
 export async function AiApps({ base, canEdit }: { base: string; canEdit: boolean }) {
   const apps = await prisma.aiApp.findMany({ where: { connectedAt: { not: null } }, orderBy: { connectedAt: "desc" }, include: { person: { select: { name: true } } } });
+  const address = resourceOf(base);
   return (
     <section id="ai-apps" className="card scroll-mt-20 space-y-3 p-4">
       <div>
         <h2 className="section">AI apps</h2>
         <p className="muted text-xs">Ask Claude, ChatGPT or another AI app about your data. They can only read, and never see customers&apos; emails or phone numbers.</p>
       </div>
-      <p className="text-sm">Add this address in the app, then press Allow: <UrlText url={resourceOf(base)} full /></p>
-      <ul className="muted space-y-1 text-xs">
-        <li><strong>Claude:</strong> <a href="https://claude.ai/customize/connectors" target="_blank" rel="noreferrer" className="link">open Connectors</a>, then Add, Add custom connector.</li>
-        <li><strong>ChatGPT:</strong> <a href="https://chatgpt.com/plugins" target="_blank" rel="noreferrer" className="link">open Plugins</a>, then the plus button, Add custom MCP server. Choose OAuth.</li>
-        <li><strong>Others:</strong> look for &ldquo;MCP server&rdquo; in the app&apos;s settings.</li>
-      </ul>
+      <ConnectAiButtons address={address} />
+      <p className="muted text-xs">Confirm in the app, then press Allow here. If Claude says only an owner can add it, <a href={claudeCompanyLink(address)} target="_blank" rel="noreferrer" className="link">add it for the whole company</a>.</p>
+      <p className="text-sm">Any other app: add this address as an MCP server. <UrlText url={address} full /></p>
       {apps.length > 0 && (
         <div className="overflow-x-auto">
           <DataTable>

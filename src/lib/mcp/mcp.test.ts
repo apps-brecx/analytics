@@ -5,6 +5,7 @@ vi.mock("../db", () => ({ prisma: {} }));
 
 import { backTo, readAsk } from "./access";
 import { clientPage, findClient, parseRegistration, publicIp, redirectListed, redirectOk, redirectPlace } from "./clients";
+import { claudeCompanyLink, claudeLink, cursorLink, vscodeLink } from "./links";
 import { inTurn } from "./server";
 import { accessToken, clientToken, pkceOk, readAccess, readClient, readRefresh, refreshToken } from "./tokens";
 
@@ -99,4 +100,17 @@ it("runs two lookups at a time, in order, and goes on after a failure", async ()
   expect(most).toBe(2);
   expect(order).toEqual([0, 1, 2, 3, 4, 5]);
   expect(r.filter((x) => x.status === "rejected")).toHaveLength(1);
+});
+
+it("fills the address in for each app, in the shape its documentation gives", () => {
+  const at = "https://dash.example/mcp";
+  for (const [link, path] of [[claudeLink(at), "/customize/connectors"], [claudeCompanyLink(at), "/admin-settings/connectors"]]) {
+    const u = new URL(link);
+    expect([u.origin, u.pathname, u.searchParams.get("modal"), u.searchParams.get("connectorName"), u.searchParams.get("connectorUrl")]).toEqual(["https://claude.ai", path, "add-custom-connector", "Syruvia Analytics", at]);
+  }
+  const c = new URL(cursorLink(at));
+  expect([c.protocol, c.host, c.pathname, c.searchParams.get("name")]).toEqual(["cursor:", "anysphere.cursor-deeplink", "/mcp/install", "Syruvia Analytics"]);
+  expect(JSON.parse(atob(c.searchParams.get("config")!))).toEqual({ url: at });
+  expect(vscodeLink(at).startsWith("vscode:mcp/install?")).toBe(true);
+  expect(JSON.parse(decodeURIComponent(vscodeLink(at).split("?")[1]))).toEqual({ name: "Syruvia Analytics", type: "http", url: at });
 });
