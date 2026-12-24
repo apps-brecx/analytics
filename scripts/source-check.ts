@@ -14,13 +14,16 @@ async function main() {
   let bad = 0;
   const check = (what: string, ok: boolean, got?: unknown) => { console.log(`${ok ? "ok  " : "FAIL"} ${what}`, ok ? "" : JSON.stringify(got)); if (!ok) bad++; };
   const send = (v: string, s: string, e: object[], ua = IPHONE) => ingest({ v: `src-${run}-${v}`, s: `src-${run}-${s}`, mk: true, e } as never, { ua, country: "US", ip: null });
-  const start = (click: string, proofNow = false) => [{ t: "session_start", ts: Date.now(), url: url + click, ref: "https://l.facebook.com/", p: { wd: 0 } }, { t: "page_view", ts: Date.now(), url: url + click }, ...(proofNow ? [{ t: "moved", ts: Date.now(), url }] : [])];
-  const moved = [{ t: "moved", ts: Date.now(), url: "https://syruvia.com/", p: {} }];
+  // Each visit starts 5 seconds after the one before, and the first movement comes a second after the landing, as with real
+  // shoppers: stamped with the same moment, either could sort first.
+  let at0 = Date.now() - 60_000;
+  const start = (click: string, proofNow = false) => { at0 += 5000; return [{ t: "session_start", ts: at0, url: url + click, ref: "https://l.facebook.com/", p: { wd: 0 } }, { t: "page_view", ts: at0, url: url + click }, ...(proofNow ? [{ t: "moved", ts: at0 + 1000, url }] : [])]; };
+  const moved = () => [{ t: "moved", ts: at0 + 1000, url: "https://syruvia.com/", p: {} }];
   const tps = (s: string) => prisma.touchpoint.findMany({ where: { sessionId: `src-${run}-${s}` } });
 
   await send("a", "a1", start("click-a"));
   check("no source before a person shows up", (await tps("a1")).length === 0);
-  await Promise.all([send("a", "a1", moved), send("a", "a1", moved)]);
+  await Promise.all([send("a", "a1", moved()), send("a", "a1", moved())]);
   const a = await tps("a1");
   check("the first touch brings the source, once, with campaign, ad set and ad", a.length === 1 && a[0].channel === "meta_paid" && !!a[0].campaignId && a[0].adsetId === "120200000000000002" && a[0].adId === "120200000000000003", a);
   check("the visitor's first channel is kept", (await prisma.visitor.findUnique({ where: { id: `src-${run}-a` } }))?.firstChannel === "meta_paid");
@@ -29,7 +32,7 @@ async function main() {
   await send("a", "a2", start("click-a", true));
   check("the same ad click in a later visit is not a second click", (await tps("a2")).length === 0);
   await send("c", "c1", start("click-c"));
-  await send("d", "d1", [...start("click-d"), ...moved], "Lightpanda/1.0");
+  await send("d", "d1", [...start("click-d"), ...moved()], "Lightpanda/1.0");
   check("a page load without a person, and a bot, bring none", (await tps("c1")).length + (await tps("d1")).length === 0);
 
   // A missed one: found, added, and the order credited to the ad.

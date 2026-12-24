@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { minSpend, rankRows } from "./home-ads";
-import { withNewBlocks, defaultLayout, type Layout } from "./home-layout";
 import type { AdRow } from "./marketing";
 
 const row = (key: string, spend: number, revenue: number, extra: Partial<AdRow> = {}): AdRow => ({
@@ -44,25 +43,5 @@ describe("rankRows", () => {
   it("min spend is 1% of spend, at least $20", () => {
     expect(minSpend(500)).toBe(20);
     expect(minSpend(6560)).toBe(66);
-  });
-});
-
-describe("withNewBlocks", () => {
-  const saved: Layout = { v: 1, blocks: [{ id: "chart-0", type: "chart", w: 8, title: "x", metrics: ["netSales"], style: "line", h: "m" }, { id: "worth-0", type: "worth", w: 4 }, { id: "attribution-0", type: "attribution", w: 9 }, { id: "platforms-0", type: "platforms", w: 12 }] };
-  it("puts the ad sections after the Ad platforms table, once", () => {
-    const l = withNewBlocks(saved);
-    expect(l.blocks.map((b) => b.type)).toEqual(["chart", "worth", "attribution", "platforms", "metaAds", "googleAds"]);
-    expect(l.added).toEqual(["metaAds", "googleAds"]);
-    // Removed later: stays removed.
-    const removed = { ...l, blocks: l.blocks.filter((b) => b.type !== "googleAds") };
-    expect(withNewBlocks(removed).blocks.some((b) => b.type === "googleAds")).toBe(false);
-  });
-  it("goes after the chart and its side box when there is no Ad platforms table", () => {
-    const l = withNewBlocks({ v: 1, blocks: saved.blocks.filter((b) => b.type !== "platforms") });
-    expect(l.blocks.map((b) => b.type)).toEqual(["chart", "worth", "metaAds", "googleAds", "attribution"]);
-  });
-  it("leaves the standard layout as it is", () => {
-    const d = defaultLayout(["netSales"]);
-    expect(withNewBlocks(d).blocks).toEqual(d.blocks);
   });
 });

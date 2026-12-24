@@ -47,7 +47,7 @@ export const TABLE_NOTES: Record<string, string> = {
   AdAccount: "Connected ad accounts.",
   AdEntity: "Campaigns, ad sets and ads (level = campaign | adset | ad). id is \"<platform>:<level>:<externalId>\"; AdStatDaily and AttributionCredit carry the bare externalId in campaignId / adsetId / adId.",
   AdStatDaily: "Daily ad stats as reported by the platform, one row per ad (or the lowest level available). date is the ad account's calendar day. clicks are link clicks. platPurchases / platValue are what the platform CLAIMS for itself, not real orders.",
-  EmailStatDaily: "Klaviyo campaign and flow stats by day. platRevenue / platOrders are Klaviyo's own claim.",
+  EmailStatDaily: "Email and SMS stats by day: Klaviyo's campaigns and flows (source klaviyo), and one row a day for everything Shopify Email sent (source shopify, kind total). platRevenue / platOrders are Klaviyo's own claim; Shopify Email claims none.",
   Person: "A person = one or more visitor ids joined by a known customer.",
   Visitor: "A browser seen by our own pixel (cookie id).",
   WebSession: "One visit to the storefront, from our own pixel. The dashboard counts rows WHERE NOT \"isBot\". internal (when set) means the team's own visit (reason: ip, browser, team, editor, preview, admin); those rows also have isBot = true. channel is the MARKETING channel the visit arrived by. maxStep is the furthest funnel step reached (numbers below). orderId / revenue are set when the visit ended in a purchase. engagedMs is active time on the page.",

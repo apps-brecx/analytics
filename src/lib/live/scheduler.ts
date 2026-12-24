@@ -12,6 +12,7 @@ import { prisma } from "../db";
 import { googleCreds, hubCreds, impactCreds, metaCreds, tiktokCreds, veeqoKey } from "../connect/creds";
 import { syncImpact } from "../integrations/impact";
 import { syncShopifySpend } from "../integrations/shopify-spend";
+import { syncShopifyEmail } from "../integrations/shopify-email";
 import { getConn } from "../connect/store";
 import { syncGoogle } from "../integrations/google";
 import { claimGooglePull } from "../integrations/google-quota";
@@ -196,6 +197,8 @@ const TASKS: Task[] = [
   { name: "impact", everyMs: every("IMPACT", 30), firstMs: 255_000, run: impact },
   // What Shopify bills for Shop Campaigns and Shopify Email, by day (part of ad spend and profit).
   { name: "shopify-spend", everyMs: every("SHOPIFY_SPEND", 60), firstMs: 270_000, run: syncShopifySpend },
+  // Shopify Email's sends, opens and clicks by day, and how many people are on the email and text lists.
+  { name: "shopify-email", everyMs: every("SHOPIFY_EMAIL", 60), firstMs: 330_000, run: syncShopifyEmail },
   { name: "identity-backfill", everyMs: 30 * MIN, firstMs: 195_000, run: () => backfillOrderLinks() },
   { name: "checkout-links", everyMs: 10 * MIN, firstMs: 210_000, run: async () => ({ ...(await linkCheckoutOrders()), visits: await linkOrderVisits() }) },
   // Every counted visit has its source in attribution; one that was missed is added and its orders are credited again.

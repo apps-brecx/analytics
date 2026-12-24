@@ -200,7 +200,7 @@ const ADS: DataTool[] = [
     if (!d) throw new Error("Nothing with that id. It looks like meta:campaign:123.");
     return d;
   }),
-  tool("email_and_sms_sends", "Email and SMS campaigns and flows", "Every Klaviyo campaign and flow: sends, opens, clicks, unsubscribes, and the orders and sales Klaviyo claims.", { ...dates, limit, kind: z.enum(["campaign", "flow"]).optional(), channel: z.enum(["email", "sms"]).optional() }, async (i) => {
+  tool("email_and_sms_sends", "Email and SMS campaigns and flows", "Every Klaviyo campaign and flow, and one line for everything Shopify Email sent (kind total): sends, opens, clicks, unsubscribes, and the orders and sales Klaviyo claims.", { ...dates, limit, kind: z.enum(["campaign", "flow"]).optional(), channel: z.enum(["email", "sms"]).optional() }, async (i) => {
     const r = rangeOf(i);
     const rows = await prisma.emailStatDaily.groupBy({ by: ["kind", "externalId", "name", "channel"], where: { date: { gte: new Date(r.from), lte: new Date(r.to) }, kind: i.kind, channel: i.channel }, _sum: { recipients: true, opens: true, clicks: true, unsubscribes: true, platOrders: true, platRevenue: true }, _min: { date: true } });
     return rows.map(({ _sum: s, _min, ...x }) => ({ ...x, firstDay: _min.date?.toISOString().slice(0, 10), ...s, platRevenue: Number(s.platRevenue ?? 0), openRate: div(s.opens ?? 0, s.recipients ?? 0), clickRate: div(s.clicks ?? 0, s.recipients ?? 0), unsubscribeRate: div(s.unsubscribes ?? 0, s.recipients ?? 0) })).sort((a, b) => b.platRevenue - a.platRevenue);

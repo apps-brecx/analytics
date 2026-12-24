@@ -198,7 +198,7 @@ async function findEmail(p: Parsed, limit: number): Promise<{ hits: Hit[]; total
   if (p.email) return { hits: [], total: 0 };
   const rows = await prisma.$queryRaw<Row[]>`
     SELECT e.kind, e."externalId", MAX(e.name) name, MAX(e.channel) channel, MAX(e.date) last, SUM(e.recipients)::int recipients, SUM(e."platRevenue")::float8 revenue, COUNT(*) OVER()::int total
-      FROM "EmailStatDaily" e WHERE e.name ILIKE ${p.like} OR e."externalId" = ${p.term}
+      FROM "EmailStatDaily" e WHERE e.kind <> 'total' AND (e.name ILIKE ${p.like} OR e."externalId" = ${p.term})
      GROUP BY 1, 2 ORDER BY 5 DESC LIMIT ${limit}`;
   return {
     total: n(rows[0]?.total),

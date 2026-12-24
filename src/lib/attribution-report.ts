@@ -161,7 +161,8 @@ export async function platformClaims(range: Range): Promise<Record<string, Platf
   const dateWhere = { gte: new Date(range.from), lte: new Date(range.to) };
   const [ads, email] = await Promise.all([
     prisma.adStatDaily.groupBy({ by: ["platform"], where: { date: dateWhere }, _sum: { platValue: true, platPurchases: true, platValueView: true }, _count: { platValueView: true } }),
-    prisma.emailStatDaily.groupBy({ by: ["channel"], where: { date: dateWhere }, _sum: { platRevenue: true, platOrders: true } }),
+    // Shopify Email claims no sales: only Klaviyo's rows are a claim.
+    prisma.emailStatDaily.groupBy({ by: ["channel"], where: { date: dateWhere, source: "klaviyo" }, _sum: { platRevenue: true, platOrders: true } }),
   ]);
   const out: Record<string, PlatformClaim> = {};
   for (const a of ads) {

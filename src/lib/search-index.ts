@@ -141,7 +141,7 @@ async function indexEmailAndCodes() {
     INSERT INTO "SearchDoc" (kind, key, title, sub, at, amount, n, words, keys, sort, private, "updatedAt")
     SELECT 'email', kind || ':' || "externalId", MAX(name), MAX(channel) || '|' || kind, MAX(date), SUM("platRevenue"), SUM(recipients)::int,
            lower(MAX(name)), ARRAY[lower("externalId")], extract(epoch FROM MAX(date)), false, now()
-      FROM "EmailStatDaily" GROUP BY kind, "externalId"
+      FROM "EmailStatDaily" WHERE kind <> 'total' GROUP BY kind, "externalId"
     ON CONFLICT (kind, key) DO UPDATE SET title = EXCLUDED.title, sub = EXCLUDED.sub, at = EXCLUDED.at, amount = EXCLUDED.amount, n = EXCLUDED.n,
       words = EXCLUDED.words, keys = EXCLUDED.keys, sort = EXCLUDED.sort, "updatedAt" = now()`);
   const c = await run(Prisma.sql`
