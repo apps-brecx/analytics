@@ -11,6 +11,7 @@ import { backfillBotScores, rescoreVisits } from "../bot-score";
 import { prisma } from "../db";
 import { googleCreds, hubCreds, impactCreds, metaCreds, tiktokCreds, veeqoKey } from "../connect/creds";
 import { syncImpact } from "../integrations/impact";
+import { syncShopifySpend } from "../integrations/shopify-spend";
 import { getConn } from "../connect/store";
 import { syncGoogle } from "../integrations/google";
 import { claimGooglePull } from "../integrations/google-quota";
@@ -193,6 +194,8 @@ const TASKS: Task[] = [
   { name: "klaviyo", everyMs: every("KLAVIYO", 15), firstMs: 135_000, run: klaviyo },
   { name: "veeqo", everyMs: every("VEEQO", 5), firstMs: 165_000, run: veeqo },
   { name: "impact", everyMs: every("IMPACT", 30), firstMs: 255_000, run: impact },
+  // What Shopify bills for Shop Campaigns and Shopify Email, by day (part of ad spend and profit).
+  { name: "shopify-spend", everyMs: every("SHOPIFY_SPEND", 60), firstMs: 270_000, run: syncShopifySpend },
   { name: "identity-backfill", everyMs: 30 * MIN, firstMs: 195_000, run: () => backfillOrderLinks() },
   { name: "checkout-links", everyMs: 10 * MIN, firstMs: 210_000, run: async () => ({ ...(await linkCheckoutOrders()), visits: await linkOrderVisits() }) },
   // Every counted visit has its source in attribution; one that was missed is added and its orders are credited again.

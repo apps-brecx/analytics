@@ -11,6 +11,7 @@ import { getFilters } from "@/lib/filters";
 import { COUNTED_EXPENSES } from "@/lib/metrics";
 import { utcBounds } from "@/lib/tz";
 import { fmt } from "@/lib/format";
+import { isShopifySpend } from "@/lib/integrations/shopify-spend";
 import { addExpense, addManualSpend, deleteExpense, deleteManualSpend, setManualCost } from "@/app/actions/costs";
 import { MARKETING_CHANNELS } from "@/lib/channels";
 import { Prisma } from "@prisma/client";
@@ -256,13 +257,14 @@ export default async function Costs({ searchParams }: { searchParams: SP }) {
       </section>
 
       <section className="card overflow-x-auto p-4">
-        <h2 className="section mb-2">Marketing spend without an API (Shop Campaigns, Shopify Email, influencer fees)</h2>
+        <h2 className="section mb-1">Other marketing spend</h2>
+        <p className="muted mb-2 text-xs">Shop Campaigns and Shopify Email costs come from Shopify by themselves every hour. Anything else, like an influencer fee, can be added below.</p>
         <DataTable className="mb-3">
           <thead><tr><th>Date</th><th>Channel</th><th>What</th><th className="num">Amount</th><th></th></tr></thead>
           <tbody>
             {spends.map((s) => (
               <tr key={s.id}><td>{s.date.toISOString().slice(0, 10)}</td><td><ChannelLink channel={s.channel} /></td><td>{s.label}</td><td className="num">{fmt(Number(s.amount), "money")}</td>
-                <td>{canEdit && <form action={deleteManualSpend}><input type="hidden" name="id" value={s.id} /><button className="link text-xs">Delete</button></form>}</td></tr>
+                <td>{canEdit && !isShopifySpend(s) && <form action={deleteManualSpend}><input type="hidden" name="id" value={s.id} /><button className="link text-xs">Delete</button></form>}</td></tr>
             ))}
             {!spends.length && <tr><td colSpan={5} className="muted">None yet.</td></tr>}
           </tbody>

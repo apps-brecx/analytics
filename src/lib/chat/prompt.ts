@@ -43,7 +43,7 @@ export const TABLE_NOTES: Record<string, string> = {
   UnitCost: "Unit cost history by SKU from Inventory Hub (source = inventory-hub) or typed in (source = manual, which wins). The cost in effect on a date is the row with the latest effectiveFrom on or before it. A wholesale \"-Case-N\" SKU's cost is per case.",
   ShippingLabel: "One row per shipping label bought in Veeqo, with the price paid (cost is NULL when the label was bought outside Veeqo's rates). orderId is our Order when the Veeqo order number matched one; labels for other channels stay unmatched.",
   ExpenseRule: "Custom expenses: kind is fixed_monthly, one_time, pct_revenue, per_order, per_item or payment_pct; amount is dollars, or a percent for the pct kinds. Rows with category software or fees are NOT counted as costs anywhere on the dashboard (except payment_pct rules); leave them out of any profit or cost figure.",
-  ManualSpend: "Ad spend typed in by hand for channels with no API (influencers, podcasts).",
+  ManualSpend: "Marketing costs outside the ad platforms, by day: Shop Campaigns (shop_app) and Shopify Email (email), read from Shopify every hour, plus anything added by hand (influencers, podcasts).",
   AdAccount: "Connected ad accounts.",
   AdEntity: "Campaigns, ad sets and ads (level = campaign | adset | ad). id is \"<platform>:<level>:<externalId>\"; AdStatDaily and AttributionCredit carry the bare externalId in campaignId / adsetId / adId.",
   AdStatDaily: "Daily ad stats as reported by the platform, one row per ad (or the lowest level available). date is the ad account's calendar day. clicks are link clicks. platPurchases / platValue are what the platform CLAIMS for itself, not real orders.",

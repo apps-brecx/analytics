@@ -16,6 +16,7 @@ import { metaAccountMonthly, metaAccountsStatus, metaAdTotals } from "./integrat
 import { ORDER_MAP_VERSION, fillOrderVisits, shopifyGql } from "./integrations/shopify";
 import { attributeOrders } from "./jobs/attribution";
 import { linkOrderVisits } from "./live/order";
+import { rereadShopifySpend, shopifySpendMonths } from "./integrations/shopify-spend";
 import { DIRECT, veeqoOrderLabels } from "./integrations/veeqo";
 import { storeAgg } from "./metrics";
 import { productTable } from "./products";
@@ -100,6 +101,13 @@ export async function checkShopifyMonths(): Promise<Check[]> {
     }
   }
   return out;
+}
+
+const SPEND_AREA = "Shopify: Shop Campaigns and Shopify Email cost by month";
+/** The costs Shopify bills for its own ads and emails, against Shopify's reports. Days are stored in whole cents, hence the dollar of slack. */
+export async function checkShopifySpend(): Promise<Check[]> {
+  const to = addDayKey(todayKey(), -1), from = `${lastMonths(13).find((m) => `${m}-01` <= to)}-01`;
+  return (await shopifySpendMonths(from, to)).map((m) => ({ ...check(SPEND_AREA, m.label, m.month, "money", m.ours, m.theirs), ok: Math.abs(m.ours - m.theirs) <= 1 }));
 }
 
 /** Orders and net sales per sales channel, this month and last, against Shopify's sales report by channel. */
@@ -868,13 +876,19 @@ export async function repairFrom(failed: Check[]): Promise<string[]> {
     const r = await reReadOrders(Object.keys(aside));
     return `${Object.keys(aside).length} order(s) the sync had set aside: read again from Shopify (${r.reread})`;
   });
+  const spend = at(SPEND_AREA);
+  if (spend.length) await tryIt("Shop Campaigns and Shopify Email cost", async () => {
+    const from = spend.map((c) => `${c.period}-01`).sort()[0], labels = [...new Set(spend.map((c) => c.label))];
+    await rereadShopifySpend(labels, from, todayKey());
+    return `${labels.join(" and ")} cost since ${from}: read again from Shopify`;
+  });
   if (at("Inventory Hub").length) await tryIt("Costs", async () => { await reCostOrders(addDayKey(y, -7)); return "Order costs of the last 8 days worked out again from Inventory Hub's costs"; });
   return done;
 }
 
 export async function runChecks(): Promise<CheckRun> {
   const steps: Step[] = [
-    ["Shopify months", checkShopifyMonths], ["Shopify channels", checkShopifyChannels], ["Shopify orders", () => checkOrderSample(25)],
+    ["Shopify months", checkShopifyMonths], ["Shopify channels", checkShopifyChannels], ["Shopify ad and email cost", checkShopifySpend], ["Shopify orders", () => checkOrderSample(25)],
     ["Products", checkProducts], ["Customers", checkCustomers], ["Meta accounts", checkMeta], ["Meta ads", checkMetaAds], ["Google ads", checkGoogleAds],
     ["Klaviyo", checkKlaviyo], ["Inventory Hub", checkHubCosts], ["Veeqo", checkVeeqo],
     ["Sales channels filter", checkFiltersApplied], ["Pages agree", checkPagesAgree], ["Order details", checkOrderDetails], ["Website tracking", checkTracking],
