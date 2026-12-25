@@ -364,7 +364,7 @@ const FIXED_TEXT: Record<FixedType | "heading", string> = {
   platforms: "Spend, revenue, ROAS, CPM, CTR and CPC for Meta, Google Ads and TikTok, by our model and as each platform reports it. Each platform name opens its channel page.",
   attribution: "Revenue the selected attribution model credits to each marketing channel, with spend, ROAS and how much each platform over-reports. Each channel name opens its page.",
   todo: "The findings of the last nightly check, most important first, with what each is worth a week. Click one to see what happened and what to do.",
-  channels: "Sales, spend and what is left after ads for every marketing channel, by the model picked at the top. Each name opens its page.",
+  channels: "One row per marketing channel: sales, share of all sales, orders, spend, ROAS, profit, new customers and more, by the model you pick. Each name opens its page.",
   emailCard: "How email and texts are doing: sales, orders, share of all sales and profit, by day, and the health of the list (opens, clicks, unsubscribes, new people).",
   metaCard: "How Meta Ads are doing: sales, spend, sales per $1 and profit, by day, and what is getting better or worse.",
   googleCard: "How Google Ads are doing: sales, spend, sales per $1 and profit, by day, and what is getting better or worse.",
