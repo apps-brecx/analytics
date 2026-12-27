@@ -618,7 +618,7 @@ model WebSession {
   botAt        DateTime? // when the score was last worked out
   city         String?   // from the store's Cloudflare route, by internet address; outside Europe only
   network      String?   // the internet provider, same source
-  emailClick   String?   // who clicked the Shopify email (lib/shopify-email-clicks.ts): named | none | several, or right | wrong when we already knew
+  emailClick   String?   // who clicked the Shopify email (lib/shopify-email-clicks.ts): named | none | several, or right | other (another person) | wrong (not looked at again yet) when we already knew
   matchTest    String?   // returning visit replayed as if its ID were gone (lib/signal-match.ts): right | wrong | none
   human        Boolean?  // did something only a person does (moved the mouse, touched, typed, added to cart...). false = not yet: not counted. null = pixel too old to tell
 
