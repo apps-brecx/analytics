@@ -174,6 +174,21 @@ async function main() {
   await q.say("quinn");
   check("and their email later confirms it", (await look("q1")).matchState === "confirmed" && (await certain("q1")));
 
+  // a known shopper whose email went to their second account, and one whose email somebody else opened
+  const twin = String(Date.now() + 2), own = String(Date.now() + 3), acts = [`${act}7`, `${act}8`];
+  for (const [i, v] of ["twinA", "twinB"].entries()) {
+    const t = await visit(v, { ip: home(), url: mail(v).replace(act, acts[i]) }); await t.say(v);
+    await prisma.event.updateMany({ where: { visitorId: id(v) }, data: { ts: old, receivedAt: old } });
+    await prisma.customer.create({ data: { id: `${own}${i}`, emailHash: email(v) } });
+  }
+  await prisma.webSession.updateMany({ where: { visitorId: id("twinA") }, data: { emailClick: "wrong" } }); // scored before second accounts were looked at
+  const acc = (i: string, first: string) => ({ id: i, first, last: "Test", phone: null, zip: "10952" });
+  for (let k = 0; k < 12; k++) await nameEmailClicks(async () => [twin], async (ids) => new Map(ids.map((i) => [i, email("twin")] as const)), async (ids) => ids.map((i) => acc(i, i === `${own}1` ? "Tom" : "Ann")));
+const status = async (v: string) => (await prisma.webSession.findFirstOrThrow({ where: { visitorId: id(v) } })).emailClick;
+  check("a click by the same person's second account counts as right", (await status("twinA")) === "right");
+  check("a click by somebody else in the home does not", (await status("twinB")) === "other");
+  await prisma.customer.deleteMany({ where: { id: { in: [`${own}0`, `${own}1`] } } });
+
   await ingest({ v: id("r1"), s: `${id("r1")}-s`, sw: 402, tz: "America/New_York", lang: "en-US", mk: true, e: [{ t: "session_start", ts: Date.now(), url: "https://syruvia.com/", ref: null, p: {} }] } as never, { ua: IPHONE, ip: null, country: "US", city: "Monsey", region: "New York", network: "Example ISP" });
   const r1 = await prisma.webSession.findFirstOrThrow({ where: { visitorId: id("r1") } });
   check("the town and provider are saved with the visit", r1.city === "Monsey" && r1.region === "New York" && r1.network === "Example ISP");
