@@ -100,7 +100,7 @@ export default async function AdPage({ params, searchParams }: { params: { id: s
                 <thead><tr><th>Order</th><th>Date</th><th>Sales channel</th><th>Customer</th><th className="num">Order net sales</th><th className="num">Share</th><th className="num">Credited</th></tr></thead>
                 <tbody>
                   {d.orders.map((o) => (
-                    <tr key={o.id}><td><Link className="rec-link" href={orderHref(o.id)}>{o.name}</Link></td><td>{dateShort(o.processedAt)}</td><td>{o.channelName}</td><td>{o.isFirstOrder ? "New" : "Returning"}</td><td className="num">{usd(o.net)}</td><td className="num">{fmt(o.weight, "pct")}</td><td className="num">{usd(o.revenue)}</td></tr>
+                    <tr key={o.id}><td><Link className="rec-link" href={orderHref(o.id)}>{o.name}</Link></td><td className="nw">{dateShort(o.processedAt)}</td><td>{o.channelName}</td><td>{o.isFirstOrder ? "New" : "Returning"}</td><td className="num">{usd(o.net)}</td><td className="num">{fmt(o.weight, "pct")}</td><td className="num">{usd(o.revenue)}</td></tr>
                   ))}
                   {!d.orders.length && <tr><td colSpan={7} className="muted">No orders credited for these dates.</td></tr>}
                 </tbody>

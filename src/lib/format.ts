@@ -4,8 +4,13 @@ const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD",
 const usd2 = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const int = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 
+/** A figure for the screen. Below zero it gets a real minus sign, the same one the changes use. */
 export function fmt(v: number | null | undefined, f: Fmt): string {
   if (v == null || !Number.isFinite(v)) return "–";
+  return write(v, f).replace(/^-/, "−");
+}
+
+function write(v: number, f: Fmt): string {
   switch (f) {
     case "money": return Math.abs(v) < 100 ? usd2.format(v) : usd.format(v);
     case "int": return int.format(v);

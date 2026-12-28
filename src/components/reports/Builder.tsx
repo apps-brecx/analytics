@@ -29,7 +29,7 @@ const CHARTS: { k: ChartType; label: string; icon: React.ReactNode }[] = [
   { k: "line", label: "Line", icon: <path d="M3 17l5-6 4 3 7-9" /> }, { k: "area", label: "Area", icon: <path d="M3 17l5-6 4 3 7-9V19H3z" fillOpacity=".2" fill="currentColor" /> },
   { k: "bars", label: "Bars", icon: <path d="M5 19V11M10 19V5M15 19V9M20 19V13" strokeWidth="3" /> }, { k: "stacked", label: "Stacked", icon: <><path d="M6 19v-6M12 19v-9M18 19v-4" strokeWidth="4" /><path d="M6 13v-4M12 10V5M18 15v-5" strokeWidth="4" strokeOpacity=".4" /></> },
   { k: "combo", label: "Bars + line", icon: <><path d="M6 19v-6M12 19v-8M18 19v-5" strokeWidth="3" strokeOpacity=".5" /><path d="M3 9l6-3 6 4 6-6" /></> }, { k: "table", label: "Table", icon: <><rect x="3" y="5" width="18" height="14" rx="1.5" /><path d="M3 10h18M3 14.5h18M9 5v14" /></> },
-  { k: "number", label: "Number", icon: <text x="12" y="16.5" textAnchor="middle" fontSize="11" fontWeight="700" fill="currentColor" stroke="none">123</text> }, { k: "pie", label: "Pie", icon: <><circle cx="12" cy="12" r="7.5" /><path d="M12 4.5V12l6.5 3.7" /></> },
+  { k: "number", label: "Number", icon: <text x="12" y="16.5" textAnchor="middle" fontSize="12" fontWeight="700" fill="currentColor" stroke="none">123</text> }, { k: "pie", label: "Pie", icon: <><circle cx="12" cy="12" r="7.5" /><path d="M12 4.5V12l6.5 3.7" /></> },
 ];
 const METRIC_GROUPS = [...new Set(METRICS.map((m) => m.group))];
 const FIELD_GROUPS = ["Time", ...new Set(DIMS.map((d) => d.group))];
@@ -167,6 +167,7 @@ export function Builder({ backLabel, block, onDone, startAi, saveLabel = "Save t
     <div className="rb-builder">
       <div className="rb-bhead">
         <button className="btn rb-back" onClick={() => onDone(null)} title={`Back to ${backLabel}`}><span className="truncate">← {backLabel}</span></button>
+        <h1 className="sr-only">{spec.title || "New chart"}</h1>
         <input className="rb-title-in" value={spec.title} onChange={(e) => { setTitleEdited(true); h.set({ ...spec, title: e.target.value }); }} aria-label="Chart title" placeholder="Chart title" />
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <button className="ui-icon-btn" disabled={!h.canUndo} onClick={h.undo} title="Undo" aria-label="Undo">{Icon.undo}</button>

@@ -1,6 +1,6 @@
 "use client";
 // Small pieces shared by the Reports screens: icons, menus, dialogs, switches, the toast and undo history.
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Popover } from "@/components/ui/Popover";
 
@@ -66,8 +66,10 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
     <div className="panel-head"><h2 className="section">{title}</h2><button className="ui-icon-btn" aria-label="Close" onClick={onClose}>{Icon.x}</button></div>{children}</div></div>, document.body);
 }
 
-export const Toggle = ({ on, set, label, disabled }: { on: boolean; set: (v: boolean) => void; label: React.ReactNode; disabled?: boolean }) =>
-  <label className="rb-toggle"><button type="button" role="switch" aria-checked={on} disabled={disabled} className={`rb-sw ${on ? "on" : ""}`} onClick={() => set(!on)}><i /></button><span>{label}</span></label>;
+export function Toggle({ on, set, label, disabled }: { on: boolean; set: (v: boolean) => void; label: React.ReactNode; disabled?: boolean }) {
+  const id = useId();
+  return <label className="rb-toggle"><button type="button" role="switch" aria-labelledby={id} aria-checked={on} disabled={disabled} className={`rb-sw ${on ? "on" : ""}`} onClick={() => set(!on)}><i /></button><span id={id}>{label}</span></label>;
+}
 
 /** Undo/redo for the builder. */
 export function useHistory<T>(init: T) {

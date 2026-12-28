@@ -12,7 +12,7 @@ import { LOOK_VIEWER, ids, pages } from "./addresses";
 const BASE = (process.env.BASE || "http://localhost:3000").replace(/\/$/, "");
 const SHOTS = process.env.SHOTS;
 // On phones the same controls are taller, so a thumb hits them, and text boxes use 16px or iPhones zoom the page (phone.css).
-const SIZE = { computer: { HEIGHT: 30, CORNER: 6, TEXT: 13, BOX: 13 }, phone: { HEIGHT: 36, CORNER: 6, TEXT: 13, BOX: 16 } };
+const SIZE = { computer: { HEIGHT: 30, CORNER: 6, TEXT: 13, BOX: 13 }, phone: { HEIGHT: 44, CORNER: 6, TEXT: 13, BOX: 16 } };
 
 type Found = { what: string; why: string };
 

@@ -39,7 +39,7 @@ export default async function SearchPage({ searchParams }: { searchParams: SP })
     <Shell path="/search" sp={searchParams}>
       <PageHead title="Search" />
         <form action="/search" method="get" className="flex max-w-3xl gap-2" role="search">
-          <input name="q" defaultValue={q} className="input flex-1" placeholder="Order number, customer name or email, product, SKU, campaign, discount code" aria-label="Search" autoComplete="off" maxLength={80} autoFocus={short} />
+          <input name="q" defaultValue={q} className="input min-w-0 flex-1" placeholder="Order number, customer name or email, product, SKU, campaign, discount code" aria-label="Search" autoComplete="off" maxLength={80} autoFocus={short} />
           <button className="btn btn-primary">Search</button>
         </form>
 

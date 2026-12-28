@@ -58,6 +58,6 @@ describe("one look", () => {
 
   it("text uses the shared sizes", () => {
     const bad = files.flatMap(({ name, text }) => [...text.matchAll(/text-\[\d[\d.]*px\]/g)].map((m) => `${name}:${text.slice(0, m.index).split("\n").length}  ${m[0]}`));
-    expect(bad, "Use text-sm (13px), text-xs (12px), text-base (15px) or .kpi-v").toEqual([]);
+    expect(bad, "Use text-sm (13px), text-xs (12px), text-base (16px) or .kpi-v").toEqual([]);
   });
 });

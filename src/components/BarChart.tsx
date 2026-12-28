@@ -12,13 +12,13 @@ export function BarChart({ data, x, y, label, height = 200, color = "var(--serie
           <CartesianGrid stroke="var(--grid)" vertical={vertical} horizontal={!vertical} />
           {vertical ? (
             <>
-              <XAxis type="number" tickFormatter={f} tick={{ fill: "var(--text-secondary)", fontSize: 11 }} axisLine={false} tickLine={false} />
+              <XAxis type="number" tickFormatter={f} tick={{ fill: "var(--text-secondary)", fontSize: 12 }} axisLine={false} tickLine={false} />
               <YAxis type="category" dataKey={x} width={170} tick={{ fill: "var(--text-primary)", fontSize: 12 }} axisLine={false} tickLine={false} />
             </>
           ) : (
             <>
-              <XAxis dataKey={x} tick={{ fill: "var(--text-secondary)", fontSize: 11 }} axisLine={false} tickLine={false} minTickGap={16} />
-              <YAxis tickFormatter={f} tick={{ fill: "var(--text-secondary)", fontSize: 11 }} axisLine={false} tickLine={false} width={48} />
+              <XAxis dataKey={x} tick={{ fill: "var(--text-secondary)", fontSize: 12 }} axisLine={false} tickLine={false} minTickGap={16} />
+              <YAxis tickFormatter={f} tick={{ fill: "var(--text-secondary)", fontSize: 12 }} axisLine={false} tickLine={false} width={48} />
             </>
           )}
           <Tooltip cursor={{ fill: "var(--grid)" }} contentStyle={{ background: "var(--surface-1)", border: "1px solid var(--border)", borderRadius: 6, fontSize: 12, color: "var(--text-primary)" }} formatter={(v) => [f(Number(v)), label]} />

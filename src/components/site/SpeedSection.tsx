@@ -43,7 +43,7 @@ export async function SpeedSection({ f, device }: { f: Filters; device: Device }
               const v = d.all[k], g = grade(k, v.p75);
               return (
                 <div key={k} className="card has-corner flex flex-col gap-2 p-4">
-                  <InfoTip corner term={VITAL_TERM[k]} /><div className="corner-gap flex items-center justify-between gap-2"><span className="muted truncate text-xs">{VITALS[k].label}</span>{g && <span className="tag"><span style={{ color: G[g].c, fontSize: 9 }} aria-hidden>{G[g].i}</span>{G[g].l}</span>}</div>
+                  <InfoTip corner term={VITAL_TERM[k]} /><div className="corner-gap flex items-center justify-between gap-2"><span className="muted truncate text-xs">{VITALS[k].label}</span>{g && <span className="tag"><span style={{ color: G[g].c, fontSize: 12 }} aria-hidden>{G[g].i}</span>{G[g].l}</span>}</div>
                   <div className="kpi-v">{show(k, v.p75)}</div>
                   <Split {...v} />
                   <div className="muted text-xs">3 in 4 page loads are this good or better. Target: under {show(k, VITALS[k].good)}.</div>
@@ -73,7 +73,7 @@ export async function SpeedSection({ f, device }: { f: Filters; device: Device }
             <section className="card p-4">
               <h2 className="section mb-1">Does a slow page cost visits?<InfoTip term="slowPageCost" /></h2>
               <p className="muted mb-3 text-xs">Visits grouped by how long their first page took to show its main content.</p>
-              <div className="grid grid-cols-[6.5rem_1fr_1fr_4rem] items-center gap-x-3 gap-y-1.5 text-sm">
+              <div className="grid grid-cols-[minmax(4.5rem,6.5rem)_minmax(0,1fr)_minmax(0,1fr)_3.5rem] items-center gap-x-2 gap-y-2 text-sm [&>*]:min-w-0">
                 <span /><span className="muted text-xs">Left straight away</span><span className="muted text-xs">Added to cart</span><span className="muted text-right text-xs">Visits</span>
                 {d.buckets.map((b) => (
                   <div key={b.label} className="contents">

@@ -64,7 +64,7 @@ export default async function ReorderPage({ searchParams }: { searchParams: SP }
                 <td className="num">{fmt(s.buyers, "int")}</td>
                 <td className="num">{fmt(s.gaps, "int")}</td>
                 <td className="num font-medium">{s.reliable ? days(s.median) : <span title="Fewer than 20 reorders seen">{days(s.median)}*</span>}</td>
-                <td className="num">{s.p25 == null ? "–" : `${days(s.p25)} to ${days(s.p75)}`}</td>
+                <td className="num whitespace-nowrap">{s.p25 == null ? "–" : `${days(s.p25)} to ${days(s.p75)}`}</td>
                 <td className="num">{s.perUnit == null ? "–" : s.perUnit.toFixed(0)}</td>
                 <td className="num">{s.medianQty}</td>
                 <td className="num">{s.oldBuyers >= 20 ? fmt(rate(s.rebuy180, s.oldBuyers), "pct") : "–"}</td>
@@ -92,7 +92,7 @@ export default async function ReorderPage({ searchParams }: { searchParams: SP }
                     <td>{day(d.lastBought)}</td>
                     <td className="num">{d.qty}</td>
                     <td className="num">{Math.round(d.typicalDays)}</td>
-                    <td className={left < 0 ? "text-[var(--st-serious)]" : undefined}>{left === 0 ? "today" : left > 0 ? `in ${left} days` : `${-left} days ago`}</td>
+                    <td className={left < 0 ? "text-[var(--st-serious)]" : undefined}>{left === 0 ? "today" : left > 0 ? `in ${left} ${left === 1 ? "day" : "days"}` : `${-left} ${left === -1 ? "day" : "days"} ago`}</td>
                     <td className="muted">{d.orderedSince ? `yes, ${day(d.lastOrderAny)}` : "no"}</td>
                     <td className="num">{d.otherDue || ""}</td>
                   </tr>

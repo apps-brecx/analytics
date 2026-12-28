@@ -177,6 +177,13 @@ export function ChatPanel() {
     return () => window.removeEventListener("keydown", onKey);
   }, [open, busy, picking]);
 
+  // Opening the chat puts the cursor in its box; closing it goes back to the Ask button. (On phones the keyboard would cover the page.)
+  const was = useRef(false);
+  useEffect(() => {
+    if (open && !was.current && !picking && !onPhone()) setTimeout(() => (box.current && !box.current.disabled ? box.current : panel.current?.querySelector<HTMLElement>("button:not(:disabled)"))?.focus(), 50);
+    if (!open && was.current && !onPhone()) setTimeout(() => document.querySelector<HTMLElement>(".ask-launch")?.focus(), 0);
+    was.current = open;
+  }, [open, picking]);
   useEffect(() => { if (msgs.length) scroller.current?.scrollTo({ top: scroller.current.scrollHeight }); }, [msgs, status, open]);
 
   const send = useCallback(async (raw: string) => {
@@ -234,6 +241,8 @@ export function ChatPanel() {
   }, [busy, msgs, picked, prefs]);
 
   const blocked = info && (!info.owner || !info.enabled);
+  // The box can turn out to be closed (no key yet) after it had the cursor: keep the keyboard inside the window.
+  useEffect(() => { if (open && blocked && !onPhone() && document.activeElement === document.body) panel.current?.querySelector<HTMLElement>("button:not(:disabled)")?.focus(); }, [open, blocked]);
   const dives = !busy && !blocked && !input.trim() ? deepDives(picked) : [];
 
   // The round button in the bottom-right corner opens and closes the chat window.

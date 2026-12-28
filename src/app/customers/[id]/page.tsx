@@ -78,7 +78,7 @@ export default async function CustomerPage({ params, searchParams }: { params: {
                   <tr key={o.id}>
                     <td className="sel-cell"><SelectBox kind="order" id={o.id} label={`Tick order ${o.name}`} /></td>
                     <td><Link className="rec-link" href={orderHref(o.id)}>{o.name}</Link>{o.cancelledAt && <span className="muted ml-2 text-xs">cancelled</span>}{Number(o.returns) > 0 && <span className="muted ml-2 text-xs">refunded {usd(o.returns)}</span>}</td>
-                    <td>{dateShort(o.processedAt)}</td>
+                    <td className="nw">{dateShort(o.processedAt)}</td>
                     <td>{o.channelName}</td>
                     <td className="num">{o.units}</td>
                     <td className="num">{usd(o.netSales)}</td>
@@ -100,7 +100,7 @@ export default async function CustomerPage({ params, searchParams }: { params: {
               ].join(" · ")}</span></h2>
               <Seg label="Show" options={Object.entries(JOURNEY_SHOW) as [string, string][]} on={show} href={(v) => `/customers/${c.id}${qs(f, { show: v === "all" ? null : v })}#journey`} />
             </div>
-            {items.length > 0 && <div className="px-3 pt-2"><StripLegend /></div>}
+            {items.length > 0 && <div className="px-3 py-2"><StripLegend /></div>}
             <Journey items={items} f={f} multiBrowser={d.visitorIds.length > 1} />
             {!items.length && <div className="muted p-4 text-sm">Nothing to show here.</div>}
             <p className="muted px-3 py-2 text-xs">
@@ -120,7 +120,7 @@ export default async function CustomerPage({ params, searchParams }: { params: {
                 <tbody>
                   {nextBuys.map((x) => {
                     const left = Math.round((x.due.getTime() - Date.now()) / DAY);
-                    return <tr key={x.title}><td className="max-w-[11rem] truncate">{x.title}</td><td>{dateShort(x.at)}</td><td className={left < 0 ? "text-[var(--st-serious)]" : undefined}>{left === 0 ? "today" : left > 0 ? `in ${left} days` : `${-left} days ago`}</td></tr>;
+                    return <tr key={x.title}><td className="max-w-[11rem] truncate">{x.title}</td><td className="nw">{dateShort(x.at)}</td><td className={left < 0 ? "text-[var(--st-serious)]" : undefined}>{left === 0 ? "today" : left > 0 ? `in ${left} ${left === 1 ? "day" : "days"}` : `${-left} ${left === -1 ? "day" : "days"} ago`}</td></tr>;
                   })}
                 </tbody>
               </DataTable>

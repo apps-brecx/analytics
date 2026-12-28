@@ -73,7 +73,7 @@ export function OrdersBoard({ rows, codes, keep = "", multiDay = false, initial 
   const head = (col: SortCol) => ({
     "data-sortable": "", "data-sort-dir": sort.col === col ? sort.dir : undefined, "aria-sort": sort.col === col ? (sort.dir === "asc" ? "ascending" as const : "descending" as const) : undefined,
     tabIndex: 0, title: "Click to sort", onClick: (e: React.MouseEvent) => { if (!(e.target as Element).closest("a,button,input")) sortBy(col); },
-    onKeyDown: (e: React.KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); sortBy(col); } },
+    onKeyDown: (e: React.KeyboardEvent) => { if (e.target !== e.currentTarget) return; if (e.key === "Enter" || e.key === " ") { e.preventDefault(); sortBy(col); } },
   });
   // Filters from the column headings: they narrow the list only, not the figures and charts above it.
   const [cols, setCols] = useState<Partial<Record<SortCol, ColumnFilter>>>({});

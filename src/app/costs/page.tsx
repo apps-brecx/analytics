@@ -26,6 +26,9 @@ import { fmtRange } from "@/lib/days";
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
 
+/** A cost's day, stored without a time: "Oct 1, 2026". */
+const dateOnly = (d: Date) => d.toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" });
+
 const CATEGORIES = ["payroll", "rent", "shipping", "packaging", "marketing", "other"];
 const KIND_LABEL: Record<string, string> = {
   fixed_monthly: "Fixed per month", one_time: "One-time", pct_revenue: "% of net sales", per_order: "Per order", per_item: "Per item",
@@ -104,11 +107,11 @@ export default async function Costs({ searchParams }: { searchParams: SP }) {
               return (
                 <tr key={s.sku ?? s.title}>
                   <td className="font-mono text-xs">{s.sku ?? "–"}</td>
-                  <td className="max-w-[205px] truncate">{s.sku ? <Link className="rec-link" href={productHref({ sku: s.sku })}>{s.title}</Link> : s.title}</td>
+                  <td className="max-w-[150px] truncate" title={s.title}>{s.sku ? <Link className="rec-link" href={productHref({ sku: s.sku })}>{s.title}</Link> : s.title}</td>
                   <td className="num">{s.units}</td>
                   <td className="num">{fmt(rev, "money")}</td>
                   <td className="num">{c ? fmt(Number(c.cost), "money") : <span className="text-[var(--bad-text)]">missing</span>}</td>
-                  <td className="muted whitespace-nowrap text-xs">{c ? <>{c.source === "manual" ? "Override" : "Inventory Hub"}<br />from {c.effectiveFrom.toISOString().slice(0, 10)}</> : ""}</td>
+                  <td className="muted whitespace-nowrap text-xs">{c ? <>{c.source === "manual" ? "Override" : "Inventory Hub"}<br />from {dateOnly(c.effectiveFrom)}</> : ""}</td>
                   <td className="num">{fmt(cogs, "money")}</td>
                   <td className="num">{rev && cogs ? fmt(1 - cogs / rev, "pct") : "–"}</td>
                   <td>
@@ -182,7 +185,7 @@ export default async function Costs({ searchParams }: { searchParams: SP }) {
               <div className="card has-corner px-3.5 py-2.5"><div className="muted label-row text-xs"><span className="lbl">Only Inventory Hub has a cost</span><InfoTip corner term="onlyHub" /></div><div className="kpi-v">{check.onlyHub.toLocaleString()}</div><div className="muted text-xs">{fmt(check.onlyHubTotal, "money")}{veeqoLoaded ? "" : " (shrinks as the history loads)"}</div></div>
             </div>
             <p className="muted text-xs">
-              {check.labels.toLocaleString()} labels read from Veeqo{check.first && check.last ? ` (${check.first.toISOString().slice(0, 10)} to ${check.last.toISOString().slice(0, 10)})` : ""}; {check.matchedLabels.toLocaleString()} belong to a Shopify order here.
+              {check.labels.toLocaleString()} labels read from Veeqo{check.first && check.last ? ` (${dateOnly(check.first)} to ${dateOnly(check.last)})` : ""}; {check.matchedLabels.toLocaleString()} belong to a Shopify order here.
               {check.unpriced > 0 && <> Labels with no price in Veeqo (bought outside Veeqo&apos;s rates): {check.unpriced.toLocaleString()}.</>}
               {check.otherCurrency > 0 && <> Labels priced in another currency and left out: {check.otherCurrency.toLocaleString()}.</>}
             </p>
@@ -233,7 +236,7 @@ export default async function Costs({ searchParams }: { searchParams: SP }) {
                 <td>{r.name}</td><td>{KIND_LABEL[r.kind] ?? r.kind}{r.gateway ? ` (${r.gateway})` : ""}</td><td>{r.category}</td>
                 <td className="num">{r.kind.endsWith("pct") || r.kind === "pct_revenue" ? `${Number(r.amount)}%${Number(r.fixedAdd) ? ` + ${fmt(Number(r.fixedAdd), "money")}` : ""}` : fmt(Number(r.amount), "money")}</td>
                 <td className="text-xs">{r.channelKeys.length ? r.channelKeys.join(", ") : "All"}</td>
-                <td>{r.startDate.toISOString().slice(0, 10)}</td><td>{r.endDate?.toISOString().slice(0, 10) ?? "–"}</td>
+                <td>{dateOnly(r.startDate)}</td><td>{r.endDate ? dateOnly(r.endDate) : "–"}</td>
                 <td>{canEdit && <form action={deleteExpense}><input type="hidden" name="id" value={r.id} /><button className="link text-xs">Delete</button></form>}</td>
               </tr>
             ))}
@@ -242,15 +245,15 @@ export default async function Costs({ searchParams }: { searchParams: SP }) {
         </DataTable>
         {canEdit && (
           <form action={addExpense} className="flex flex-wrap items-end gap-2 text-sm">
-            <input name="name" required placeholder="Name, e.g. Payroll" className="input" />
-            <Select name="kind" ariaLabel="Type of cost" wide options={Object.entries(KIND_LABEL).map(([value, label]) => ({ value, label }))} />
-            <Select name="category" ariaLabel="Category" prefix="Category" options={CATEGORIES.map((c) => ({ value: c, label: c[0].toUpperCase() + c.slice(1) }))} />
-            <input name="amount" required type="number" step="0.0001" placeholder="Amount or %" className="input w-32" />
-            <input name="fixedAdd" type="number" step="0.01" placeholder="+ fixed $ (fees)" className="input w-32" />
-            <input name="gateway" placeholder="Gateway (fees), e.g. paypal" className="input w-44" />
-            <input name="channels" placeholder="Channel keys (blank = all)" className="input w-48" />
-            <DateField name="startDate" today={f.today} ariaLabel="Starts on" placeholder="Starts today" />
-            <DateField name="endDate" today={f.today} ariaLabel="Ends on" placeholder="No end date" />
+            <label className="field"><span>Name</span><input name="name" required placeholder="e.g. Payroll" className="input" /></label>
+            <label className="field"><span>Type</span><Select name="kind" ariaLabel="Type of cost" wide options={Object.entries(KIND_LABEL).map(([value, label]) => ({ value, label }))} /></label>
+            <label className="field"><span>Category</span><Select name="category" ariaLabel="Category" options={CATEGORIES.map((c) => ({ value: c, label: c[0].toUpperCase() + c.slice(1) }))} /></label>
+            <label className="field"><span>Amount</span><input name="amount" required type="number" step="0.0001" placeholder="$ or %" className="input w-32" /></label>
+            <label className="field"><span>Fixed $ (optional)</span><input name="fixedAdd" type="number" step="0.01" placeholder="$" className="input w-32" /></label>
+            <label className="field"><span>Gateway (optional)</span><input name="gateway" placeholder="e.g. paypal" className="input w-44" /></label>
+            <label className="field"><span>Channels (optional)</span><input name="channels" placeholder="All channels" className="input w-48" /></label>
+            <label className="field"><span>Starts</span><DateField name="startDate" today={f.today} ariaLabel="Starts on" placeholder="Starts today" /></label>
+            <label className="field"><span>Ends (optional)</span><DateField name="endDate" today={f.today} ariaLabel="Ends on" placeholder="No end date" /></label>
             <button className="btn btn-primary">Add</button>
           </form>
         )}
@@ -263,7 +266,7 @@ export default async function Costs({ searchParams }: { searchParams: SP }) {
           <thead><tr><th>Date</th><th>Channel</th><th>What</th><th className="num">Amount</th><th></th></tr></thead>
           <tbody>
             {spends.map((s) => (
-              <tr key={s.id}><td>{s.date.toISOString().slice(0, 10)}</td><td><ChannelLink channel={s.channel} /></td><td>{s.label}</td><td className="num">{fmt(Number(s.amount), "money")}</td>
+              <tr key={s.id}><td>{dateOnly(s.date)}</td><td><ChannelLink channel={s.channel} /></td><td>{s.label}</td><td className="num">{fmt(Number(s.amount), "money")}</td>
                 <td>{canEdit && !isShopifySpend(s) && <form action={deleteManualSpend}><input type="hidden" name="id" value={s.id} /><button className="link text-xs">Delete</button></form>}</td></tr>
             ))}
             {!spends.length && <tr><td colSpan={5} className="muted">None yet.</td></tr>}
@@ -271,10 +274,10 @@ export default async function Costs({ searchParams }: { searchParams: SP }) {
         </DataTable>
         {canEdit && (
           <form action={addManualSpend} className="flex flex-wrap items-end gap-2 text-sm">
-            <DateField name="date" today={f.today} required ariaLabel="Date of the spend" />
-            <Select name="channel" ariaLabel="Channel" options={Object.entries(MARKETING_CHANNELS).filter(([k, v]) => !v.platform || k === "email" || k === "sms").map(([k, v]) => ({ value: k, label: v.label }))} />
-            <input name="label" placeholder="e.g. @creator flat fee" className="input" />
-            <input name="amount" type="number" step="0.01" required placeholder="$" className="input w-28" />
+            <label className="field"><span>Date</span><DateField name="date" today={f.today} required ariaLabel="Date of the spend" /></label>
+            <label className="field"><span>Channel</span><Select name="channel" ariaLabel="Channel" options={Object.entries(MARKETING_CHANNELS).filter(([k, v]) => !v.platform || k === "email" || k === "sms").map(([k, v]) => ({ value: k, label: v.label }))} /></label>
+            <label className="field"><span>What it was for</span><input name="label" placeholder="e.g. @creator flat fee" className="input" /></label>
+            <label className="field"><span>Amount</span><input name="amount" type="number" step="0.01" required placeholder="$" className="input w-28" /></label>
             <button className="btn btn-primary">Add</button>
           </form>
         )}

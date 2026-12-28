@@ -81,6 +81,14 @@ export function HomeBoard(p: Props) {
     document.documentElement.classList.toggle("hb-editing", editing);
     return () => document.documentElement.classList.remove("hb-editing");
   }, [editing]);
+  // The panel takes the keyboard when it opens, and Escape closes it.
+  useEffect(() => {
+    if (!editing || !drawer) return;
+    document.querySelector<HTMLElement>(".hb-drawer button")?.focus();
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented) { setDrawer(false); setTimeout(() => document.querySelector<HTMLElement>("[data-drawer-back]")?.focus(), 0); } };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [editing, drawer]);
   useEffect(() => {
     if (!dirty) return;
     const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
@@ -221,7 +229,7 @@ export function HomeBoard(p: Props) {
       {editing && (
         <div className="hb-bar" role="toolbar" aria-label="Layout editing">
           <span className="hb-bar-text">{dirty ? "Unsaved changes" : "Editing layout"}</span>
-          <button type="button" className="btn" onClick={() => { setPane({ kind: "add" }); setDrawer(true); }}><Plus /> Add blocks</button>
+          <button type="button" data-drawer-back="" className="btn" onClick={() => { setPane({ kind: "add" }); setDrawer(true); }}><Plus /> Add blocks</button>
           <button type="button" className="btn" disabled={busy} onClick={cancel}>Cancel</button>
           <button type="button" className="btn btn-primary" disabled={busy || !dirty} onClick={() => save()}>{busy ? "Saving…" : "Save layout"}</button>
         </div>
