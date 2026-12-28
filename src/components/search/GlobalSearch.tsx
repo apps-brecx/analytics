@@ -109,6 +109,12 @@ export function GlobalSearch({ pages, fetcher = defaultFetch, go, compact = fals
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Escape") { e.preventDefault(); close(); }
+    else if (e.key === "Tab") { // stay inside the window while it is open
+      const els = Array.from(e.currentTarget.querySelectorAll<HTMLElement>("input,button,a[href]")).filter((x) => x.offsetParent);
+      const first = els[0], last = els[els.length - 1], at = document.activeElement;
+      if (e.shiftKey && at === first) { e.preventDefault(); last?.focus(); }
+      else if (!e.shiftKey && at === last) { e.preventDefault(); first?.focus(); }
+    }
     else if (e.key === "ArrowDown") { e.preventDefault(); setActive((a) => Math.min(items.length - 1, a + 1)); }
     else if (e.key === "ArrowUp") { e.preventDefault(); setActive((a) => Math.max(0, a - 1)); }
     else if (e.key === "Enter") {

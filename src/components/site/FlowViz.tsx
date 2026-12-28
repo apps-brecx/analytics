@@ -67,7 +67,7 @@ export function FlowViz({ rows }: { rows: FlowRow[] }) {
   return (
     <div className="overflow-x-auto">
       <svg viewBox={`0 0 ${W} ${H + TOP + 6}`} className="block w-full min-w-[820px]" role="img" aria-label="Page flow">
-        {cols.map((c, i) => <text key={i} x={colX(i)} y={12} fontSize={11} fill="var(--text-secondary)" style={{ textTransform: "uppercase", letterSpacing: ".04em" }}>{HEAD[c[0].col] ?? ""}</text>)}
+        {cols.map((c, i) => <text key={i} x={colX(i)} y={12} fontSize={12} fill="var(--text-secondary)" style={{ textTransform: "uppercase", letterSpacing: ".04em" }}>{HEAD[c[0].col] ?? ""}</text>)}
         {ribbons.map((r, i) => <path key={i} d={r.d} fill={COLOR[r.kind]} opacity={r.kind === "page" ? 0.22 : r.kind === "left" ? 0.16 : 0.4}><title>{r.title}</title></path>)}
         {[...nodes.values()].map((nd) => {
           const x = colX(nd.col);
@@ -75,7 +75,7 @@ export function FlowViz({ rows }: { rows: FlowRow[] }) {
             <g key={`${nd.col}|${nd.key}`}>
               <rect x={x} y={nd.y} width={NW} height={nd.h} rx={2} fill={COLOR[nd.kind]}><title>{`${nd.label}: ${nd.n.toLocaleString()} visits`}</title></rect>
               {nd.h >= 11 && (
-                <text x={x + NW + 6} y={nd.y + Math.min(nd.h / 2 + 4, 14)} fontSize={11.5} fill="var(--text-primary)">
+                <text x={x + NW + 6} y={nd.y + Math.min(nd.h / 2 + 4, 14)} fontSize={12} fill="var(--text-primary)">
                   {nd.label.length > 20 ? `${nd.label.slice(0, 19)}…` : nd.label} <tspan fill="var(--text-secondary)">{nd.n.toLocaleString()} · {((nd.n / total) * 100).toFixed(0)}%</tspan>
                 </text>
               )}

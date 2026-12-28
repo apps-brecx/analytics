@@ -1,3 +1,4 @@
+import { Select } from "@/components/ui/Select";
 import { PageHead } from "@/components/ui/PageHead";
 import { DataTable } from "@/components/ui/DataTable";
 import { ViewOnly } from "@/components/shell/ViewOnly";
@@ -126,17 +127,14 @@ export default async function AdSignals({ searchParams }: { searchParams: SP }) 
             <div>
               <h2 className="section mb-2">Google</h2>
               <label className="block text-xs font-medium">Conversion action for purchases
-                <select name="google_action" defaultValue={cfg.googleAction} className={`${input} ml-2 max-w-full`}>
-                  <option value="">Not chosen</option>
-                  {actions.map((a) => <option key={a.id} value={a.id}>{a.name} ({a.primary ? "primary" : "secondary"}, {n(Math.round(a.conv30))} in 30 days)</option>)}
-                </select>
+                <Select name="google_action" ariaLabel="Conversion action for purchases" defaultValue={cfg.googleAction} className="ml-2" wide options={[{ value: "", label: "Not chosen" }, ...actions.map((a) => ({ value: a.id, label: `${a.name} (${a.primary ? "primary" : "secondary"}, ${n(Math.round(a.conv30))} in 30 days)` }))]} />
               </label>
               {!actions.length && <p className="muted mt-1 text-xs">The list fills in after the first check reads Google Ads.</p>}
               <label className="mt-2 block text-xs font-medium">Order id sent as
-                <select name="google_txid" defaultValue={cfg.googleTxid} className={`${input} ml-2`}><option value="id">Shopify order id</option><option value="name">Order number</option></select>
+                <Select name="google_txid" ariaLabel="Order id sent as" defaultValue={cfg.googleTxid} className="ml-2" options={[{ value: "id", label: "Shopify order id" }, { value: "name", label: "Order number" }]} />
               </label>
               <label className="mt-2 block text-xs font-medium">Value sent
-                <select name="google_value" defaultValue={cfg.googleValue} className={`${input} ml-2`}><option value="subtotal">Products after discounts</option><option value="total">Order total</option></select>
+                <Select name="google_value" ariaLabel="Value sent" defaultValue={cfg.googleValue} className="ml-2" options={[{ value: "subtotal", label: "Products after discounts" }, { value: "total", label: "Order total" }]} />
               </label>
               <p className="muted mt-1 text-xs">These two must match what the Google &amp; YouTube app&apos;s tag sends, or Google cannot join our purchase to the tag&apos;s.</p>
             </div>

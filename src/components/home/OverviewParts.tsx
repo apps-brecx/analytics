@@ -64,7 +64,7 @@ export function DayBars({ rows, unit, spend = false }: { rows: { label: string; 
       <div className="ov-mh">Sales{spend ? " and spend" : ""} by {unit}</div>
       <div className="ov-chart ov-bars" ref={box} style={{ minHeight: H }}>
         {W > 0 && (
-          <svg height={H} width={W} viewBox={`0 0 ${W} ${H}`} fontSize="11" fill="var(--text-secondary)" role="img" aria-label={`Sales${spend ? " and spend" : ""} by ${unit}`}
+          <svg height={H} width={W} viewBox={`0 0 ${W} ${H}`} fontSize="12" fill="var(--text-secondary)" role="img" aria-label={`Sales${spend ? " and spend" : ""} by ${unit}`}
             onPointerMove={(e) => setAt(Math.max(0, Math.min(n - 1, Math.floor((e.clientX - e.currentTarget.getBoundingClientRect().left - L) / bw))))} onPointerLeave={() => setAt(null)}>
             {[0, max / 2, max].map((v) => <g key={v}><line x1={L} x2={W - R} y1={y(v)} y2={y(v)} stroke="var(--grid)" /><text x={L - 6} y={y(v) + 4} textAnchor="end">{axis(v)}</text></g>)}
             {rows.map((r, i) => { const gap = bw > 6 ? 2 : bw > 3 ? 1 : 0, h = H - B - y(r.v[0]); return h > 0.3 ? <rect key={i} x={L + i * bw + gap / 2} y={y(r.v[0])} width={bw - gap} height={h} rx={Math.min(2, h / 2)} fill="var(--series-1)" /> : null; })}

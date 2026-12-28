@@ -56,6 +56,9 @@ export default async function ListPage({ params, searchParams }: { params: { id:
   const k = KIND[list.kind];
   const gone = ids.length - table.rows.length;
   const keep = qs(f, {});
+  // Columns of figures line up on the right, like every other table.
+  const FIGURE = /^[−-]?\$?[\d,.]+[%x]?$|^–$/;
+  const numeric = table.head.slice(1).map((_, i) => table.rows.some((r) => /\d/.test(String(r.cells[i]))) && table.rows.every((r) => FIGURE.test(String(r.cells[i] ?? "–"))));
 
   return (
     <Shell path="/lists" sp={searchParams}>
@@ -106,12 +109,12 @@ export default async function ListPage({ params, searchParams }: { params: { id:
         {table.rows.length ? (
           <div className="overflow-x-auto">
             <DataTable>
-              <thead><tr><th>{table.head[0]}</th>{table.head.slice(1).map((h) => <th key={h}>{h}</th>)}<th>Added</th>{list.mine && <th><span className="sr-only">Remove</span></th>}</tr></thead>
+              <thead><tr><th>{table.head[0]}</th>{table.head.slice(1).map((h, i) => <th key={h} className={numeric[i] ? "num" : undefined}>{h}</th>)}<th>Added</th>{list.mine && <th data-nosort><span className="sr-only">Remove</span></th>}</tr></thead>
               <tbody>
                 {table.rows.map((r) => (
                   <tr key={r.id}>
                     <td className="max-w-[18rem] truncate"><Link className="rec-link" href={`${r.href}${keep}`}>{r.title}</Link></td>
-                    {r.cells.map((c, i) => <td key={i} className="max-w-[14rem] truncate">{c}</td>)}
+                    {r.cells.map((c, i) => <td key={i} className={numeric[i] ? "num" : "max-w-[14rem] truncate"}>{c}</td>)}
                     <td className="muted whitespace-nowrap">{added.get(r.id) ? dayFmt.format(added.get(r.id)!) : ""}</td>
                     {list.mine && (
                       <td className="text-right">

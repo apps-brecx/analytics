@@ -85,7 +85,7 @@ export function ReportsList({ onCards, reports, deleted, cards, deletedCards }: 
       </div>
       {tab === "mine" && folders.length > 0 && <div className="seg"><button className={!folder ? "on" : ""} onClick={() => setFolder("")}>All</button>{folders.map((f) => <button key={f} className={folder === f ? "on" : ""} onClick={() => setFolder(f)}>{f}</button>)}</div>}
       {tab === "cards" ? (cardList.length ? <div className="rb-cards">{cardList.map((c) => <div key={c.id} className="card rb-rcard rb-ccard">
-          <Link href={`/reports/cards/${c.id}?${keep()}`} className="rb-ccard-link"><Thumb one blocks={[{ ...c.block, w: 12 }]} /></Link>
+          <Link href={`/reports/cards/${c.id}?${keep()}`} className="rb-ccard-link" aria-label={`Open ${c.block.spec?.title || "this card"}`}><Thumb one blocks={[{ ...c.block, w: 12 }]} /></Link>
           <div className="rb-rcard-b">
             <div className="flex items-center gap-1"><Link href={`/reports/cards/${c.id}?${keep()}`} className="truncate flex-1"><b>{c.name}</b></Link>
               <Menu label={Icon.dots} btn="Card options" className="ui-icon-btn">{(close) => <>

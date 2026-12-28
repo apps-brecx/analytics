@@ -19,8 +19,8 @@ export function TrendChart({ data, series, height = 260, fmt = "money" }: { data
       <ResponsiveContainer width="100%" height="100%">
         <LineChart data={data} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
           <CartesianGrid stroke="var(--grid)" vertical={false} />
-          <XAxis dataKey="day" tickFormatter={(d: string) => (/^\d{4}-\d{2}-\d{2}$/.test(String(d)) ? pointLabel(String(d)) : String(d))} tick={{ fill: "var(--text-secondary)", fontSize: 11 }} axisLine={false} tickLine={false} minTickGap={24} />
-          <YAxis ticks={ticks} domain={[ticks[0], ticks[ticks.length - 1]]} tickFormatter={tick} tick={{ fill: "var(--text-secondary)", fontSize: 11 }} axisLine={false} tickLine={false} width={56} />
+          <XAxis dataKey="day" tickFormatter={(d: string) => (/^\d{4}-\d{2}-\d{2}$/.test(String(d)) ? pointLabel(String(d)) : String(d))} tick={{ fill: "var(--text-secondary)", fontSize: 12 }} axisLine={false} tickLine={false} minTickGap={24} />
+          <YAxis ticks={ticks} domain={[ticks[0], ticks[ticks.length - 1]]} tickFormatter={tick} tick={{ fill: "var(--text-secondary)", fontSize: 12 }} axisLine={false} tickLine={false} width={56} />
           <Tooltip
             cursor={{ stroke: "var(--text-secondary)", strokeDasharray: "3 3" }}
             contentStyle={{ background: "var(--surface-1)", border: "1px solid var(--border)", borderRadius: 6, fontSize: 12, color: "var(--text-primary)" }}

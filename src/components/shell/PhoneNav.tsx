@@ -110,7 +110,10 @@ export function PhoneTitle({ on }: { on: string }) {
   const path = usePathname() ?? "/";
   const own = names[path];
   const group = menuPageOf(path, Object.keys(names)); // one order, product, recording...: the page it is listed on
-  return <div className="hdr-title md:hidden"><span className="truncate">{SHORT[path] ?? own ?? SHORT[group] ?? names[group] ?? (path.startsWith("/ads/") ? "Ads" : names[on]) ?? "Syruvia"}</span>{own && path !== "/search" && <TitleStar name={own} />}</div>;
+  // A record page draws its own title; everywhere else this is the page's heading for screen readers.
+  const [head, setHead] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setHead(![...document.querySelectorAll("h1")].some((h) => h.checkVisibility())), 300); return () => clearTimeout(t); }, [path]);
+  return <div className="hdr-title md:hidden"><span className="truncate" role={head ? "heading" : undefined} aria-level={head ? 1 : undefined}>{SHORT[path] ?? own ?? SHORT[group] ?? names[group] ?? (path.startsWith("/ads/") ? "Ads" : names[on]) ?? "Syruvia"}</span>{own && path !== "/search" && <TitleStar name={own} />}</div>;
 }
 
 /** On phones, the pages of the group you're in, as a row of tabs under the top bar. Left out on one order, product or customer, which has its own way back. */

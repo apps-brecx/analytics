@@ -1,3 +1,4 @@
+import { hasWords } from "@/components/Stat";
 import Link from "next/link";
 import { qs, type Filters } from "@/lib/filters";
 import type { Device } from "@/lib/site/common";
@@ -43,11 +44,11 @@ export function Tile({ label, value, sub, status, series, href, statusLabel, inf
     <div className={`card relative flex h-full flex-col gap-0.5 px-3.5 py-2.5 ${href ? "tile-link" : ""} ${info || infoText ? "has-corner" : ""}`}>
       {href && <Link href={href} className="absolute inset-0" aria-label={`${label}: ${value}`} />}
       {(info || infoText) && <InfoTip corner term={info} text={infoText} label={info ? undefined : label} extra={infoExtra} />}
-      <div className="corner-gap flex items-center justify-between gap-2">
-        <span className="muted truncate text-xs">{label}</span>
-        {st && <span className="inline-flex items-center gap-1 text-xs font-semibold" style={{ color: st.c }}><span style={{ fontSize: 8 }} aria-hidden>{st.i}</span>{statusLabel ?? st.l}</span>}
+      <div className="corner-gap flex flex-wrap items-center justify-between gap-x-2">
+        <span className="muted text-xs">{label}</span>
+        {st && <span className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-semibold" style={{ color: st.c }}><span style={{ fontSize: 12 }} aria-hidden>{st.i}</span>{statusLabel ?? st.l}</span>}
       </div>
-      <div className="kpi-v">{value}</div>
+      <div className="kpi-v" data-words={hasWords(value) || undefined}>{value}</div>
       <VsLine c={vs} />
       <div className="tile-foot flex items-end justify-between gap-2">
         <span className="muted text-xs">{sub}</span>

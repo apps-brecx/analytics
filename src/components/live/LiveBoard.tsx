@@ -307,8 +307,8 @@ function PacePanel({ data }: { data: LiveData }) {
         </div>
         <div ref={ref} className="relative mt-2" onMouseLeave={() => setHover(null)} onMouseMove={(e) => { const r = e.currentTarget.getBoundingClientRect(); const hr = ((e.clientX - r.left - padL) / (w - padL - padR)) * 24; setHover(hr >= 0 && hr <= 24 ? hr : null); }}>
           <svg width={w} height={h} role="img" aria-label={`Running total of ${noun} today compared with a usual day`}>
-            {ticks.map((t, i) => <g key={i}><line x1={padL} x2={w - padR} y1={y(t)} y2={y(t)} stroke="var(--grid)" /><text x={padL - 6} y={y(t) + 3} textAnchor="end" fontSize="10" fill="var(--text-secondary)">{m === "sales" ? `$${t >= 1000 ? `${Math.round(t / 100) / 10}k` : Math.round(t)}` : Math.round(t)}</text></g>)}
-            {[0, 6, 12, 18, 24].map((hr) => <text key={hr} x={x(hr)} y={h - 6} textAnchor={hr === 0 ? "start" : hr === 24 ? "end" : "middle"} fontSize="10" fill="var(--text-secondary)">{hr % 24 === 0 ? "12am" : hr === 12 ? "12pm" : hr < 12 ? `${hr}am` : `${hr - 12}pm`}</text>)}
+            {ticks.map((t, i) => <g key={i}><line x1={padL} x2={w - padR} y1={y(t)} y2={y(t)} stroke="var(--grid)" /><text x={padL - 6} y={y(t) + 3} textAnchor="end" fontSize="12" fill="var(--text-secondary)">{m === "sales" ? `$${t >= 1000 ? `${Math.round(t / 100) / 10}k` : Math.round(t)}` : Math.round(t)}</text></g>)}
+            {[0, 6, 12, 18, 24].map((hr) => <text key={hr} x={x(hr)} y={h - 6} textAnchor={hr === 0 ? "start" : hr === 24 ? "end" : "middle"} fontSize="12" fill="var(--text-secondary)">{hr % 24 === 0 ? "12am" : hr === 12 ? "12pm" : hr < 12 ? `${hr}am` : `${hr - 12}pm`}</text>)}
             <path d={path(typPts)} fill="none" stroke="var(--text-secondary)" strokeWidth="1.5" strokeDasharray="4 3" opacity=".7" />
             <path d={`${path(todayPts)}L${x(nowX)},${y(0)}L${x(0)},${y(0)}Z`} fill="var(--series-1)" opacity=".08" />
             <path d={path(todayPts)} fill="none" stroke="var(--series-1)" strokeWidth="2" />

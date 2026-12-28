@@ -9,7 +9,7 @@ import type { View, ViewSeries } from "@/lib/reports/view";
 
 export const COLORS = ["var(--series-1)", "var(--series-2)", "var(--series-3)", "var(--series-4)", "var(--series-5)", "var(--series-6)", "var(--series-7)", "var(--series-8)"];
 const tipStyle = { background: "var(--surface-1)", border: "1px solid var(--border)", borderRadius: 6, fontSize: 12, color: "var(--text-primary)" };
-const axis = { tick: { fill: "var(--text-secondary)", fontSize: 11 }, axisLine: false, tickLine: false, width: 56 } as const;
+const axis = { tick: { fill: "var(--text-secondary)", fontSize: 12 }, axisLine: false, tickLine: false, width: 56 } as const;
 const RATE = new Set<Fmt>(["pct", "ratio", "num", "duration"]);
 
 function tick(v: number, f: Fmt) {
@@ -74,7 +74,7 @@ function XY({ spec, view, height, onPoint }: { spec: ChartSpec; view: View; heig
       <ResponsiveContainer width="100%" height="100%">
         <ComposedChart data={data} margin={{ top: 8, right: units.length > 1 ? 4 : 18, bottom: 0, left: 0 }} barCategoryGap={view.series.length > 1 ? 4 : 3} onClick={click as never}>
           <CartesianGrid stroke="var(--grid)" vertical={false} yAxisId={units[0]} />
-          <XAxis dataKey="x" padding={{ left: 12, right: 12 }} tick={{ fill: "var(--text-secondary)", fontSize: 11 }} axisLine={false} tickLine={false} minTickGap={many ? 24 : 4} interval={many ? "preserveStartEnd" : 0}
+          <XAxis dataKey="x" padding={{ left: 12, right: 12 }} tick={{ fill: "var(--text-secondary)", fontSize: 12 }} axisLine={false} tickLine={false} minTickGap={many ? 24 : 4} interval={many ? "preserveStartEnd" : 0}
             tickFormatter={(v: string) => (v.length > 18 ? `${v.slice(0, 16)}…` : v)} />
           {units.map((u, i) => <YAxis key={u} yAxisId={u} orientation={i === 1 ? "right" : "left"} hide={i > 1} tickFormatter={(v: number) => tick(v, u)} {...floor(u)} {...axis} />)}
           <Tooltip cursor={kind === "bars" || kind === "stacked" || kind === "combo" ? { fill: "var(--grid)" } : { stroke: "var(--text-secondary)", strokeDasharray: "3 3" }} contentStyle={tipStyle}

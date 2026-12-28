@@ -31,14 +31,14 @@ export function HomeChart({ days, lines, style, height, onDay, colors, by = "day
   if (!units.length) units.push("money");
   const unitOf = new Map(lines.map((l) => [l.key, l.fmt]));
   const color = (i: number) => colors?.[i] ?? SERIES_COLORS[i % SERIES_COLORS.length];
-  const axis = { tick: { fill: "var(--text-secondary)", fontSize: 11 }, axisLine: false, tickLine: false, width: 52 } as const;
+  const axis = { tick: { fill: "var(--text-secondary)", fontSize: 12 }, axisLine: false, tickLine: false, width: 52 } as const;
   return (
     <div style={{ height }} className={onDay ? "cursor-pointer" : undefined}>
       <ResponsiveContainer width="100%" height="100%">
         <ComposedChart data={data} margin={{ top: 8, right: units.length > 1 ? 4 : 12, bottom: 0, left: 0 }} barCategoryGap={lines.length > 1 ? 3 : 2}
           onClick={(s) => { const d = typeof s?.activeLabel === "string" ? s.activeLabel : null; if (d && onDay) onDay(d); }}>
           <CartesianGrid stroke="var(--grid)" vertical={false} yAxisId={units[0]} />
-          <XAxis dataKey="day" tickFormatter={(d: string) => pointLabel(String(d), by)} tick={{ fill: "var(--text-secondary)", fontSize: 11 }} axisLine={false} tickLine={false} minTickGap={24} />
+          <XAxis dataKey="day" tickFormatter={(d: string) => pointLabel(String(d), by)} tick={{ fill: "var(--text-secondary)", fontSize: 12 }} axisLine={false} tickLine={false} minTickGap={24} />
           {units.map((u, i) => (
             <YAxis key={u} yAxisId={u} orientation={i === 1 ? "right" : "left"} hide={i > 1} tickFormatter={(v: number) => tick(v, u)} {...axis} />
           ))}

@@ -1,3 +1,4 @@
+import { Select } from "@/components/ui/Select";
 import { PageHead } from "@/components/ui/PageHead";
 import { DATA_TABS, PageTabs } from "@/components/ui/PageTabs";
 import { getFilters } from "@/lib/filters";
@@ -159,9 +160,7 @@ export default async function Tracking({ searchParams }: { searchParams: SP }) {
             </fieldset>
             <label className="flex items-center gap-2 py-3 text-xs">
               When a shopper is first recognized, also send their earlier visits from
-              <select name="backfillDays" defaultValue={String(cfg.klaviyo.backfillDays)} disabled={!canEdit} className="input">
-                {BACKFILL_CHOICES.map((d) => <option key={d} value={d}>{d === 0 ? "no earlier visits" : `the last ${d} days`}</option>)}
-              </select>
+              <Select name="backfillDays" ariaLabel="Earlier visits to send" defaultValue={String(cfg.klaviyo.backfillDays)} disabled={!canEdit} options={BACKFILL_CHOICES.map((d) => ({ value: String(d), label: d === 0 ? "no earlier visits" : `the last ${d} days` }))} />
             </label>
             <div className="muted border-t border-[var(--grid)] pt-2 text-xs">
               Likely matches, sent once 50 were checked and at least 95% were right: {([["cleared", "cleared cookies"], ["app", "app and browser"], ["email", "Shopify email clicks"]] as const).map(([k, label]) => {
