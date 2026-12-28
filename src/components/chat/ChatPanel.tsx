@@ -242,7 +242,11 @@ export function ChatPanel() {
 
   const blocked = info && (!info.owner || !info.enabled);
   // The box can turn out to be closed (no key yet) after it had the cursor: keep the keyboard inside the window.
-  useEffect(() => { if (open && blocked && !onPhone() && document.activeElement === document.body) panel.current?.querySelector<HTMLElement>("button:not(:disabled)")?.focus(); }, [open, blocked]);
+  useEffect(() => {
+    if (!open || !blocked || onPhone()) return;
+    const t = setTimeout(() => { if (document.activeElement === document.body) panel.current?.querySelector<HTMLElement>("button:not(:disabled)")?.focus(); }, 100);
+    return () => clearTimeout(t);
+  }, [open, blocked]);
   const dives = !busy && !blocked && !input.trim() ? deepDives(picked) : [];
 
   // The round button in the bottom-right corner opens and closes the chat window.
