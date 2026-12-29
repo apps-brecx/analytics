@@ -3,7 +3,7 @@ import { PageHead } from "@/components/ui/PageHead";
 import { DataTable } from "@/components/ui/DataTable";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Card, Change } from "@/components/Card";
 import { Panel } from "@/components/Panel";
 import { Select } from "@/components/ui/Select";
@@ -18,6 +18,7 @@ import { ChartLines } from "./ChartLines";
 import { HomeChart, SERIES_COLORS } from "./HomeChart";
 import { usePack } from "./usePack";
 import type { Daily } from "@/lib/home-data";
+import { rememberZoom, zoomOut, zoomedFrom } from "@/lib/chart-zoom";
 import { markNav } from "@/components/shell/RouteBusy";
 import { CardPreview, HomeReportTile } from "@/components/reports/HomeTile";
 import { useShow } from "@/components/reports/bits";
@@ -173,6 +174,7 @@ export function HomeBoard(p: Props) {
   const openDay = (day: string) => {
     const q = new URLSearchParams(p.keep.replace(/^\?/, ""));
     q.set("range", "custom"); q.set("from", day); q.set("to", day);
+    rememberZoom(day, p.keep);
     markNav(); router.push(`/?${q}`);
   };
 
@@ -286,6 +288,14 @@ function blockTitle(b: Block, byKey: Map<string, CardDef>): string {
   return BLOCK_NAMES[b.type];
 }
 
+/** On a chart of one picked day: the way back out to the dates it was opened from. */
+function ZoomOut({ day, keep }: { day: string; keep: string }) {
+  const from = useSyncExternalStore(noSubscribe, () => zoomedFrom(day), () => null);
+  const out = zoomOut(keep, from);
+  return <Link className="btn" href={out.href} title={`Zoom out to ${out.label}`}><span aria-hidden>←</span> Back to {out.label}</Link>;
+}
+const noSubscribe = () => () => {};
+
 // ------------------------------------------------------------------ what a block shows
 
 function BlockBody({ b, p, byKey, editing, onDay, setLines }: { b: Block; p: Props; byKey: Map<string, CardDef>; editing: boolean; onDay: (d: string) => void; setLines?: (id: string, keys: string[] | null) => void }) {
@@ -314,6 +324,7 @@ function BlockBody({ b, p, byKey, editing, onDay, setLines }: { b: Block; p: Pro
       const right = !editing && (
         <>
           {!hourly && <span className="hidden sm:inline">Click a day to open it</span>}
+          {hourly && p.ctx.preset === "custom" && <ZoomOut day={p.ctx.range.from} keep={p.keep} />}
           {setLines && <ChartLines selected={b.metrics} byKey={byKey} onChange={(k) => setLines(b.id, k)} onReset={() => setLines(b.id, null)}
             canReset={Boolean(own) && own.join() !== b.metrics.join()} dayOnly={hourly ? DAY_ONLY : undefined} />}
         </>
