@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyLanding, creditPlatform, salesChannelKey, salesChannelName } from "./channels";
+import { classifyLanding, touchPlatform, salesChannelKey, salesChannelName } from "./channels";
 
 describe("sales channels", () => {
   it("keys and names", () => {
@@ -73,17 +73,18 @@ describe("classifyLanding on real Syruvia landing addresses (Dec 2026)", () => {
 });
 
 
-describe("creditPlatform", () => {
+describe("touchPlatform", () => {
+  const p = (query: string) => touchPlatform(classifyLanding({ url: `https://syruvia.com/?${query}` }));
   it("counts only Klaviyo's own emails and texts as Klaviyo", () => {
-    expect(creditPlatform("email", "klaviyo", "shopify_email")).toBeNull();
-    expect(creditPlatform("email", "klaviyo", "vip")).toBeNull();
-    expect(creditPlatform("email", "klaviyo", null)).toBeNull();
-    expect(creditPlatform("email", "klaviyo", "klaviyo")).toBe("klaviyo");
-    expect(creditPlatform("sms", "klaviyo", "Klaviyo")).toBe("klaviyo");
-    expect(creditPlatform("email", null, "winter_sale", "_kx")).toBe("klaviyo");
+    expect(p("utm_source=shopify_email&utm_medium=email")).toBeNull();
+    expect(p("utm_source=vip&utm_medium=email")).toBeNull();
+    expect(p("utm_source=Klaviyo&utm_medium=sms")).toBe("klaviyo");
+    expect(p("utm_source=klaviyo&utm_medium=email")).toBe("klaviyo");
+    expect(p("_kx=abc")).toBe("klaviyo");
+    expect(p("utm_source=winter_sale&utm_medium=email&_kx=abc")).toBe("klaviyo");
   });
-  it("leaves the other channels as stored", () => {
-    expect(creditPlatform("meta_paid", "meta", "klaviyo")).toBe("meta");
-    expect(creditPlatform("direct", undefined, null)).toBeNull();
+  it("gives the other channels their platform", () => {
+    expect(p("utm_source=facebook&utm_medium=paid&fbclid=1")).toBe("meta");
+    expect(p("")).toBeNull();
   });
 });

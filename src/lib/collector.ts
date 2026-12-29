@@ -1,6 +1,6 @@
 // Turns pixel batches into visitors, sessions, events and touchpoints.
 import { prisma } from "./db";
-import { classifyLanding, platformOf } from "./channels";
+import { classifyLanding, touchPlatform } from "./channels";
 import { EVENT_TYPES, STEP_OF, type IncomingBatch } from "./events";
 import { linkVisitor, sha256, type Key } from "./identity";
 import { trackingConfig } from "./tracking-config";
@@ -156,7 +156,7 @@ export async function ingest(b: IncomingBatch, meta: { ua: string; country?: str
       : await prisma.touchpoint.findFirst({ where: { sessionId: b.s, channel: c.channel, campaignId }, select: { id: true } });
     if (seen) continue;
     await prisma.touchpoint.create({ data: {
-      personKey: b.v, visitorId: b.v, sessionId: b.s, ts: e.ts, channel: c.channel, platform: platformOf(c.channel),
+      personKey: b.v, visitorId: b.v, sessionId: b.s, ts: e.ts, channel: c.channel, platform: touchPlatform(c),
       campaignId, adsetId: clip(q.get("adset_id"), 64), adId: clip(q.get("ad_id") || (c.channel === "meta_paid" ? q.get("utm_id") : null), 64),
     } });
   }

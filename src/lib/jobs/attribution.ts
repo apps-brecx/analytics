@@ -3,7 +3,7 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../db";
 import { ALL_MODELS, WINDOWS, creditsFor, houseFactors, markovWeights, type Path, type Touch } from "../attribution";
-import { classifyLanding, creditPlatform, platformOf } from "../channels";
+import { classifyLanding, touchPlatform } from "../channels";
 import { fillOrderVisits, type ShopifyVisit, type ShopifyVisits } from "../integrations/shopify";
 import { surveyChannel } from "../survey";
 import { reclassifySessions } from "./reclassify";
@@ -31,18 +31,20 @@ export async function runAttribution(opts: { days?: number } = {}) {
   const personOf = new Map(visitors.map((v) => [v.id, v.personId!]));
   const keyFor = (o: (typeof orders)[number]) => (o.visitorId ? personOf.get(o.visitorId) ?? o.visitorId : `order:${o.id}`);
 
+  await checkSenders(lookback);
+
   // touchpoints by person key (visitorId or personId)
   // A visit later scored a bot, or the team's own, keeps its touchpoint row, but is no journey: 57,000 of 78,000 rows
   // were bots on 2026-12-23, and each counted as a journey that didn't buy. A visit that bought always counts.
-  const tps = await prisma.$queryRaw<{ ts: Date; visitorId: string | null; personKey: string; channel: string; platform: string | null; campaignId: string | null; adsetId: string | null; adId: string | null; isClick: boolean; source: string | null; clickIdType: string | null }[]>`
-    SELECT t.ts, t."visitorId", t."personKey", t.channel, t.platform, t."campaignId", t."adsetId", t."adId", t."isClick", s.source, s."clickIdType"
+  const tps = await prisma.$queryRaw<{ ts: Date; visitorId: string | null; personKey: string; channel: string; platform: string | null; campaignId: string | null; adsetId: string | null; adId: string | null; isClick: boolean }[]>`
+    SELECT t.ts, t."visitorId", t."personKey", t.channel, t.platform, t."campaignId", t."adsetId", t."adId", t."isClick"
       FROM "Touchpoint" t LEFT JOIN "WebSession" s ON s.id = t."sessionId"
      WHERE t.ts >= ${lookback} AND (s.id IS NULL OR NOT s."isBot" OR s."orderId" IS NOT NULL)`;
   const byKey = new Map<string, Touch[]>();
   for (const t of tps) {
     const k = t.visitorId ? personOf.get(t.visitorId) ?? t.visitorId : t.personKey;
     const list = byKey.get(k) ?? [];
-    list.push({ ts: t.ts.getTime(), channel: t.channel, platform: creditPlatform(t.channel, t.platform, t.source, t.clickIdType), campaignId: t.campaignId, adsetId: t.adsetId, adId: t.adId, isClick: t.isClick });
+    list.push({ ts: t.ts.getTime(), channel: t.channel, platform: t.platform, campaignId: t.campaignId, adsetId: t.adsetId, adId: t.adId, isClick: t.isClick });
     byKey.set(k, list);
   }
   // Shopify's own visit record fills what the pixel could not see: orders it never saw, and
@@ -100,6 +102,19 @@ export async function runAttribution(opts: { days?: number } = {}) {
   }
   await prisma.syncStatus.upsert({ where: { source: "attribution" }, create: { source: "attribution", ranAt: new Date(), rows: orders.length }, update: { ranAt: new Date(), ok: true, rows: orders.length, message: null } });
   return { orders: orders.length, paths: pathCounts.size, visitsFilled, reclassified, markov, house };
+}
+
+/**
+ * Emails and texts marked as Klaviyo's that another tool sent lose the mark. A click that began the visit goes by the
+ * visit's source; one in the middle of a visit (which may have begun on an ad) goes by the link on its own event. New touchpoints are stored right (touchPlatform), so this finds something only after a slip.
+ */
+async function checkSenders(since: Date) {
+  await prisma.$executeRaw`
+    UPDATE "Touchpoint" t SET platform = NULL FROM "WebSession" s
+     WHERE s.id = t."sessionId" AND t.channel IN ('email', 'sms') AND t.platform = 'klaviyo' AND t.ts >= ${since}
+       AND NOT COALESCE(CASE WHEN t.ts = s."startedAt" THEN s."clickIdType" = '_kx' OR s.source ~* 'klaviyo|klclick' END,
+                        (SELECT e.url ~* '[?&](_kx=|utm_source=klaviyo)' FROM "Event" e WHERE e."sessionId" = t."sessionId" AND e.ts = t.ts AND e.url IS NOT NULL LIMIT 1),
+                        s."clickIdType" = '_kx' OR s.source ~* 'klaviyo|klclick', false)`;
 }
 
 /**
@@ -179,10 +194,7 @@ async function touchesForOrder(o: OrderVisitFields & { id: string; visitorId: st
     if (!vids.includes(o.visitorId)) vids.push(o.visitorId);
     const keys = v?.personId ? [...vids, v.personId] : vids;
     const tps = await prisma.touchpoint.findMany({ where: { ts: { gte: new Date(o.processedAt.getTime() - 90 * DAY), lte: o.processedAt }, personKey: { in: keys } } });
-    // Emails and texts: which tool sent them is on the visit.
-    const mail = tps.filter((t) => t.channel === "email" || t.channel === "sms").flatMap((t) => t.sessionId ?? []);
-    const from = new Map(mail.length ? (await prisma.webSession.findMany({ where: { id: { in: mail } }, select: { id: true, source: true, clickIdType: true } })).map((s) => [s.id, s]) : []);
-    touches = tps.map((t) => ({ ts: t.ts.getTime(), channel: t.channel, platform: creditPlatform(t.channel, t.platform, from.get(t.sessionId ?? "")?.source, from.get(t.sessionId ?? "")?.clickIdType), campaignId: t.campaignId, adsetId: t.adsetId, adId: t.adId, isClick: t.isClick }));
+    touches = tps.map((t) => ({ ts: t.ts.getTime(), channel: t.channel, platform: t.platform, campaignId: t.campaignId, adsetId: t.adsetId, adId: t.adId, isClick: t.isClick }));
   }
   return withShopifyVisits(o, touches);
 }
@@ -200,7 +212,7 @@ function visitTouch(v: ShopifyVisit): Touch | null {
   try { u = new URL(v.url || "https://syruvia.com/"); } catch { u = new URL("https://syruvia.com/"); }
   for (const [k, x] of Object.entries(v.utm ?? {})) u.searchParams.set(`utm_${k}`, x);
   const c = classifyLanding({ url: u.toString(), referrer: v.ref });
-  return { ts, channel: c.channel, platform: creditPlatform(c.channel, platformOf(c.channel), c.source, c.clickIdType), campaignId: c.campaignId ?? c.campaign };
+  return { ts, channel: c.channel, platform: touchPlatform(c), campaignId: c.campaignId ?? c.campaign };
 }
 
 /**
@@ -240,7 +252,7 @@ export function shopifyTouches(o: OrderVisitFields, pixel: Touch[]): Touch[] {
   if (!v) {
     if (pixel.length || !o.landingSite) return [];
     const c = classifyLanding({ url: o.landingSite, referrer: o.referringSite });
-    return [{ ts: orderTs - 60_000, channel: c.channel, platform: creditPlatform(c.channel, platformOf(c.channel), c.source, c.clickIdType), campaignId: c.campaignId ?? c.campaign }];
+    return [{ ts: orderTs - 60_000, channel: c.channel, platform: touchPlatform(c), campaignId: c.campaignId ?? c.campaign }];
   }
   const first = v.first ? visitTouch(v.first) : null;
   const last = v.last ? visitTouch(v.last) : null;

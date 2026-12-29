@@ -3,7 +3,7 @@
 // touchpoint. Also removes the extra touchpoint when one ad click was counted twice (a tab
 // reopened later still carries the same gclid/fbclid). Runs once per RULES_VERSION.
 import { prisma } from "../db";
-import { classifyLanding, platformOf } from "../channels";
+import { classifyLanding, touchPlatform } from "../channels";
 
 export const RULES_VERSION = 2;
 
@@ -39,7 +39,7 @@ export async function reclassifySessions(opts: { budgetMs?: number } = {}) {
       if (c.channel === s.channel && c.source === s.source && c.medium === s.medium && campaign === s.campaign) continue;
       changed++;
       await prisma.webSession.update({ where: { id: s.id }, data: { channel: c.channel, source: c.source, medium: c.medium, campaign } });
-      await prisma.touchpoint.updateMany({ where: { sessionId: s.id }, data: { channel: c.channel, platform: platformOf(c.channel), campaignId: (c.campaignId || c.campaign)?.slice(0, 200) ?? null } });
+      await prisma.touchpoint.updateMany({ where: { sessionId: s.id }, data: { channel: c.channel, platform: touchPlatform(c), campaignId: (c.campaignId || c.campaign)?.slice(0, 200) ?? null } });
     }
   }
   // One ad click, one touchpoint: drop the touchpoints of later visits that reused an earlier visit's click id.
