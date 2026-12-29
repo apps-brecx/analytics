@@ -5,13 +5,13 @@
 // visits never reached attribution. fillTouchpoints() finds any counted visit without one and adds it.
 import { Prisma } from "@prisma/client";
 import { prisma } from "./db";
-import { classifyLanding, platformOf } from "./channels";
+import { classifyLanding, touchPlatform, type MarketingChannel } from "./channels";
 
 const clip = (s: unknown, n: number) => (typeof s === "string" ? s.slice(0, n) : null);
 
 /** One visit's touchpoint, once. No row when an earlier visit of this browser carried the same ad click. */
 export async function addTouchpoint(sessionId: string): Promise<boolean> {
-  const s = await prisma.webSession.findUnique({ where: { id: sessionId }, select: { visitorId: true, startedAt: true, referrer: true, channel: true, campaign: true, clickId: true, adId: true } });
+  const s = await prisma.webSession.findUnique({ where: { id: sessionId }, select: { visitorId: true, startedAt: true, referrer: true, channel: true, source: true, clickIdType: true, campaign: true, clickId: true, adId: true } });
   if (!s) return false;
   if (await prisma.touchpoint.findFirst({ where: { sessionId, ts: s.startedAt }, select: { id: true } })) return false;
   const repeat = s.clickId ? await prisma.webSession.findFirst({ where: { visitorId: s.visitorId, clickId: s.clickId, startedAt: { lt: s.startedAt }, id: { not: sessionId } }, select: { id: true } }) : null;
@@ -22,7 +22,7 @@ export async function addTouchpoint(sessionId: string): Promise<boolean> {
   const q = (() => { try { return new URL(url).searchParams; } catch { return new URLSearchParams(); } })();
   // The id is made from the visit, so two messages arriving together can't make two.
   const made = await prisma.touchpoint.createMany({ skipDuplicates: true, data: [{
-    id: `visit_${sessionId}`, personKey: s.visitorId, visitorId: s.visitorId, sessionId, ts: s.startedAt, channel: s.channel, platform: platformOf(s.channel as Parameters<typeof platformOf>[0]),
+    id: `visit_${sessionId}`, personKey: s.visitorId, visitorId: s.visitorId, sessionId, ts: s.startedAt, channel: s.channel, platform: touchPlatform({ ...s, channel: s.channel as MarketingChannel }),
     campaignId: clip((c.channel === s.channel ? c.campaignId : null) || s.campaign, 200), adsetId: clip(q.get("adset_id"), 64), adId: s.adId,
   }] });
   if (made.count) await prisma.visitor.updateMany({ where: { id: s.visitorId, firstChannel: null }, data: { firstChannel: s.channel } });

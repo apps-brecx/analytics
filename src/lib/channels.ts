@@ -53,12 +53,12 @@ export function platformOf(channel: string): string | null {
 }
 
 /**
- * The platform an order's credit is stored under. For emails and texts it is the tool that sent the message, read from the
- * visit's source or Klaviyo's own link tag: "klaviyo", or null for any other sender (Shopify Email, Judge.me, a VIP list).
+ * The platform to keep on a touchpoint. For emails and texts it is the tool that sent the message, read from the clicked
+ * link: "klaviyo", or null for any other sender (Shopify Email, Judge.me, a VIP list).
  */
-export function creditPlatform(channel: string, stored: string | null | undefined, source: string | null | undefined, clickIdType?: string | null): string | null {
-  if (channel !== "email" && channel !== "sms") return stored ?? null;
-  return clickIdType === "_kx" || /klaviyo|klclick/i.test(source ?? "") ? "klaviyo" : null;
+export function touchPlatform(c: Pick<Classified, "channel" | "source" | "clickIdType">): string | null {
+  if (c.channel !== "email" && c.channel !== "sms") return platformOf(c.channel);
+  return c.clickIdType === "_kx" || /klaviyo|klclick/i.test(c.source ?? "") ? "klaviyo" : null;
 }
 
 export function channelLabel(c: string): string {
