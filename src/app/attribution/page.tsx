@@ -29,9 +29,6 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
   // Model grid rows: every channel with credit, plus any channel a platform claims sales for.
   const gridRows = [...new Set([...Object.keys(grid), ...Object.keys(claims)])].map((ch) => ({ ch, by: grid[ch] ?? {} })).sort((a, b) => (b.by.house ?? 0) - (a.by.house ?? 0));
   const conn = await connectionStates(gridRows.map((r) => r.ch).filter((ch) => !(ch in claims)));
-  // Our model only differs from Data-driven once survey answers or a lift test exist. Say so when they match,
-  // so two identical columns don't look like a bug.
-  const sameAsMarkov = gridRows.length > 0 && !pending.includes("house") && !pending.includes("markov") && gridRows.every((r) => Math.abs((r.by.house ?? 0) - (r.by.markov ?? 0)) < 1);
   const claimTotal = Object.values(claims).reduce((s, c) => s + c.value, 0);
   const answered = survey ? survey.answers.reduce((s, a) => s + a.n, 0) : 0;
   const sv = new Map<string, { said: number; answers: string[]; last: number; house: number }>();
@@ -83,7 +80,6 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
             Platform says = the sales each platform says it drove on these dates, by its own count (Meta, Google Ads and TikTok include people who only saw an ad; Klaviyo counts opens).
             Platforms don&apos;t know about each other, so one order can be claimed more than once and their total can be higher than real sales. Their numbers cover every sales channel. Our model columns each add up to real net sales, except Triple Attribution (last column), which counts the way the platforms do.
             &quot;–&quot; = no platform reports on that channel.
-            {sameAsMarkov && <><b>Our model</b> and <b>Data-driven</b> show the same numbers for now: our model only adjusts Data-driven with post-purchase survey answers and lift tests, and there are none yet. </>}
             Bold = the model that gives this channel the most credit. A channel that only looks good under first click starts journeys; one that only looks good under last click closes them.
           </TableNote>
         </section>
@@ -117,12 +113,13 @@ export default async function Attribution({ searchParams }: { searchParams: SP }
 
       <section className="card p-4 text-sm">
         <h2 className="section mb-2">How our model works</h2>
-        {sameAsMarkov && <p className="muted mb-2 text-xs">Right now there are no survey answers and no lift test, so steps 2 and 3 change nothing and our model gives the same numbers as Data-driven.</p>}
+        {!answered && <p className="muted mb-2 text-xs">Orders in these dates have no survey answers, so step 3 changes nothing for now.</p>}
         <ol className="list-decimal space-y-1 pl-5">
-          <li>Starts from the data-driven (Markov) model: a channel earns credit by how much buying drops when it is removed from real customer paths.</li>
-          <li>Corrects with the post-purchase survey (&quot;How did you hear about us?&quot;), which catches views and word of mouth that clicks miss. The correction is capped at half to double and grows in trust up to 400 answers.</li>
-          <li>Applies the incrementality factor from lift tests when one is set in Settings.</li>
-          <li>Rescales so each order still counts exactly once.</li>
+          <li>Half of each order goes to the last click before it. A direct visit (typed address, bookmark) doesn&apos;t count as that click unless nothing else was clicked.</li>
+          <li>The other half is split by the data-driven (Markov) model: a channel earns credit by how much buying drops when it is removed from real customer paths.</li>
+          <li>That second half is corrected with the post-purchase survey (&quot;How did you hear about us?&quot;), which catches views and word of mouth that clicks miss. The correction is capped at half to double and grows in trust up to 400 answers.</li>
+          <li>It also uses the incrementality factor from lift tests when one is set in Settings.</li>
+          <li>The two halves are added, so each order still counts exactly once.</li>
         </ol>
       </section>
     </Shell>
