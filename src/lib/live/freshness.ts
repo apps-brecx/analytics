@@ -8,9 +8,10 @@ const MIN = 60_000;
 const HOURLY_LATE = 150 * MIN;
 
 export async function freshness(now = Date.now()): Promise<Fresh[]> {
-  const [rows, hooks] = await Promise.all([
+  const [rows, hooks, capture] = await Promise.all([
     prisma.syncStatus.findMany({ where: { source: { in: ["shopify-orders", "shopify-webhooks", "inventory-hub", "meta", "google", "tiktok", "klaviyo", "attribution", "attribution-live", "verify"] } } }),
     prisma.setting.findUnique({ where: { key: "shopify_webhooks" } }),
+    prisma.setting.findUnique({ where: { key: "checkout_capture" } }),
   ]);
   const by = new Map(rows.map((r) => [r.source, r]));
   const out: Fresh[] = [];
@@ -53,5 +54,8 @@ export async function freshness(now = Date.now()): Promise<Fresh[]> {
   }
   const checks = by.get("verify");
   if (checks?.ranAt && now - checks.ranAt.getTime() > HOURLY_LATE) out.push({ key: "verify", label: "Accuracy checks", at: checks.ranAt, state: "late", note: "The hourly comparison with Shopify, Meta and Google has not finished" });
+  // What shoppers type at checkout stopped reaching us (verify.ts, hourly).
+  const lost = (capture?.value as { lost?: string[] } | null)?.lost ?? [];
+  if (lost.length) out.push({ key: "checkout", label: "Checkout details", at: checks?.ranAt ?? null, state: "failed", note: lost.join(". ") });
   return out;
 }
