@@ -94,7 +94,7 @@ export const METRICS: MetricDef[] = [
   { key: "contribution", label: label("contribution", "Profit"), fmt: "money", good: "up", group: "Profit", parts: { n: ["sales.net"], s: ["sales.shipping"], c: ["orders.cogs"], sc: ["orders.shippingCost"], pf: ["orders.paymentFees"], cf: ["orders.channelFees"], a: SPEND }, calc: (p) => p.n + p.s - p.c - p.sc - p.pf - p.cf - p.a },
   // Marketing
   one("adSpend", SPEND, "money", "neutral", "Marketing"),
-  { key: "mer", label: label("mer", "Sales per ad dollar"), fmt: "ratio", good: "up", group: "Marketing", parts: { n: ["sales.net"], a: SPEND }, calc: (p) => div(p.n, p.a) },
+  { key: "mer", label: label("mer", "Blended ROAS"), fmt: "ratio", good: "up", group: "Marketing", parts: { n: ["sales.net"], a: SPEND }, calc: (p) => div(p.n, p.a) },
   { key: "ncac", label: label("ncac", "Ad cost per new customer"), fmt: "money", good: "down", group: "Marketing", parts: { a: SPEND, c: ["orders.newCustomers"] }, calc: (p) => div(p.a, p.c) },
   { key: "ncroas", label: label("ncroas", "New-customer ROAS"), fmt: "ratio", good: "up", group: "Marketing", parts: { r: ["sales.newNet"], a: SPEND }, calc: (p) => div(p.r, p.a) },
   one("creditedRevenue", ["credit.revenue"], "money", "up", "Marketing"),

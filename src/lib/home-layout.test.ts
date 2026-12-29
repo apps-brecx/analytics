@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CARDS } from "./metrics";
-import { BLOCK_NAMES, COLS, DAILY_METRICS, MAX_LINES, MIN_W, OVERVIEW, cleanLayout, defaultLayout, metricHref, withChartLines, withNewBlocks, type Layout } from "./home-layout";
+import { BLOCK_NAMES, COLS, DAILY_METRICS, MAX_LINES, MIN_W, NUMBER_TILES, OVERVIEW, cleanLayout, defaultLayout, metricHref, withChartLines, withNewBlocks, type Layout } from "./home-layout";
 
 const known = new Set(["netSales", "orders", "adSpend", "contribution", "mer", "refundRate"]);
 
@@ -94,7 +94,7 @@ describe("the overview", () => {
 
 describe("withNewBlocks", () => {
   const chart = { id: "chart-0", type: "chart" as const, w: 8, title: "x", metrics: ["netSales"], style: "line" as const, h: "m" as const };
-  const saved: Layout = { v: 1, added: ["metaAds", "googleAds"], blocks: [
+  const saved: Layout = { v: 1, added: ["metaAds", "googleAds", "numbers"], blocks: [
     { id: "m", type: "metric", w: 2, metric: "orders" }, chart, { id: "worth-0", type: "worth", w: 4 }, { id: "platforms-0", type: "platforms", w: 12 },
     { id: "metaAds-0", type: "metaAds", w: 12 }, { id: "section-0", type: "heading", w: 12, title: "Mine" }, { id: "c", type: "card", w: 6, cardId: "abcdefgh1" },
   ] };
@@ -111,10 +111,22 @@ describe("withNewBlocks", () => {
     expect(withNewBlocks(changed)).toEqual(changed);
   });
   it("puts What to do next beside the first chart, or on its own row when there is no room", () => {
-    const w = (n: number) => withNewBlocks({ v: 1, blocks: [{ ...chart, w: n }] }).blocks[1];
+    const w = (n: number) => withNewBlocks({ v: 1, added: ["numbers"], blocks: [{ ...chart, w: n }] }).blocks[1];
     expect(w(8)).toMatchObject({ type: "todo", w: 4 });
     expect(w(12)).toMatchObject({ type: "todo", w: 12 });
-    expect(withNewBlocks({ v: 1, blocks: [] }).blocks[0]).toMatchObject({ type: "todo", w: 12 });
+    expect(withNewBlocks({ v: 1, added: ["numbers"], blocks: [] }).blocks[0]).toMatchObject({ type: "todo", w: 12 });
+  });
+  it("adds the number tiles once, keeping every tile there and not repeating any", () => {
+    const own = ["netSales", "metaRevenue", "orders", "aov", "adSpend", "mer", "contribution", "ncac", "emailRevenue", "smsRevenue"];
+    const before: Layout = { v: 1, added: ["metaAds", "googleAds", "overview"], blocks: [...own.map((m, i) => ({ id: `m${i}`, type: "metric" as const, w: 2, metric: m })), chart, { id: "m-late", type: "metric", w: 4, metric: "units" }] };
+    const l = withNewBlocks(before), tiles = l.blocks.filter((b) => b.type === "metric");
+    expect(l.blocks.filter((b) => !b.id.startsWith("number-"))).toEqual(before.blocks);
+    for (const m of NUMBER_TILES) expect(tiles.filter((b) => b.type === "metric" && b.metric === m), m).toHaveLength(1);
+    const run = l.blocks.slice(0, l.blocks.findIndex((b) => b.type === "chart"));
+    expect(run).toHaveLength(16);
+    expect(run.reduce((a, b) => a + b.w, 0)).toBe(3 * COLS);
+    const cut = { ...l, blocks: l.blocks.filter((b) => b.id !== "number-visitors") };
+    expect(withNewBlocks(cut)).toEqual(cut);
   });
   it("leaves the standard layout as it is", () => {
     const d = defaultLayout(["netSales"]);

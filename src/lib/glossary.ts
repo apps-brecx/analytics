@@ -59,7 +59,7 @@ const base = {
   paymentFees: { label: "Payment fees", what: "What the payment processor kept from each order.", how: "Shopify Payments' actual fee (from its payout ledger, which also has Shop Pay Installments fees); for Faire orders, Faire's payment processing fee written on the order; for other gateways, the fee rule on the Costs page.", from: ORDER_DAY },
   channelFees: { label: "Marketplace fees", what: "What marketplaces such as Faire, Target+, Temu, Shein and Etsy kept from each sale as their commission.", how: "Faire's commission as written on each Faire order; for other marketplaces, the marketplace fee % rule on the Costs page.", from: ORDER_DAY },
   sellingFees: { label: "Fees", what: "Payment fees and marketplace fees together.", how: "Payment fees + marketplace fees.", from: ORDER_DAY },
-  adSpend: { label: "Ad spend", what: "Total spent on advertising.", how: "Meta + Google Ads + TikTok spend + Shop Campaigns + the cost of sending with Shopify Email + Impact affiliate commissions + spend added on the Costs page.", from: `${ADS} On a one-day chart, Meta and Google Ads spend goes in the hour each platform reports it; spend only known for the whole day is spread evenly over the hours so far.` },
+  adSpend: { label: "Ad spend", what: "Total spent on advertising, every platform together.", how: "Meta + Google Ads + TikTok spend + Shop Campaigns + the cost of sending with Shopify Email + Impact affiliate commissions + spend added on the Costs page.", from: `${ADS} On a one-day chart, Meta and Google Ads spend goes in the hour each platform reports it; spend only known for the whole day is spread evenly over the hours so far.` },
   cmBeforeAds: { label: "Contribution before ads", what: "Profit from orders before any ad spend.", how: "Gross profit − shipping cost − payment fees − marketplace fees." },
   contribution: { label: "Profit", what: "Profit after the costs that come with every order and after ads, before overheads (the industry calls it contribution margin, or CM3).", how: "Gross profit − shipping cost − payment fees − marketplace fees − ad spend." },
   expenses: { label: "Custom expenses", what: "Overheads and other costs entered on the Costs page. Software and platform fees are not counted.", how: "Monthly costs spread evenly by day, one-time costs on their date, % of revenue, per-order and per-item costs." },
@@ -69,7 +69,7 @@ const base = {
   costCoverage: { label: "Product cost coverage", what: "How much of the sales have a product cost on file. Below 100% means profit reads too high.", how: "1 − (net sales of orders with a line that has no cost ÷ net sales)." },
 
   // ------------------------------------------------------------ marketing efficiency
-  mer: { label: "Sales per ad dollar (MER)", what: "Sales for every $1 of ad spend, from all sources together.", how: "Net sales (picked sales channels) ÷ total ad spend.", from: "Not attribution: it doesn't matter which ad gets credit." },
+  mer: { label: "Blended ROAS (MER)", what: "Sales for every $1 of ad spend, from all sources together.", how: "Net sales (picked sales channels) ÷ total ad spend.", from: "Not attribution: it doesn't matter which ad gets credit." },
   ncroas: { label: "New-customer ROAS", what: "First-order sales for every $1 of ad spend.", how: "New-customer revenue ÷ ad spend." },
   cac: { label: "Ad cost per customer (CAC)", what: "Ad spend for every customer who ordered.", how: "Ad spend ÷ customers who ordered in these dates (new and returning)." },
   ncac: { label: "Ad cost per new customer", what: "Ad spend for every new customer.", how: "Ad spend ÷ new customers." },
@@ -92,6 +92,7 @@ const base = {
   avgEngagedSec: { label: "Avg engaged time", what: "Time an average visit actually spent looking at the site.", how: "Time the tab was open and in front ÷ visits (a hidden tab doesn't count).", from: PIXEL },
 
   // ------------------------------------------------------------ email & SMS (Summary cards)
+  klaviyoCredited: { label: "Klaviyo revenue (our model)", what: "Real sales our model credits to the emails and texts (SMS) Klaviyo sent, together. Shopify Email is not in it.", how: "Each order's net sales × the share of credit clicks from Klaviyo messages get (our model, 30-day clicks).", from: "Every order placed in these dates, credited from our tracking's visits (or Shopify's record of the visit when our tracking missed it). A click is Klaviyo's when its link says so." },
   emailRevenue: { label: "Email revenue (Klaviyo-reported)", what: "Sales Klaviyo says its emails drove.", how: "Klaviyo's conversion value for emails: orders placed within its attribution window after an open or click. Opens count, so it over-claims.", from: KLAVIYO },
   smsRevenue: { label: "SMS revenue (Klaviyo-reported)", what: "Sales Klaviyo says its texts drove.", how: "Klaviyo's conversion value for SMS: orders placed within its attribution window after a text.", from: KLAVIYO },
   emailClicks: { label: "Email clicks", what: "People who clicked a link in an email.", how: "Unique clicks in Klaviyo and Shopify Email (one per person per email).", from: EMAILS },

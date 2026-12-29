@@ -53,7 +53,7 @@ type Pane = { kind: "add" } | { kind: "block"; id: string };
 /** Sections that share a row with a wider one: on a middle-sized screen, where that one takes the whole row, they do too. */
 const FULL_M = new Set<string>(["todo", "emailCard", "paths", "firstPages", "customers", "times"]);
 const spanM = (b: Block) => (b.w <= 2 ? 4 : b.w <= 6 && !FULL_M.has(b.type) ? 6 : 12);
-const spanS = (w: number) => (w <= 2 ? 6 : 12);
+const spanS = (b: Block) => (b.w <= (b.type === "metric" ? 4 : 2) ? 6 : 12);
 const widthLabel = (w: number) => WIDTHS.find((x) => x.w === w)?.label ?? `${w}/12`;
 const same = (a: Block[], b: Block[]) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -196,7 +196,7 @@ export function HomeBoard(p: Props) {
 
       <div ref={grid} className="hb-grid">
         {blocks.map((b) => {
-          const style = { ["--w" as string]: b.w, ["--wm" as string]: spanM(b), ["--ws" as string]: spanS(b.w) } as React.CSSProperties;
+          const style = { ["--w" as string]: b.w, ["--wm" as string]: spanM(b), ["--ws" as string]: spanS(b) } as React.CSSProperties;
           const body = <BlockBody b={b} p={p} byKey={byKey} editing={editing} onDay={openDay} setLines={setLines} />;
           if (!editing) return <div key={b.id} id={`hb-${b.id}`} className={`hb-b hb-w${b.w} t-${b.type}`} style={style}>{body}</div>;
           const isSel = selected?.id === b.id;

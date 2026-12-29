@@ -27,7 +27,7 @@ export const TEMPLATES: { key: string; name: string; desc: string; blocks: () =>
     C(5, S("Products: sales, units, returns", ["netSales", "units", "orders", "returns"], { x: "product", chart: "table", topN: 15 })),
   ] },
   { key: "ads", name: "Ad spend and return", desc: "Spend, credited sales and ROAS by platform and campaign", blocks: () => [
-    tile("adSpend", "Ad spend"), tile("creditedRevenue", "Sales credited"), tile("roas", "ROAS (our model)"), tile("mer", "Sales per ad dollar"),
+    tile("adSpend", "Ad spend"), tile("creditedRevenue", "Sales credited"), tile("roas", "ROAS (our model)"), tile("mer", "Blended ROAS"),
     C(8, S("Spend and ROAS by day", ["adSpend", "roas"], { chart: "combo" })),
     C(4, S("Spend by platform", ["adSpend"], { x: null, split: "platform", chart: "pie", compare: false })),
     C(12, S("Campaigns", ["adSpend", "creditedRevenue", "roas", "cpa", "platformRoas"], { x: "campaign", chart: "table", topN: 30 })),
