@@ -17,6 +17,7 @@ const nextConfig = {
       { source: "/sv/e", destination: "/api/collect" },
       { source: "/sv/r.js", destination: "/rec.js" },
       { source: "/sv/re", destination: "/api/rec" },
+      { source: "/sv/rp.js", destination: "/store-replay.js" },
       // Where AI apps look for how to sign in to /mcp (src/lib/mcp). They try the address with and without the path.
       { source: "/.well-known/oauth-protected-resource/:path*", destination: "/api/mcp/resource" },
       { source: "/.well-known/oauth-authorization-server/:path*", destination: "/api/mcp/server" },

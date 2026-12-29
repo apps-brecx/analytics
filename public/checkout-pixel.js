@@ -91,33 +91,64 @@ async function identifyFrom(c, e) {
   send("identify", e, p);
 }
 analytics.subscribe("checkout_contact_info_submitted", (e) => identifyFrom(e.data.checkout, e));
-analytics.subscribe("alert_displayed", (e) => send("js_error", e, { msg: String((e.data && e.data.alert && e.data.alert.message) || "").slice(0, 200), src: "checkout_alert", target: e.data && e.data.alert && e.data.alert.target }));
+// Shopify stopped passing on what is typed in the discount code box (2026-12-23), but a code it refuses comes
+// with its message. Only for that box: the value of any other message (a card number, say) is never read.
+// A gift card number works like cash, so anything shaped like one is not copied.
+const giftCardLike = (v) => /^[a-z0-9]{16}$/i.test(v.replace(/[\s-]/g, "")) && /\d/.test(v);
+analytics.subscribe("alert_displayed", (e) => {
+  const a = (e.data && e.data.alert) || {};
+  const p = { msg: String(a.message || "").slice(0, 200), src: "checkout_alert", target: a.target };
+  const code = a.target === "cart.discountCode" && a.value ? String(a.value).trim() : "";
+  if (code) { if (giftCardLike(code) || cardLike(code)) { p.hidden = true; p.msg = p.msg.split(code).join("(hidden)"); } else p.code = code.slice(0, 60); }
+  send("js_error", e, p);
+});
 
-// ---- Every move at checkout (Shopify's DOM events inside checkout). Never card numbers, passwords,
-// emails or long numbers (phones): card fields live in Shopify's payment frame and are not reported to
-// pixels at all, and anything that looks like one of those is marked hidden here. The event still fires,
-// and a discount code is still sent.
+// ---- Every move at checkout (Shopify's DOM events inside checkout). Never card numbers or passwords:
+// card fields live in Shopify's payment frame and are not reported to pixels at all; anything that looks like
+// a card, security code or password is marked hidden here too. The event still fires.
 const where = (e) => (e.context && e.context.document && e.context.document.location && e.context.document.location.href) || "";
 const atCheckout = (e) => /\/checkouts?\//.test(where(e)) && !/\/thank[-_]?you/.test(where(e));
 const SECRET = /card|cc-?(num|csc|exp)|cvv|cvc|csc|expir|security.?code|verification|password|passcode|\bpin\b|otp|one.?time/i;
 const cardLike = (v) => { const d = String(v || "").replace(/[\s-]/g, ""); return /^\d{13,19}$/.test(d); };
 const label = (el) => (el ? [el.id, el.name].filter(Boolean).join(" ").slice(0, 80) : "");
-const emailLike = (v) => /[^\s@]+@[^\s@]+\.[^\s@]+/.test(String(v || ""));
-const longNum = (v) => /\d[\d\s().-]{6,}\d/.test(String(v || ""));
 function field(el) {
   if (!el) return {};
   const o = { id: (el.id || "").slice(0, 80) || undefined, name: (el.name || "").slice(0, 80) || undefined, tag: el.tagName ? String(el.tagName).toLowerCase() : undefined, type: el.type || undefined };
   const v = el.value == null ? "" : String(el.value);
-  // The event still fires. Emails, phones and card numbers are not copied; a discount code is.
-  if (SECRET.test(label(el)) || SECRET.test(el.type || "") || el.type === "password" || cardLike(v) || emailLike(v) || longNum(v)) o.hidden = true;
+  if (SECRET.test(label(el)) || SECRET.test(el.type || "") || el.type === "password" || cardLike(v)) o.hidden = true;
   else if (v) o.value = v.slice(0, 120);
   if (el.href) o.href = String(el.href).slice(0, 200);
   return o;
 }
+// Details that got onto the form without typing (the browser's autofill, a saved Shop address, going back) make
+// no typing event. Shopify's own step events carry them, so each new detail is sent once per page, with that step.
+const known = {};
+const plain = (v) => { const s = String(v).toLowerCase().replace(/[^\p{L}\p{N}@]/gu, ""); return /^\d{10,}$/.test(s) ? s.slice(-10) : s; };
+function filled(e) {
+  const c = e.data && e.data.checkout;
+  if (!c) return;
+  const a = c.shippingAddress || {}, fields = {};
+  const now = {
+    contact_email: c.email, contact_phone: c.phone, delivery_first_name: a.firstName, delivery_last_name: a.lastName, delivery_company: a.company,
+    delivery_address1: a.address1, delivery_address2: a.address2, delivery_city: a.city, delivery_zone: a.provinceCode || a.province,
+    delivery_postal_code: a.zip, delivery_country_code: a.countryCode || a.country, delivery_phone: a.phone,
+  };
+  for (const k in now) {
+    const v = now[k] ? String(now[k]).slice(0, 120) : "";
+    if (v && !cardLike(v) && known[k] !== plain(v)) { fields[k] = v; known[k] = plain(v); }
+  }
+  if (Object.keys(fields).length) send("ck_field", e, { act: "filled", fields });
+}
+["checkout_started", "checkout_contact_info_submitted", "checkout_address_info_submitted", "checkout_shipping_info_submitted", "payment_info_submitted", "checkout_completed"].forEach((n) => analytics.subscribe(n, filled));
 analytics.subscribe("page_viewed", (e) => { if (atCheckout(e)) send("ck_page", e, {}); });
 analytics.subscribe("clicked", (e) => { if (atCheckout(e)) send("ck_click", e, { ...field(e.data && e.data.element), x: e.data && e.data.clientX, y: e.data && e.data.clientY }); });
 analytics.subscribe("input_focused", (e) => { if (atCheckout(e)) send("ck_field", e, { ...field(e.data && e.data.element), act: "focus" }); });
-analytics.subscribe("input_changed", (e) => { if (atCheckout(e)) send("ck_field", e, { ...field(e.data && e.data.element), act: "change" }); });
+analytics.subscribe("input_changed", (e) => {
+  if (!atCheckout(e)) return;
+  const f = field(e.data && e.data.element);
+  if (f.id && f.value) known[f.id] = plain(f.value);
+  send("ck_field", e, { ...f, act: "change" });
+});
 analytics.subscribe("form_submitted", (e) => {
   if (!atCheckout(e)) return;
   const f = e.data && e.data.element;

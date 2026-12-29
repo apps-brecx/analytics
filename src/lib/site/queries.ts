@@ -260,7 +260,7 @@ export const AD_NAME_JOIN = Prisma.sql`
     ORDER BY (e.id = replace(s.channel, '_paid', '') || ':adset:' || gac."adGroupId") DESC NULLS LAST LIMIT 1) ae ON TRUE`;
 
 export type SessionRow = {
-  id: string; visitorId: string; startedAt: Date; endedAt: Date; landingPage: string | null; exitPath: string | null; channel: string; campaign: string | null;
+  id: string; visitorId: string; startedAt: Date; endedAt: Date; landingPage: string | null; exitPath: string | null; channel: string; source?: string | null; campaign: string | null;
   device: string | null; browser: string | null; os: string | null; country: string | null; pageviews: number; engagedMs: number; maxStep: number; orderId: string | null;
   revenue: number | null; rageClicks: number; deadClicks: number; errors: number; recorded: boolean; replayBytes: number;
   /** Chance the visit is a bot, 1-99, and why (lib/bot-score.ts). Null until scored. */

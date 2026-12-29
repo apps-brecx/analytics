@@ -7,6 +7,7 @@
 //   _sa_staff cookie on .syruvia.com, plus the browser's own visitor id), or one that opened
 //   syruvia.com/?sa_internal=1 (a phone, say),
 // - it is Shopify's theme editor or a theme/app preview, or it was opened from Shopify admin,
+// - it was opened with the Replay button on a recording (public/store-replay.js),
 // - the browser belongs to a person whose email is a team member's.
 // Such visits get WebSession.internal (the reason) and isBot = true, so every count that leaves
 // bots out leaves them out too. Nothing is deleted; unmarking a browser puts its visits back.
@@ -18,7 +19,7 @@ import { CERTAIN } from "./signal-match";
 export type InternalIp = { ip: string; label: string; at: string; by: string | null };
 export type InternalConfig = { ips: InternalIp[] };
 const KEY = "internal_traffic";
-export const REASONS = ["ip", "browser", "team", "editor", "preview", "admin"] as const;
+export const REASONS = ["ip", "browser", "team", "editor", "preview", "admin", "replay"] as const;
 export type Reason = (typeof REASONS)[number];
 export const REASON_LABEL: Record<Reason, string> = {
   ip: "on a team internet address",
@@ -27,6 +28,7 @@ export const REASON_LABEL: Record<Reason, string> = {
   editor: "Shopify theme editor",
   preview: "theme or app preview",
   admin: "opened from Shopify admin",
+  replay: "Replay button on a recording",
 };
 export const isReason = (v: unknown): v is Reason => typeof v === "string" && (REASONS as readonly string[]).includes(v);
 

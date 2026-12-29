@@ -5,7 +5,9 @@ import "@rrweb/replay/dist/style.css";
 import { IDLE_MS, barScale, clockText, idleStretches, pageIndexAt, pagesOf, spanText, type BarScale, type IdleStretch, type PlayerPage, type RecEvent } from "@/lib/site/player-timeline";
 import { popupLabel, readPopups, type Press } from "@/lib/site/player-popups";
 import type { CkInfo } from "@/lib/site/checkout-screen";
+import type { Scene } from "@/lib/site/scenario";
 import { CheckoutEnd, CheckoutStage } from "./CheckoutStage";
+import { ReplayInStore } from "./ReplayInStore";
 
 export type TimelineItem = { t: number; kind: "page" | "click" | "cart" | "checkout" | "buy" | "rage" | "dead" | "error" | "search" | "note" | "popup" | "other"; label: string; sub?: string; url?: string; ck?: CkInfo };
 /** Where the end-of-visit card links to in Shopify (the order, or the abandoned checkout). */
@@ -37,10 +39,11 @@ const POPUP_LOOK_MS = 3000;
 const PRESS_BEFORE = 500, PRESS_AFTER = 900;
 
 /** Plays a recorded visit next to a step-by-step list of what the visitor did. Click a step to jump there. */
-export function ReplayPlayer({ sessionId, items: given, sessionStart, why, ckLink }: { sessionId: string; items: TimelineItem[]; sessionStart: number; why?: string | null; ckLink?: CheckoutLink | null }) {
+export function ReplayPlayer({ sessionId, items: given, sessionStart, why, ckLink, scene }: { sessionId: string; scene: Scene; items: TimelineItem[]; sessionStart: number; why?: string | null; ckLink?: CheckoutLink | null }) {
   const shell = useRef<HTMLDivElement>(null), col = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null), root = useRef<HTMLDivElement>(null);
   const fill = useRef<HTMLDivElement>(null), thumb = useRef<HTMLDivElement>(null), clock = useRef<HTMLSpanElement>(null);
   const rep = useRef<Rep | null>(null);
+  const [events, setEvents] = useState<RecEvent[] | null>(null); // for Replay: what the page looked like at a step
   const [status, setStatus] = useState<Status>("loading");
   const [info, setInfo] = useState<Info | null>(null);
   const [popups, setPopups] = useState<TimelineItem[]>([]); // read from the video once it has loaded
@@ -96,6 +99,7 @@ export function ReplayPlayer({ sessionId, items: given, sessionStart, why, ckLin
         if (dead) return;
         if (events.length < 2 || !events.some((e) => e.type === 2)) return setStatus("none");
         events.sort((a, b) => a.timestamp - b.timestamp);
+        setEvents(events);
         const { Replayer } = await import("@rrweb/replay");
         if (dead || !root.current) return;
         root.current.innerHTML = "";
@@ -362,7 +366,7 @@ export function ReplayPlayer({ sessionId, items: given, sessionStart, why, ckLin
         {status === "locked" && <div className="card p-8 text-center text-sm"><div className="font-medium">Sign in to watch recordings</div><div className="muted mt-1"><a className="link" href="/signin">Sign in</a> once on this device.</div></div>}
         {status === "error" && <div className="card p-8 text-center text-sm text-[var(--bad-text)]">The recording could not be loaded. Reload the page to try again.</div>}
       </div>
-      <StepList shown={shown} current={-1} can={false} sessionStart={sessionStart} hideClicks={hideClicks} setHideClicks={setHideClicks} list={list} hoverList={hoverList} maxH="78vh" onPlay={() => {}} onHover={() => {}} outside={() => false} />
+      <StepList scene={scene} events={events} shown={shown} current={-1} can={false} sessionStart={sessionStart} hideClicks={hideClicks} setHideClicks={setHideClicks} list={list} hoverList={hoverList} maxH="78vh" onPlay={() => {}} onHover={() => {}} outside={() => false} />
     </div>
   );
 
@@ -424,7 +428,7 @@ export function ReplayPlayer({ sessionId, items: given, sessionStart, why, ckLin
           </div>
         </div>
       </div>
-      <StepList shown={shown} current={ready ? current : -1} can={ready} sessionStart={sessionStart} hideClicks={hideClicks} setHideClicks={setHideClicks} list={list} hoverList={hoverList}
+      <StepList scene={scene} events={events} shown={shown} current={ready ? current : -1} can={ready} sessionStart={sessionStart} hideClicks={hideClicks} setHideClicks={setHideClicks} list={list} hoverList={hoverList}
         maxH={shellH ? Math.max(shellH, 360) : "78vh"} onPlay={playStep} onHover={setHoverStep} outside={(it) => !!info && it.t - info.start > info.total + 500} />
     </div>
   );
@@ -488,11 +492,13 @@ function Timeline({ info, bar, now, base, items, hoverStep, fill, thumb, draggin
   );
 }
 
-function StepList({ shown, current, can, sessionStart, hideClicks, setHideClicks, list, hoverList, maxH, onPlay, onHover, outside }: {
-  shown: TimelineItem[]; current: number; can: boolean; sessionStart: number; hideClicks: boolean; setHideClicks: (v: boolean) => void;
+function StepList({ scene, events, shown, current, can, sessionStart, hideClicks, setHideClicks, list, hoverList, maxH, onPlay, onHover, outside }: {
+  scene: Scene; events: RecEvent[] | null; shown: TimelineItem[]; current: number; can: boolean; sessionStart: number; hideClicks: boolean; setHideClicks: (v: boolean) => void;
   list: React.RefObject<HTMLOListElement>; hoverList: React.MutableRefObject<boolean>; maxH: number | string;
   onPlay: (it: TimelineItem) => void; onHover: (i: number | null) => void; outside: (it: TimelineItem) => boolean;
 }) {
+  const [picked, setPicked] = useState<TimelineItem | null>(null); // the step you clicked: Replay shows under it
+  const pick = (it: TimelineItem) => { setPicked(it); if (can) onPlay(it); };
   return (
     <div className="card flex min-h-0 flex-col" style={{ maxHeight: maxH }}>
       <div className="flex items-center justify-between border-b border-[var(--border)] px-3 py-2">
@@ -505,10 +511,10 @@ function StepList({ shown, current, can, sessionStart, hideClicks, setHideClicks
           return (
             <li key={i}>
               {/* a div, not a button, so the text (page addresses, error messages) can be highlighted and copied */}
-              <div role="button" tabIndex={can ? 0 : -1} onClick={() => can && onPlay(it)} onMouseEnter={() => onHover(i)}
-                onKeyDown={(e) => { if (can && (e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) { e.preventDefault(); onPlay(it); } }}
-                title={can ? (out ? "After the video ended" : "Play from here") : undefined}
-                className={`rp-step ${can ? "can" : ""} ${i === current ? "now" : ""} ${out ? "opacity-60" : ""}`}>
+              <div role="button" tabIndex={0} onClick={() => pick(it)} onMouseEnter={() => onHover(i)}
+                onKeyDown={(e) => { if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) { e.preventDefault(); pick(it); } }}
+                title={can ? (out ? "After the video ended" : "Play from here, or replay it in the store") : "Replay it in the store"}
+                className={`rp-step can ${i === current ? "now" : ""} ${out ? "opacity-60" : ""}`}>
                 <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: DOT[it.kind] }} />
                 <span className="min-w-0 flex-1">
                   <span className={`block truncate ${it.kind === "rage" || it.kind === "buy" ? "font-semibold" : ""} ${it.kind === "click" || it.kind === "error" ? "text-sm" : ""}`} title={it.label}>{it.label}</span>
@@ -517,6 +523,7 @@ function StepList({ shown, current, can, sessionStart, hideClicks, setHideClicks
                 {it.url && <UrlActions url={it.url} className="rp-step-url" />}
                 <span className="muted shrink-0 text-xs tabular-nums">{clockText(it.t - sessionStart)}</span>
               </div>
+              {picked === it && it.kind !== "note" && <ReplayInStore item={it} scene={scene} events={events} />}
             </li>
           );
         })}

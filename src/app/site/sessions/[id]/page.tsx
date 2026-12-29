@@ -24,7 +24,8 @@ import { VisitNotes } from "@/components/site/VisitNotes";
 import { prisma } from "@/lib/db";
 import { customerHref } from "@/lib/search";
 import { checkoutForVisit, shopifyAdminUrl } from "@/lib/shopify-checkouts";
-import { ckInfo } from "@/lib/site/checkout-screen";
+import { sceneOf } from "@/lib/site/scenario";
+import { ckInfo, filledIn, typedCode, type TypedCode } from "@/lib/site/checkout-screen";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -62,7 +63,6 @@ function checkoutItem(type: string, p: P, path: string | null): Omit<TimelineIte
       if (str(p.act) !== "change") return null;
       const f = fieldName(p);
       if (p.hidden) return { kind: "checkout", label: "Checkout: filled in a card or password field", sub: "Value never recorded" };
-      if (f === "discount code") return { kind: "checkout", label: `Checkout: typed discount code ${str(p.value) || "(cleared)"}` };
       return { kind: "checkout", label: `Checkout: ${str(p.value) ? `entered ${f}` : `cleared ${f}`}`, sub: str(p.value) || undefined };
     }
     case "ck_submit": return { kind: "checkout", label: "Checkout: sent a form", sub: Array.isArray(p.fields) ? (p.fields as P[]).map(fieldName).filter((x, i, a) => a.indexOf(x) === i).slice(0, 6).join(", ") : undefined };
@@ -71,13 +71,21 @@ function checkoutItem(type: string, p: P, path: string | null): Omit<TimelineIte
   return null;
 }
 
+/** One use of the discount code box: the code, and what Shopify did with it. */
+function codeItem(c: TypedCode): Omit<TimelineItem, "t"> {
+  const label = c.code ? `Checkout: entered discount code ${c.code}` : "Checkout: typed in the discount code box";
+  const sub = c.result === "accepted" ? "Accepted" : c.result === "refused" ? `Refused: ${c.msg}`
+    : c.code ? undefined : "Shopify hides what was typed until it accepts or refuses the code";
+  return { kind: "checkout", label, sub: c.hidden ? `${sub ?? ""}${sub ? " · " : ""}Looked like a gift card or card number, so it was not kept` : sub };
+}
+
 function toItems(events: { ts: Date; type: string; path: string | null; url?: string | null; props: unknown }[], ck: Ck = null): TimelineItem[] {
   const out: TimelineItem[] = [];
   const seenErr = new Set<string>();
   // Checkout is Shopify's page: we only hear its steps. A store page right after them means they left checkout.
   let ckFrom: number | null = null, ckNoted = false;
   const firstCk = events.find((e) => isCheckout(e.type, (e.props ?? {}) as P));
-  for (const e of events) {
+  for (const [i, e] of events.entries()) {
     const p = (e.props ?? {}) as P, t = e.ts.getTime();
     if (isCheckout(e.type, p)) ckFrom ??= t;
     if (e.type === "checkout_completed") ckFrom = null;
@@ -87,7 +95,14 @@ function toItems(events: { ts: Date; type: string; path: string | null; url?: st
     }
     const before = out.length;
     switch (e.type) {
-      case "ck_page": case "ck_click": case "ck_field": case "ck_submit": case "ck_error": { const it = checkoutItem(e.type, p, e.path); if (it) out.push({ t, ...it }); break; }
+      case "ck_field": {
+        const code = typedCode(events, i);
+        if (code) { out.push({ t, ...codeItem(code) }); break; }
+        const fills = filledIn(events, i);
+        if (fills.length) { out.push({ t, kind: "checkout", label: "Checkout: details filled in without typing (autofill or a saved address)", sub: fills.map((x) => x.val).join(" · "), ck: { fills } }); break; }
+        const it = checkoutItem(e.type, p, e.path); if (it) out.push({ t, ...it }); break;
+      }
+      case "ck_page": case "ck_click": case "ck_submit": case "ck_error": { const it = checkoutItem(e.type, p, e.path); if (it) out.push({ t, ...it }); break; }
       case "identify": if (str(p.form) === "login") out.push({ t, kind: "other", label: "Logged in to their account" }); break;
       case "page_view": out.push({ t, kind: "page", label: `Opened ${e.path ?? "a page"}`, sub: str(p.title) || undefined, url: e.url || e.path || undefined }); break;
       case "click": out.push({ t, kind: "click", label: `Clicked ${elementLabel(str(p.text), str(p.el))}`, sub: str(p.href) ? `→ ${str(p.href)}` : undefined, url: str(p.href) || undefined }); break;
@@ -99,7 +114,7 @@ function toItems(events: { ts: Date; type: string; path: string | null; url?: st
       case "discount_tried": out.push({ t, kind: "other", label: `Tried discount code ${str(p.code)}` }); break;
       case "checkout_completed": out.push({ t, kind: "buy", label: `Purchased${typeof p.value === "number" ? ` $${p.value.toFixed(2)}` : ""}` }); break;
       case "js_error": {
-        if (str(p.src) === "checkout_alert") { out.push({ t, kind: "rage", label: `Checkout showed: ${str(p.msg)}` }); break; }
+        if (str(p.src) === "checkout_alert") { out.push({ t, kind: "rage", label: `Checkout showed: ${str(p.msg)}`, sub: str(p.code) && !str(p.msg).includes(str(p.code)) ? `Code entered: ${str(p.code)}` : undefined }); break; }
         const k = `${e.path}|${str(p.msg)}`;
         if (seenErr.has(k)) break;
         seenErr.add(k);
@@ -168,7 +183,7 @@ export default async function SessionPage({ params, searchParams }: { params: { 
       <VisitBreakdown sessionId={s.id} sessionStart={new Date(s.startedAt).getTime()} initial={initial} reasons={reasons} recorded={s.recorded} canRun={owner.isOwner} enabled={enabled} />
       {/* the AI breakdown on top (as before), then the video sized to fit what is left of the window */}
       {/* the video comes first, sized to fit the window with its timeline bar visible */}
-      <ReplayPlayer sessionId={s.id} items={items} sessionStart={new Date(s.startedAt).getTime()} why={why}
+      <ReplayPlayer sessionId={s.id} items={items} scene={sceneOf(d.events)} sessionStart={new Date(s.startedAt).getTime()} why={why}
         ckLink={d.order ? { href: shopifyAdminUrl("orders", d.order.id), label: `Open order ${d.order.name} in Shopify` } : ck ? { href: shopifyAdminUrl("checkouts", ck.id), label: "Open this checkout in Shopify" } : null} />
       <p className="muted text-xs">Only card numbers and passwords are hidden. Shopify doesn&apos;t allow video inside its checkout on our plan, so when a visit goes to checkout the player carries on with a checkout screen drawn from every step, field and message we capture there.</p>
       <VisitDetails s={{ ...s, region: raw.region }} facts={facts} who={d.who} order={d.order} outcome={out} visitorHref={`/site/visitors/${s.visitorId}${qs(f, {})}`} />

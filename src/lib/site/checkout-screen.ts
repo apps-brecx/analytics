@@ -18,6 +18,7 @@ export type CkInfo = {
   total?: number | null; ship?: number | null; items?: number | null; codes?: string[];
   buy?: number | null;            // purchased, for this much
   left?: boolean;                 // went back to the store
+  fills?: { sec: CkSec; field: string; val: string }[]; // details that were on the form without being typed
 };
 
 type P = Record<string, unknown>;
@@ -39,6 +40,57 @@ export function ckField(p: P): { sec: CkSec | "code"; name: string } | null {
   for (const [re, sec, name] of FIELDS) if (re.test(k)) return { sec, name };
   return null;
 }
+/** Discount codes the store's own 3-pack builder adds by itself (not something the shopper tried). */
+export const AUTO_CODE = /^CU5T3PACK/i;
+const codesOf = (p: P) => (Array.isArray(p.codes) ? (p.codes as unknown[]).map(String).filter(Boolean) : []);
+/** Something a shopper could have typed, not the title of an automatic discount ("$7.99 Unlocked"). */
+const typable = (c: string) => /^[\w-]{3,}$/.test(c) && !AUTO_CODE.test(c);
+const isCodeAlert = (type: string, p: P) => type === "js_error" && str(p.src) === "checkout_alert" && str(p.target) === "cart.discountCode";
+/** The code a refusal is about: sent with it, or named in Shopify's message ("SAVE50 discount code isn't ..."). */
+const alertCode = (p: P) => str(p.code) || (/^(\S+) discount code /.exec(str(p.msg))?.[1] ?? "");
+
+export type TypedCode = { code: string; result: "accepted" | "refused" | null; msg: string; hidden: boolean };
+/**
+ * What a shopper entered in the discount code box at step `i`. Since 2026-12-23 Shopify leaves the typed text out of
+ * that step, so the code comes from what Shopify did with it: the message refusing it, or the code turning up on
+ * the checkout. Looks no further than the next time the box was used.
+ */
+export function typedCode(events: { type: string; props: unknown }[], i: number): TypedCode | null {
+  const at = (k: number) => (events[k].props ?? {}) as P;
+  const isBox = (k: number) => events[k].type === "ck_field" && str(at(k).act) === "change" && ckField(at(k))?.sec === "code";
+  if (!isBox(i)) return null;
+  const code = str(at(i).value).trim();
+  const before = new Set<string>();
+  for (let k = 0; k < i; k++) for (const c of codesOf(at(k))) before.add(c.toLowerCase());
+  for (let k = i + 1; k < events.length && !isBox(k); k++) {
+    const p = at(k);
+    if (isCodeAlert(events[k].type, p)) return { code: code || alertCode(p), result: "refused", msg: str(p.msg).trim(), hidden: p.hidden === true };
+    const got = codesOf(p).find((c) => (code ? c.toLowerCase() === code.toLowerCase() : typable(c) && !before.has(c.toLowerCase())));
+    if (got) return { code: code || got, result: "accepted", msg: "", hidden: false };
+  }
+  return { code, result: null, msg: "", hidden: at(i).hidden === true };
+}
+
+const plain = (v: string) => { const s = v.toLowerCase().replace(/[^\p{L}\p{N}@]/gu, ""); return /^\d{10,}$/.test(s) ? s.slice(-10) : s; };
+/** Details at step `i` that were on the checkout form without the shopper typing them (autofill, a saved address), each shown once a visit. */
+export function filledIn(events: { type: string; props: unknown }[], i: number): { sec: CkSec; field: string; val: string }[] {
+  const fieldsOf = (p: P) => (p.act === "filled" && p.fields && typeof p.fields === "object" ? Object.entries(p.fields as P).map(([id, v]) => [id, str(v).trim()] as const).filter(([, v]) => v) : []);
+  const seen = new Set<string>();
+  events.forEach((e, k) => {
+    if (e.type !== "ck_field") return;
+    const p = (e.props ?? {}) as P;
+    if (p.act === "change") seen.add(`${str(p.id)}|${plain(str(p.value))}`);
+    else if (k < i) for (const [id, v] of fieldsOf(p)) seen.add(`${id}|${plain(v)}`);
+  });
+  if (events[i].type !== "ck_field") return [];
+  const out: { sec: CkSec; field: string; val: string }[] = [];
+  for (const [id, val] of fieldsOf((events[i].props ?? {}) as P)) {
+    const f = ckField({ id });
+    if (f && f.sec !== "code" && !seen.has(`${id}|${plain(val)}`)) out.push({ sec: f.sec, field: f.name, val });
+  }
+  return out;
+}
+
 function alertSec(target: string): CkSec | null {
   if (/email|phone|buyerIdentity/i.test(target)) return "contact";
   if (/deliveryAddress|address|zip|zone|city/i.test(target)) return "delivery";
@@ -68,7 +120,7 @@ export function ckInfo(type: string, p: P): CkInfo | null {
     case "payment_info_submitted": return { sec: "payment", field: "sent", val: "Payment details sent", ...money };
     case "checkout_completed": return { buy: num(p.value), done: ["contact", "delivery", "shipping", "payment"], ...money };
     case "ck_field": {
-      if (str(p.act) !== "change") return null;
+      if (str(p.act) !== "change") return null; // details filled in without typing: filledIn()
       const f = ckField(p);
       if (p.hidden) return { sec: "payment", field: "card", val: "Card details typed (never recorded)" };
       if (!f) return null;
@@ -87,7 +139,8 @@ export function ckInfo(type: string, p: P): CkInfo | null {
     case "js_error": {
       if (str(p.src) !== "checkout_alert") return null;
       const msg = str(p.msg).trim();
-      return msg ? { err: msg, errSec: alertSec(str(p.target)) } : null;
+      const code = str(p.code);
+      return msg ? { err: code && !msg.toLowerCase().includes(code.toLowerCase()) ? `“${code}”: ${msg}` : msg, errSec: alertSec(str(p.target)) } : null;
     }
   }
   return null;
@@ -129,6 +182,7 @@ export function checkoutScreen(items: { t: number; label: string; ck?: CkInfo }[
       lastSec = c.sec;
       if (errSecs.has(c.sec) && !c.err) { errSecs.delete(c.sec); if (!errSecs.size) errors = []; }
     }
+    c.fills?.forEach((f) => { if (!lines[f.sec].has(f.field)) lines[f.sec].set(f.field, f.val); });
     c.done?.forEach((s) => done.add(s));
     if (c.buy != null) bought = c.buy;
   }

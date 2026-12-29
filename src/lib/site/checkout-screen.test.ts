@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkoutEnding, checkoutScreen, ckInfo } from "./checkout-screen";
+import { checkoutEnding, checkoutScreen, ckInfo, filledIn, typedCode } from "./checkout-screen";
 
 // A real visit (2026-12-20, shopper's details changed): left at payment after the card was declined.
 const ev: [number, string, Record<string, unknown>][] = [
@@ -65,5 +65,41 @@ describe("checkout screen", () => {
   });
   it("card fields never show a value", () => {
     expect(ckInfo("ck_field", { act: "change", id: "number", hidden: true })!.val).toBe("Card details typed (never recorded)");
+  });
+});
+
+describe("discount code box", () => {
+  const box = (value?: string) => ({ type: "ck_field", props: { act: "change", id: "summary_reductions", ...(value ? { value } : {}) } });
+  const no = (msg: string, more = {}) => ({ type: "js_error", props: { src: "checkout_alert", target: "cart.discountCode", msg, ...more } });
+  const step = (...codes: string[]) => ({ type: "checkout_shipping_info_submitted", props: { codes } });
+  it("reads the code from the refusal", () => {
+    expect(typedCode([box(), no("Enter a valid discount code or gift card", { code: "SAVE5" })], 0)).toMatchObject({ code: "SAVE5", result: "refused" });
+    expect(typedCode([box(), no("SAVE50 discount code isn’t available to you right now")], 0)).toMatchObject({ code: "SAVE50", result: "refused" });
+    expect(typedCode([box(), no("Enter a valid discount code or gift card")], 0)).toMatchObject({ code: "", result: "refused" });
+  });
+  it("reads an accepted code from the checkout, not an automatic discount or one that was there before", () => {
+    expect(typedCode([step("HELLO5"), box(), step("HELLO5", "$7.99 Unlocked", "CU5T3PACK15X", "SHIPX")], 1)).toMatchObject({ code: "SHIPX", result: "accepted" });
+    expect(typedCode([step("HELLO5"), box(), step("HELLO5", "Custom Pack Free Shipping")], 1)).toMatchObject({ code: "", result: null });
+  });
+  it("never takes the answer to a later try", () => {
+    const ev = [box(), box(), no("x", { code: "TWO" })];
+    expect(typedCode(ev, 0)).toMatchObject({ code: "", result: null });
+    expect(typedCode(ev, 1)).toMatchObject({ code: "TWO" });
+    expect(typedCode(ev, 2)).toBeNull();
+  });
+  it("names the refused code on the drawn checkout", () => {
+    expect(ckInfo("js_error", no("Enter a valid discount code or gift card", { code: "SAVE5" }).props)!.err).toBe("“SAVE5”: Enter a valid discount code or gift card");
+  });
+});
+
+describe("details filled in without typing", () => {
+  const filled = (fields: Record<string, string>) => ({ type: "ck_field", props: { act: "filled", fields } });
+  it("shows each once, and not what the shopper typed", () => {
+    const ev = [filled({ contact_email: "a@example.com", delivery_city: "Radford", delivery_phone: "+15551234567" }), filled({ delivery_city: "Radford", delivery_zone: "VA" }),
+      { type: "ck_field", props: { act: "change", id: "contact_email", value: "a@example.com" } }, { type: "ck_field", props: { act: "change", id: "delivery_phone", value: "(555) 123-4567" } }];
+    expect(filledIn(ev, 0)).toEqual([{ sec: "delivery", field: "city", val: "Radford" }]);
+    expect(filledIn(ev, 1)).toEqual([{ sec: "delivery", field: "state", val: "VA" }]);
+    const s = checkoutScreen([{ t: 0, label: "", ck: { fills: filledIn(ev, 0) } }], 1);
+    expect(s.sections.find((x) => x.id === "delivery")!.lines).toEqual(["Radford"]);
   });
 });
