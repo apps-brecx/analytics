@@ -153,6 +153,9 @@
     })();
   }
 
+  // Another replay link of the same page pasted into this tab only changes the part after the "#": load it.
+  window.addEventListener("hashchange", function () { if (/^#sa_replay=/.test(location.hash)) location.reload(); });
+
   var m = /^#sa_replay=([\w-]+)$/.exec(location.hash || "");
   if (m) {
     var s = clean(unpack(m[1]));
