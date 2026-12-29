@@ -62,7 +62,7 @@ export async function dailyHome(r: Range, channels: string[], by: "day" | "hour"
     prisma.$queryRaw<{ day: string; channel: string; revenue: unknown }[]>`
       SELECT ${bucket(Prisma.sql`o."processedAt"`)} AS day, c.channel, SUM(c.revenue) revenue
         FROM "AttributionCredit" c JOIN "Order" o ON o.id = c."orderId"
-       WHERE c.model = 'house' AND c.window = 30 AND c.channel IN ('meta_paid', 'google_paid', 'tiktok_paid', 'affiliate')
+       WHERE c.model = 'house' AND c.window = 30 AND c.channel IN ('meta_paid', 'google_paid', 'tiktok_paid', 'affiliate', 'email', 'sms')
          AND o."processedAt" >= ${b.gte} AND o."processedAt" < ${b.lt} AND o."cancelledAt" IS NULL ${ch}
        GROUP BY 1, 2`,
   ]);
@@ -106,10 +106,12 @@ export async function dailyHome(r: Range, channels: string[], by: "day" | "hour"
   put("returningRevenue", (d) => s(d).returningRevenue);
   put("grossMargin", (d) => div(gross(d), s(d).netSales + s(d).shippingCharged));
   put("netProfit", (d) => beforeAds(d) - ads(d) - (ex.get(d) ?? 0));
+  put("netMargin", (d) => div(beforeAds(d) - ads(d) - (ex.get(d) ?? 0), s(d).netSales));
   put("poas", (d) => div(beforeAds(d), ads(d)));
   put("ncroas", (d) => div(s(d).newRevenue, ads(d)));
   put("ncac", (d) => div(ads(d), s(d).newCustomers));
   put("affiliateRevenue", (d) => cr.get(`${d}|affiliate`) ?? 0);
+  put("emailSmsRevenue", (d) => (cr.get(`${d}|email`) ?? 0) + (cr.get(`${d}|sms`) ?? 0));
   put("emailRevenue", (d) => ml.get(`${d}|email`) ?? 0);
   put("smsRevenue", (d) => ml.get(`${d}|sms`) ?? 0);
   for (const p of ["meta", "google", "tiktok"]) {

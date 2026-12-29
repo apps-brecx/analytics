@@ -308,7 +308,9 @@ export async function computeTotals(r: Range, channels: string[]): Promise<Total
     atcRate: div(web.atcSessions, web.sessions), checkoutRate: div(web.checkoutSessions, web.sessions), checkoutCompletion: div(web.purchaseSessions, web.checkoutSessions),
     ...email,
   };
-  t.affiliateRevenue = Number(ownAttr.find((x) => x.channel === "affiliate")?.revenue ?? 0);
+  const credited = (...keys: string[]) => ownAttr.reduce((a, x) => a + (keys.includes(x.channel) ? Number(x.revenue) : 0), 0);
+  t.affiliateRevenue = credited("affiliate");
+  t.emailSmsRevenue = credited("email", "sms");
   for (const p of ["meta", "google", "tiktok"]) {
     const a = byP(p);
     t[`${p}Spend`] = a.spend; t[`${p}Impressions`] = a.impressions; t[`${p}Clicks`] = a.clicks;
@@ -346,7 +348,7 @@ const CARD_LIST: Omit<CardDef, "formula">[] = [
   { section: "Profit", key: "shippingCost", label: "Shipping cost", fmt: "money", good: "down" },
   { section: "Profit", key: "paymentFees", label: "Payment fees", fmt: "money", good: "down" },
   { section: "Profit", key: "channelFees", label: "Marketplace fees", fmt: "money", good: "down" },
-  { section: "Profit", key: "adSpend", label: "Ad spend", fmt: "money", good: "neutral" },
+  { section: "Profit", key: "adSpend", label: "Blended spend", fmt: "money", good: "neutral" },
   { section: "Profit", key: "contribution", label: "Profit", fmt: "money", good: "up" },
   { section: "Profit", key: "expenses", label: "Custom expenses", fmt: "money", good: "down" },
   { section: "Profit", key: "netProfit", label: "Net profit", fmt: "money", good: "up" },
@@ -354,7 +356,7 @@ const CARD_LIST: Omit<CardDef, "formula">[] = [
   { section: "Profit", key: "profitPerOrder", label: "Net profit per order", fmt: "money", good: "up" },
   { section: "Profit", key: "costCoverage", label: "Product cost coverage", fmt: "pct", good: "up" },
   // Marketing
-  { section: "Marketing", key: "mer", label: "Sales per ad dollar", fmt: "ratio", good: "up" },
+  { section: "Marketing", key: "mer", label: "Blended ROAS", fmt: "ratio", good: "up" },
   { section: "Marketing", key: "ncroas", label: "New-customer ROAS", fmt: "ratio", good: "up" },
   { section: "Marketing", key: "affiliateRevenue", label: "Affiliate revenue (our model)", fmt: "money", good: "up" },
   { section: "Marketing", key: "cac", label: "Ad cost per customer (CAC)", fmt: "money", good: "down" },
@@ -376,8 +378,8 @@ const CARD_LIST: Omit<CardDef, "formula">[] = [
     ];
   }),
   // Website
-  { section: "Website", key: "visitors", label: "Visitors", fmt: "int", good: "up" },
-  { section: "Website", key: "newVisitors", label: "New visitors", fmt: "int", good: "up" },
+  { section: "Website", key: "visitors", label: "Website visitors", fmt: "int", good: "up" },
+  { section: "Website", key: "newVisitors", label: "New website visitors", fmt: "int", good: "up" },
   { section: "Website", key: "sessions", label: "Visits", fmt: "int", good: "up" },
   { section: "Website", key: "buyers", label: "Buyers", fmt: "int", good: "up" },
   { section: "Website", key: "visitorToBuyer", label: "Visitor to buyer", fmt: "pct", good: "up" },
@@ -389,6 +391,7 @@ const CARD_LIST: Omit<CardDef, "formula">[] = [
   { section: "Website", key: "pagesPerSession", label: "Pages per session", fmt: "num", good: "up" },
   { section: "Website", key: "avgEngagedSec", label: "Avg engaged time", fmt: "duration", good: "up" },
   // Email & SMS
+  { section: "Email & SMS", key: "emailSmsRevenue", label: "Email and SMS revenue (our model)", fmt: "money", good: "up" },
   { section: "Email & SMS", key: "emailRevenue", label: "Email revenue (Klaviyo-reported)", fmt: "money", good: "up" },
   { section: "Email & SMS", key: "smsRevenue", label: "SMS revenue (Klaviyo-reported)", fmt: "money", good: "up" },
   { section: "Email & SMS", key: "emailClicks", label: "Email clicks", fmt: "int", good: "up" },

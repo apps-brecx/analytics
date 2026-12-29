@@ -81,7 +81,7 @@ export const CHART_HEIGHT = { s: 180, m: 260, l: 360 } as const;
  * the revenue lines first and the other dollar lines under "More lines". Every key here has a day-by-day series in
  * lib/home-data.ts that follows the same rules as its total.
  */
-export const CHART_MAIN = ["netSales", "totalSales", "grossSales", "newRevenue", "returningRevenue", "metaRevenue", "googleRevenue", "affiliateRevenue", "emailRevenue", "smsRevenue", "adSpend", "cogs", "contribution"];
+export const CHART_MAIN = ["netSales", "totalSales", "grossSales", "newRevenue", "returningRevenue", "metaRevenue", "googleRevenue", "affiliateRevenue", "emailSmsRevenue", "emailRevenue", "smsRevenue", "adSpend", "cogs", "contribution"];
 export const CHART_MORE: { group: string; keys: string[] }[] = [
   { group: "Ad revenue", keys: ["tiktokRevenue", "metaPlatRevenue", "googlePlatRevenue", "tiktokPlatRevenue"] },
   { group: "Costs", keys: ["shippingCost", "paymentFees", "channelFees", "discounts", "returns", "metaSpend", "googleSpend", "tiktokSpend"] },
@@ -89,7 +89,7 @@ export const CHART_MORE: { group: string; keys: string[] }[] = [
   { group: "Per order and per customer", keys: ["aov", "ncac"] },
   { group: "Orders and customers", keys: ["orders", "units", "newCustomers", "returningCustomers"] },
   { group: "Website", keys: ["visitors", "newVisitors", "sessions"] },
-  { group: "Rates", keys: ["sessionCvr", "atcRate", "checkoutRate", "grossMargin"] },
+  { group: "Rates", keys: ["sessionCvr", "atcRate", "checkoutRate", "grossMargin", "netMargin"] },
   { group: "Per ad dollar", keys: ["mer", "poas", "ncroas"] },
 ];
 /**
@@ -107,7 +107,7 @@ const PAGE_BY_KEY: Record<string, string> = {
   cogs: "/products", costCoverage: "/costs", shippingCost: "/profit", paymentFees: "/profit", channelFees: "/profit", expenses: "/profit",
   grossProfit: "/profit", grossMargin: "/profit", contribution: "/profit", contributionMargin: "/profit", netProfit: "/profit", netMargin: "/profit", profitPerOrder: "/profit",
   adSpend: "/marketing", affiliateRevenue: "/marketing/affiliates", atcRate: "/funnel", checkoutRate: "/funnel", checkoutCompletion: "/funnel",
-  emailRevenue: "/marketing/email", emailClicks: "/marketing/email", emailRecipients: "/marketing/email", smsRevenue: "/marketing/sms",
+  emailSmsRevenue: "/marketing/email", emailRevenue: "/marketing/email", emailClicks: "/marketing/email", emailRecipients: "/marketing/email", smsRevenue: "/marketing/sms",
 };
 const PAGE_BY_SECTION: Record<string, string> = {
   Store: "/marketing", Profit: "/profit", Marketing: "/marketing", Meta: "/marketing/meta", "Google Ads": "/marketing/google", TikTok: "/marketing/tiktok", Website: "/site", "Email & SMS": "/email",
@@ -164,9 +164,12 @@ export function defaultLayout(strip: string[]): Layout {
 
 /**
  * Changes to Home made after people had saved their own layouts, marked in a layout's `added` once it has them.
- * "metaAds" and "googleAds" were the best-and-worst ad tables; "overview" is the December 2026 Home, which replaces them.
+ * "metaAds" and "googleAds" were the best-and-worst ad tables; "overview" is the December 2026 Home, which replaces them;
+ * "numbers" is the set of number tiles in NUMBER_TILES.
  */
-export const NEW_BLOCKS = ["metaAds", "googleAds", "overview"] as const;
+export const NEW_BLOCKS = ["metaAds", "googleAds", "overview", "numbers"] as const;
+/** Number tiles a saved layout gets once, after its own tiles; the ones it already has are not repeated. */
+export const NUMBER_TILES = ["adSpend", "mer", "netMargin", "ncroas", "metaRevenue", "googleRevenue", "emailSmsRevenue", "visitors", "newVisitors"];
 /** The panels the overview replaces. */
 const REPLACED = new Set<BlockType>(["worth", "platforms", "attribution", "metaAds", "googleAds"]);
 
@@ -177,9 +180,10 @@ const REPLACED = new Set<BlockType>(["worth", "platforms", "attribution", "metaA
  */
 export function withNewBlocks(layout: Layout): Layout {
   const added = [...new Set([...(layout.added ?? []), ...NEW_BLOCKS])];
-  if (layout.added?.includes("overview")) return { ...layout, added };
+  const withTiles = layout.added?.includes("numbers") ? layout : { ...layout, blocks: withNumberTiles(layout.blocks) };
+  if (layout.added?.includes("overview")) return { ...withTiles, added };
   const fresh = new Set<string>([...OVERVIEW]);
-  const blocks = layout.blocks.filter((b) => !REPLACED.has(b.type) && !fresh.has(b.type));
+  const blocks = withTiles.blocks.filter((b) => !REPLACED.has(b.type) && !fresh.has(b.type));
   const ids = new Set(blocks.map((b) => b.id));
   const own = (b: Block): Block => {
     let id = b.id, k = 0;
@@ -190,6 +194,25 @@ export function withNewBlocks(layout: Layout): Layout {
   const i = blocks.findIndex((b) => b.type === "chart"), beside = i >= 0 && blocks[i].w <= 8 ? Math.max(MIN_W.todo, COLS - blocks[i].w) : COLS;
   blocks.splice(i >= 0 ? i + 1 : blocks.length, 0, own({ id: "todo-0", type: "todo", w: beside > 6 && beside < COLS ? 6 : beside }));
   return { ...layout, blocks: [...blocks, ...overviewBlocks().map(own)], added };
+}
+
+/**
+ * Every block stays where and as wide as it is; the missing NUMBER_TILES go right after the first run of tiles. The new
+ * tiles on the last row share its free width, so the row ends flush.
+ */
+function withNumberTiles(blocks: Block[]): Block[] {
+  const have = new Set(blocks.flatMap((b) => (b.type === "metric" ? [b.metric] : [])));
+  const ids = new Set(blocks.map((b) => b.id));
+  const fresh = NUMBER_TILES.filter((m) => !have.has(m) && !ids.has(`number-${m}`)).map((m) => ({ id: `number-${m}`, type: "metric" as const, w: 2, metric: m }));
+  const first = blocks.findIndex((b) => b.type === "metric");
+  let end = Math.max(0, first);
+  while (first >= 0 && blocks[end]?.type === "metric") end++;
+  let x = 0, row: typeof fresh = [];
+  const place = (w: number) => { if (x + w > COLS) { x = 0; row = []; } x += w; };
+  for (const b of blocks.slice(Math.max(0, first), end)) place(b.w);
+  for (const b of fresh) { place(b.w); row.push(b); }
+  for (let i = 0, left = COLS - x; row.length && left > 0; left--, i = (i + 1) % row.length) row[row.length - 1 - i].w++;
+  return [...blocks.slice(0, end), ...fresh, ...blocks.slice(end)];
 }
 
 /** Put a person's ticked chart lines onto a layout's charts (unknown metrics dropped; a chart left empty keeps its own). */
