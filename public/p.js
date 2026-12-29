@@ -166,6 +166,18 @@
     // used by the recorder when the first upload address fails (blocked or down)
     recUrl2: PLAIN ? (SAME_SITE ? RENDER + "/sv/re" : (ORIGIN === SUB ? RENDER : SUB) + "/sv/re") : null };
 
+  // ---- "Replay" on a recording (our dashboard) opened this page: a second script sets the store up the way
+  // that shopper had it (public/store-replay.js). The visit is the team's, never counted.
+  var REPLAY = /^#sa_replay=/.test(location.hash || "") || !!sstore("_sa_rp");
+  if (REPLAY) {
+    sstore("_sa_in", "replay");
+    if (getCookie("_sa_staff") !== "0") { store("_sa_staff", "1"); setCookie("_sa_staff", "1"); } // other tabs of the same window too
+    window.__sa.cartIds = { _sa_vid: vid, _sa_sid: sess.id };
+    var rps = document.createElement("script");
+    rps.async = true; rps.src = PLAIN ? REC_BASE + "/rp.js" : ORIGIN + "/store-replay.js";
+    (document.head || document.documentElement).appendChild(rps);
+  }
+
   // ---- consent (Shopify Customer Privacy API): skip if analytics is declined
   function allowed() {
     try {
@@ -220,7 +232,7 @@
   var staffC = getCookie(STAFF), staffS = store(STAFF);
   if (staffC === "1" || staffC === "0") store(STAFF, staffC);
   else if (staffS === "1") setCookie(STAFF, "1");
-  var inWhy = (staffC || staffS) === "1" ? "browser" : null;
+  var inWhy = REPLAY ? "replay" : (staffC || staffS) === "1" ? "browser" : null;
   try { if (!inWhy && window.Shopify && (Shopify.designMode || (Shopify.theme && Shopify.theme.role && Shopify.theme.role !== "main"))) inWhy = "editor"; } catch (e) {}
   if (!inWhy && /[?&](oseid|preview_theme_id|vfs_theme_preview|_fd=0|dripline_preview)/.test(location.search)) inWhy = "preview";
   if (!inWhy && /^https:\/\/admin\.shopify\.com\//.test(document.referrer)) inWhy = "admin";
@@ -243,7 +255,34 @@
   else if (/^\/cart\/?$/.test(path)) { track("cart_viewed"); tagCart(); }
   else if (/^\/search/.test(path)) track("search_submitted", { q: maskBits(qs.get("q") || "").slice(0, 100), results: document.querySelectorAll("[data-search-result], .search-result, .product-card, .card-wrapper").length });
 
+  // What is in the cart, saved with the visit whenever it changed ("Replay" on a recording rebuilds it):
+  // variants, quantities, pack choices and discount codes. Read once the store has answered; also on the first
+  // page of a visit that comes back to a cart, and on the page after a cart form or a code was sent.
+  var cartT = 0;
+  function saveCart(wait) {
+    clearTimeout(cartT);
+    cartT = setTimeout(function () {
+      origFetch0.call(window, "/cart.js", { headers: { accept: "application/json" } }).then(function (r) { return r.json(); }).then(function (c) {
+        if (!c || !Array.isArray(c.items)) return;
+        var items = c.items.slice(0, 40).map(function (i) {
+          var o = { v: i.variant_id, q: i.quantity }, p = i.properties || {}, k, n = 0;
+          for (k in p) if (p[k] != null && p[k] !== "" && typeof p[k] !== "object" && n++ < 30) { o.p = o.p || {}; o.p[k.slice(0, 80)] = String(p[k]).replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, "***").slice(0, 200); }
+          if (i.selling_plan_allocation && i.selling_plan_allocation.selling_plan) o.sp = i.selling_plan_allocation.selling_plan.id;
+          return o;
+        });
+        var codes = (c.discount_codes || []).filter(function (d) { return d && d.code; }).map(function (d) { return String(d.code).slice(0, 60); }).slice(0, 5);
+        var sig = JSON.stringify([items, codes]);
+        sess.cd = 0;
+        if (sig !== sess.cart) { var had = sess.cart; sess.cart = sig; if (had || items.length || codes.length) track("cart", { items: items, codes: codes }); }
+        saveSess();
+      }).catch(function () {});
+    }, wait);
+  }
+  function cartSent() { sess.cd = 1; saveSess(); }
+  if (sess.cd || (!sess.cart && getCookie("cart"))) saveCart(800);
+
   // add to cart: Ajax API calls and plain forms
+  var CART_CALL = /\/cart\/(add|change|clear|update)(\.js)?([?#]|$)/;
   var lastNet = 0;
   var origFetch = window.fetch;
   window.fetch = function (input, init) {
@@ -252,6 +291,7 @@
     lastNet = Date.now();
     try {
       if (url && /\/cart\/add(\.js)?/.test(url)) p.then(function (r) { if (r.ok) { track("add_to_cart", { via: "fetch" }); tagCart(); } }).catch(function () {});
+      if (url && CART_CALL.test(url)) p.then(function (r) { if (r.ok) saveCart(300); }).catch(function () {});
       if (url && /\/cart\/change(\.js)?/.test(url) && init && init.body && /"quantity":\s*0/.test(String(init.body))) track("remove_from_cart");
       if (url && /\/discounts?\//.test(url)) track("discount_tried", { code: decodeURIComponent((url.split("/discount/")[1] || "").split("?")[0]).slice(0, 40) });
     } catch (e) {}
@@ -260,12 +300,14 @@
   var origOpen = XMLHttpRequest.prototype.open;
   XMLHttpRequest.prototype.open = function (m, url) {
     lastNet = Date.now();
+    try { if (url && CART_CALL.test(url)) this.addEventListener("load", function () { if (this.status < 300) saveCart(300); }); } catch (e) {}
     try { if (url && /\/cart\/add(\.js)?/.test(url)) this.addEventListener("load", function () { if (this.status < 300) { track("add_to_cart", { via: "xhr" }); tagCart(); } }); } catch (e) {}
     return origOpen.apply(this, arguments);
   };
   document.addEventListener("submit", function (e) {
     var f = e.target;
     if (!f || !f.action) return;
+    if (/\/(cart|discount)(\/|$|\?)/.test(f.action) || (f.querySelector && f.querySelector("[name=discount]"))) cartSent();
     if (/\/cart\/add/.test(f.action)) { track("add_to_cart", { via: "form" }); tagCart(); flush(true); }
     if (/\/cart/.test(f.action) && f.querySelector("[name=checkout]")) { tagCart(); flush(true); }
     // identify: hash any email typed into a newsletter/login/contact form, client-side
