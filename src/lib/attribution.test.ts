@@ -66,6 +66,15 @@ describe("rule models", () => {
   it("an order with no click at all goes to the channel given (Shop app orders)", () => {
     expect(creditsFor("house", [], now, 30, undefined, "shop_app")).toEqual([{ channel: "shop_app", weight: 1 }]);
   });
+  it("our model gives half to the last click that isn't direct and splits the other half by the channel weights", () => {
+    const t: Touch[] = [{ ts: now - 2 * D, channel: "meta_paid", adId: "a1" }, { ts: now - D, channel: "sms", platform: "klaviyo" }, { ts: now - 1000, channel: "direct" }];
+    const by = Object.fromEntries(creditsFor("house", t, now, 30, { house: { meta_paid: 0.9, sms: 0.1, direct: 5 } }).map((c) => [c.channel, c.weight]));
+    expect(by.sms).toBeCloseTo(0.55);
+    expect(by.meta_paid).toBeCloseTo(0.45);
+    expect(by.direct).toBeUndefined();
+    // One channel only: all of it, as one row.
+    expect(creditsFor("house", [t[1]], now, 30, { house: { sms: 0.1 } })).toEqual([expect.objectContaining({ channel: "sms", platform: "klaviyo", weight: 1 })]);
+  });
   it("no touches goes to direct", () => {
     expect(creditsFor("linear", [], now, 30)).toEqual([{ channel: "direct", weight: 1 }]);
   });

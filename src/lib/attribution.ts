@@ -56,7 +56,7 @@ export const MODEL_HELP: Record<Model, string> = {
   time_decay: "Every click gets credit, and more the closer it was to the order: a click 7 days earlier counts half as much. A direct visit (typed address, bookmark) only counts when nothing else was clicked.",
   position: "40% to the first click, 40% to the last, and the other 20% shared by the clicks in between. A direct visit (typed address, bookmark) only counts when nothing else was clicked.",
   markov: "Credit by how much sales would drop if the channel were taken out of real customer journeys, including journeys that did not end in an order. A direct visit (typed address, bookmark) only counts when nothing else was clicked.",
-  house: "Our own model. It starts from Data-driven, corrects it with what customers answer in the post-purchase survey, and keeps every order counted exactly once. A direct visit (typed address, bookmark) only counts when nothing else was clicked.",
+  house: "Our own model. Half of each order goes to the last click before it, and the other half is split by Data-driven, corrected with post-purchase survey answers when there are any. Every order counts exactly once. A direct visit (typed address, bookmark) only counts when nothing else was clicked.",
 };
 
 const DAY = 86_400_000;
@@ -246,6 +246,12 @@ export function houseFactors(opts: {
 export const SKIP_DIRECT_MODELS: readonly Model[] = ["linear", "linear_paid", "time_decay", "position", "markov", "house"];
 
 /**
+ * The part of each order our model gives straight to the last click that wasn't a direct visit; the channel weights
+ * split the rest. Weights alone ignore which click closed the sale, and leave a channel that is new with almost nothing.
+ */
+export const HOUSE_LAST_CLICK = 0.5;
+
+/**
  * Credits for one order under any model. `noTouch` is the channel an order gets when no click
  * was seen at all: "direct" for the website, "shop_app" for orders placed in the Shop app.
  */
@@ -254,6 +260,12 @@ export function creditsFor(model: Model, touches: Touch[], orderTs: number, wind
   if (!t.length) return [{ channel: noTouch, weight: 1 }];
   if (SKIP_DIRECT_MODELS.includes(model) && t.some((x) => x.channel !== "direct")) t = t.filter((x) => x.channel !== "direct");
   if (model === "markov") return weightedCredits(t, weights?.markov ?? {}, "linear", orderTs);
-  if (model === "house") return weightedCredits(t, weights?.house ?? weights?.markov ?? {}, "position", orderTs);
+  if (model === "house") {
+    const scale = (cs: Credit[], by: number) => cs.map((c) => ({ ...c, weight: c.weight * by }));
+    return mergeCredits([
+      ...scale(ruleCredits("last_non_direct", t, orderTs), HOUSE_LAST_CLICK),
+      ...scale(weightedCredits(t, weights?.house ?? weights?.markov ?? {}, "position", orderTs), 1 - HOUSE_LAST_CLICK),
+    ]);
+  }
   return ruleCredits(model, t, orderTs);
 }
