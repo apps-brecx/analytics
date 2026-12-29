@@ -12,7 +12,7 @@ import { syncImpact } from "../integrations/impact";
 import { impactCreds } from "../connect/creds";
 import { syncKlaviyo } from "../integrations/klaviyo";
 import { prisma } from "../db";
-import { backfillUnitCosts, syncShippingCosts, syncUnitCosts } from "../integrations/inventoryHub";
+import { backfillUnitCosts, catchUpUnitCosts, syncShippingCosts, syncUnitCosts } from "../integrations/inventoryHub";
 import { veeqoKey } from "../connect/creds";
 import { veeqoHistory, veeqoRecent } from "../integrations/veeqo";
 import { runFbmInvoices } from "../integrations/fbmInvoices";
@@ -90,8 +90,9 @@ export const JOBS = {
       await mark("ship_history_loaded");
       return { ...c, history: { shippingMatched: matched } };
     }
+    const daysReadAgain = await catchUpUnitCosts();
     const s = await syncShippingCosts(addDayKey(todayKey(), -30), todayKey());
-    return { ...c, shippingMatched: s };
+    return { ...c, daysReadAgain, shippingMatched: s };
   } },
   // Label prices straight from Veeqo. The first run loads 24 months in steps that save their place;
   // after that each run re-reads the orders Veeqo changed in the last 3 days (the live sync reads the last minutes).

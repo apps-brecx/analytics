@@ -77,6 +77,9 @@ export async function backfillUnitCosts(months = 24) {
 }
 
 type LabelState = { shippingCost: unknown; shippingSource: string | null; hubShippingCost: unknown };
+/** The hub's "fbm-app" figure is FBM's delivery_cost: what the CUSTOMER paid for shipping, not what the label cost. Never a cost. */
+export const labelPrice = (h: Pick<HubOrder, "shipping" | "shippingSource">) => (h.shippingSource === "fbm-app" ? null : h.shipping);
+
 /**
  * What to write when Inventory Hub reports a label cost for an order. Its figure always goes to
  * hubShippingCost. It becomes the order's shipping cost too, unless Veeqo itself has already given
@@ -102,7 +105,7 @@ export async function syncShippingCosts(from: string, to: string) {
   for (let a = from; a <= to; a = addDayKey(a, 7)) {
     const b = addDayKey(a, 6) < to ? addDayKey(a, 6) : to;
     const orders = await orderCogs(a, b, "Shopify");
-    if (!orders.some((h) => h.shipping != null)) continue;
+    if (!orders.some((h) => labelPrice(h) != null)) continue;
     // Match in memory against our orders around the week and write only what differs:
     // one lookup per order by name was far too slow for two years of history.
     const ours = await prisma.order.findMany({
@@ -112,10 +115,11 @@ export async function syncShippingCosts(from: string, to: string) {
     const byKey = new Map<string, (typeof ours)[number]>();
     for (const o of ours) { byKey.set(o.id, o); byKey.set(o.name, o); byKey.set(o.name.replace(/^#/, ""), o); }
     for (const h of orders) {
-      if (h.shipping == null) continue;
+      const price = labelPrice(h);
+      if (price == null) continue;
       const o = byKey.get(h.orderId) ?? byKey.get(h.orderId.replace(/^#/, ""));
       if (!o) continue;
-      const data = hubLabelUpdate(o, h.shipping, h.shippingSource);
+      const data = hubLabelUpdate(o, price, h.shippingSource);
       if (!data) continue;
       await prisma.order.update({ where: { id: o.id }, data });
       if ("shippingCost" in data) n++;
@@ -168,13 +172,52 @@ export async function syncShippingCostsRecent(days = 3) {
   for (const o of ours) { byKey.set(o.id, o); byKey.set(o.name, o); byKey.set(o.name.replace(/^#/, ""), o); }
   const changed: string[] = [];
   for (const h of hubOrders) {
-    if (h.shipping == null) continue;
+    const price = labelPrice(h);
+    if (price == null) continue;
     const o = byKey.get(h.orderId) ?? byKey.get(h.orderId.replace(/^#/, ""));
     if (!o) continue;
-    const data = hubLabelUpdate(o, h.shipping, h.shippingSource);
+    const data = hubLabelUpdate(o, price, h.shippingSource);
     if (!data) continue;
     await prisma.order.update({ where: { id: o.id }, data });
     if ("shippingCost" in data) changed.push(o.id);
   }
   return changed;
 }
+
+/** Product costs were last read from the live hub up to this store day (set to the day it moved, so the days its old copy answered for are read again). */
+const COSTS_READ = "hub_costs_read_to";
+const HUB_MOVED = "2026-12-23";
+
+/**
+ * Read each day's product costs since the last good read, so a cost that changed while the hub could not be read
+ * starts on the day it changed and not on the day we got back to it. Nothing to do when yesterday was read.
+ */
+export async function catchUpUnitCosts(today = todayKey()): Promise<number> {
+  const saved = (await prisma.setting.findUnique({ where: { key: COSTS_READ } }))?.value;
+  let days = 0;
+  for (let d = missedFrom(typeof saved === "string" ? saved : HUB_MOVED, today); d < today; d = addDayKey(d, 1)) { await syncUnitCostsFast(d); days++; }
+  await prisma.setting.upsert({ where: { key: COSTS_READ }, create: { key: COSTS_READ, value: today }, update: { value: today } });
+  return days;
+}
+/** The first day to read again: the last day read (it may have changed after that read), at most 60 days back. */
+export const missedFrom = (last: string, today: string) => { const floor = addDayKey(today, -60); return last < floor ? floor : last; };
+
+export type LabelGap = { shipped: number; missing: number };
+/**
+ * Orders placed 1 to 4 days ago that have shipped but have no shipping cost, in the sales channels whose shipped
+ * orders normally get one (half or more of them did over the three months before; Faire and Etsy never do).
+ * An estimate from the shipping rule is not a label cost.
+ */
+export async function labelGap(now = new Date()): Promise<LabelGap> {
+  const ago = (d: number) => new Date(now.getTime() - d * 86_400_000);
+  const [r] = await prisma.$queryRaw<{ shipped: number; missing: number }[]>`
+    WITH usual AS (
+      SELECT "channelKey" FROM "Order" WHERE "processedAt" >= ${ago(100)} AND "processedAt" < ${ago(4)} AND "fulfillmentStatus" = 'FULFILLED' AND "cancelledAt" IS NULL AND NOT test
+       GROUP BY 1 HAVING COUNT(*) FILTER (WHERE "shippingCost" IS NOT NULL AND "shippingSource" IS DISTINCT FROM 'rule') * 2 >= COUNT(*))
+    SELECT COUNT(*)::int shipped, COUNT(*) FILTER (WHERE "shippingCost" IS NULL OR "shippingSource" = 'rule')::int missing FROM "Order"
+     WHERE "processedAt" >= ${ago(4)} AND "processedAt" < ${ago(1)} AND "fulfillmentStatus" = 'FULFILLED' AND "cancelledAt" IS NULL AND NOT test
+       AND "channelKey" IN (SELECT "channelKey" FROM usual)`;
+  return { shipped: Number(r?.shipped ?? 0), missing: Number(r?.missing ?? 0) };
+}
+/** More than 1 in 5 missing on a normal number of orders means the feed stopped, not a late label. */
+export const labelsStopped = (g: LabelGap) => g.shipped >= 10 && g.missing / g.shipped > 0.2;

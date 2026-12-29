@@ -26,6 +26,10 @@ export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
 const words = (s: string | null | undefined) => (s ? s.charAt(0).toUpperCase() + s.slice(1).toLowerCase().replace(/_/g, " ") : null);
 const SHIP_SOURCE: Record<string, string> = { veeqo_api: "label price read from Veeqo", rule: "estimate from your shipping rule, no label found yet" };
+/** Sales channels whose labels are not bought through FBM, so no label price ever comes. */
+const NO_LABEL_PRICE = ["faire", "etsy"];
+/** A visit that came from Google: through an ad (paid) or the free results (organic). */
+const googleVisit = (s: { channel: string; source?: string | null }) => (s.channel === "google_paid" ? "paid" : s.channel === "organic_search" && /google/i.test(s.source ?? "") ? "organic" : null);
 const ordinal = (k: number) => `${k}${k % 100 >= 11 && k % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][k % 10] ?? "th"}`;
 
 export default async function OrderPage({ params, searchParams }: { params: { id: string }; searchParams: SP }) {
@@ -51,6 +55,10 @@ export default async function OrderPage({ params, searchParams }: { params: { id
   const netPay = pay ? Math.round((pay.paidAmount - pay.refundedAmount) * 100) / 100 : 0;
   // Shopify's sales report and its payments agree once an order has been re-read (a pending refund is offset by an adjustment).
   const stale = pay != null && Math.abs(netPay - N(o.totalSales)) >= 0.01;
+  // A shipped order in a channel whose orders get a label price, with no price yet: its costs and profit are not final.
+  const shipPending = o.shippingCost == null && !o.cancelledAt && !o.test && !NO_LABEL_PRICE.includes(o.channelKey);
+  const shipped = o.fulfillmentStatus === "FULFILLED";
+  const googled = journey.sessions.flatMap((s) => { const kind = googleVisit(s); return kind ? [{ s, kind }] : []; });
   const name = customer ? [customer.firstName, customer.lastName].filter(Boolean).join(" ") : "";
 
   return (
@@ -64,7 +72,7 @@ export default async function OrderPage({ params, searchParams }: { params: { id
         <Tag>{o.isFirstOrder ? "New customer" : `Returning customer, ${ordinal(o.customerOrderIndex)} order`}</Tag>
       </>} />
 
-      <section className="kpis grid-cols-2 lg:grid-cols-5">
+      <section className="kpis grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         {pay ? (
           <>
             <Tile label="Customer paid" info="customerPaid" value={usd(pay.paidAmount)} sub={`${o.units} item${o.units === 1 ? "" : "s"}${N(o.discounts) ? `, after ${usd(o.discounts)} discount` : ""}${N(o.taxes) ? `, incl. ${usd(o.taxes)} tax` : ""}`} />
@@ -78,8 +86,10 @@ export default async function OrderPage({ params, searchParams }: { params: { id
             <Tile label="Refunded" info="refunded" value={usd(refunded)} sub="as stored" />
           </>
         )}
+        <Tile label="Shipping cost" info="orderShipping" value={o.shippingCost != null ? usd(o.shippingCost) : shipPending ? (shipped ? "No price yet" : "Not shipped yet") : "None"}
+          sub={`${o.shippingCost != null ? (o.shippingSource === "rule" ? "estimate from your shipping rule" : "label price") : shipPending ? "fills in by itself once the label is bought" : "no label price for this sales channel"}; customer paid ${usd(o.shippingCharged)}`} />
         <Tile label="Costs on this order" info="orderCosts" value={usd(costs)} sub={o.channelFees != null ? "product, shipping label, payment and marketplace fees" : "product, shipping label, payment fee"} />
-        <Tile label="Order profit" info="orderProfit" value={usd(profit)} sub={costed ? `${income > 0 ? `${fmt(profit / income, "pct")} margin, ` : ""}before ad spend and overheads` : "product cost missing"} status={!costed || o.uncostedLines > 0 ? "warn" : profit < 0 ? "bad" : null} statusLabel={!costed || o.uncostedLines > 0 ? "Cost missing" : "Loss"} />
+        <Tile label="Order profit" info="orderProfit" value={usd(profit)} sub={costed ? `${income > 0 ? `${fmt(profit / income, "pct")} margin, ` : ""}before ad spend and overheads${shipPending ? ", shipping cost not in yet" : ""}` : "product cost missing"} status={!costed || o.uncostedLines > 0 || shipPending ? "warn" : profit < 0 ? "bad" : null} statusLabel={!costed || o.uncostedLines > 0 ? "Cost missing" : shipPending ? "Before shipping" : "Loss"} />
       </section>
 
       <div className="grid gap-6 xl:grid-cols-3">
@@ -133,7 +143,7 @@ export default async function OrderPage({ params, searchParams }: { params: { id
                 <Ledger rows={[
                   { label: "Net sales plus shipping charged", value: income, kind: "plain" },
                   { label: "Product cost", value: costed ? N(o.cogs) : null, kind: "minus", hint: "Inventory Hub cost on the order date", missing: "not costed yet" },
-                  { label: "Shipping label", value: o.shippingCost == null ? null : N(o.shippingCost), kind: "minus", hint: o.shippingSource ? SHIP_SOURCE[o.shippingSource] ?? "as reported by Inventory Hub" : undefined, missing: "no label on record" },
+                  { label: "Shipping label", value: o.shippingCost == null ? null : N(o.shippingCost), kind: "minus", hint: o.shippingSource ? SHIP_SOURCE[o.shippingSource] ?? "label price, through Inventory Hub" : undefined, missing: shipPending ? (shipped ? "no price yet" : "not shipped yet") : "no label price for this channel" },
                   { label: "Payment fee", value: o.paymentFees == null ? null : N(o.paymentFees), kind: "minus", hint: (o.channelFeesSource === "faire" ? "Faire's payment processing fee" : words(o.gateway)) ?? undefined, missing: "unknown" },
                   ...(o.channelFees != null || !["online_store", "shop", "facebook_and_instagram", "meta_ai_and_muse", "draft_orders"].includes(o.channelKey)
                     ? [{ label: "Marketplace fee", value: o.channelFees == null ? null : N(o.channelFees), kind: "minus" as const, hint: o.channelFeesSource === "faire" ? "Faire's commission, from the order" : o.channelFeesSource === "rule" ? "marketplace fee rule on the Costs page" : undefined, missing: "no fee rule yet" }]
@@ -177,6 +187,34 @@ export default async function OrderPage({ params, searchParams }: { params: { id
                 ["Came from site", o.referringSite ? <span className="rec-id block"><UrlText url={o.referringSite} full /></span> : null],
               ]} />
             </div>
+          </section>
+
+          <section className="card overflow-x-auto p-4">
+            <h2 className="section mb-2">What they searched on Google<InfoTip label="What they searched on Google" text="Every visit from Google in the 90 days before this order. Paid = they clicked one of your Google ads; organic = a free Google result. Google does not name the search for each person, so it is matched by time, page, device and ad. One search that fits is shown as it is; when several fit they are listed as likely, most likely first. Ad searches arrive within hours, organic ones up to 2 days later, and Google keeps rare searches private." /></h2>
+            {googled.length ? (
+              <DataTable>
+                <thead><tr><th>Searched</th><th>Type</th><th>Campaign</th><th>Visit</th></tr></thead>
+                <tbody>
+                  {googled.map(({ s, kind }) => {
+                    const terms = s.searchTerms ?? [];
+                    return (
+                      <tr key={s.id}>
+                        <td className="min-w-[14rem]">
+                          {terms.length ? <>
+                            {terms.slice(0, 5).map((t) => <span key={t.q} className="block">&ldquo;{t.q}&rdquo;</span>)}
+                            {!s.searchExact && <span className="muted block text-xs">{terms.length > 1 ? "likely one of these" : "likely"}{terms.length > 5 ? `, ${terms.length - 5} more fit` : ""}</span>}
+                          </> : <span className="muted">{Date.now() - s.startedAt.getTime() < 3 * 86_400_000 ? "Not in from Google yet" : "Google kept it private"}</span>}
+                          {s.searchKeyword && <span className="muted block text-xs">ad keyword &ldquo;{s.searchKeyword}&rdquo;</span>}
+                        </td>
+                        <td>{kind === "paid" ? "Paid" : "Organic"}</td>
+                        <td>{s.campaignName ? (s.campaignKey ? <Link className="rec-link" href={`${adHref(s.campaignKey)}${qs(f, {})}`}>{s.campaignName}</Link> : s.campaignName) : <span className="muted">–</span>}</td>
+                        <td className="whitespace-nowrap"><Link className="rec-link" href={`/site/sessions/${s.id}${qs(f, {})}`}>{clock(s.startedAt)}</Link>{s.id === d.buyVisitId && <span className="muted block text-xs">placed this order</span>}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </DataTable>
+            ) : <p className="muted text-sm">{journey.sessions.length ? "None of the visits before this order came from a Google search." : "No website visit is linked to this order, so there is no search to show."}</p>}
           </section>
 
           <section className="card">
@@ -233,7 +271,7 @@ export default async function OrderPage({ params, searchParams }: { params: { id
                 <div className="flex justify-between gap-3"><span className="font-medium">{[l.carrier, l.service].filter(Boolean).join(" ") || "Label"}</span><span className="tabular-nums">{l.cost == null ? <span className="muted">no price</span> : usd(l.cost)}</span></div>
                 <div className="muted flex justify-between gap-3 text-xs"><span className="rec-id">{l.tracking ?? "no tracking number"}</span><span>{l.shippedAt ? dateShort(l.shippedAt) : words(l.orderStatus)}</span></div>
               </div>
-            )) : <p className="muted text-sm">{o.shippingCost != null ? "No label read from Veeqo for this order. The shipping cost above comes from " + (o.shippingSource === "rule" ? "your shipping rule." : "Inventory Hub.") : "No label on record."}</p>}
+            )) : <p className="muted text-sm">{o.shippingCost != null ? "No label read from Veeqo for this order. The shipping cost above comes from " + (o.shippingSource === "rule" ? "your shipping rule." : "the label price recorded when FBM bought it (read through Inventory Hub).") : shipPending ? (shipped ? "Shipped, but the label price has not come in yet." : "Not shipped yet.") : "No label on record."}</p>}
             {labels.length > 1 && <div className="mt-2 flex justify-between text-sm font-medium"><span>{labels.length} labels</span><span className="tabular-nums">{usd(labelTotal)}</span></div>}
             {o.hubShippingCost != null && o.shippingCost != null && Math.abs(N(o.hubShippingCost) - N(o.shippingCost)) >= 0.01 && <p className="muted mt-2 text-xs">Inventory Hub reports {usd(o.hubShippingCost)} for this order. The Veeqo figure is the one used.</p>}
           </section>
