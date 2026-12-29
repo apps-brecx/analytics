@@ -266,6 +266,17 @@ function attributedRun(r: Range, channels: string[], model: string, window: numb
      GROUP BY 1 ORDER BY 2 DESC`;
 }
 
+/** Net sales our model (30-day window) credits to emails and texts Klaviyo sent; other senders are left out. */
+async function klaviyoCredited(r: Range, channels: string[]): Promise<number> {
+  const b = utcBounds(r);
+  const ch = channels.length ? Prisma.sql`AND o."channelKey" IN (${Prisma.join(channels)})` : Prisma.sql`AND false`;
+  const [row] = await prisma.$queryRaw<{ revenue: unknown }[]>`
+    SELECT SUM(c.revenue) revenue FROM "AttributionCredit" c JOIN "Order" o ON o.id = c."orderId"
+     WHERE c.model = 'house' AND c.window = 30 AND c.channel IN ('email', 'sms') AND c.platform = 'klaviyo'
+       AND o."processedAt" >= ${b.gte} AND o."processedAt" < ${b.lt} AND o."cancelledAt" IS NULL ${ch}`;
+  return n(row?.revenue);
+}
+
 // ------------------------------------------------------------------ profit
 
 export type CostParts = Pick<StoreAgg, "netSales" | "shippingCharged" | "cogs" | "shippingCost" | "paymentFees" | "channelFees">;
@@ -290,7 +301,7 @@ export async function computeTotals(r: Range, channels: string[]): Promise<Total
   const { grossProfit, cmBeforeAds, contribution, netProfit } = profitSteps(s, spend, exp.total);
   // Every order has credits (our pixel's visits, else Shopify's record of the visit), so our model
   // covers the whole range, the same as the channel and attribution pages.
-  const ownAttr = await attributedByChannel(r, channels, "house", 30);
+  const [ownAttr, klaviyo] = await Promise.all([attributedByChannel(r, channels, "house", 30), klaviyoCredited(r, channels)]);
   const t: Totals = {
     ...s, adSpend: spend, expenses: exp.total,
     aov: div(s.netSales, s.paidOrders), unitsPerOrder: div(s.units, s.orders),
@@ -308,9 +319,8 @@ export async function computeTotals(r: Range, channels: string[]): Promise<Total
     atcRate: div(web.atcSessions, web.sessions), checkoutRate: div(web.checkoutSessions, web.sessions), checkoutCompletion: div(web.purchaseSessions, web.checkoutSessions),
     ...email,
   };
-  const credited = (...keys: string[]) => ownAttr.reduce((a, x) => a + (keys.includes(x.channel) ? Number(x.revenue) : 0), 0);
-  t.affiliateRevenue = credited("affiliate");
-  t.emailSmsRevenue = credited("email", "sms");
+  t.affiliateRevenue = Number(ownAttr.find((x) => x.channel === "affiliate")?.revenue ?? 0);
+  t.klaviyoCredited = klaviyo;
   for (const p of ["meta", "google", "tiktok"]) {
     const a = byP(p);
     t[`${p}Spend`] = a.spend; t[`${p}Impressions`] = a.impressions; t[`${p}Clicks`] = a.clicks;
@@ -391,7 +401,7 @@ const CARD_LIST: Omit<CardDef, "formula">[] = [
   { section: "Website", key: "pagesPerSession", label: "Pages per session", fmt: "num", good: "up" },
   { section: "Website", key: "avgEngagedSec", label: "Avg engaged time", fmt: "duration", good: "up" },
   // Email & SMS
-  { section: "Email & SMS", key: "emailSmsRevenue", label: "Email and SMS revenue (our model)", fmt: "money", good: "up" },
+  { section: "Email & SMS", key: "klaviyoCredited", label: "Klaviyo revenue (our model)", fmt: "money", good: "up" },
   { section: "Email & SMS", key: "emailRevenue", label: "Email revenue (Klaviyo-reported)", fmt: "money", good: "up" },
   { section: "Email & SMS", key: "smsRevenue", label: "SMS revenue (Klaviyo-reported)", fmt: "money", good: "up" },
   { section: "Email & SMS", key: "emailClicks", label: "Email clicks", fmt: "int", good: "up" },

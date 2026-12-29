@@ -52,6 +52,15 @@ export function platformOf(channel: string): string | null {
   return channel.endsWith("_paid") ? channel.replace("_paid", "") : channel === "email" || channel === "sms" ? "klaviyo" : null;
 }
 
+/**
+ * The platform an order's credit is stored under. For emails and texts it is the tool that sent the message, read from the
+ * visit's source or Klaviyo's own link tag: "klaviyo", or null for any other sender (Shopify Email, Judge.me, a VIP list).
+ */
+export function creditPlatform(channel: string, stored: string | null | undefined, source: string | null | undefined, clickIdType?: string | null): string | null {
+  if (channel !== "email" && channel !== "sms") return stored ?? null;
+  return clickIdType === "_kx" || /klaviyo|klclick/i.test(source ?? "") ? "klaviyo" : null;
+}
+
 export function channelLabel(c: string): string {
   return (MARKETING_CHANNELS as Record<string, { label: string }>)[c]?.label ?? c;
 }

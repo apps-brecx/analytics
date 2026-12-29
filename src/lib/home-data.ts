@@ -60,9 +60,9 @@ export async function dailyHome(r: Range, channels: string[], by: "day" | "hour"
         FROM "EmailStatDaily" e WHERE e.date >= ${new Date(r.from)} AND e.date <= ${new Date(r.to)} GROUP BY 1, 2`,
     // Ad platform revenue by our model: the same rule as the Home tile (House model, 30-day window, order date).
     prisma.$queryRaw<{ day: string; channel: string; revenue: unknown }[]>`
-      SELECT ${bucket(Prisma.sql`o."processedAt"`)} AS day, c.channel, SUM(c.revenue) revenue
+      SELECT ${bucket(Prisma.sql`o."processedAt"`)} AS day, CASE WHEN c.channel IN ('email', 'sms') THEN 'klaviyo' ELSE c.channel END AS channel, SUM(c.revenue) revenue
         FROM "AttributionCredit" c JOIN "Order" o ON o.id = c."orderId"
-       WHERE c.model = 'house' AND c.window = 30 AND c.channel IN ('meta_paid', 'google_paid', 'tiktok_paid', 'affiliate', 'email', 'sms')
+       WHERE c.model = 'house' AND c.window = 30 AND (c.channel IN ('meta_paid', 'google_paid', 'tiktok_paid', 'affiliate') OR (c.channel IN ('email', 'sms') AND c.platform = 'klaviyo'))
          AND o."processedAt" >= ${b.gte} AND o."processedAt" < ${b.lt} AND o."cancelledAt" IS NULL ${ch}
        GROUP BY 1, 2`,
   ]);
@@ -111,7 +111,7 @@ export async function dailyHome(r: Range, channels: string[], by: "day" | "hour"
   put("ncroas", (d) => div(s(d).newRevenue, ads(d)));
   put("ncac", (d) => div(ads(d), s(d).newCustomers));
   put("affiliateRevenue", (d) => cr.get(`${d}|affiliate`) ?? 0);
-  put("emailSmsRevenue", (d) => (cr.get(`${d}|email`) ?? 0) + (cr.get(`${d}|sms`) ?? 0));
+  put("klaviyoCredited", (d) => cr.get(`${d}|klaviyo`) ?? 0);
   put("emailRevenue", (d) => ml.get(`${d}|email`) ?? 0);
   put("smsRevenue", (d) => ml.get(`${d}|sms`) ?? 0);
   for (const p of ["meta", "google", "tiktok"]) {

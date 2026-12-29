@@ -81,7 +81,7 @@ export const CHART_HEIGHT = { s: 180, m: 260, l: 360 } as const;
  * the revenue lines first and the other dollar lines under "More lines". Every key here has a day-by-day series in
  * lib/home-data.ts that follows the same rules as its total.
  */
-export const CHART_MAIN = ["netSales", "totalSales", "grossSales", "newRevenue", "returningRevenue", "metaRevenue", "googleRevenue", "affiliateRevenue", "emailSmsRevenue", "emailRevenue", "smsRevenue", "adSpend", "cogs", "contribution"];
+export const CHART_MAIN = ["netSales", "totalSales", "grossSales", "newRevenue", "returningRevenue", "metaRevenue", "googleRevenue", "affiliateRevenue", "klaviyoCredited", "emailRevenue", "smsRevenue", "adSpend", "cogs", "contribution"];
 export const CHART_MORE: { group: string; keys: string[] }[] = [
   { group: "Ad revenue", keys: ["tiktokRevenue", "metaPlatRevenue", "googlePlatRevenue", "tiktokPlatRevenue"] },
   { group: "Costs", keys: ["shippingCost", "paymentFees", "channelFees", "discounts", "returns", "metaSpend", "googleSpend", "tiktokSpend"] },
@@ -107,7 +107,7 @@ const PAGE_BY_KEY: Record<string, string> = {
   cogs: "/products", costCoverage: "/costs", shippingCost: "/profit", paymentFees: "/profit", channelFees: "/profit", expenses: "/profit",
   grossProfit: "/profit", grossMargin: "/profit", contribution: "/profit", contributionMargin: "/profit", netProfit: "/profit", netMargin: "/profit", profitPerOrder: "/profit",
   adSpend: "/marketing", affiliateRevenue: "/marketing/affiliates", atcRate: "/funnel", checkoutRate: "/funnel", checkoutCompletion: "/funnel",
-  emailSmsRevenue: "/marketing/email", emailRevenue: "/marketing/email", emailClicks: "/marketing/email", emailRecipients: "/marketing/email", smsRevenue: "/marketing/sms",
+  klaviyoCredited: "/marketing/email", emailRevenue: "/marketing/email", emailClicks: "/marketing/email", emailRecipients: "/marketing/email", smsRevenue: "/marketing/sms",
 };
 const PAGE_BY_SECTION: Record<string, string> = {
   Store: "/marketing", Profit: "/profit", Marketing: "/marketing", Meta: "/marketing/meta", "Google Ads": "/marketing/google", TikTok: "/marketing/tiktok", Website: "/site", "Email & SMS": "/email",
@@ -169,7 +169,7 @@ export function defaultLayout(strip: string[]): Layout {
  */
 export const NEW_BLOCKS = ["metaAds", "googleAds", "overview", "numbers"] as const;
 /** Number tiles a saved layout gets once, after its own tiles; the ones it already has are not repeated. */
-export const NUMBER_TILES = ["adSpend", "mer", "netMargin", "ncroas", "metaRevenue", "googleRevenue", "emailSmsRevenue", "visitors", "newVisitors"];
+export const NUMBER_TILES = ["adSpend", "mer", "netMargin", "ncroas", "metaRevenue", "googleRevenue", "klaviyoCredited", "visitors", "newVisitors"];
 /** The panels the overview replaces. */
 const REPLACED = new Set<BlockType>(["worth", "platforms", "attribution", "metaAds", "googleAds"]);
 
