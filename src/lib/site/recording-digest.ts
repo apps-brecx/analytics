@@ -331,12 +331,17 @@ export class RecordingDigest {
     for (const a of m.attributes ?? []) {
       const n = this.nodes.get(a.id);
       if (!n) continue;
-      const before = hint(n);
-      Object.assign(n.attrs, a.attributes);
+      const before = hint(n), wasHidden = /display:\s*none/.test(attr(n, "style"));
+      const { style, ...rest } = a.attributes as Attrs & { style?: unknown };
+      Object.assign(n.attrs, rest);
+      // a style change arrives whole as text, or as an object with only what changed
+      if (typeof style === "string") n.attrs.style = style;
+      else if (style && typeof style === "object" && "display" in style) n.attrs.style = `display: ${String((style as Attrs).display || "block")}`;
+      const isHidden = /display:\s*none/.test(attr(n, "style"));
       if (!n.tag || !POPUP_RE.test(before + hint(n))) continue;
       const ch = a.attributes;
-      const opened = ("open" in ch && ch.open != null && ch.open !== false) || ch["aria-hidden"] === "false" || (typeof ch.class === "string" && /\b(active|open|is-open|is-active|visible|show|opened|animate)\b/.test(ch.class) && !/\b(active|open|is-open|is-active|visible|show|opened|animate)\b/.test(before));
-      const closed = ("open" in ch && (ch.open == null || ch.open === false)) || ch["aria-hidden"] === "true";
+      const opened = (wasHidden && !isHidden) || ("open" in ch && ch.open != null && ch.open !== false) || ch["aria-hidden"] === "false" || (typeof ch.class === "string" && /\b(active|open|is-open|is-active|visible|show|opened|animate)\b/.test(ch.class) && !/\b(active|open|is-open|is-active|visible|show|opened|animate)\b/.test(before));
+      const closed = (!wasHidden && isHidden) || ("open" in ch && (ch.open == null || ch.open === false)) || ch["aria-hidden"] === "true";
       const words = this.textOf(n.id, 90);
       if (!words) continue;
       const kind = boxName(hint(n));
