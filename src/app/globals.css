@@ -1094,6 +1094,8 @@ table.data .ord-sum a.rec-link { color: var(--accent); }
 .rp-step.can:hover { background: var(--grid); }
 .rp-step.now { background: color-mix(in srgb, var(--accent) 9%, var(--surface-1)); }
 .rp-step.now::before { content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: 3px; border-radius: 2px; background: var(--accent); }
+.rp-replay { display: flex; align-items: center; gap: 8px; padding: 4px 8px 8px 24px; overflow-wrap: anywhere; }
+.rp-replay-pop { width: 340px; padding: 16px; }
 .rp-full { position: relative; height: 100vh; border-radius: 0; border: 0; }
 .rp-full .rp-stage { flex: 1; min-height: 0; }
 .rp-cover { position: fixed; inset: 0; z-index: 60; height: 100dvh; }

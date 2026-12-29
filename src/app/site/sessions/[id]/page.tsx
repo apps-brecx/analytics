@@ -24,6 +24,7 @@ import { VisitNotes } from "@/components/site/VisitNotes";
 import { prisma } from "@/lib/db";
 import { customerHref } from "@/lib/search";
 import { checkoutForVisit, shopifyAdminUrl } from "@/lib/shopify-checkouts";
+import { sceneOf } from "@/lib/site/scenario";
 import { ckInfo, filledIn, typedCode, type TypedCode } from "@/lib/site/checkout-screen";
 
 export const dynamic = "force-dynamic";
@@ -182,7 +183,7 @@ export default async function SessionPage({ params, searchParams }: { params: { 
       <VisitBreakdown sessionId={s.id} sessionStart={new Date(s.startedAt).getTime()} initial={initial} reasons={reasons} recorded={s.recorded} canRun={owner.isOwner} enabled={enabled} />
       {/* the AI breakdown on top (as before), then the video sized to fit what is left of the window */}
       {/* the video comes first, sized to fit the window with its timeline bar visible */}
-      <ReplayPlayer sessionId={s.id} items={items} sessionStart={new Date(s.startedAt).getTime()} why={why}
+      <ReplayPlayer sessionId={s.id} items={items} scene={sceneOf(d.events)} sessionStart={new Date(s.startedAt).getTime()} why={why}
         ckLink={d.order ? { href: shopifyAdminUrl("orders", d.order.id), label: `Open order ${d.order.name} in Shopify` } : ck ? { href: shopifyAdminUrl("checkouts", ck.id), label: "Open this checkout in Shopify" } : null} />
       <p className="muted text-xs">Only card numbers and passwords are hidden. Shopify doesn&apos;t allow video inside its checkout on our plan, so when a visit goes to checkout the player carries on with a checkout screen drawn from every step, field and message we capture there.</p>
       <VisitDetails s={{ ...s, region: raw.region }} facts={facts} who={d.who} order={d.order} outcome={out} visitorHref={`/site/visitors/${s.visitorId}${qs(f, {})}`} />

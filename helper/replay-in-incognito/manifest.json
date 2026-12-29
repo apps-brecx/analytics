@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Syruvia Replay",
+  "version": "1.0",
+  "description": "Lets the Replay button on a recording open the store in an incognito window. It can open syruvia.com pages and nothing else.",
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    { "matches": ["https://analytics.syruvia.com/*", "https://t.syruvia.com/*", "https://syruvia-analytics-va4s.onrender.com/*"], "js": ["page.js"], "run_at": "document_start" }
+  ]
+}
