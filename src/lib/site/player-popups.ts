@@ -82,7 +82,7 @@ export function readPopups(events: RecEvent[]): { moments: PopupMoment[]; presse
     showing = false;
   };
   /** Looks for a popup's form among nodes that were just added. */
-  const look = (added: number[], t: number) => {
+  const look = (added: number[]) => {
     for (const id of added) {
       const n = nodes.get(id);
       if (!n || !isForm(n)) continue;
@@ -102,7 +102,7 @@ export function readPopups(events: RecEvent[]): { moments: PopupMoment[]; presse
       nodes = new Map(); form = box = null; showing = false; title = "";
       const root = (e.data as { node?: SnapNode } | undefined)?.node, added: number[] = [];
       if (root) keep(root, null, added);
-      if (look(added, t) && !hidden(form!)) open(t);
+      if (look(added) && !hidden(form!)) open(t);
       continue;
     }
     const m = e.data as Mutation | undefined;
@@ -135,7 +135,7 @@ export function readPopups(events: RecEvent[]): { moments: PopupMoment[]; presse
       if (a.id === box && /^klaviyo-\w*out/.test(styleValue(style, "animation-name") ?? "")) leaving = true;
     }
     const before = title;
-    const found = added.length ? look(added, t) : false;
+    const found = added.length ? look(added) : false;
     if (found && !leaving) {
       if (hidden(form!)) close(t);
       else if (!showing) open(t);
