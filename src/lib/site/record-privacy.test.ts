@@ -216,12 +216,12 @@ describe("storefront pixel", () => {
 });
 
 describe("checkout pixel", () => {
-  it("keeps checkout events and discount codes, and does not copy an email or a card", async () => {
+  it("keeps what shoppers type and what was filled in for them, but never a card or a gift card number", async () => {
     const subs: Record<string, (e: unknown) => Promise<unknown> | unknown> = {};
     const posts: { e: { t: string; p: Record<string, unknown> }[] }[] = [];
     const sandbox: Record<string, unknown> = {
       console, Date, URL, JSON, Math, TextEncoder, crypto,
-      analytics: { subscribe(name: string, fn: (e: unknown) => unknown) { subs[name] = fn; } },
+      analytics: { subscribe(name: string, fn: (e: unknown) => unknown) { const was = subs[name]; subs[name] = async (e) => { await was?.(e); await fn(e); }; } },
       browser: {
         cookie: { get: async () => null },
         localStorage: { getItem: async () => null },
@@ -236,20 +236,32 @@ describe("checkout pixel", () => {
       context: { document: { location: { href: "https://syruvia.com/checkouts/cn/abc" } } },
       data: { checkout, element },
     });
-    await subs.checkout_started({ clientId: "client-1", context: { document: { location: { href: "https://syruvia.com/checkouts/cn/abc" } } }, data: { checkout } });
-    await subs.input_changed(event({ id: "email", name: "email", tagName: "INPUT", type: "email", value: "shopper@example.com" }));
-    await subs.input_changed(event({ id: "reductions", name: "reductions", tagName: "INPUT", type: "text", value: "WELCOME10" }));
+    const at = { clientId: "client-1", context: { document: { location: { href: "https://syruvia.com/checkouts/cn/abc" } } } };
+    const alert = (alert: Record<string, unknown>) => ({ ...at, data: { alert } });
+    await subs.checkout_started({ ...at, data: { checkout: { ...checkout, email: null } } });
+    await subs.input_changed(event({ id: "contact_email", tagName: "INPUT", type: "email", value: "shopper@example.com" }));
+    await subs.input_changed(event({ id: "summary_reductions", tagName: "INPUT", type: "text", value: null }));
     await subs.input_changed(event({ id: "number", name: "number", tagName: "INPUT", type: "text", value: "4242424242424242" }));
-    await subs.checkout_completed({ clientId: "client-1", context: { document: { location: { href: "https://syruvia.com/checkouts/cn/abc/thank-you" } } }, data: { checkout: { ...checkout, order: { id: "gid://shopify/Order/99" } } } });
+    await subs.alert_displayed(alert({ target: "cart.discountCode", value: "WELCOME10", message: "Enter a valid discount code or gift card" }));
+    await subs.alert_displayed(alert({ target: "cart.discountCode", value: "h7k2 9fd3 q8w1 zx5c", message: "h7k2 9fd3 q8w1 zx5c isn't valid" }));
+    await subs.alert_displayed(alert({ target: "cart.paymentLines[0].card.number", value: "4111", message: "Enter a valid card number" }));
+    const shippingAddress = { firstName: "Ann", address1: "12 Main St", city: "Radford", provinceCode: "VA", zip: "24141", countryCode: "US", phone: "+15551234567" };
+    await subs.checkout_address_info_submitted({ ...at, data: { checkout: { ...checkout, shippingAddress } } });
+    await subs.checkout_completed({ ...at, data: { checkout: { ...checkout, shippingAddress, order: { id: "gid://shopify/Order/99" } } } });
     await new Promise((r) => setTimeout(r, 20));
-    const types = posts.flatMap((p) => p.e.map((e) => e.t));
-    expect(types).toContain("checkout_started");
-    expect(types).toContain("checkout_completed");
-    const fields = posts.flatMap((p) => p.e.filter((e) => e.t === "ck_field").map((e) => e.p));
-    expect(fields.find((p) => p.name === "email")).toMatchObject({ hidden: true });
-    expect(fields.find((p) => p.name === "reductions")).toMatchObject({ value: "WELCOME10" });
-    expect(fields.find((p) => p.name === "number")).toMatchObject({ hidden: true });
-    expect(JSON.stringify(posts)).not.toContain("shopper@example.com");
-    expect(JSON.stringify(posts)).not.toContain("4242424242424242");
+    const all = posts.flatMap((p) => p.e);
+    expect(all.map((e) => e.t)).toEqual(expect.arrayContaining(["checkout_started", "checkout_completed"]));
+    const typed = all.filter((e) => e.t === "ck_field" && e.p.act === "change").map((e) => e.p);
+    expect(typed.find((p) => p.id === "contact_email")).toMatchObject({ value: "shopper@example.com" });
+    expect(typed.find((p) => p.id === "number")).toMatchObject({ hidden: true });
+    const alerts = all.filter((e) => e.t === "js_error").map((e) => e.p);
+    expect(alerts[0]).toMatchObject({ code: "WELCOME10" });
+    expect(alerts[1]).toMatchObject({ hidden: true, msg: "(hidden) isn't valid" });
+    expect(alerts[2]).not.toHaveProperty("code");
+    // the email was typed, so only the address counts as filled in, and only once
+    const filled = all.filter((e) => e.p.act === "filled");
+    expect(filled).toHaveLength(1);
+    expect(filled[0].p.fields).toEqual({ delivery_first_name: "Ann", delivery_address1: "12 Main St", delivery_city: "Radford", delivery_zone: "VA", delivery_postal_code: "24141", delivery_country_code: "US", delivery_phone: "+15551234567" });
+    for (const secret of ["4242424242424242", "4111", "h7k2", "9fd3"]) expect(JSON.stringify(posts)).not.toContain(secret);
   });
 });
