@@ -4,12 +4,14 @@
 // every recording already saved.
 import type { RecEvent } from "./player-timeline";
 
-export type PopupMoment = { /** Milliseconds since 1970, like the events. */ t: number; what: "open" | "step" | "close"; /** The popup's headline. */ text: string };
+export type PopupMoment = { /** Milliseconds since 1970, like the events. */ t: number; what: "open" | "step" | "close"; /** The popup's headline. */ text: string; /** For a close: what they pressed to close it, "" when nothing was pressed. */ by?: string };
+/** A click or tap, where it landed on the screen, and the words of the popup button it hit. */
+export type Press = { t: number; x: number; y: number; touch: boolean; popup: string | null };
 
 type Attrs = Record<string, unknown>;
 type SnapNode = { id: number; tagName?: string; attributes?: Attrs; childNodes?: SnapNode[]; textContent?: string };
 type Kept = { parent: number | null; tag: string; attrs: Attrs; text: string };
-type Mutation = { source?: number; adds?: { parentId: number; node: SnapNode }[]; removes?: { id: number }[]; attributes?: { id: number; attributes: Attrs }[] };
+type Mutation = { source?: number; type?: number; id?: number; x?: number; y?: number; adds?: { parentId: number; node: SnapNode }[]; removes?: { id: number }[]; attributes?: { id: number; attributes: Attrs }[] };
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 const clean = (s: string) => s.replace(/\s+/g, " ").trim();
@@ -24,9 +26,17 @@ function styleValue(style: unknown, prop: string): string | null {
   return null; // not part of this change
 }
 
+const CLICK = 2, TOUCHSTART = 7, TOUCHEND = 9;
+/** Closing follows the press by the time Klaviyo takes to react (it may wait for its server after a sign-up). */
+const PRESS_MS = 2500;
+
 /** Every popup moment of a visit, in order. */
-export function popupMoments(events: RecEvent[]): PopupMoment[] {
-  const out: PopupMoment[] = [];
+export const popupMoments = (events: RecEvent[]): PopupMoment[] => readPopups(events).moments;
+
+/** Every popup moment, and every click or tap of the visit. */
+export function readPopups(events: RecEvent[]): { moments: PopupMoment[]; presses: Press[] } {
+  const out: PopupMoment[] = [], presses: Press[] = [];
+  let lastTouch = -Infinity;
   let nodes = new Map<number, Kept>();
   /** The form on screen: its node, its box, and whether the box is showing. */
   let form: number | null = null, box: number | null = null, showing = false, title = "";
@@ -50,7 +60,27 @@ export function popupMoments(events: RecEvent[]): PopupMoment[] {
     }
     return [...words.values()].find(Boolean) ?? clean(str(nodes.get(b)?.attrs["aria-label"]));
   };
-  const close = (t: number) => { if (showing) out.push({ t, what: "close", text: title }); showing = false; };
+  const words = (id: number) => { // the text of a button: its nodes point up to it
+    const label = str(nodes.get(id)?.attrs["aria-label"]);
+    if (label) return clean(label);
+    const t: string[] = [];
+    for (const [k, n] of nodes) if (n.text && n.tag !== "style" && up(k, (_, x) => x === id) != null) t.push(n.text);
+    return clean(t.join(" ")).slice(0, 60);
+  };
+  /** What a press inside the open popup hit; null when it was not in the popup. */
+  const hit = (id: number): string | null => {
+    if (!showing || box == null || up(id, (_, x) => x === box) == null) return null;
+    if (id === box) return "outside the popup";
+    if (up(id, (n) => /klaviyo-close-form/.test(str(n.attrs.class))) != null) return "X";
+    const b = up(id, (n) => n.tag === "button" || n.tag === "a" || n.attrs.role === "button");
+    if (b != null) return words(b) || "a button";
+    const f = nodes.get(id);
+    return f && /^(input|textarea|select)$/.test(f.tag) ? clean(str(f.attrs.placeholder)) || "a field" : "";
+  };
+  const close = (t: number) => {
+    if (showing) { const p = presses[presses.length - 1]; out.push({ t, what: "close", text: title, by: p?.popup && t - p.t < PRESS_MS ? p.popup : "" }); }
+    showing = false;
+  };
   /** Looks for a popup's form among nodes that were just added. */
   const look = (added: number[], t: number) => {
     for (const id of added) {
@@ -76,6 +106,13 @@ export function popupMoments(events: RecEvent[]): PopupMoment[] {
       continue;
     }
     const m = e.data as Mutation | undefined;
+    if (e.type === 3 && m?.source === 2 && m.id != null) {
+      // a tap is a touch, then often a click a moment later: one press
+      if (m.type === TOUCHEND) lastTouch = t;
+      if (m.type === TOUCHSTART || (m.type === CLICK && t - lastTouch > 800)) presses.push({ t, x: Number(m.x) || 0, y: Number(m.y) || 0, touch: m.type === TOUCHSTART, popup: hit(m.id) });
+      if (m.type === TOUCHSTART) lastTouch = t;
+      continue;
+    }
     if (e.type !== 3 || m?.source !== 0) continue;
     let gone = false;
     for (const r of m.removes ?? []) {
@@ -109,11 +146,13 @@ export function popupMoments(events: RecEvent[]): PopupMoment[] {
     // opened again, for example from the small "Claim 15% off" tab (not while it is still fading out)
     else if (form != null && !showing && (m.attributes ?? []).some((a) => a.id === box && (styleValue(a.attributes?.style, "display") || "none") !== "none") && !hidden(form)) open(t);
   }
-  return out;
+  return { moments: out, presses };
 }
 
 /** A popup moment in the step list's words. */
 export function popupLabel(p: PopupMoment): string {
   const q = p.text ? `: “${p.text}”` : "";
-  return p.what === "open" ? `Klaviyo popup opened${q}` : p.what === "step" ? `Klaviyo popup, next step${q}` : "Klaviyo popup closed";
+  return p.what === "open" ? `Klaviyo popup opened${q}` : p.what === "step" ? `Klaviyo popup, next step${q}`
+    : p.by === "X" ? "Klaviyo popup closed with the X" : p.by === "outside the popup" ? "Klaviyo popup closed by pressing outside it"
+    : p.by ? `Klaviyo popup closed after “${p.by}”` : p.by === "" ? "Klaviyo popup closed, nothing pressed" : "Klaviyo popup closed";
 }

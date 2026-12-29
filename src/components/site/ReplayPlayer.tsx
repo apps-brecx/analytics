@@ -3,7 +3,7 @@ import { UrlActions, UrlText } from "@/components/url/UrlText";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import "@rrweb/replay/dist/style.css";
 import { IDLE_MS, barScale, clockText, idleStretches, pageIndexAt, pagesOf, spanText, type BarScale, type IdleStretch, type PlayerPage, type RecEvent } from "@/lib/site/player-timeline";
-import { popupLabel, popupMoments } from "@/lib/site/player-popups";
+import { popupLabel, readPopups, type Press } from "@/lib/site/player-popups";
 import type { CkInfo } from "@/lib/site/checkout-screen";
 import { CheckoutEnd, CheckoutStage } from "./CheckoutStage";
 
@@ -33,6 +33,8 @@ const inField = (t: EventTarget | null) => { const el = t as HTMLElement | null;
 
 /** An opened popup stays on screen this long before "Skip idle" may move on, so there is time to see it. */
 const POPUP_LOOK_MS = 3000;
+/** A click or tap is marked from just before it (the page often changes at once, hiding what was pressed) to a moment after. */
+const PRESS_BEFORE = 500, PRESS_AFTER = 900;
 
 /** Plays a recorded visit next to a step-by-step list of what the visitor did. Click a step to jump there. */
 export function ReplayPlayer({ sessionId, items: given, sessionStart, why, ckLink }: { sessionId: string; items: TimelineItem[]; sessionStart: number; why?: string | null; ckLink?: CheckoutLink | null }) {
@@ -43,6 +45,8 @@ export function ReplayPlayer({ sessionId, items: given, sessionStart, why, ckLin
   const [info, setInfo] = useState<Info | null>(null);
   const [popups, setPopups] = useState<TimelineItem[]>([]); // read from the video once it has loaded
   const items = useMemo(() => (popups.length ? [...given, ...popups].sort((a, b) => a.t - b.t) : given), [given, popups]);
+  const presses = useRef<Press[]>([]);
+  const mark = useRef<HTMLDivElement>(null);
   const [now, setNow] = useState(0);
   const nowRef = useRef(0);
   const [playing, setPlaying] = useState(false);
@@ -108,8 +112,8 @@ export function ReplayPlayer({ sessionId, items: given, sessionStart, why, ckLin
         const isDrawn = tail.some((i) => i.ck);
         const total = isDrawn ? Math.max(video, tail[tail.length - 1].off + 3000) : video;
         const steps = items.map((i) => i.t - start).filter((x) => x >= 0 && x <= video);
-        let pops: ReturnType<typeof popupMoments> = [];
-        try { pops = popupMoments(events); } catch (e) { console.error("popups", e); } // the video plays without them
+        let pops: ReturnType<typeof readPopups>["moments"] = [];
+        try { const got = readPopups(events); pops = got.moments; presses.current = got.presses.map((p) => ({ ...p, t: p.t - start })); } catch (e) { console.error("popups", e); } // the video plays without them
         setPopups(pops.map((p) => ({ t: p.t, kind: "popup", label: popupLabel(p) })));
         // a shopper reading a popup doesn't move: count it as activity, or "Skip idle" jumps over it
         for (const p of pops) for (const x of p.what === "close" ? [p.t - start] : [p.t - start, p.t - start + POPUP_LOOK_MS]) if (x <= video) steps.push(x);
@@ -214,6 +218,17 @@ export function ReplayPlayer({ sessionId, items: given, sessionStart, why, ckLin
       }
       if (drawn.current && playingRef.current && t >= info.total) {
         drawn.current = { t: info.total, wall: performance.now() }; playingRef.current = false; setPlaying(false); setEnded(true);
+      }
+      const m = mark.current;
+      if (m) {
+        // in screen time, so at 8x speed a tap is still seen
+        const x = Math.max(1, speedRef.current), hit = presses.current.find((p) => t >= p.t - PRESS_BEFORE * x && t <= p.t + PRESS_AFTER * x);
+        m.hidden = !hit;
+        if (hit) {
+          m.style.left = `${hit.x}px`; m.style.top = `${hit.y}px`;
+          m.classList.toggle("down", t >= hit.t);
+          m.dataset.say = hit.popup ? `${hit.touch ? "Tapped" : "Clicked"} ${hit.popup === "X" ? "the X" : hit.popup === "outside the popup" ? hit.popup : `“${hit.popup}”`}` : "";
+        }
       }
       if (!dragging.current) {
         nowRef.current = t;
@@ -370,6 +385,8 @@ export function ReplayPlayer({ sessionId, items: given, sessionStart, why, ckLin
           <div ref={stage} className="rp-stage" style={{ height: full ? undefined : box.h }} onClick={() => ready && toggle()}>
             <div ref={root} className={`rp-root ${phoneShape ? "rp-phone" : ""}`}
               style={{ width: view.vw, height: view.vh, transform: `scale(${scale})`, ["--rp-inv" as string]: Math.min(2.5, Math.max(1, 1 / (scale || 1))), left: Math.round((box.w - view.vw * scale) / 2), top: Math.round((box.h - view.vh * scale) / 2), visibility: ready && scale ? "visible" : "hidden" }} />
+            {/* the last click or tap, large enough to see; over the video and in its coordinates */}
+            <div className="rp-over" aria-hidden style={{ width: view.vw, height: view.vh, transform: `scale(${scale})`, ["--rp-inv" as string]: Math.min(2.5, Math.max(1, 1 / (scale || 1))), left: Math.round((box.w - view.vw * scale) / 2), top: Math.round((box.h - view.vh * scale) / 2), visibility: ready && scale ? "visible" : "hidden" }}><div ref={mark} hidden className="rp-press" /></div>
             {inCk && info && <CheckoutStage items={ckItems} at={info.start + now} />}
             {status === "loading" && <div className="rp-center"><span className="rp-spin" /><span>Loading recording…</span></div>}
             {flash && <div key={flash.k} className="rp-flash">{flash.icon === "play" ? <PlayIcon /> : <PauseIcon />}</div>}

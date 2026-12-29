@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { popupLabel, popupMoments } from "./player-popups";
+import { popupLabel, popupMoments, readPopups } from "./player-popups";
 import { RecordingDigest, type RrEvent } from "./recording-digest";
 
 // The order and shape of these events is what the store's live Klaviyo popup produced on 2026-12-29.
@@ -35,6 +35,15 @@ describe("popupMoments", () => {
   it("starts over on a new page, which can begin with a popup already open", () => {
     const kid = el(40, "div", { role: "dialog", "aria-label": "Get 15% off", style: "display: flex" }, [el(41, "form", { class: "klaviyo-form" }, [el(42, "h2", {}, [tx(43, "Hello")])])]);
     expect(brief([...page(0), ...opens(1000), ...page(20000, [kid])])).toEqual([[1027, "open", "You've received a 15% gift!"], [20000, "open", "Hello"]]);
+  });
+  it("says what they pressed, and how the popup was closed", () => {
+    const at = (t: number, type: number, id: number, x = 50, y = 60) => ({ type: 3, timestamp: t, data: { source: 2, type, id, x, y } });
+    const x = mut(5400, { adds: [{ parentId: 13, node: el(70, "button", { class: "klaviyo-close-form" }, [el(71, "svg")]) }] });
+    const r = readPopups([...page(0), at(900, 2, 4), ...opens(5300), x, at(6500, 7, 25), at(6580, 9, 25), at(6590, 2, 25), at(8600, 2, 71), ...closes(8640)] as never);
+    expect(r.presses.map((p) => [p.t, p.touch, p.popup])).toEqual([[900, false, null], [6500, true, "Continue"], [8600, false, "X"]]);
+    expect(popupLabel(r.moments.at(-1)!)).toBe("Klaviyo popup closed with the X");
+    const none = popupMoments([...page(0), ...opens(5300), ...closes(8640)] as never).at(-1)!;
+    expect(popupLabel(none)).toBe("Klaviyo popup closed, nothing pressed");
   });
   it("leaves out sign-up forms that are part of the page and other dialogs", () => {
     const footer = el(50, "div", {}, [el(51, "form", { class: "klaviyo-form" }, [el(52, "h2", {}, [tx(53, "Newsletter")])])]);
