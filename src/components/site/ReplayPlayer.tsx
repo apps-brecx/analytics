@@ -3,20 +3,21 @@ import { UrlActions, UrlText } from "@/components/url/UrlText";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import "@rrweb/replay/dist/style.css";
 import { IDLE_MS, barScale, clockText, idleStretches, pageIndexAt, pagesOf, spanText, type BarScale, type IdleStretch, type PlayerPage, type RecEvent } from "@/lib/site/player-timeline";
+import { popupLabel, readPopups, type Press } from "@/lib/site/player-popups";
 import type { CkInfo } from "@/lib/site/checkout-screen";
 import type { Scene } from "@/lib/site/scenario";
 import { CheckoutEnd, CheckoutStage } from "./CheckoutStage";
 import { ReplayInStore } from "./ReplayInStore";
 
-export type TimelineItem = { t: number; kind: "page" | "click" | "cart" | "checkout" | "buy" | "rage" | "dead" | "error" | "search" | "note" | "other"; label: string; sub?: string; url?: string; ck?: CkInfo };
+export type TimelineItem = { t: number; kind: "page" | "click" | "cart" | "checkout" | "buy" | "rage" | "dead" | "error" | "search" | "note" | "popup" | "other"; label: string; sub?: string; url?: string; ck?: CkInfo };
 /** Where the end-of-visit card links to in Shopify (the order, or the abandoned checkout). */
 export type CheckoutLink = { href: string; label: string };
 const DOT: Record<TimelineItem["kind"], string> = {
   page: "var(--series-1)", click: "var(--text-secondary)", cart: "var(--series-4)", checkout: "var(--series-3)", buy: "var(--st-good)",
-  rage: "var(--st-critical)", dead: "var(--st-warn)", error: "var(--series-5)", search: "var(--series-7)", note: "var(--accent)", other: "var(--border-strong)",
+  rage: "var(--st-critical)", dead: "var(--st-warn)", error: "var(--series-5)", search: "var(--series-7)", note: "var(--accent)", popup: "var(--series-6)", other: "var(--border-strong)",
 };
 // moments drawn as dots on the timeline (clicks and page changes would crowd it; pages show as breaks in the bar)
-const MARKED = new Set<TimelineItem["kind"]>(["cart", "checkout", "buy", "rage", "dead", "error", "search", "note"]);
+const MARKED = new Set<TimelineItem["kind"]>(["cart", "checkout", "buy", "rage", "dead", "error", "search", "note", "popup"]);
 const SPEEDS = [0.5, 1, 1.5, 2, 4, 8];
 const PREFS = "sa_player_v1";
 
@@ -32,14 +33,23 @@ type Status = "loading" | "ready" | "none" | "locked" | "error";
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 const inField = (t: EventTarget | null) => { const el = t as HTMLElement | null; return !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)); };
 
+/** An opened popup stays on screen this long before "Skip idle" may move on, so there is time to see it. */
+const POPUP_LOOK_MS = 3000;
+/** A click or tap is marked from just before it (the page often changes at once, hiding what was pressed) to a moment after. */
+const PRESS_BEFORE = 500, PRESS_AFTER = 900;
+
 /** Plays a recorded visit next to a step-by-step list of what the visitor did. Click a step to jump there. */
-export function ReplayPlayer({ sessionId, items, sessionStart, why, ckLink, scene }: { sessionId: string; scene: Scene; items: TimelineItem[]; sessionStart: number; why?: string | null; ckLink?: CheckoutLink | null }) {
+export function ReplayPlayer({ sessionId, items: given, sessionStart, why, ckLink, scene }: { sessionId: string; scene: Scene; items: TimelineItem[]; sessionStart: number; why?: string | null; ckLink?: CheckoutLink | null }) {
   const shell = useRef<HTMLDivElement>(null), col = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null), root = useRef<HTMLDivElement>(null);
   const fill = useRef<HTMLDivElement>(null), thumb = useRef<HTMLDivElement>(null), clock = useRef<HTMLSpanElement>(null);
   const rep = useRef<Rep | null>(null);
   const [events, setEvents] = useState<RecEvent[] | null>(null); // for Replay: what the page looked like at a step
   const [status, setStatus] = useState<Status>("loading");
   const [info, setInfo] = useState<Info | null>(null);
+  const [popups, setPopups] = useState<TimelineItem[]>([]); // read from the video once it has loaded
+  const items = useMemo(() => (popups.length ? [...given, ...popups].sort((a, b) => a.t - b.t) : given), [given, popups]);
+  const presses = useRef<Press[]>([]);
+  const mark = useRef<HTMLDivElement>(null);
   const [now, setNow] = useState(0);
   const nowRef = useRef(0);
   const [playing, setPlaying] = useState(false);
@@ -106,6 +116,11 @@ export function ReplayPlayer({ sessionId, items, sessionStart, why, ckLink, scen
         const isDrawn = tail.some((i) => i.ck);
         const total = isDrawn ? Math.max(video, tail[tail.length - 1].off + 3000) : video;
         const steps = items.map((i) => i.t - start).filter((x) => x >= 0 && x <= video);
+        let pops: ReturnType<typeof readPopups>["moments"] = [];
+        try { const got = readPopups(events); pops = got.moments; presses.current = got.presses.map((p) => ({ ...p, t: p.t - start })); } catch (e) { console.error("popups", e); } // the video plays without them
+        setPopups(pops.map((p) => ({ t: p.t, kind: "popup", label: popupLabel(p) })));
+        // a shopper reading a popup doesn't move: count it as activity, or "Skip idle" jumps over it
+        for (const p of pops) for (const x of p.what === "close" ? [p.t - start] : [p.t - start, p.t - start + POPUP_LOOK_MS]) if (x <= video) steps.push(x);
         const idle = idleStretches(events, steps);
         if (isDrawn) {
           let prev = video;
@@ -207,6 +222,17 @@ export function ReplayPlayer({ sessionId, items, sessionStart, why, ckLink, scen
       }
       if (drawn.current && playingRef.current && t >= info.total) {
         drawn.current = { t: info.total, wall: performance.now() }; playingRef.current = false; setPlaying(false); setEnded(true);
+      }
+      const m = mark.current;
+      if (m) {
+        // in screen time, so at 8x speed a tap is still seen
+        const x = Math.max(1, speedRef.current), hit = presses.current.find((p) => t >= p.t - PRESS_BEFORE * x && t <= p.t + PRESS_AFTER * x);
+        m.hidden = !hit;
+        if (hit) {
+          m.style.left = `${hit.x}px`; m.style.top = `${hit.y}px`;
+          m.classList.toggle("down", t >= hit.t);
+          m.dataset.say = hit.popup ? `${hit.touch ? "Tapped" : "Clicked"} ${hit.popup === "X" ? "the X" : hit.popup === "outside the popup" ? hit.popup : `“${hit.popup}”`}` : "";
+        }
       }
       if (!dragging.current) {
         nowRef.current = t;
@@ -363,6 +389,8 @@ export function ReplayPlayer({ sessionId, items, sessionStart, why, ckLink, scen
           <div ref={stage} className="rp-stage" style={{ height: full ? undefined : box.h }} onClick={() => ready && toggle()}>
             <div ref={root} className={`rp-root ${phoneShape ? "rp-phone" : ""}`}
               style={{ width: view.vw, height: view.vh, transform: `scale(${scale})`, ["--rp-inv" as string]: Math.min(2.5, Math.max(1, 1 / (scale || 1))), left: Math.round((box.w - view.vw * scale) / 2), top: Math.round((box.h - view.vh * scale) / 2), visibility: ready && scale ? "visible" : "hidden" }} />
+            {/* the last click or tap, large enough to see; over the video and in its coordinates */}
+            <div className="rp-over" aria-hidden style={{ width: view.vw, height: view.vh, transform: `scale(${scale})`, ["--rp-inv" as string]: Math.min(2.5, Math.max(1, 1 / (scale || 1))), left: Math.round((box.w - view.vw * scale) / 2), top: Math.round((box.h - view.vh * scale) / 2), visibility: ready && scale ? "visible" : "hidden" }}><div ref={mark} hidden className="rp-press" /></div>
             {inCk && info && <CheckoutStage items={ckItems} at={info.start + now} />}
             {status === "loading" && <div className="rp-center"><span className="rp-spin" /><span>Loading recording…</span></div>}
             {flash && <div key={flash.k} className="rp-flash">{flash.icon === "play" ? <PlayIcon /> : <PauseIcon />}</div>}

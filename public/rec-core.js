@@ -114,6 +114,18 @@
       });
     } catch (e) { done = true; sa.recording = false; sa.recStage = "error"; }
   }
+  // rrweb sends a field only once the shopper leaves it, so in a popup the typing showed up as the popup
+  // moved on. Email, phone and search fields are sent as they are typed. Other fields are not: half a card
+  // number can't be recognized as one. For the same reason 12 or more digits are always starred here.
+  document.addEventListener("input", function (e) {
+    try {
+      var el = e.target, id = rec.mirror && rec.mirror.getId(el);
+      if (done || !stopFn || !(id > 0) || el.tagName !== "INPUT" || !/^(email|tel|search)$/.test(el.type) || (el.closest && el.closest("[data-sa-block],.sa-block"))) return;
+      var text = maskInput(el.value, el);
+      if (text.replace(/\D/g, "").length >= 12) text = text.replace(/\d/g, "*");
+      buf.push({ type: 3, data: { source: 5, text: text, isChecked: false, id: id }, timestamp: Date.now() });
+    } catch (x) {}
+  }, true);
   // copy the page when the browser has nothing else to do (p.js already waited for a quiet moment)
   if (window.requestIdleCallback) requestIdleCallback(begin, { timeout: 300 }); else setTimeout(begin, 0);
 

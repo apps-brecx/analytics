@@ -1048,6 +1048,11 @@ table.data .ord-sum a.rec-link { color: var(--accent); }
 /* the mouse pointer and taps stay a readable size when the page is shown small */
 .rp-root .replayer-mouse { transform-origin: 0 0; scale: var(--rp-inv, 1); }
 .rp-root .replayer-mouse.touch-device { transform-origin: center; }
+.rp-over { position: absolute; transform-origin: 0 0; pointer-events: none; }
+.rp-press { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; scale: var(--rp-inv, 1); border-radius: 50%; border: 3px solid var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); box-shadow: 0 0 0 2px #fff; transition: transform .12s ease-out, background .12s; }
+.rp-press[hidden] { display: none; }
+.rp-press.down { transform: scale(.72); background: color-mix(in srgb, var(--accent) 55%, transparent); }
+.rp-press:not([data-say=""])::after { content: attr(data-say); position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%); padding: 4px 8px; border-radius: 999px; background: rgb(17 24 39 / .9); color: #fff; font-size: var(--fs-sm); white-space: nowrap; }
 .rp-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; font-size: var(--fs-sm); color: var(--text-secondary); }
 .rp-spin { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--border-strong); border-top-color: var(--accent); animation: rp-spin .8s linear infinite; }
 @keyframes rp-spin { to { transform: rotate(360deg); } }
