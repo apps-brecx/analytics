@@ -698,6 +698,33 @@ export async function checkTracking(): Promise<{ checks: Check[]; note: string }
       COUNT(*) FILTER (WHERE "sessionId" IS NOT NULL AND "sessionId" NOT LIKE 'ck%')::int linked
     FROM "ShopifyCheckout" WHERE "createdAt" >= now() - interval '4 hours' AND "createdAt" < now() - interval '30 minutes'`;
   if (ck && ck.total >= 5) out.push({ area, label: `Shopify checkouts tied to the store visit they came from (${ck.linked} of ${ck.total}); must be at least 80%`, period: "last 4 hours", unit: "pct", ours: ck.linked / ck.total, theirs: 0.8, ok: ck.linked / ck.total >= 0.8 });
+  // What shoppers enter at checkout. Shopify decides what it passes on and changes that without notice (on 12-23 the
+  // discount code box went blank), so a field that stops arriving must show up here first.
+  // Refused codes are judged from the day the checkout pixel started sending them.
+  const CODES_FROM = "2026-12-30 05:00:00", capture = out.length;
+  const [typed] = await prisma.$queryRaw<{ total: number; full: number; refused: number; named: number }[]>`SELECT
+      COUNT(*) FILTER (WHERE type = 'ck_field')::int total,
+      COUNT(*) FILTER (WHERE type = 'ck_field' AND (props->>'value' IS NOT NULL OR props->>'hidden' IS NOT NULL))::int "full",
+      COUNT(*) FILTER (WHERE type = 'js_error' AND ts >= ${CODES_FROM}::timestamp)::int refused,
+      COUNT(*) FILTER (WHERE type = 'js_error' AND ts >= ${CODES_FROM}::timestamp AND (props->>'code' IS NOT NULL OR props->>'hidden' IS NOT NULL OR props->>'msg' LIKE '% discount code %' AND props->>'msg' NOT LIKE 'Enter %'))::int named
+    FROM "Event" WHERE ts >= now() - interval '48 hours' AND (
+      (type = 'ck_field' AND props->>'act' = 'change' AND props->>'id' IN ('contact_email', 'delivery_first_name', 'delivery_last_name', 'delivery_address1', 'delivery_city', 'delivery_postal_code', 'delivery_phone'))
+      OR (type = 'js_error' AND props->>'src' = 'checkout_alert' AND props->>'target' = 'cart.discountCode'))`;
+  if (typed && typed.total >= 20) out.push({ area, label: `Contact and address fields typed at checkout that arrived with their text (${typed.full} of ${typed.total}); must be at least 90%`, period: "last 48 hours", unit: "pct", ours: typed.full / typed.total, theirs: 0.9, ok: typed.full / typed.total >= 0.9 });
+  if (typed && typed.refused >= 4) out.push({ area, label: `Discount codes refused at checkout where we know the code (${typed.named} of ${typed.refused}); must be at least 90%`, period: "last 48 hours", unit: "pct", ours: typed.named / typed.refused, theirs: 0.9, ok: typed.named / typed.refused >= 0.9 });
+  // Any checkout field at all, also ones not named above: it came with its text over the past month and now mostly doesn't.
+  const gone = await prisma.$queryRaw<{ id: string; n: number; v: number }[]>`SELECT id, n::int, v::int FROM (
+      SELECT props->>'id' AS id,
+        COUNT(*) FILTER (WHERE ts >= now() - interval '48 hours') AS n,
+        COUNT(*) FILTER (WHERE ts >= now() - interval '48 hours' AND (props->>'value' IS NOT NULL OR props->>'hidden' IS NOT NULL)) AS v,
+        COUNT(*) FILTER (WHERE ts < now() - interval '48 hours') AS n0,
+        COUNT(*) FILTER (WHERE ts < now() - interval '48 hours' AND (props->>'value' IS NOT NULL OR props->>'hidden' IS NOT NULL)) AS v0
+      FROM "Event" WHERE type = 'ck_field' AND ts >= now() - interval '30 days' AND props->>'act' = 'change' AND props->>'id' NOT ILIKE '%reductions%' GROUP BY 1
+    ) f WHERE n >= 8 AND n0 >= 10 AND v0 >= n0 * 0.5 AND v < n * 0.5`;
+  if (typed && typed.total >= 20) out.push({ area, label: gone.length ? `Checkout fields that stopped arriving with their text: ${gone.map((g) => `${g.id} (${g.v} of ${g.n})`).join(", ")}; must be 0` : "Checkout fields that stopped arriving with their text; must be 0", period: "last 48 hours", unit: "int", ours: gone.length, theirs: 0, ok: gone.length === 0 });
+  // Said at the top of every page (live/freshness.ts), not only on Data quality: nobody opens that to look for this.
+  const lost = out.slice(capture).filter((c) => !c.ok).map((c) => c.label);
+  await prisma.setting.upsert({ where: { key: "checkout_capture" }, create: { key: "checkout_capture", value: { lost } }, update: { value: { lost } } });
   if (m?.total) out.push({ area, label: `Website orders matched to a tracked visit (${m.matched} of ${m.total}); must be at least 90%`, period: y, unit: "pct", ours: m.matched / m.total, theirs: 0.9, ok: m.matched / m.total >= 0.9 });
   return { checks: out, note: notes.join(". ") };
 }

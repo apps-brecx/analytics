@@ -3,6 +3,8 @@
 // and packs it into a link. The store page opened with that link rebuilds it (public/store-replay.js).
 // Everything travels after the "#", which browsers never send to any server.
 
+import { typedCode } from "./checkout-screen";
+
 export type CartLine = { v: string; q: number; p?: Record<string, string>; sp?: string };
 export type Click = { sel?: string; y?: number };
 /** What the visit's events say, sent to the page once; the link for a step is worked out in the browser. */
@@ -41,12 +43,12 @@ function cartLines(v: unknown): CartLine[] {
 
 export function sceneOf(events: Ev[]): Scene {
   const s: Scene = { pages: [], carts: [], codes: [], clicks: [] };
-  for (const e of events) {
+  for (const [i, e] of events.entries()) {
     const p = (e.props ?? {}) as P, t = e.ts.getTime();
     if (e.type === "page_view") s.pages.push({ t, url: e.url || e.path || "/" });
     else if (e.type === "cart") s.carts.push({ t, items: cartLines(p.items), codes: (Array.isArray(p.codes) ? p.codes : []).filter((c): c is string => typeof c === "string").map((c) => c.slice(0, 60)).slice(0, 5) });
     else if (e.type === "discount_tried" && text(p.code, 60)) s.codes.push({ t, code: text(p.code, 60) });
-    else if (e.type === "ck_field" && p.act === "change" && /reduction|discount|coupon/i.test(`${p.id} ${p.name}`) && text(p.value, 60)) s.codes.push({ t, code: text(p.value, 60) });
+    else if (e.type === "ck_field") { const c = typedCode(events, i); if (c?.code) s.codes.push({ t, code: c.code.slice(0, 60) }); }
     else if (e.type === "click" || e.type === "rage_click" || e.type === "dead_click") s.clicks.push({ t, sel: text(p.sel, 400) || undefined, y: typeof p.y === "number" ? p.y : undefined });
   }
   return s;

@@ -20,6 +20,12 @@ describe("replaying a step", () => {
     expect(later).toMatchObject({ path: "/cart", cart: "saved", codes: ["HOLIDAY"], items: [{ v: "5522306213", q: 2, p: { _item_1: "Vanilla" } }] });
     expect(scenarioAt(scene, at(35, "other"), null, null).codes).toEqual(["LATER"]);
   });
+  it("applies a code entered at checkout to the steps after it", () => {
+    const ck = sceneOf([ev(0, "page_view"), ev(1, "cart", { items: [{ v: 5522306213, q: 1 }], codes: [] }),
+      ev(5, "ck_field", { act: "change", id: "ReductionsInput0" }), ev(6, "js_error", { src: "checkout_alert", target: "cart.discountCode", msg: "SAVE50 discount code isn't valid" })]);
+    expect(scenarioAt(ck, at(5, "checkout", "x", true), null, null).codes).toEqual([]);
+    expect(scenarioAt(ck, at(9, "checkout", "x", true), null, null)).toMatchObject({ path: "/checkout", codes: ["SAVE50"] });
+  });
   it("points at the click that led to a step, and reads the video when no cart was saved", () => {
     const s = scenarioAt(scene, at(6, "cart"), { w: 390, h: 844, y: 512.4 }, [{ v: "5522306213", q: 1 }]);
     expect(s).toMatchObject({ cart: "video", w: 390, h: 844, y: 512, click: { sel: "body>a" } });

@@ -18,6 +18,7 @@ import { adNames, sessionsFor } from "../records";
 import { timedQuery } from "../timed";
 import { STORE_TZ } from "../tz";
 import { HUMAN, dur, elementLabel, n, outcomeOf, OUTCOME } from "./common";
+import { AUTO_CODE, typedCode } from "./checkout-screen";
 import { FLAG_BY_KEY, sessionMarks } from "./flags";
 import { HideTyped, isAccountPath } from "./record-privacy";
 import { RecordingDigest, maskText, mmss, safePath, type RrEvent } from "./recording-digest";
@@ -82,8 +83,6 @@ const ago = (ms: number) => { const d = Math.round(ms / 86_400_000); return d ==
 const stepName = (step: number) => [...FUNNEL].reverse().find((f) => step >= f.step)?.label ?? "Visited";
 
 type Ev = { ts: Date; type: string; path: string | null; props: unknown };
-/** Discount codes the store's own 3-pack builder adds by itself (not something the shopper tried). */
-const AUTO_CODE = /^CU5T3PACK/i;
 const checkoutMoney = (p: Record<string, unknown>) => {
   const parts = [typeof p.items === "number" ? `${p.items} items` : "", typeof p.subtotal === "number" ? `subtotal ${money(p.subtotal)}` : "", typeof p.shipping === "number" ? (p.shipping === 0 ? "shipping free" : `shipping ${money(p.shipping)}`) : "", typeof p.value === "number" ? `total ${money(p.value)} before tax` : ""].filter(Boolean);
   const codes = ckCodes(p);
@@ -125,13 +124,16 @@ export function checkoutStory(events: Ev[], start: number, shop: { codes: string
   if (signIn) lines.push(signIn.ts > last.ts
     ? `They became signed in to their customer account at ${at(signIn)}, right as they left checkout, so they most likely signed in from the checkout page and ended up back on the store.`
     : `They signed in to their customer account at ${at(signIn)}, while they were in checkout.`);
-  const typed = co.filter((e) => e.type === "ck_field" && s_((e.props as Record<string, unknown>)?.act) === "change" && ckField((e.props ?? {}) as Record<string, unknown>) === "discount code" && s_((e.props as Record<string, unknown>)?.value));
-  for (const t of typed) {
-    const code = s_((t.props as Record<string, unknown>).value).trim();
-    const later = co.filter((e) => e.ts > t.ts && ckCodes((e.props ?? {}) as Record<string, unknown>).length);
-    const stuck = later.some((e) => ckCodes((e.props ?? {}) as Record<string, unknown>).some((c) => c.toLowerCase() === code.toLowerCase()));
-    lines.push(`At ${at(t)} they typed the discount code “${maskText(code).slice(0, 40)}” at checkout${stuck ? " and it was applied." : later.length ? ", but it never showed up among the checkout's discounts afterwards, so it was most likely rejected." : "; we can't tell whether it was accepted."}`);
-  }
+  events.forEach((e, i) => {
+    const c = typedCode(events, i);
+    if (!c) return;
+    const what = c.code ? `typed the discount code “${maskText(c.code).slice(0, 40)}” at checkout` : "typed something in the discount code box at checkout (Shopify doesn't pass on what)";
+    const next = c.result === "accepted" ? " and it was applied."
+      : c.result === "refused" ? `, and Shopify refused it: “${maskText(c.msg).slice(0, 160)}”`
+      : !c.code ? "; we can't tell whether it was accepted."
+      : co.some((x) => x.ts > e.ts && ckCodes((x.props ?? {}) as Record<string, unknown>).length) ? ", but it never showed up among the checkout's discounts afterwards, so it was most likely rejected." : "; we can't tell whether it was accepted.";
+    lines.push(`At ${at(e)} they ${what}${next}`);
+  });
   const errs = co.filter((e) => e.type === "ck_error");
   if (errs.length) lines.push(`An app inside checkout broke ${errs.length} time${errs.length === 1 ? "" : "s"} (first at ${at(errs[0])}).`);
   if (shop?.codes.length) lines.push(`Discount codes on the checkout, from Shopify: ${shop.codes.map((c) => (AUTO_CODE.test(c) ? `${c} (added automatically by the 3-pack builder)` : c)).join(", ")}.`);
@@ -178,7 +180,12 @@ export function pixelLine(e: Ev, start: number): string | null {
       const f = ckField(p);
       if (s_(p.act) === "focus") return `${at} Checkout: tapped into the ${f} field`;
       if (p.hidden) return `${at} Checkout: filled in a card or password field (value never recorded)`;
+      if (s_(p.act) === "filled") {
+        const names = p.fields && typeof p.fields === "object" ? [...new Set(Object.keys(p.fields).map((id) => ckField({ id })))] : [];
+        return names.length ? `${at} Checkout: these were on the form without typing (autofill or saved): ${names.join(", ")}` : null;
+      }
       const v = maskText(s_(p.value)).slice(0, 60);
+      if (!v && f === "discount code") return `${at} Checkout: typed in the discount code box`;
       if (!v) return `${at} Checkout: cleared the ${f} field`;
       return SHOW_VALUE.has(f) ? `${at} Checkout: ${f === "discount code" ? `typed discount code “${v}”` : `set ${f} to “${v}”`}` : `${at} Checkout: filled in their ${f}`;
     }
