@@ -15,7 +15,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: SP })
   const f = await getFilters(searchParams);
   const { isOwner } = await ownerState();
   const [{ rows, codes, capped }, a, c] = await Promise.all([
-    ordersForPage(f.range, f.channels, f.model, f.window, isOwner), storeAgg(f.range, f.channels),
+    ordersForPage(f.range, f.channels, f.model, f.window, isOwner, { searches: true }), storeAgg(f.range, f.channels),
     f.compareRange ? storeAgg(f.compareRange, f.channels) : Promise.resolve(null),
   ]);
   // From the Discounts page: only the orders that used this code or promotion (a code can be spelled in more than one case).

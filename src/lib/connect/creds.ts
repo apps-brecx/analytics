@@ -65,9 +65,21 @@ export async function klaviyoAuth(): Promise<string> {
   return `Klaviyo-API-Key ${key}`;
 }
 
+/** Where Inventory Hub lives, wherever it is hosted. */
+export const HUB_HOME = "https://inventory.brecx.com";
+/**
+ * The hub's own domain follows it when it changes host; a host's address does not. When the hub moved on 2026-12-23
+ * its old onrender.com copy kept answering from a database nothing updates any more, so label costs stopped without an
+ * error. An old host address is always read as the hub's domain.
+ */
+export function hubUrl(saved: string): string {
+  const url = saved.trim().replace(/\/+$/, "");
+  return /^https?:\/\/inventory-hub[a-z0-9-]*\.onrender\.com$/i.test(url) ? HUB_HOME : url;
+}
+
 export async function hubCreds() {
   const c = await getConn("inventory_hub");
-  return { url: pick(c.secrets.url, env("INVENTORY_HUB_URL")).replace(/\/$/, ""), apiKey: pick(c.secrets.apiKey, env("INVENTORY_HUB_API_KEY")) };
+  return { url: hubUrl(pick(c.secrets.url, env("INVENTORY_HUB_URL"))), apiKey: pick(c.secrets.apiKey, env("INVENTORY_HUB_API_KEY")) };
 }
 
 export async function veeqoKey() {

@@ -17,7 +17,7 @@ import { Change } from "@/components/Card";
 import type { CardDef } from "@/lib/metrics";
 import {
   ITEM_BANDS, NO_FILTER, NTH_BANDS, SALE, STORE_TZ, TIME_BANDS, VALUE_BANDS, boughtWith, breakdown, hourLabel, unitsSold, filterOrders, inFocus, isFiltered, isOnSale, linePromos, orderPromos,
-  productOptions, promoOptions, totals, type Breakdown, type BreakdownDim, type OrderFilter, type OrderLine, type OrderRow, type ValueBand,
+  productOptions, promoOptions, searchLabel, totals, type Breakdown, type BreakdownDim, type OrderFilter, type OrderLine, type OrderRow, type ValueBand,
 } from "@/lib/order-list";
 import { matches, readCell, type ColumnFilter, type FilterCell } from "@/lib/table-filter";
 import { ColumnFilterPop, FilterButton } from "@/components/ui/ColumnFilter";
@@ -44,7 +44,7 @@ const COL_NAME: Record<SortCol, string> = { order: "Order", time: "Time", custom
 const FILTER_CELL: Record<SortCol, (o: OrderRow, time: (iso: string) => string) => FilterCell> = {
   order: (o) => readCell(`${o.name}\n${o.channel === "online_store" ? "" : o.channelName}`), time: (o, time) => readCell(time(o.at)),
   customer: (o) => readCell(`${o.customerId ? o.customerName ?? "Customer" : "Guest"}\n${o.isNew ? "New" : `${ord(o.nth)} order`} ${o.state ?? ""}`),
-  source: (o) => readCell(o.sourceLabel ?? "Not known"), items: (o) => readCell(o.lines.map((l) => l.title).join("\n"), o.lines.map((l) => short(l.title))),
+  source: (o) => readCell([o.sourceLabel ?? "Not known", ...(o.searches ?? []).map((s) => `${s.paid ? "Paid" : "Organic"} ${searchLabel(s)}`)].join("\n"), [o.sourceLabel ?? "Not known"]), items: (o) => readCell(o.lines.map((l) => l.title).join("\n"), o.lines.map((l) => short(l.title))),
   discounts: (o) => readCell(orderPromos(o).join("\n"), orderPromos(o)), total: (o) => readCell($(o.total)),
 };
 /** Words sort A to Z first; numbers and times biggest / newest first. */
@@ -296,7 +296,7 @@ export function OrdersBoard({ rows, codes, keep = "", multiDay = false, initial 
                           {o.isNew ? <span className="tag tag-new">New</span> : <span className="tag">{ord(o.nth)} order</span>}</div>
                         {o.state && <div className="muted text-xs">{o.state}</div>}
                       </td>
-                      <td className="hidden whitespace-nowrap lg:table-cell">{o.sourceLabel && <span className="src-dot" style={{ background: dots.get(o.source ?? "") ?? "var(--border-strong)" }} />}{o.sourceLabel ?? <span className="muted">Not known</span>}</td>
+                      <td className="hidden max-w-[11rem] whitespace-nowrap lg:table-cell">{o.sourceLabel && <span className="src-dot" style={{ background: dots.get(o.source ?? "") ?? "var(--border-strong)" }} />}{o.sourceLabel ?? <span className="muted">Not known</span>}<Searched o={o} /></td>
                       <td className="ord-items">
                         {lead.slice(0, 2).map((l, i) => <span key={l.key} className={inFocus(l, f) ? "ord-focus" : undefined}>{i > 0 && ", "}{short(l.title)}{l.qty > 1 ? ` ×${l.qty}` : ""}</span>)}
                         {o.units > 1 && <div className="muted text-xs">{lead.length > 2 ? `+ ${lead.length - 2} more · ` : ""}{int(o.units)} items</div>}
@@ -304,7 +304,7 @@ export function OrdersBoard({ rows, codes, keep = "", multiDay = false, initial 
                       <td className="hidden md:table-cell">
                         {!tags.length && <span className="muted">–</span>}<div className="flex flex-wrap gap-1">{tags.slice(0, 3).map((t) => <span key={t} className={`tag ${t === SALE ? "ord-sale" : ""}`}>{t}</span>)}{tags.length > 3 && <span className="muted text-xs">+{tags.length - 3}</span>}</div>
                       </td>
-                      <td className="num font-medium">{$(o.total)}{o.cancelled ? <div className="muted text-xs font-normal">Cancelled</div> : (o.returns ?? 0) > 0 ? <div className="muted text-xs font-normal">{$(o.returns!)} refunded</div> : null}</td>
+                      <td className="num font-medium">{$(o.total)}{o.cancelled ? <div className="muted text-xs font-normal">Cancelled</div> : (o.returns ?? 0) > 0 ? <div className="muted text-xs font-normal">{$(o.returns!)} refunded</div> : null}{o.shippingCost != null && <div className="muted whitespace-nowrap text-xs font-normal" title="What the shipping label cost you">{$(o.shippingCost)} to ship</div>}</td>
                     </tr>
                     {isOpen && (
                       <tr className="ord-detail"><td />
@@ -333,6 +333,18 @@ function short(t: string): string {
   return t.replace(/^Syruvia\s+/i, "").replace(/\bSugar[- ]Free\b/gi, "SF").replace(/\s+Syrup\b(?!\s+Pouch)/i, "").replace(/\s{2,}/g, " ").trim();
 }
 
+/** What the buyer searched on Google before this order: the newest search, and how many more there were. */
+function Searched({ o }: { o: OrderRow }) {
+  const [s, ...more] = o.searches ?? [];
+  if (!s) return null;
+  return (
+    <div className="mt-0.5" title={(o.searches ?? []).map((x) => `${x.paid ? "Paid" : "Organic"}: ${searchLabel(x)}`).join("\n")}>
+      <div className="muted truncate text-xs">{s.paid ? "Paid" : "Organic"}: {searchLabel(s)}</div>
+      {more.length > 0 && <div className="muted text-xs">{more.length} more {more.length === 1 ? "search" : "searches"}</div>}
+    </div>
+  );
+}
+
 function OrderItems({ o, f, keep }: { o: OrderRow; f: OrderFilter; keep: string }) {
   return (
     <div className="ord-lines">
@@ -357,6 +369,7 @@ function OrderItems({ o, f, keep }: { o: OrderRow; f: OrderFilter; keep: string 
         <span>Products {$(o.gross)}</span>
         {o.discounts > 0 && <span>Discounts −{$(o.discounts)}</span>}
         <span>Shipping {o.shipping ? $(o.shipping) : "free"}{o.orderPromos.length ? ` (${o.orderPromos.join(", ")})` : ""}</span>
+        {o.shippingCost != null && <span>Shipping cost you {$(o.shippingCost)}</span>}
         {o.taxes > 0 && <span>Tax {$(o.taxes)}</span>}
         {(o.returns ?? 0) > 0 && <span>Refunded −{$(o.returns!)}</span>}
         <span className="font-semibold text-[var(--text-primary)]">Total {$(o.total)}</span>

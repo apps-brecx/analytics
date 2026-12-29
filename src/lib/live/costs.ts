@@ -3,7 +3,7 @@
 import { prisma } from "../db";
 import { applyCosts } from "../costs";
 import { hubCreds } from "../connect/creds";
-import { syncShippingCostsRecent, syncUnitCostsFast } from "../integrations/inventoryHub";
+import { labelGap, labelsStopped, syncShippingCostsRecent, syncUnitCostsFast } from "../integrations/inventoryHub";
 import { attributeOrders } from "../jobs/attribution";
 import { todayKey } from "../tz";
 import { costBook, dropCostBook } from "./order";
@@ -41,8 +41,11 @@ export async function liveCosts() {
     const all = [...touched];
     for (let i = 0; i < all.length; i += 200) await attributeOrders(all.slice(i, i + 200));
     const out = { skus: u.skus, costsChanged: u.changed.length, ordersRecosted: recosted, labelCosts: labels.length, ms: Date.now() - t0 };
-    await prisma.syncStatus.upsert({ where: { source: SOURCE }, create: { source: SOURCE, ranAt: new Date(), ok: true, rows: u.skus }, update: { ranAt: new Date(), ok: true, rows: u.skus, message: null } });
-    return out;
+    // The hub answering is not enough: if shipped orders stop getting a label cost, say so at the top of every page.
+    const gap = await labelGap(), stopped = labelsStopped(gap);
+    const message = stopped ? `Shipping costs stopped coming in: ${gap.missing} of ${gap.shipped} shipped orders from the last 4 days have none, so their profit reads too high` : null;
+    await prisma.syncStatus.upsert({ where: { source: SOURCE }, create: { source: SOURCE, ranAt: new Date(), ok: !stopped, rows: u.skus, message }, update: { ranAt: new Date(), ok: !stopped, rows: u.skus, message } });
+    return { ...out, labelsMissing: gap.missing };
   } catch (e) {
     await prisma.syncStatus.upsert({ where: { source: SOURCE }, create: { source: SOURCE, ok: false, message: String((e as Error).message).slice(0, 300) }, update: { ok: false, message: String((e as Error).message).slice(0, 300) } }).catch(() => {});
     throw e;

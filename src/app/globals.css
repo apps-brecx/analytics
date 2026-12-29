@@ -950,7 +950,7 @@ table.data tr.ord-row.open, table.data tr.ord-row.open > td { background: var(--
 .ord-caret { display: inline-grid; place-items: center; width: 18px; height: 18px; margin: 0 2px 0 -2px; vertical-align: -3px; color: var(--text-secondary); border-radius: 4px; }
 .ord-caret svg { transform: rotate(-90deg); transition: transform .12s; }
 .ord-caret[aria-expanded="true"] svg { transform: none; }
-.ord-items { min-width: 18rem; max-width: 34rem; }
+.ord-items { min-width: 12rem; max-width: 34rem; }
 .ord-focus { font-weight: 600; }
 .tag.ord-sale { --tag: var(--warn-text); }
 table.data tr.ord-detail, table.data tr.ord-detail > td { background: var(--surface-2); padding-top: 0; }

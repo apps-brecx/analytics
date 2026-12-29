@@ -25,6 +25,13 @@ export type OrderLine = {
 export const lineSold = (l: OrderLine) => l.sold ?? l.qty;
 export const lineNet = (l: OrderLine) => l.net ?? l.paid;
 
+export type OrderSearch = { paid: boolean; at: string; exact: boolean; terms: { q: string; clicks: number }[]; keyword: string | null };
+/** One search in a few words: “x” when it is certain, "likely “x”" when several fit, the ad's keyword when that is all Google gives. */
+export function searchLabel(s: Pick<OrderSearch, "exact" | "terms" | "keyword">): string {
+  if (s.terms[0]) return s.exact ? `“${s.terms[0].q}”` : `likely “${s.terms[0].q}”`;
+  return s.keyword ? `ad keyword “${s.keyword}”` : "";
+}
+
 export type OrderRow = {
   id: string;
   name: string;
@@ -51,6 +58,11 @@ export type OrderRow = {
   /** Refunded in these dates (products), already taken off net and total. */
   returns?: number;
   cancelled?: boolean;
+  /** What the shipping label cost the store (shipping, above, is what the customer paid). Null = no label price yet. */
+  shippingCost?: number | null;
+  shipped?: boolean;
+  /** Google searches before the order, newest first: paid = came through a Google ad, else free Google results. */
+  searches?: OrderSearch[];
   units: number;
   /** Discounts on the whole order that no product line carries (free shipping). */
   orderPromos: string[];
@@ -150,7 +162,7 @@ export function inFocus(l: OrderLine, f: Pick<OrderFilter, "products" | "promos"
 
 const words = (q: string) => q.toLowerCase().replace(/#/g, "").split(/\s+/).filter(Boolean);
 function findText(o: OrderRow): string {
-  return [o.name, o.customerName ?? "", o.state ?? "", o.sourceLabel ?? "", o.channelName, ...orderPromos(o), ...o.lines.map((l) => `${l.title} ${l.variant ?? ""}`)].join(" ").toLowerCase().replace(/#/g, "");
+  return [o.name, o.customerName ?? "", o.state ?? "", o.sourceLabel ?? "", o.channelName, ...orderPromos(o), ...(o.searches ?? []).flatMap((s) => [...s.terms.map((t) => t.q), s.keyword ?? ""]), ...o.lines.map((l) => `${l.title} ${l.variant ?? ""}`)].join(" ").toLowerCase().replace(/#/g, "");
 }
 
 export function filterOrders(rows: OrderRow[], f: OrderFilter): OrderRow[] {

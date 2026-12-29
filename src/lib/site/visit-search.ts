@@ -4,6 +4,7 @@
 // for the click's ad group and keyword, then (free Google visits) Search Console's searches for the page.
 import { TZDate } from "@date-fns/tz";
 import { format } from "date-fns";
+import { Prisma } from "@prisma/client";
 import { prisma } from "../db";
 import { pacificHour } from "../integrations/google-searches";
 import { dayKey, startOfDayUtc, addDayKey } from "../tz";
@@ -15,6 +16,29 @@ const pacificDay = (d: Date) => format(new TZDate(d, "America/Los_Angeles"), "yy
 const GOOGLE_DEVICE: Record<string, string> = { mobile: "MOBILE", desktop: "DESKTOP", tablet: "TABLET" };
 
 type S = { id: string; startedAt: Date; landingPage: string | null; device: string | null; country: string | null; channel: string; source: string | null; clickIdType: string | null; clickId: string | null; campaign: string | null };
+
+export type OrderSearch = { orderId: string; paid: boolean; at: string; exact: boolean; terms: Term[]; keyword: string | null };
+/** What the buyer searched on Google before each order: every Google visit of the last 90 days with a search, newest first. Orders without one are not in the map. */
+export async function orderSearches(orderIds: string[]): Promise<Map<string, OrderSearch[]>> {
+  const out = new Map<string, OrderSearch[]>();
+  if (!orderIds.length) return out;
+  // Every browser of the same shopper counts, like the visits on the order's own page.
+  const rows = await prisma.$queryRaw<{ orderId: string; channel: string; startedAt: Date; exact: boolean; terms: Term[] | null; keyword: string | null }[]>`
+    SELECT o.id "orderId", s.channel, s."startedAt", vs.exact, vs.terms, vs.keyword
+      FROM "Order" o JOIN "Visitor" v0 ON v0.id = o."visitorId"
+      CROSS JOIN LATERAL (SELECT v0.id UNION SELECT x.id FROM "Visitor" x WHERE x."personId" = v0."personId") v
+      JOIN "WebSession" s ON s."visitorId" = v.id AND s."startedAt" >= o."processedAt" - interval '90 days' AND s."startedAt" <= o."processedAt" + interval '10 minutes'
+      JOIN "VisitSearch" vs ON vs."sessionId" = s.id
+     WHERE o.id IN (${Prisma.join(orderIds)}) ORDER BY s."startedAt" DESC`;
+  for (const r of rows) {
+    const terms = merge(r.terms ?? []);
+    if (!terms.length && !r.keyword) continue;
+    const a = out.get(r.orderId) ?? [];
+    a.push({ orderId: r.orderId, paid: r.channel === "google_paid", at: r.startedAt.toISOString(), exact: r.exact, terms, keyword: r.keyword });
+    out.set(r.orderId, a);
+  }
+  return out;
+}
 
 /** Work out (again) the search for every Google visit that started on these store days. */
 export async function computeVisitSearches(from: string, to: string) {

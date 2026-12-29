@@ -10,7 +10,7 @@ import { prisma } from "./db";
 import { hubCreds, metaCreds, shopifyCreds, veeqoKey, klaviyoAuth, googleCreds, tiktokCreds } from "./connect/creds";
 import { lineUnitCost } from "./costs";
 import { customerSummary } from "./customers";
-import { orderCogs, productCogs } from "./integrations/inventoryHub";
+import { labelGap, labelPrice, labelsStopped, orderCogs, productCogs } from "./integrations/inventoryHub";
 import { klaviyoAccountName, klaviyoCampaignTotals } from "./integrations/klaviyo";
 import { metaAccountMonthly, metaAccountsStatus, metaAdTotals } from "./integrations/meta";
 import { ORDER_MAP_VERSION, fillOrderVisits, shopifyGql } from "./integrations/shopify";
@@ -430,7 +430,8 @@ export async function checkHubCosts(): Promise<{ checks: Check[]; note: string }
     if (!o || o.cogs == null) continue;
     // The hub's label figure as we stored it (kept beside Veeqo's own price once Veeqo is read directly).
     const label = o.hubShippingCost ?? (o.shippingSource === DIRECT || o.shippingSource === "rule" ? null : o.shippingCost);
-    if (h.shipping != null && label != null) { shipMine += Number(label); shipTheirs += h.shipping; }
+    const theirLabel = labelPrice(h);
+    if (theirLabel != null && label != null) { shipMine += Number(label); shipTheirs += theirLabel; }
     if (h.uncostedLines > 0 || o.uncostedLines > 0) continue; // compare orders both sides could cost in full
     // Inventory Hub prices a "-Case-N" SKU per case, while wholesale sells it by the bottle: apply the same
     // per-bottle rule to the hub's own unit costs, so what is compared is the hub's cost data, not that rule.
@@ -773,6 +774,10 @@ export async function checkBackground(now = Date.now()): Promise<{ checks: Check
     if (!r.ok) notes.push(`${r.source}: last read failed (${(r.message ?? "").slice(0, 120)})`);
     out.push(check(area, `Reading ${r.source} succeeded`, "", "int", r.ok ? 0 : 1, 0));
   }
+  // Shipped orders without a shipping cost: the source can answer and still have stopped (Inventory Hub's move, 2026-12-23).
+  const gap = await labelGap();
+  if (labelsStopped(gap)) notes.push(`shipping costs stopped: ${gap.missing} of ${gap.shipped} shipped orders placed 1 to 4 days ago have none`);
+  out.push(check(area, "Shipped orders of the last 4 days are getting their shipping cost", "", "int", labelsStopped(gap) ? gap.missing : 0, 0));
   // Orders the sync could not save are set aside and read again every run; one still failing after 3 tries is named here.
   const aside = ((await prisma.setting.findUnique({ where: { key: "orders_set_aside" } }))?.value ?? {}) as Record<string, { error: string; tries: number }>;
   const stuck = Object.entries(aside).filter(([, x]) => x.tries >= 3);

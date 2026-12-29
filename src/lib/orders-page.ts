@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "./db";
 import { utcBounds, type Range } from "./tz";
 import { MARKETING_CHANNELS } from "./channels";
+import { orderSearches } from "./site/visit-search";
 import type { Model } from "./attribution";
 import type { OrderRow } from "./order-list";
 import { lineMatch, type ProductKey } from "./records";
@@ -21,6 +22,8 @@ export async function ordersForPage(r: Range, channels: string[], model: Model, 
   /** Only orders with this product; its lines get `focus`, and each order gets when the same customer last bought it. */
   product?: ProductKey;
   limit?: number;
+  /** Also say what each buyer searched on Google before the order. */
+  searches?: boolean;
 } = {}): Promise<{ rows: OrderRow[]; codes: string[]; capped: boolean }> {
   if (!channels.length) return { rows: [], codes: [], capped: false };
   const b = utcBounds(r);
@@ -37,7 +40,7 @@ export async function ordersForPage(r: Range, channels: string[], model: Model, 
   const only = key ? Prisma.sql`AND EXISTS (SELECT 1 FROM "OrderLine" l WHERE l."orderId" = o.id AND ${lineMatch(key)})` : Prisma.empty;
   const head = await prisma.$queryRaw<Record<string, unknown>[]>`
     SELECT o.id, o.name, o."processedAt", o."channelKey", o."channelName", o."customerId", o."customerOrderIndex", o."isFirstOrder", o.province,
-           o."discountCodes", o."shipPromos", o."cancelledAt",
+           o."discountCodes", o."shipPromos", o."cancelledAt", o."shippingCost", o."fulfillmentStatus",
            ${names ? Prisma.sql`NULLIF(TRIM(CONCAT(cu."firstName", ' ', cu."lastName")), '')` : Prisma.sql`NULL::text`} "customerName",
            s.gross, s.discounts, s.returns, s.shipping, s.taxes, s.other, s.units,
            (SELECT c.channel FROM "AttributionCredit" c WHERE c."orderId" = o.id AND c.model = ${model} AND c.window = ${window}
@@ -66,6 +69,7 @@ export async function ordersForPage(r: Range, channels: string[], model: Model, 
      WHERE "orderId" IN (${Prisma.join(ids)}) AND "happenedAt" >= ${b.gte} AND "happenedAt" < ${b.lt}
      GROUP BY "lineId"` : [];
   const soldBy = new Map(sold.map((x) => [x.lineId, x]));
+  const searched = opts.searches ? await orderSearches(ids) : null;
   const byOrder = new Map<string, typeof lines>();
   for (const l of lines) { const a = byOrder.get(l.orderId) ?? []; a.push(l); byOrder.set(l.orderId, a); }
 
@@ -94,6 +98,8 @@ export async function ordersForPage(r: Range, channels: string[], model: Model, 
       source: src, sourceLabel: src ? (MARKETING_CHANNELS as Record<string, { label: string }>)[src]?.label ?? src : null,
       gross, discounts, net, shipping: n(o.shipping), taxes: n(o.taxes), total: cents(net + n(o.shipping) + n(o.taxes) + n(o.other)),
       returns, cancelled: o.cancelledAt != null,
+      shippingCost: o.shippingCost == null ? null : n(o.shippingCost), shipped: o.fulfillmentStatus === "FULFILLED",
+      ...(searched ? { searches: (searched.get(id) ?? []).map((x) => ({ paid: x.paid, at: x.at, exact: x.exact, terms: x.terms.slice(0, 5), keyword: x.keyword })) } : {}),
       units: n(o.units), orderPromos: (o.shipPromos as string[]) ?? [], lines: ls,
       ...(key ? { timesBefore: n(o.timesBefore), lastBefore: o.lastBefore ? (o.lastBefore as Date).toISOString() : null } : {}),
     };
