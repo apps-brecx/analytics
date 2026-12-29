@@ -304,7 +304,7 @@ export function OrdersBoard({ rows, codes, keep = "", multiDay = false, initial 
                       <td className="hidden md:table-cell">
                         {!tags.length && <span className="muted">–</span>}<div className="flex flex-wrap gap-1">{tags.slice(0, 3).map((t) => <span key={t} className={`tag ${t === SALE ? "ord-sale" : ""}`}>{t}</span>)}{tags.length > 3 && <span className="muted text-xs">+{tags.length - 3}</span>}</div>
                       </td>
-                      <td className="num font-medium">{$(o.total)}{o.cancelled ? <div className="muted text-xs font-normal">Cancelled</div> : (o.returns ?? 0) > 0 ? <div className="muted text-xs font-normal">{$(o.returns!)} refunded</div> : null}{o.shippingCost != null && <div className="muted whitespace-nowrap text-xs font-normal" title="What the shipping label cost you">{$(o.shippingCost)} shipping cost</div>}</td>
+                      <td className="num font-medium">{$(o.total)}{o.cancelled ? <div className="muted text-xs font-normal">Cancelled</div> : (o.returns ?? 0) > 0 ? <div className="muted text-xs font-normal">{$(o.returns!)} refunded</div> : null}{o.shippingCost != null && <div className="muted whitespace-nowrap text-xs font-normal" title="What the shipping label cost you">{$(o.shippingCost)} to ship</div>}</td>
                     </tr>
                     {isOpen && (
                       <tr className="ord-detail"><td />
