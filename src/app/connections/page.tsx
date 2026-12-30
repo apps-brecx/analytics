@@ -31,14 +31,14 @@ export default async function Connections({ searchParams }: { searchParams: SP }
   const [owner, statuses, apps] = await Promise.all([ownerState(), Promise.all(PROVIDERS.map((p) => status(p.id))), Promise.all(PROVIDERS.map((p) => appCreds(p.id)))]);
   const err = one(searchParams.err);
   const ok = one(searchParams.ok);
-  const facing = PROVIDERS.map((p, i) => ({ p, s: statuses[i], appReady: Boolean(apps[i].clientId && apps[i].clientSecret) })).filter((x) => USER_FACING.includes(x.p.id));
+  const facing = PROVIDERS.map((p, i) => ({ p, s: statuses[i], appReady: Boolean(apps[i].clientId && apps[i].clientSecret) })).filter((x) => USER_FACING.includes(x.p.id) && (x.p.id !== "veeqo" || x.s.state !== "ready")); // label prices come from FBM: Veeqo shows only when its key was added
   const internal = PROVIDERS.map((p, i) => ({ p, s: statuses[i], appReady: false })).filter((x) => !USER_FACING.includes(x.p.id));
   const connected = facing.filter((x) => x.s.state === "connected").length;
 
   return (
     <Shell path="/connections" sp={searchParams}>
       <PageHead title="Connections" />
-      <p className="muted text-sm">{connected} of {facing.length} connected. Press Connect, sign in on the platform&apos;s own page and approve. That&apos;s it. Veeqo and Impact have no sign-in page for this, so each takes a key pasted once.</p>
+      <p className="muted text-sm">{connected} of {facing.length} connected. Press Connect, sign in on the platform&apos;s own page and approve. That&apos;s it. Impact has no sign-in page for this, so it takes a key pasted once.</p>
 
       {err && <div role="alert" className="card border-[var(--bad-text)] p-3 text-sm text-[var(--bad-text)]">{err}</div>}
       {ok && <div className="card p-3 text-sm text-[var(--good-text)]">{PROVIDERS.find((p) => p.id === ok)?.name} is connected.</div>}
