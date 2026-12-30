@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkoutEnding, checkoutScreen, ckInfo, filledIn, typedCode } from "./checkout-screen";
+import { USED_UP, checkoutEnding, checkoutScreen, ckInfo, filledIn, typedCode } from "./checkout-screen";
 
 // A real visit (2026-12-20, shopper's details changed): left at payment after the card was declined.
 const ev: [number, string, Record<string, unknown>][] = [
@@ -76,6 +76,9 @@ describe("discount code box", () => {
     expect(typedCode([box(), no("Enter a valid discount code or gift card", { code: "SAVE5" })], 0)).toMatchObject({ code: "SAVE5", result: "refused" });
     expect(typedCode([box(), no("SAVE50 discount code isn’t available to you right now")], 0)).toMatchObject({ code: "SAVE50", result: "refused" });
     expect(typedCode([box(), no("Enter a valid discount code or gift card")], 0)).toMatchObject({ code: "", result: "refused" });
+    const used = typedCode([box(), no("This discount has reached its usage limit")], 0);
+    expect(used).toMatchObject({ code: "", result: "refused" });
+    expect(USED_UP.test(used!.msg)).toBe(true);
   });
   it("reads an accepted code from the checkout, not an automatic discount or one that was there before", () => {
     expect(typedCode([step("HELLO5"), box(), step("HELLO5", "$7.99 Unlocked", "CU5T3PACK15X", "SHIPX")], 1)).toMatchObject({ code: "SHIPX", result: "accepted" });

@@ -712,7 +712,8 @@ export async function checkTracking(): Promise<{ checks: Check[]; note: string }
   if (ck && ck.total >= 5) out.push({ area, label: `Shopify checkouts tied to the store visit they came from (${ck.linked} of ${ck.total}); must be at least 80%`, period: "last 4 hours", unit: "pct", ours: ck.linked / ck.total, theirs: 0.8, ok: ck.linked / ck.total >= 0.8 });
   // What shoppers enter at checkout. Shopify decides what it passes on and changes that without notice (on 12-23 the
   // discount code box went blank), so a field that stops arriving must show up here first.
-  // Refused codes are judged from the day the checkout pixel started sending them.
+  // Refused codes are judged from the day the checkout pixel started sending them. A used-up code is left out: Shopify
+  // sends that refusal without the code (USED_UP in site/checkout-screen.ts), so it says nothing about our tracking.
   const CODES_FROM = "2026-12-30 05:00:00", capture = out.length;
   const [typed] = await prisma.$queryRaw<{ total: number; full: number; refused: number; named: number }[]>`SELECT
       COUNT(*) FILTER (WHERE type = 'ck_field')::int total,
@@ -721,7 +722,7 @@ export async function checkTracking(): Promise<{ checks: Check[]; note: string }
       COUNT(*) FILTER (WHERE type = 'js_error' AND ts >= ${CODES_FROM}::timestamp AND (props->>'code' IS NOT NULL OR props->>'hidden' IS NOT NULL OR props->>'msg' LIKE '% discount code %' AND props->>'msg' NOT LIKE 'Enter %'))::int named
     FROM "Event" WHERE ts >= now() - interval '48 hours' AND (
       (type = 'ck_field' AND props->>'act' = 'change' AND props->>'id' IN ('contact_email', 'delivery_first_name', 'delivery_last_name', 'delivery_address1', 'delivery_city', 'delivery_postal_code', 'delivery_phone'))
-      OR (type = 'js_error' AND props->>'src' = 'checkout_alert' AND props->>'target' = 'cart.discountCode'))`;
+      OR (type = 'js_error' AND props->>'src' = 'checkout_alert' AND props->>'target' = 'cart.discountCode' AND props->>'msg' NOT ILIKE '%reached its usage limit%'))`;
   if (typed && typed.total >= 20) out.push({ area, label: `Contact and address fields typed at checkout that arrived with their text (${typed.full} of ${typed.total}); must be at least 90%`, period: "last 48 hours", unit: "pct", ours: typed.full / typed.total, theirs: 0.9, ok: typed.full / typed.total >= 0.9 });
   if (typed && typed.refused >= 4) out.push({ area, label: `Discount codes refused at checkout where we know the code (${typed.named} of ${typed.refused}); must be at least 90%`, period: "last 48 hours", unit: "pct", ours: typed.named / typed.refused, theirs: 0.9, ok: typed.named / typed.refused >= 0.9 });
   // Any checkout field at all, also ones not named above: it came with its text over the past month and now mostly doesn't.

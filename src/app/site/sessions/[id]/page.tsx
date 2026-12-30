@@ -25,7 +25,7 @@ import { prisma } from "@/lib/db";
 import { customerHref } from "@/lib/search";
 import { checkoutForVisit, shopifyAdminUrl } from "@/lib/shopify-checkouts";
 import { sceneOf } from "@/lib/site/scenario";
-import { ckInfo, filledIn, typedCode, type TypedCode } from "@/lib/site/checkout-screen";
+import { USED_UP, ckInfo, filledIn, typedCode, type TypedCode } from "@/lib/site/checkout-screen";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -73,8 +73,9 @@ function checkoutItem(type: string, p: P, path: string | null): Omit<TimelineIte
 
 /** One use of the discount code box: the code, and what Shopify did with it. */
 function codeItem(c: TypedCode): Omit<TimelineItem, "t"> {
-  const label = c.code ? `Checkout: entered discount code ${c.code}` : "Checkout: typed in the discount code box";
-  const sub = c.result === "accepted" ? "Accepted" : c.result === "refused" ? `Refused: ${c.msg}`
+  const usedUp = !c.code && USED_UP.test(c.msg);
+  const label = c.code ? `Checkout: entered discount code ${c.code}` : usedUp ? "Checkout: entered a discount code that was already used up" : "Checkout: typed in the discount code box";
+  const sub = c.result === "accepted" ? "Accepted" : usedUp ? `Refused: ${c.msg}. Shopify does not say which code it was.` : c.result === "refused" ? `Refused: ${c.msg}`
     : c.code ? undefined : "Shopify hides what was typed until it accepts or refuses the code";
   return { kind: "checkout", label, sub: c.hidden ? `${sub ?? ""}${sub ? " · " : ""}Looked like a gift card or card number, so it was not kept` : sub };
 }
