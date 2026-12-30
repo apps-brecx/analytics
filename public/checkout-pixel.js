@@ -32,14 +32,14 @@ async function ids(checkout, ck) {
 
 // The checkout last seen on this page: DOM events (clicks, typing) carry no checkout of their own.
 let lastCheckout = null;
-async function send(type, event, props) {
+async function send(type, event, props, at) {
   const checkout = (event.data && event.data.checkout) || lastCheckout;
   if (event.data && event.data.checkout) lastCheckout = event.data.checkout;
   const ck = cleanCk(event.clientId);
   const { vid, sid } = await ids(checkout, ck);
   const body = JSON.stringify({
     v: vid, s: sid, ck: ck || undefined,
-    e: [{ t: type, ts: Date.now(), url: (event.context && event.context.document && event.context.document.location && event.context.document.location.href) || "", p: props }],
+    e: [{ t: type, ts: at || Date.now(), url: (event.context && event.context.document && event.context.document.location && event.context.document.location.href) || "", p: props }],
   });
   await post(body);
 }
@@ -95,12 +95,30 @@ analytics.subscribe("checkout_contact_info_submitted", (e) => identifyFrom(e.dat
 // with its message. Only for that box: the value of any other message (a card number, say) is never read.
 // A gift card number works like cash, so anything shaped like one is not copied.
 const giftCardLike = (v) => /^[a-z0-9]{16}$/i.test(v.replace(/[\s-]/g, "")) && /\d/.test(v);
-analytics.subscribe("alert_displayed", (e) => {
+// A code that is used up is refused without saying which one it was. Shopify still keeps the last refused code on
+// the shopper's cart, so it is read from there, and only when that is the cart being checked out.
+async function codeOnCart(e) {
+  try {
+    const id = decodeURIComponent((await browser.cookie.get("cart")) || "");
+    const at = (/\/checkouts\/cn\/([^/?#]+)/.exec(where(e)) || [])[1];
+    if (!at || id.split("?")[0] !== at) return "";
+    const ask = fetch("https://syruvia.com/api/2026-10/graphql.json", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ query: "query($id: ID!) { cart(id: $id) { discountCodes { code applicable } } }", variables: { id: "gid://shopify/Cart/" + id } }),
+    }).then((r) => r.json());
+    const r = await Promise.race([ask, new Promise((ok) => setTimeout(ok, 2000))]);
+    const refused = ((r && r.data && r.data.cart && r.data.cart.discountCodes) || []).filter((d) => !d.applicable);
+    return refused.length === 1 ? String(refused[0].code || "").trim() : "";
+  } catch (x) { return ""; }
+}
+analytics.subscribe("alert_displayed", async (e) => {
+  const now = Date.now();
   const a = (e.data && e.data.alert) || {};
   const p = { msg: String(a.message || "").slice(0, 200), src: "checkout_alert", target: a.target };
-  const code = a.target === "cart.discountCode" && a.value ? String(a.value).trim() : "";
+  let code = a.target === "cart.discountCode" && a.value ? String(a.value).trim() : "";
+  if (!code && a.target === "cart.discountCode") code = await codeOnCart(e);
   if (code) { if (giftCardLike(code) || cardLike(code)) { p.hidden = true; p.msg = p.msg.split(code).join("(hidden)"); } else p.code = code.slice(0, 60); }
-  send("js_error", e, p);
+  return send("js_error", e, p, now);
 });
 
 // ---- Every move at checkout (Shopify's DOM events inside checkout). Never card numbers or passwords:

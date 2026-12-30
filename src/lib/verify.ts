@@ -712,8 +712,9 @@ export async function checkTracking(): Promise<{ checks: Check[]; note: string }
   if (ck && ck.total >= 5) out.push({ area, label: `Shopify checkouts tied to the store visit they came from (${ck.linked} of ${ck.total}); must be at least 80%`, period: "last 4 hours", unit: "pct", ours: ck.linked / ck.total, theirs: 0.8, ok: ck.linked / ck.total >= 0.8 });
   // What shoppers enter at checkout. Shopify decides what it passes on and changes that without notice (on 12-23 the
   // discount code box went blank), so a field that stops arriving must show up here first.
-  // Refused codes are judged from the day the checkout pixel started sending them. A used-up code is left out: Shopify
-  // sends that refusal without the code (USED_UP in site/checkout-screen.ts), so it says nothing about our tracking.
+  // Refused codes are judged from the day the checkout pixel started sending them. A used-up code has its
+  // own check: Shopify sends that refusal without the code (USED_UP in site/checkout-screen.ts), and the pixel reads it
+  // from the cart, which it can't for "Buy it now" checkouts that skip the cart.
   const CODES_FROM = "2026-12-30 05:00:00", capture = out.length;
   const [typed] = await prisma.$queryRaw<{ total: number; full: number; refused: number; named: number }[]>`SELECT
       COUNT(*) FILTER (WHERE type = 'ck_field')::int total,
@@ -725,6 +726,10 @@ export async function checkTracking(): Promise<{ checks: Check[]; note: string }
       OR (type = 'js_error' AND props->>'src' = 'checkout_alert' AND props->>'target' = 'cart.discountCode' AND props->>'msg' NOT ILIKE '%reached its usage limit%'))`;
   if (typed && typed.total >= 20) out.push({ area, label: `Contact and address fields typed at checkout that arrived with their text (${typed.full} of ${typed.total}); must be at least 90%`, period: "last 48 hours", unit: "pct", ours: typed.full / typed.total, theirs: 0.9, ok: typed.full / typed.total >= 0.9 });
   if (typed && typed.refused >= 4) out.push({ area, label: `Discount codes refused at checkout where we know the code (${typed.named} of ${typed.refused}); must be at least 90%`, period: "last 48 hours", unit: "pct", ours: typed.named / typed.refused, theirs: 0.9, ok: typed.named / typed.refused >= 0.9 });
+  const [spent] = await prisma.$queryRaw<{ total: number; named: number }[]>`SELECT COUNT(*)::int total, COUNT(*) FILTER (WHERE props->>'code' IS NOT NULL OR props->>'hidden' IS NOT NULL)::int named
+    FROM "Event" WHERE type = 'js_error' AND ts >= now() - interval '7 days' AND ts >= '2026-12-30 18:00:00'::timestamp
+      AND props->>'src' = 'checkout_alert' AND props->>'target' = 'cart.discountCode' AND props->>'msg' ILIKE '%reached its usage limit%'`;
+  if (spent && spent.total >= 4) out.push({ area, label: `Used-up discount codes entered at checkout where we know the code (${spent.named} of ${spent.total}); must be at least 50%`, period: "last 7 days", unit: "pct", ours: spent.named / spent.total, theirs: 0.5, ok: spent.named / spent.total >= 0.5 });
   // Any checkout field at all, also ones not named above: it came with its text over the past month and now mostly doesn't.
   const gone = await prisma.$queryRaw<{ id: string; n: number; v: number }[]>`SELECT id, n::int, v::int FROM (
       SELECT props->>'id' AS id,
