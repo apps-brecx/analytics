@@ -3,7 +3,7 @@
 // server stopped answering its health check, Render restarted it, and tracking sends and recording
 // uploads from shoppers got 502s for a minute or two. So bot requests take turns: a few at a time,
 // the rest wait in line, and a request that waits too long is told to come back (429) instead of
-// piling up.
+// piling up. Reading the recordings themselves is spread out by lib/gentle.ts.
 
 type Waiter = { go: () => void; timer: ReturnType<typeof setTimeout> };
 

@@ -411,6 +411,14 @@ export async function checkKlaviyo(): Promise<Check[] | null> {
 
 // ---------- Inventory Hub and Veeqo ----------
 
+/** True when Inventory Hub lists more of some item on an order than Shopify sold. */
+export function hubHasMore(hub: { sku: string; qty: number }[], shopify: { sku: string | null; quantity: number }[]): boolean {
+  const left = new Map<string, number>();
+  for (const l of shopify) { const k = (l.sku ?? "").toLowerCase(); left.set(k, (left.get(k) ?? 0) + l.quantity); }
+  for (const l of hub) { const k = l.sku.toLowerCase(); left.set(k, (left.get(k) ?? 0) - l.qty); }
+  return [...left.values()].some((q) => q < 0);
+}
+
 /** The last 7 days of orders: Inventory Hub's own cost for each order against the cost we put on it; and every SKU's cost today. */
 export async function checkHubCosts(): Promise<{ checks: Check[]; note: string }> {
   if (!(await hubCreds()).url) return { checks: [], note: "" };
@@ -418,12 +426,12 @@ export async function checkHubCosts(): Promise<{ checks: Check[]; note: string }
   const hub = await orderCogs(from, to, "Shopify");
   const ours = await prisma.order.findMany({
     where: { processedAt: { gte: new Date(new Date(from).getTime() - 2 * 86_400_000), lt: new Date(new Date(to).getTime() + 3 * 86_400_000) }, cancelledAt: null, test: false },
-    select: { id: true, name: true, cogs: true, uncostedLines: true, shippingCost: true, shippingSource: true, hubShippingCost: true, lines: { select: { sku: true, price: true } } },
+    select: { id: true, name: true, cogs: true, uncostedLines: true, shippingCost: true, shippingSource: true, hubShippingCost: true, lines: { select: { sku: true, price: true, quantity: true } } },
   });
   const byKey = new Map<string, (typeof ours)[number]>();
   for (const o of ours) { byKey.set(o.id, o); byKey.set(o.name, o); byKey.set(o.name.replace(/^#/, ""), o); }
   let n = 0, mine = 0, theirs = 0, same = 0, shipMine = 0, shipTheirs = 0, caseOrders = 0;
-  const offOrders: string[] = [];
+  const offOrders: string[] = [], extra: string[] = [];
   for (const h of hub) {
     const o = byKey.get(h.orderId) ?? byKey.get(h.orderId.replace(/^#/, ""));
     if (!o || o.cogs == null) continue;
@@ -437,6 +445,9 @@ export async function checkHubCosts(): Promise<{ checks: Check[]; note: string }
     const price = new Map(o.lines.map((l) => [(l.sku ?? "").toLowerCase(), Number(l.price)]));
     const hubCog = h.lines.length ? h.lines.reduce((a, l) => a + (l.unitCog == null ? 0 : lineUnitCost(l.sku, price.get(l.sku.toLowerCase()) ?? 0, l.unitCog) * l.qty), 0) : h.cog;
     if (h.lines.some((l) => /-case-\d+$/i.test(l.sku) && l.unitCog != null && lineUnitCost(l.sku, price.get(l.sku.toLowerCase()) ?? 0, l.unitCog) !== l.unitCog)) caseOrders++;
+    // An order that was deleted and made again in Shopify can leave its first lines behind in the hub. More bottles there
+    // than Shopify sold is not a cost that differs (Shopify is what we follow), so it is named in the note and not compared.
+    if (Math.abs(Number(o.cogs) - hubCog) > 0.02 && hubHasMore(h.lines, o.lines)) { extra.push(o.name); continue; }
     n++; mine += Number(o.cogs); theirs += hubCog;
     if (Math.abs(Number(o.cogs) - hubCog) <= 0.02) same++;
     else if (offOrders.length < 5) offOrders.push(`${o.name} ours $${Number(o.cogs).toFixed(2)}, hub $${hubCog.toFixed(2)} (hub SKUs: ${h.lines.map((l) => `${l.sku} x${l.qty} @ ${l.unitCog ?? "none"}`).join(", ").slice(0, 200)})`);
@@ -452,7 +463,8 @@ export async function checkHubCosts(): Promise<{ checks: Check[]; note: string }
   const st = new Map(stored.map((r) => [r.sku, r.cost]));
   let skuSame = 0;
   for (const [sku, c] of hubSku) if (st.has(sku) && Math.round(st.get(sku)! * 1e4) === Math.round(c * 1e4)) skuSame++;
-  return { note: offOrders.length ? `Orders that differ: ${offOrders.join(" | ")}` : "Last 7 days of Shopify orders, compared order by order.", checks: [
+  const more = extra.length ? ` Inventory Hub holds more items than Shopify sold for ${extra.join(", ")}; ours follows Shopify.` : "";
+  return { note: (offOrders.length ? `Orders that differ: ${offOrders.join(" | ")}` : "Last 7 days of Shopify orders, compared order by order.") + more, checks: [
     check(area, `COGS of ${n.toLocaleString("en-US")} fully costed orders${caseOrders ? ` (${caseOrders} wholesale orders' case SKUs costed per bottle on both sides)` : ""}`, period, "money", mine, theirs, 0.005),
     check(area, "Orders whose COGS equals the hub's to the cent", period, "int", same, n),
     check(area, "Inventory Hub's shipping label cost of the matched orders", period, "money", shipMine, shipTheirs),

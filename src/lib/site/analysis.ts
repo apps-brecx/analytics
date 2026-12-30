@@ -14,8 +14,9 @@ import { channelLabel } from "../channels";
 import { chatClient, fastUnavailable, friendlyError, MODELS } from "../chat/run";
 import { prisma } from "../db";
 import { FUNNEL } from "../events";
+import { gently, recordingLine } from "../gentle";
 import { adNames, sessionsFor } from "../records";
-import { timedQuery } from "../timed";
+import { cached, timedQuery } from "../timed";
 import { STORE_TZ } from "../tz";
 import { HUMAN, dur, elementLabel, n, outcomeOf, OUTCOME } from "./common";
 import { AUTO_CODE, typedCode } from "./checkout-screen";
@@ -211,44 +212,38 @@ export function pixelLine(e: Ev, start: number): string | null {
   }
 }
 
-/** Reads the stored recording a few chunks at a time and writes the account of it. */
-async function readRecording(sessionId: string, start: number, maxChars = 22_000): Promise<{ text: string; pages: number } | null> {
-  const digest = new RecordingDigest(start);
-  const hide = new HideTyped();
-  let skip = 0, bytes = 0, page = -1, keep = false;
-  while (bytes < 25_000_000) {
-    const chunks = await prisma.replayChunk.findMany({ where: { sessionId }, orderBy: [{ page: "asc" }, { seq: "asc" }], select: { page: true, seq: true, path: true, data: true }, skip, take: 25 });
-    if (!chunks.length) break;
-    for (const c of chunks) {
-      // A page is read from its full copy on (chunk 0, or a copy the recorder sent again later). Changes
-      // before any copy are left out: they would be read against the previous page.
-      if (c.page !== page) { page = c.page; keep = c.seq === 0; hide.reset(); }
-      bytes += c.data.length;
-      if (isAccountPath(c.path)) continue; // name, address and orders on screen
-      try {
-        let evs = JSON.parse(gunzipSync(c.data).toString("utf8")) as RrEvent[];
-        if (!Array.isArray(evs)) continue;
-        evs.sort((a, b) => a.timestamp - b.timestamp);
-        if (!keep) {
-          const k = evs.findIndex((e) => e?.type === 2);
-          if (k < 0) continue;
-          keep = true;
-          evs = evs.slice(k > 0 && evs[k - 1]?.type === 4 ? k - 1 : k);
-        }
-        digest.add(hide.apply(evs));
-      } catch { /* skip a damaged chunk */ }
+/** Reads the stored recording a few chunks at a time, one recording at a time and with rests (see gentle.ts). */
+async function readRecording(sessionId: string, start: number): Promise<RecordingDigest | null> {
+  return recordingLine(async () => {
+    const digest = new RecordingDigest(start);
+    const hide = new HideTyped();
+    let skip = 0, bytes = 0, page = -1, keep = false;
+    while (bytes < 25_000_000) {
+      const chunks = await prisma.replayChunk.findMany({ where: { sessionId }, orderBy: [{ page: "asc" }, { seq: "asc" }], select: { page: true, seq: true, path: true, data: true }, skip, take: 10 });
+      if (!chunks.length) break;
+      await gently(chunks, (c) => {
+        // A page is read from its full copy on (chunk 0, or a copy the recorder sent again later). Changes
+        // before any copy are left out: they would be read against the previous page.
+        if (c.page !== page) { page = c.page; keep = c.seq === 0; hide.reset(); }
+        bytes += c.data.length;
+        if (isAccountPath(c.path)) return; // name, address and orders on screen
+        try {
+          let evs = JSON.parse(gunzipSync(c.data).toString("utf8")) as RrEvent[];
+          if (!Array.isArray(evs)) return;
+          evs.sort((a, b) => a.timestamp - b.timestamp);
+          if (!keep) {
+            const k = evs.findIndex((e) => e?.type === 2);
+            if (k < 0) return;
+            keep = true;
+            evs = evs.slice(k > 0 && evs[k - 1]?.type === 4 ? k - 1 : k);
+          }
+          digest.add(hide.apply(evs));
+        } catch { /* skip a damaged chunk */ }
+      });
+      skip += chunks.length;
     }
-    skip += chunks.length;
-  }
-  if (!digest.pageCount) return null;
-  return { text: digest.text(maxChars), pages: digest.pageCount };
-}
-
-/** Play-by-play of one visit's recording. Null when the visit or its recording cannot be read. */
-export async function recordingDigest(sessionId: string, maxChars = 24_000): Promise<{ text: string; pages: number } | null> {
-  const s = await prisma.webSession.findUnique({ where: { id: sessionId }, select: { startedAt: true } });
-  if (!s) return null;
-  return readRecording(sessionId, s.startedAt.getTime(), maxChars);
+    return digest.pageCount ? digest : null;
+  });
 }
 
 /** Shopify's own record of this visit's checkout (codes, total), once the abandoned-checkout sync has it. */
@@ -278,7 +273,7 @@ export async function visitDossier(sessionId: string, opts: { compact?: boolean 
   if (!visitorIds.includes(s.visitorId)) visitorIds.push(s.visitorId);
 
   const [recording, others, touch, marks, customer, ordersByVisitor] = await Promise.all([
-    s.recorded ? safe(readRecording(sessionId, start, compact ? 4_000 : 22_000)) : Promise.resolve(null),
+    s.recorded ? safe(readRecording(sessionId, start)) : Promise.resolve(null),
     safe(sessionsFor(visitorIds, { limit: 40 })),
     safe(prisma.touchpoint.findFirst({ where: { sessionId }, select: { platform: true, campaignId: true, adsetId: true, adId: true } })),
     safe(sessionMarks([sessionId])),
@@ -364,53 +359,59 @@ export async function visitDossier(sessionId: string, opts: { compact?: boolean 
     ["THE VISIT", visit],
     ...(checkout ? [["WHAT HAPPENED AT CHECKOUT", checkout] as [string, string]] : []),
     ["STEP LIST FROM THE TRACKING PIXEL (m:ss from the start of the visit)", stepText || "No steps logged."],
-    ["WHAT THE SCREEN RECORDING SHOWS (m:ss from the start of the visit)", recording?.text || (s.recorded ? "The recording could not be read." : "No recording.")],
+    ["WHAT THE SCREEN RECORDING SHOWS (m:ss from the start of the visit)", recording?.text(compact ? 4_000 : 22_000) || (s.recorded ? "The recording could not be read." : "No recording.")],
     ["THIS SHOPPER'S OTHER VISITS", `${firstSeen}\n${otherText}`.trim()],
     ["ORDER HISTORY", history],
     ...(compact ? [] : [["HOW THIS COMPARES (all real visitors, last 14 days)", compare ?? "Not available."] as [string, string]]),
   ];
   const text = sections.map(([h, b]) => `## ${h}\n${b}`).join("\n\n");
-  return { text, sizes: Object.fromEntries(sections.map(([h, b]) => [h.split(" (")[0], b.length])), visitorId: s.visitorId, recorded: Boolean(recording), start };
+  return { text, sizes: Object.fromEntries(sections.map(([h, b]) => [h.split(" (")[0], b.length])), visitorId: s.visitorId, recorded: Boolean(recording), start, recording: recording ? { text: recording.text(), pages: recording.pageCount } : null };
 }
 
-/** Store-wide numbers that tell whether what happened here is normal: same channel and device, the pages visited, the errors and rage clicks seen. */
+/**
+ * Store-wide numbers that tell whether what happened here is normal: same channel and device, the pages visited, the
+ * errors and rage clicks seen. Two weeks of visits barely change within the hour, so each figure is read once an hour
+ * and shared: a hundred visits read in a row used to ask the database for the same counts a hundred times.
+ */
 async function benchmarks(s: { channel: string; device: string | null; startedAt: Date }, events: Ev[]) {
-  const to = new Date(), from = new Date(to.getTime() - 14 * 86_400_000);
-  const win = Prisma.sql`s."startedAt" >= ${from} AND s."startedAt" < ${to} AND ${HUMAN}`;
   const mobile = s.device === "mobile" || s.device === "tablet";
   const devSql = mobile ? Prisma.sql`s.device IN ('mobile','tablet')` : Prisma.sql`s.device = 'desktop'`;
   const paths = [...new Set(events.filter((e) => e.type === "page_view" && e.path).map((e) => e.path!))].slice(0, 6);
   const msgs = [...new Set(events.filter((e) => e.type === "js_error").map((e) => s_((e.props as Record<string, unknown>)?.msg)).filter(Boolean))].slice(0, 4);
   const rages = [...new Map(events.filter((e) => e.type === "rage_click" || e.type === "dead_click").map((e) => { const p = (e.props ?? {}) as Record<string, unknown>; return [`${e.type}|${s_(p.el)}|${s_(p.text)}`, { type: e.type, el: s_(p.el), text: s_(p.text) }]; })).values()].slice(0, 3);
-  const T = 8000;
   type R = Record<string, unknown>;
+  const ask = (key: string, sql: (win: Prisma.Sql, from: Date) => Prisma.Sql) => safe(cached(`visit-bench:${key}`, 3_600_000, () => {
+    const to = new Date(), from = new Date(to.getTime() - 14 * 86_400_000);
+    return timedQuery<R>(sql(Prisma.sql`s."startedAt" >= ${from} AND s."startedAt" < ${to} AND ${HUMAN}`, from), 8000);
+  }));
+  const each = async <T,>(list: T[], one: (x: T) => Promise<R[] | null>) => (await Promise.all(list.map(one))).flatMap((x) => x ?? []);
   const [all, same, pages, errs, rg] = await Promise.all([
-    safe(timedQuery<R>(Prisma.sql`SELECT COUNT(*)::int v, COUNT(*) FILTER (WHERE s."maxStep" >= 10)::int b, COUNT(*) FILTER (WHERE s."maxStep" >= 4)::int c, COUNT(*) FILTER (WHERE s."maxStep" >= 6)::int k FROM "WebSession" s WHERE ${win}`, T)),
-    safe(timedQuery<R>(Prisma.sql`SELECT COUNT(*)::int v, COUNT(*) FILTER (WHERE s."maxStep" >= 10)::int b, COUNT(*) FILTER (WHERE s."maxStep" >= 4)::int c, percentile_cont(0.5) WITHIN GROUP (ORDER BY s."engagedMs") med FROM "WebSession" s WHERE ${win} AND s.channel = ${s.channel} AND ${devSql}`, T)),
-    paths.length ? safe(timedQuery<R>(Prisma.sql`
+    ask("all", (win) => Prisma.sql`SELECT COUNT(*)::int v, COUNT(*) FILTER (WHERE s."maxStep" >= 10)::int b, COUNT(*) FILTER (WHERE s."maxStep" >= 4)::int c, COUNT(*) FILTER (WHERE s."maxStep" >= 6)::int k FROM "WebSession" s WHERE ${win}`),
+    ask(`same:${s.channel}:${mobile}`, (win) => Prisma.sql`SELECT COUNT(*)::int v, COUNT(*) FILTER (WHERE s."maxStep" >= 10)::int b, COUNT(*) FILTER (WHERE s."maxStep" >= 4)::int c, percentile_cont(0.5) WITHIN GROUP (ORDER BY s."engagedMs") med FROM "WebSession" s WHERE ${win} AND s.channel = ${s.channel} AND ${devSql}`),
+    each(paths, (path) => ask(`page:${path}`, (win, from) => Prisma.sql`
       SELECT e.path, COUNT(DISTINCT e."sessionId") FILTER (WHERE e.type = 'page_view')::int views,
              COUNT(DISTINCT e."sessionId") FILTER (WHERE e.type = 'rage_click')::int rage,
              percentile_cont(0.75) WITHIN GROUP (ORDER BY (e.props->>'lcp')::float) FILTER (WHERE e.type = 'web_vitals' AND e.props->>'lcp' IS NOT NULL) lcp,
              (SELECT COUNT(*) FROM "WebSession" s WHERE ${win} AND s."exitPath" = e.path AND s."maxStep" < 10)::int exits
         FROM "Event" e JOIN "WebSession" s ON s.id = e."sessionId"
-       WHERE e.path IN (${Prisma.join(paths)}) AND e.ts >= ${from} AND e.type IN ('page_view','rage_click','web_vitals') AND ${win}
-       GROUP BY e.path`, T)) : Promise.resolve(null),
-    msgs.length ? safe(timedQuery<R>(Prisma.sql`
+       WHERE e.path = ${path} AND e.ts >= ${from} AND e.type IN ('page_view','rage_click','web_vitals') AND ${win}
+       GROUP BY e.path`)),
+    each(msgs, (msg) => ask(`error:${msg}`, (win, from) => Prisma.sql`
       SELECT e.props->>'msg' msg, COUNT(DISTINCT e."sessionId")::int v, COUNT(DISTINCT e."sessionId") FILTER (WHERE s."maxStep" >= 10)::int b
         FROM "Event" e JOIN "WebSession" s ON s.id = e."sessionId"
-       WHERE e.type = 'js_error' AND e.ts >= ${from} AND e.props->>'msg' IN (${Prisma.join(msgs)}) AND ${win} GROUP BY 1`, T)) : Promise.resolve(null),
-    rages.length ? safe(Promise.all(rages.map((r) => timedQuery<R>(Prisma.sql`
+       WHERE e.type = 'js_error' AND e.ts >= ${from} AND e.props->>'msg' = ${msg} AND ${win} GROUP BY 1`)),
+    Promise.all(rages.map((r) => ask(`click:${r.type}|${r.el}|${r.text}`, (win, from) => Prisma.sql`
       SELECT COUNT(DISTINCT e."sessionId")::int v, COUNT(DISTINCT e."sessionId") FILTER (WHERE s."maxStep" >= 10)::int b
         FROM "Event" e JOIN "WebSession" s ON s.id = e."sessionId"
-       WHERE e.type = ${r.type} AND e.ts >= ${from} AND e.props->>'el' = ${r.el} AND COALESCE(e.props->>'text', '') = ${r.text} AND ${win}`, T).then((x) => ({ ...r, row: x[0] }))))) : Promise.resolve(null),
+       WHERE e.type = ${r.type} AND e.ts >= ${from} AND e.props->>'el' = ${r.el} AND COALESCE(e.props->>'text', '') = ${r.text} AND ${win}`).then((x) => ({ ...r, row: x?.[0] })))),
   ]);
   const lines: string[] = [];
   const a = all?.[0], m = same?.[0];
   if (a) lines.push(`All visits: ${n(a.v).toLocaleString()}; ${pct(n(a.c), n(a.v))} added to cart, ${pct(n(a.k), n(a.v))} started checkout, ${pct(n(a.b), n(a.v))} bought.`);
   if (m) lines.push(`Visits like this one (${channelLabel(s.channel)}, ${mobile ? "phone/tablet" : "desktop"}): ${n(m.v).toLocaleString()}; ${pct(n(m.c), n(m.v))} added to cart, ${pct(n(m.b), n(m.v))} bought; typical active time ${dur(n(m.med))}.`);
-  for (const p of pages ?? []) lines.push(`Page ${p.path}: ${n(p.views).toLocaleString()} visits; ${pct(n(p.exits), n(p.views))} left the site from it without buying; ${pct(n(p.rage), n(p.views))} rage-clicked on it${p.lcp == null ? "" : `; slowest quarter wait ${(n(p.lcp) / 1000).toFixed(1)}s or more for the main content`}.`);
-  for (const e of errs ?? []) if (n(e.v) > 1) lines.push(`Error “${maskText(String(e.msg)).replace(/^Uncaught /, "").slice(0, 120)}”: hit ${n(e.v).toLocaleString()} visits, ${pct(n(e.b), n(e.v))} of them bought.`);
-  for (const r of rg ?? []) if (r.row && n(r.row.v) > 1) lines.push(`${r.type === "rage_click" ? "Rage clicks" : "Dead clicks"} on ${elementLabel(maskText(r.text), r.el)}: ${n(r.row.v).toLocaleString()} visits, ${pct(n(r.row.b), n(r.row.v))} of them bought.`);
+  for (const p of pages) lines.push(`Page ${p.path}: ${n(p.views).toLocaleString()} visits; ${pct(n(p.exits), n(p.views))} left the site from it without buying; ${pct(n(p.rage), n(p.views))} rage-clicked on it${p.lcp == null ? "" : `; slowest quarter wait ${(n(p.lcp) / 1000).toFixed(1)}s or more for the main content`}.`);
+  for (const e of errs) if (n(e.v) > 1) lines.push(`Error “${maskText(String(e.msg)).replace(/^Uncaught /, "").slice(0, 120)}”: hit ${n(e.v).toLocaleString()} visits, ${pct(n(e.b), n(e.v))} of them bought.`);
+  for (const r of rg) if (r.row && n(r.row.v) > 1) lines.push(`${r.type === "rage_click" ? "Rage clicks" : "Dead clicks"} on ${elementLabel(maskText(r.text), r.el)}: ${n(r.row.v).toLocaleString()} visits, ${pct(n(r.row.b), n(r.row.v))} of them bought.`);
   return lines.join("\n") || null;
 }
 

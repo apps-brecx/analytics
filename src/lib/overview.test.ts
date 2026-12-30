@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adSentence, bars, bestTimes, channelState, daysLeft, emailSentence, funnelSentence, health, hoursLabel, lastWeek, openTrend, pageName, pathCounts, searchGroup, searchSentence, tellApart, times, usd, worstStep, type ChannelFigures } from "./overview";
+import { adSentence, bars, bestTimes, channelState, daysLeft, emailCountsOnly, emailSentence, funnelSentence, health, hoursLabel, lastWeek, openTrend, pageName, pathCounts, searchGroup, searchSentence, tellApart, times, usd, worstStep, type ChannelFigures } from "./overview";
 import { eachDay } from "./tz";
 
 const figures = (sales: number, spend: number, profit: number): ChannelFigures => ({ sales, spend, profit, orders: 10, newOrders: 5, impressions: 1000, clicks: 50 });
@@ -126,5 +126,17 @@ describe("when people buy", () => {
   });
   it("writes hours the way people say them", () => {
     expect([hoursLabel(20, 23), hoursLabel(10, 13), hoursLabel(21, 24), hoursLabel(0, 3)]).toEqual(["8 to 11 PM", "10 AM to 1 PM", "9 PM to 12 AM", "12 to 3 AM"]);
+  });
+});
+
+describe("emailCountsOnly", () => {
+  const today = "2026-12-30", day = { from: today, to: today };
+  it("shows counts for today, whose opens are of earlier emails", () => {
+    expect(emailCountsOnly(day, today, 990, 25)).toBe(true);
+    expect(emailCountsOnly(day, today, 990, 2000)).toBe(true);
+  });
+  it("shows shares for longer ranges, unless more was opened than sent", () => {
+    expect(emailCountsOnly({ from: "2026-12-28", to: today }, today, 18649, 83435)).toBe(false);
+    expect(emailCountsOnly({ from: "2026-12-29", to: "2026-12-29" }, today, 90, 10)).toBe(true);
   });
 });
