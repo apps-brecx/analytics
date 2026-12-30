@@ -271,15 +271,20 @@
           return o;
         });
         var codes = (c.discount_codes || []).filter(function (d) { return d && d.code; }).map(function (d) { return String(d.code).slice(0, 60); }).slice(0, 5);
-        var sig = JSON.stringify([items, codes]);
+        // A code the store or the checkout refused stays on the cart as "not applicable". The checkout never says which
+        // code was used up, so this is where we learn it, once the shopper is back on the store.
+        var refused = (c.discount_codes || []).filter(function (d) { return d && d.code && d.applicable === false; }).map(function (d) { return String(d.code).slice(0, 60); }).slice(0, 5);
+        var sig = JSON.stringify(refused.length ? [items, codes, refused] : [items, codes]);
         sess.cd = 0;
-        if (sig !== sess.cart) { var had = sess.cart; sess.cart = sig; if (had || items.length || codes.length) track("cart", { items: items, codes: codes }); }
+        if (sig !== sess.cart) { var had = sess.cart; sess.cart = sig; if (had || items.length || codes.length) track("cart", { items: items, codes: codes, refused: refused.length ? refused : undefined }); }
         saveSess();
       }).catch(function () {});
     }, wait);
   }
   function cartSent() { sess.cd = 1; saveSess(); }
-  if (sess.cd || (!sess.cart && getCookie("cart"))) saveCart(800);
+  if (sess.cd || (!sess.cart && getCookie("cart")) || /\/checkouts?\//.test(document.referrer)) saveCart(800);
+  // Back from checkout with the browser's back button: the page is shown again without loading.
+  window.addEventListener("pageshow", function (e) { if (e.persisted && sess.cd) saveCart(800); });
 
   // add to cart: Ajax API calls and plain forms
   var CART_CALL = /\/cart\/(add|change|clear|update)(\.js)?([?#]|$)/;
@@ -428,7 +433,7 @@
     // every click, capped per page so a stuck key or game cannot flood us
     if (++clickCount <= 150) {
       var txt = props.text;
-      if (el && (/checkout/i.test(txt) || el.name === "checkout")) { tagCart(); props.el = "checkout_button"; track("click", props); flush(true); }
+      if (el && (/checkout/i.test(txt) || el.name === "checkout")) { tagCart(); cartSent(); props.el = "checkout_button"; track("click", props); flush(true); }
       else track("click", props);
     }
 

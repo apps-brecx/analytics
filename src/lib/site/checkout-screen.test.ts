@@ -79,6 +79,13 @@ describe("discount code box", () => {
     const used = typedCode([box(), no("This discount has reached its usage limit")], 0);
     expect(used).toMatchObject({ code: "", result: "refused" });
     expect(USED_UP.test(used!.msg)).toBe(true);
+    // back on the store, the cart still holds the code that was refused last
+    const cart = (...refused: string[]) => ({ type: "cart", props: { items: [], codes: refused, refused } });
+    const spent = no("This discount has reached its usage limit");
+    expect(typedCode([box(), spent, cart("RTN123")], 0)).toMatchObject({ code: "RTN123", result: "refused" });
+    expect(typedCode([box(), spent, box(), cart("LATER1")], 0)).toMatchObject({ code: "" });
+    expect(typedCode([box(), spent, cart("A11", "B22")], 0)).toMatchObject({ code: "" });
+    expect(typedCode([cart("EARLIER"), box(), spent], 1)).toMatchObject({ code: "" });
   });
   it("reads an accepted code from the checkout, not an automatic discount or one that was there before", () => {
     expect(typedCode([step("HELLO5"), box(), step("HELLO5", "$7.99 Unlocked", "CU5T3PACK15X", "SHIPX")], 1)).toMatchObject({ code: "SHIPX", result: "accepted" });

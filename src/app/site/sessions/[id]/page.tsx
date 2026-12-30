@@ -75,7 +75,7 @@ function checkoutItem(type: string, p: P, path: string | null): Omit<TimelineIte
 function codeItem(c: TypedCode): Omit<TimelineItem, "t"> {
   const usedUp = !c.code && USED_UP.test(c.msg);
   const label = c.code ? `Checkout: entered discount code ${c.code}` : usedUp ? "Checkout: entered a discount code that was already used up" : "Checkout: typed in the discount code box";
-  const sub = c.result === "accepted" ? "Accepted" : usedUp ? `Refused: ${c.msg}. Which code it was did not reach us.` : c.result === "refused" ? `Refused: ${c.msg}`
+  const sub = c.result === "accepted" ? "Accepted" : usedUp ? `Refused: ${c.msg}. Shopify only shows us which code it was if they go back to the store.` : c.result === "refused" ? `Refused: ${c.msg}`
     : c.code ? undefined : "Shopify hides what was typed until it accepts or refuses the code";
   return { kind: "checkout", label, sub: c.hidden ? `${sub ?? ""}${sub ? " · " : ""}Looked like a gift card or card number, so it was not kept` : sub };
 }
