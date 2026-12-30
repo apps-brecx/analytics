@@ -112,8 +112,7 @@ async function products() {
 }
 
 async function costs() {
-  const h = await hubCreds();
-  if (!h.url || !h.apiKey) return { skipped: "Inventory Hub is not connected" };
+  if (!(await hubCreds()).url) return { skipped: "Inventory Hub is not connected" };
   return liveCosts();
 }
 

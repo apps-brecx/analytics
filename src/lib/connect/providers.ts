@@ -4,6 +4,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { env, getConn, saveConn, type Meta, type Secrets } from "./store";
 import { hubCreds, klaviyoAuth, shopifyCreds, googleCreds, metaCreds, tiktokCreds, anthropicKey, veeqoKey, impactCreds } from "./creds";
+import { hubGet } from "./hub-sign";
 import { GA_SCOPE, GSC_SCOPE } from "../integrations/google-searches";
 import { countGoogleOp } from "../integrations/google-quota";
 import { GOOGLE_ADS_BASE, googleAccessToken, googleAdsError, googleHeaders } from "../integrations/google";
@@ -144,9 +145,9 @@ export const PROVIDERS: Provider[] = [
     id: "inventory_hub", name: "Inventory Hub (COGS)", brings: "Product costs and shipping label costs", oauth: false,
     fields: [
       { key: "url", label: "Inventory Hub address", placeholder: "https://..." },
-      { key: "apiKey", label: "Analytics key", secret: true },
+      { key: "apiKey", label: "Analytics key (not needed: reads are signed)", secret: true, optional: true },
     ],
-    setup: ["The analytics key is the Inventory Hub setting ppc-api-key-analytics. Paste the hub's address and that key here."],
+    setup: ["Paste the hub's address. The dashboard signs its own reads, so there is no key to copy."],
     keep: [],
   },
 ];
@@ -381,10 +382,10 @@ export async function check(id: ProviderId): Promise<void> {
       const { impactCheck } = await import("../integrations/impact");
       who = (await impactCheck(c)).who ?? undefined;
     } else if (id === "inventory_hub") {
-      const { url, apiKey } = await hubCreds();
-      if (!/^https?:\/\//.test(url)) throw new Error("The address should start with https://");
-      const r = await fetch(`${url}/api/ppc/product-cogs?asOf=${new Date().toISOString().slice(0, 10)}`, { headers: { "x-api-key": apiKey } });
-      if (!r.ok) throw new Error(`Inventory Hub said ${r.status}${r.status === 401 ? ": the key does not match ppc-api-key-analytics" : ""}`);
+      const hub = await hubCreds();
+      if (!/^https?:\/\//.test(hub.url)) throw new Error("The address should start with https://");
+      const r = await hubGet(hub, `/api/ppc/product-cogs?asOf=${new Date().toISOString().slice(0, 10)}`);
+      if (!r.ok) throw new Error(`Inventory Hub said ${r.status}${r.status === 401 ? ": it does not recognise this dashboard" : ""}`);
     } else {
       return refreshAccounts(id);
     }

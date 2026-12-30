@@ -71,8 +71,8 @@ export async function status(id: ProviderId): Promise<Status> {
     }
     case "anthropic":
     case "inventory_hub": {
-      const has = id === "anthropic" ? Boolean(await anthropicKey()) : Boolean((await hubCreds()).url && (await hubCreds()).apiKey);
-      const saved = id === "inventory_hub" ? Boolean(s.url && s.apiKey) : Boolean(s.apiKey);
+      const has = id === "anthropic" ? Boolean(await anthropicKey()) : Boolean((await hubCreds()).url);
+      const saved = id === "inventory_hub" ? Boolean(s.url) : Boolean(s.apiKey);
       if (problem && saved) return out("problem", problem);
       if (has) return out("connected", saved ? "Connected" : "Connected (set in Render)", !saved);
       return out("setup", "Paste the key");
