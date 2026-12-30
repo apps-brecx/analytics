@@ -264,4 +264,36 @@ describe("checkout pixel", () => {
     expect(filled[0].p.fields).toEqual({ delivery_first_name: "Ann", delivery_address1: "12 Main St", delivery_city: "Radford", delivery_zone: "VA", delivery_postal_code: "24141", delivery_country_code: "US", delivery_phone: "+15551234567" });
     for (const secret of ["4242424242424242", "4111", "h7k2", "9fd3"]) expect(JSON.stringify(posts)).not.toContain(secret);
   });
+
+  it("reads a used-up code from the cart being checked out, and still reports the refusal when it can't", async () => {
+    const run = async (cookie: string | null, discountCodes: unknown, value: string | null = null) => {
+      const subs: Record<string, ((e: unknown) => Promise<unknown> | unknown)[]> = {};
+      const posts: { e: { t: string; p: Record<string, unknown> }[] }[] = [], asked: string[] = [];
+      runInContext(readFileSync("public/checkout-pixel.js", "utf8"), createContext({
+        console, Date, URL, JSON, Math, TextEncoder, crypto, setTimeout,
+        analytics: { subscribe(name: string, fn: (e: unknown) => unknown) { (subs[name] ??= []).push(fn); } },
+        browser: { cookie: { get: async (k: string) => (k === "cart" ? cookie : null) }, localStorage: { getItem: async () => null }, sessionStorage: { getItem: async () => null, setItem: async () => {} } },
+        fetch: async (url: string, init?: { body?: string }) => {
+          const body = JSON.parse(init?.body || "{}");
+          if (!url.includes("graphql")) { posts.push(body); return { ok: true }; }
+          asked.push(body.variables.id);
+          if (discountCodes === "down") throw new Error("offline");
+          return { json: async () => ({ data: { cart: { discountCodes } } }) };
+        },
+      }));
+      const e = { clientId: "c1", context: { document: { location: { href: "https://syruvia.com/checkouts/cn/tok1/en-us?x=1" } } }, data: { alert: { target: "cart.discountCode", value, message: "This discount has reached its usage limit" } } };
+      for (const fn of subs.alert_displayed) await fn(e);
+      const sent = posts.flatMap((p) => p.e).filter((x) => x.t === "js_error");
+      expect(sent).toHaveLength(1);
+      return { code: sent[0].p.code, hidden: sent[0].p.hidden, asked };
+    };
+    const cart = [{ code: "SHIP5", applicable: true }, { code: "RTN123", applicable: false }];
+    expect(await run("tok1%3Fkey%3Dabc", cart)).toEqual({ code: "RTN123", hidden: undefined, asked: ["gid://shopify/Cart/tok1?key=abc"] });
+    expect(await run("tok1?key=abc", cart, "TYPED1")).toMatchObject({ code: "TYPED1", asked: [] }); // Shopify said it: no need to ask
+    expect(await run("other?key=abc", cart)).toMatchObject({ code: undefined, asked: [] }); // "Buy it now": another cart
+    expect(await run(null, cart)).toMatchObject({ code: undefined, asked: [] });
+    expect(await run("tok1?key=abc", "down")).toMatchObject({ code: undefined });
+    expect(await run("tok1?key=abc", [{ code: "A1", applicable: false }, { code: "B2", applicable: false }])).toMatchObject({ code: undefined }); // can't tell which
+    expect(await run("tok1?key=abc", [{ code: "h7k29fd3q8w1zx5c", applicable: false }])).toMatchObject({ code: undefined, hidden: true });
+  });
 });
