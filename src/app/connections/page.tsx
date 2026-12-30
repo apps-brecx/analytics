@@ -31,7 +31,7 @@ export default async function Connections({ searchParams }: { searchParams: SP }
   const [owner, statuses, apps] = await Promise.all([ownerState(), Promise.all(PROVIDERS.map((p) => status(p.id))), Promise.all(PROVIDERS.map((p) => appCreds(p.id)))]);
   const err = one(searchParams.err);
   const ok = one(searchParams.ok);
-  const facing = PROVIDERS.map((p, i) => ({ p, s: statuses[i], appReady: Boolean(apps[i].clientId && apps[i].clientSecret) })).filter((x) => USER_FACING.includes(x.p.id) && (x.p.id !== "veeqo" || x.s.state !== "ready")); // label prices come from FBM: Veeqo shows only when its key was added
+  const facing = PROVIDERS.map((p, i) => ({ p, s: statuses[i], appReady: Boolean(apps[i].clientId && apps[i].clientSecret) })).filter((x) => USER_FACING.includes(x.p.id) && (x.p.id !== "veeqo" || x.s.state !== "ready")); // Inventory Hub already reads Veeqo's label prices: the card shows only when a key was added here
   const internal = PROVIDERS.map((p, i) => ({ p, s: statuses[i], appReady: false })).filter((x) => !USER_FACING.includes(x.p.id));
   const connected = facing.filter((x) => x.s.state === "connected").length;
 

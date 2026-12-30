@@ -65,7 +65,7 @@ export default async function Costs({ searchParams }: { searchParams: SP }) {
        AND o."channelKey" NOT IN ('online_store', 'shop', 'facebook_and_instagram', 'meta_ai_and_muse', 'draft_orders', 'point_of_sale')
      GROUP BY 1, 2 ORDER BY 4 DESC`;
   const shipOrders = ship.reduce((a, r) => a + r.orders, 0), shipCost = ship.reduce((a, r) => a + r.cost, 0), shipNet = ship.reduce((a, r) => a + r.net, 0);
-  const SHIP_SOURCE = (v: string | null) => (v === DIRECT ? "Veeqo (read directly)" : v === "rule" ? "Shipping rule (estimate)" : v == null ? "No label cost" : v === "veeqo" ? "FBM label price (through Inventory Hub)" : `Inventory Hub (${v})`);
+  const SHIP_SOURCE = (v: string | null) => (v === DIRECT ? "Veeqo (read directly)" : v === "rule" ? "Shipping rule (estimate)" : v == null ? "No label cost" : v === "veeqo" ? "Veeqo label price (through Inventory Hub)" : `Inventory Hub (${v})`);
   const [skus, rules, spends, hub] = await Promise.all([
     prisma.$queryRaw<{ sku: string | null; title: string; units: number; revenue: unknown; cost: unknown; uncosted: number }[]>`
       SELECT l.sku, MIN(l.title) title, SUM(l.quantity)::int units, SUM(l.price * l.quantity - l.discount) revenue,
@@ -137,7 +137,7 @@ export default async function Costs({ searchParams }: { searchParams: SP }) {
           <p className="muted text-xs">
             {veeqoOn
               ? <>The price paid for each label is read from Veeqo itself{veeqoSync?.ranAt ? ` (last read ${veeqoSync.ranAt.toISOString().slice(0, 16).replace("T", " ")} UTC)` : ""}. {veeqoLoaded ? "" : `Veeqo's 24-month history is still loading${veeqoSync?.message ? ` (${veeqoSync.message.replace("Loading history: ", "")})` : ""}; until it finishes, older orders show Inventory Hub's figure. `}</>
-              : <>The price paid for each label comes from FBM, where the labels are bought, read through Inventory Hub every few minutes. </>}
+              : <>Labels are bought through Veeqo. Inventory Hub reads the price of each one from Veeqo every hour, and the dashboard reads it from Inventory Hub every few minutes. </>}
             What the carriers billed above or below those label prices (re-weighs, address corrections, surcharges, credits) is added from the carrier invoices saved in FBM; see the table by month below.
           </p>
         </div>
