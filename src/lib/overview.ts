@@ -243,3 +243,10 @@ export function bestTimes(rows: HourRow[], days: string[]): Times {
   const note = skew.length ? skew.map((x) => `${WEEKDAYS[x.i]} looks high because of ${x.big.map((d) => `${fmtDay(d, false)} (${int(perDay.get(d)!.orders)} orders)`).join(" and ")}; other ${WEEKDAYS[x.i]}s bring about ${int(x.usual)}.`).join(" ") : null;
   return { days: days.length, weekday: avg, blocks, pairs, say, note };
 }
+
+/**
+ * Opens, clicks and unsubscribes are counted on the day they happen, mostly for emails sent on earlier days. Against only
+ * today's sends that gave "3960% opened" (Dec 30), so for today alone, or whenever more was opened than sent, show the
+ * counts instead of a share.
+ */
+export const emailCountsOnly = (range: { from: string; to: string }, today: string, opens: number, sent: number) => (range.from === today && range.to === today) || opens > sent;

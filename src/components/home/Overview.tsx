@@ -6,8 +6,9 @@ import { BLOCK_NAMES, type OverviewType } from "@/lib/home-layout";
 import {
   adOverview, buyingTimes, channelSales, emailOverview, firstPages, googleSearches, leaving, paths, productLists, repeatFacts, salesByState, todo, trackingStart, type OverviewOpts,
 } from "@/lib/home-overview";
-import { SEARCH_GROUPS, adSentence, bars, channelState, emailSentence, health, int, lastWeek, openTrend, pct, searchSentence, usd, usd2, type Tone } from "@/lib/overview";
+import { SEARCH_GROUPS, adSentence, bars, channelState, emailCountsOnly, emailSentence, health, int, lastWeek, openTrend, pct, searchSentence, usd, usd2, type Tone } from "@/lib/overview";
 import type { Totals } from "@/lib/metrics";
+import { todayKey } from "@/lib/tz";
 import { ChannelsPanel } from "./ChannelsPanel";
 import { DayBars, LeavingPanel, PathsPanel, ProductsPanel, Rows, StatesPanel, TimesPanel, TodoList } from "./OverviewParts";
 import { Dot, Say } from "./OverviewBits";
@@ -129,12 +130,16 @@ async function EmailCard({ o, keep }: { o: OverviewOpts; keep: string }) {
   const open = r(now.opens, now.sent), click = r(now.clicks, now.sent), left = r(now.unsubs, now.sent);
   const p = was && was.sent ? { open: r(was.opens, was.sent), click: r(was.clicks, was.sent), left: r(was.unsubs, was.sent) } : null;
   const pct2 = (v: number) => pct(v, 2);
+  const counts = emailCountsOnly(o.range, todayKey(), now.opens, now.sent);
+  const share = (label: string, n: number, v: number | null, f: (x: number) => string, before: number | null | undefined, up?: "down"): HealthRow => counts
+    ? { label, value: int(n), note: "from all recent emails", tone: "none" }
+    : { label, value: v == null ? "–" : f(v), note: wasNote(before, f), tone: health(v, before ?? null, up) };
   const rows: HealthRow[] = [
     { label: "People on your list", value: list ? int(list.email) : "–", tone: "none" },
     { label: "New people on the list", value: now.joined == null ? "–" : int(now.joined), note: wasNote(was?.joined, int), tone: health(now.joined, was?.joined ?? null) },
-    { label: "Emails opened", value: open == null ? "–" : pct(open), note: wasNote(p?.open, pct), tone: health(open, p?.open ?? null) },
-    { label: "Emails clicked", value: click == null ? "–" : pct2(click), note: wasNote(p?.click, pct2), tone: health(click, p?.click ?? null) },
-    { label: "Unsubscribed, per email", value: left == null ? "–" : pct2(left), note: wasNote(p?.left, pct2), tone: health(left, p?.left ?? null, "down") },
+    share("Emails opened", now.opens, open, pct, p?.open),
+    share("Emails clicked", now.clicks, click, pct2, p?.click),
+    share(counts ? "Unsubscribed" : "Unsubscribed, per email", now.unsubs, left, pct2, p?.left, "down"),
     { label: "Texts", value: now.texts ? `${int(now.texts)} sent` : "None sent", note: list ? `${int(list.sms)} signed up` : undefined, tone: "none" },
   ];
   return (

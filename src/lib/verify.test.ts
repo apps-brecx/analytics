@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lineKey, matches } from "./verify";
+import { hubHasMore, lineKey, matches } from "./verify";
 
 describe("matches", () => {
   it("needs counts to be equal", () => {
@@ -29,5 +29,14 @@ describe("lineKey", () => {
 describe("matches for shares", () => {
   it("treats percentages as equal within a tenth of a point", () => {
     expect(matches("pct", 0.9, 0.9)).toBe(true);
+  });
+});
+
+describe("hubHasMore", () => {
+  it("spots an order Inventory Hub counts some lines of twice", () => {
+    expect(hubHasMore([{ sku: "SY-5680-Case-6", qty: 6 }, { sku: "SY-5680-Case-6", qty: 6 }], [{ sku: "sy-5680-case-6", quantity: 6 }])).toBe(true);
+  });
+  it("leaves a real cost difference on the same items to be reported", () => {
+    expect(hubHasMore([{ sku: "SY-5599", qty: 2 }], [{ sku: "SY-5599", quantity: 2 }, { sku: null, quantity: 1 }])).toBe(false);
   });
 });

@@ -12,7 +12,8 @@ import { attributedByChannel, storeAgg } from "@/lib/metrics";
 import { byModel } from "@/lib/attribution";
 import { prisma } from "@/lib/db";
 import { dayCut, groupCut } from "@/lib/day-cut";
-import { eachDay, utcBounds, STORE_TZ } from "@/lib/tz";
+import { eachDay, todayKey, utcBounds, STORE_TZ } from "@/lib/tz";
+import { emailCountsOnly } from "@/lib/overview";
 import { fmt } from "@/lib/format";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { fmtDay } from "@/lib/days";
@@ -79,17 +80,18 @@ export default async function Email({ searchParams }: { searchParams: SP }) {
 
       {(["email", "sms"] as const).map((c) => {
         const rec = sum(c, "recipients"), kRev = sum(c, "platRevenue"), hRev = credit(c), p = was(c);
+        const counts = emailCountsOnly(f.range, todayKey(), sum(c, "opens"), rec), recent = "From all recent sends, not only today's";
         return (
           <section key={c} className="space-y-2">
             <h2 className="section">{c === "email" ? "Email" : "SMS"}</h2>
             <div className="kpis grid-cols-2 md:grid-cols-4">
               <Stat label="Sends" v={fmt(rec, "int")} info="sends" vs={vs(rec, p?.rec, "int", { good: "neutral" })} />
-              {c === "email" && <Stat label="Open rate" v={rec ? fmt(sum(c, "opens") / rec, "pct") : "–"} hint="Apple Mail inflates opens" info="openRate" vs={rec && p?.rec ? vs(sum(c, "opens") / rec, p.opens / p.rec, "pct") : undefined} />}
-              <Stat label="Click rate" v={rec ? fmt(sum(c, "clicks") / rec, "pct") : "–"} info="clickRate" vs={rec && p?.rec ? vs(sum(c, "clicks") / rec, p.clicks / p.rec, "pct") : undefined} />
-              <Stat label="Unsubscribe rate" v={rec ? fmt(sum(c, "unsubscribes") / rec, "pct") : "–"} info="unsubRate" vs={rec && p?.rec ? vs(sum(c, "unsubscribes") / rec, p.unsubs / p.rec, "pct", { good: "down" }) : undefined} />
+              {c === "email" && (counts ? <Stat label="Opened" v={fmt(sum(c, "opens"), "int")} hint={recent} info="openRate" /> : <Stat label="Open rate" v={rec ? fmt(sum(c, "opens") / rec, "pct") : "–"} hint="Apple Mail inflates opens" info="openRate" vs={rec && p?.rec ? vs(sum(c, "opens") / rec, p.opens / p.rec, "pct") : undefined} />)}
+              {counts ? <Stat label="Clicked" v={fmt(sum(c, "clicks"), "int")} hint={recent} info="clickRate" /> : <Stat label="Click rate" v={rec ? fmt(sum(c, "clicks") / rec, "pct") : "–"} info="clickRate" vs={rec && p?.rec ? vs(sum(c, "clicks") / rec, p.clicks / p.rec, "pct") : undefined} />}
+              {counts ? <Stat label="Unsubscribed" v={fmt(sum(c, "unsubscribes"), "int")} hint={recent} info="unsubRate" /> : <Stat label="Unsubscribe rate" v={rec ? fmt(sum(c, "unsubscribes") / rec, "pct") : "–"} info="unsubRate" vs={rec && p?.rec ? vs(sum(c, "unsubscribes") / rec, p.unsubs / p.rec, "pct", { good: "down" }) : undefined} />}
               <Stat label="Klaviyo says" v={fmt(kRev, "money")} info="klaviyoClaim" vs={vs(kRev, p?.kRev, "money", { good: "neutral" })} />
               <Stat label="We credit" v={fmt(hRev, "money")} hint={kRev && hRev ? `Klaviyo claims ${fmt(kRev / hRev, "ratio")}` : undefined} info="weCredit" vs={vs(hRev, p?.hRev, "money")} />
-              <Stat label="Credited per 1,000 sends" v={rec ? fmt((hRev / rec) * 1000, "money") : "–"} info="creditedPer1000" vs={rec && p?.rec ? vs((hRev / rec) * 1000, (p.hRev / p.rec) * 1000, "money") : undefined} />
+              <Stat label="Credited per 1,000 sends" v={rec && !counts ? fmt((hRev / rec) * 1000, "money") : "–"} info="creditedPer1000" vs={rec && !counts && p?.rec ? vs((hRev / rec) * 1000, (p.hRev / p.rec) * 1000, "money") : undefined} />
               <Stat label="Share of net sales" v={net ? fmt(hRev / net, "pct") : "–"} info="shareOfNetSales" vs={net && p?.net ? vs(hRev / net, p.hRev / p.net, "pct") : undefined} />
             </div>
           </section>

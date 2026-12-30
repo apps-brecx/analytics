@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const listBotSessions = vi.hoisted(() => vi.fn());
 const listBotAnalyses = vi.hoisted(() => vi.fn());
-const recordingDigest = vi.hoisted(() => vi.fn());
 const visitDossier = vi.hoisted(() => vi.fn());
 const sessionEventsJson = vi.hoisted(() => vi.fn());
 
@@ -11,7 +10,7 @@ vi.mock("@/lib/bot/read", async () => {
   const actual = await vi.importActual<typeof import("@/lib/bot/read")>("@/lib/bot/read");
   return { ...actual, listBotSessions, listBotAnalyses };
 });
-vi.mock("@/lib/site/analysis", () => ({ recordingDigest, visitDossier }));
+vi.mock("@/lib/site/analysis", () => ({ visitDossier }));
 vi.mock("@/lib/site/replay", () => ({ sessionEventsJson }));
 
 import { GET as sessions } from "./sessions/route";
@@ -32,13 +31,11 @@ beforeEach(() => {
   process.env.ANALYTICS_BOT_TOKEN = TOKEN;
   listBotSessions.mockReset();
   listBotAnalyses.mockReset();
-  recordingDigest.mockReset();
   visitDossier.mockReset();
   sessionEventsJson.mockReset();
   listBotSessions.mockResolvedValue({ sessions: [{ id: "abcdefgh12345678" }], total: 1, limit: 50, offset: 0 });
   listBotAnalyses.mockResolvedValue({ sessions: [], groups: [], sessionTotal: 0, groupTotal: 0, limit: 20, offset: 0 });
-  recordingDigest.mockResolvedValue({ text: "Page 1 at 0:00: /", pages: 1 });
-  visitDossier.mockResolvedValue({ text: "## THE VISIT\nLanded on /", sizes: { "THE VISIT": 12 }, visitorId: "visitorid12345678", recorded: true, start: Date.parse("2026-12-16T18:00:00Z") });
+  visitDossier.mockResolvedValue({ text: "## THE VISIT\nLanded on /", sizes: { "THE VISIT": 12 }, visitorId: "visitorid12345678", recorded: true, recording: { text: "Page 1 at 0:00: /", pages: 1 }, start: Date.parse("2026-12-16T18:00:00Z") });
   sessionEventsJson.mockResolvedValue('[{"type":4,"timestamp":1}]');
 });
 
@@ -91,7 +88,6 @@ describe("GET /api/bot/sessions/[id]/digest", () => {
 
   it("returns 404 when the visit does not exist", async () => {
     visitDossier.mockResolvedValue(null);
-    recordingDigest.mockResolvedValue(null);
     const res = await digest(req(`/api/bot/sessions/${id}/digest`, TOKEN), ctx);
     expect(res.status).toBe(404);
   });
@@ -100,7 +96,6 @@ describe("GET /api/bot/sessions/[id]/digest", () => {
     const res = await digest(req(`/api/bot/sessions/${id}/digest`, "nope"), ctx);
     expect(res.status).toBe(401);
     expect(visitDossier).not.toHaveBeenCalled();
-    expect(recordingDigest).not.toHaveBeenCalled();
   });
 
   it("returns 400 for a bad id", async () => {

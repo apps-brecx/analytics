@@ -2,7 +2,7 @@
 import { NextResponse } from "next/server";
 import { denyBot } from "@/lib/bot/auth";
 import { botLimit, busy } from "@/lib/bot/limit";
-import { recordingDigest, visitDossier } from "@/lib/site/analysis";
+import { visitDossier } from "@/lib/site/analysis";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -12,11 +12,11 @@ const ID = /^[A-Za-z0-9_-]{8,64}$/;
 
 async function handle(req: Request, { params }: { params: { id: string } }) {
   if (!ID.test(params.id)) return NextResponse.json({ error: "Bad id." }, { status: 400 });
-  const [digest, dossier] = await Promise.all([recordingDigest(params.id), visitDossier(params.id)]);
+  const dossier = await visitDossier(params.id); // reads the recording once, for both parts of the answer
   if (!dossier) return NextResponse.json({ error: "Not found." }, { status: 404 });
   return NextResponse.json({
     sessionId: params.id,
-    digest: digest ? { text: digest.text, pages: digest.pages } : null,
+    digest: dossier.recording,
     dossier: {
       text: dossier.text,
       sizes: dossier.sizes,
