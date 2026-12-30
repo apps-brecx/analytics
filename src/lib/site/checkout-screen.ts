@@ -49,6 +49,9 @@ const isCodeAlert = (type: string, p: P) => type === "js_error" && str(p.src) ==
 /** The code a refusal is about: sent with it, or named in Shopify's message ("SAVE50 discount code isn't ..."). */
 const alertCode = (p: P) => str(p.code) || (/^(\S+) discount code /.exec(str(p.msg))?.[1] ?? "");
 
+/** The one refusal Shopify sends without the code, in any event (tested live 2026-12-30 with a used-up code). */
+export const USED_UP = /reached its usage limit/i;
+
 export type TypedCode = { code: string; result: "accepted" | "refused" | null; msg: string; hidden: boolean };
 /**
  * What a shopper entered in the discount code box at step `i`. Since 2026-12-23 Shopify leaves the typed text out of
