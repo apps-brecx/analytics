@@ -13,8 +13,7 @@ const SOURCE = "inventory-hub";
 const MAX_RECOST = 3000;
 
 export async function liveCosts() {
-  const { url, apiKey } = await hubCreds();
-  if (!url || !apiKey) return { skipped: "Inventory Hub is not connected" };
+  if (!(await hubCreds()).url) return { skipped: "Inventory Hub is not connected" };
   // The first load (24 months of history) belongs to the hourly job; don't run beside it.
   if (!(await prisma.setting.findUnique({ where: { key: "costs_history_loaded" } }))) return { skipped: "first cost load still running" };
   const t0 = Date.now();

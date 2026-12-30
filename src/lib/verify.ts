@@ -413,8 +413,7 @@ export async function checkKlaviyo(): Promise<Check[] | null> {
 
 /** The last 7 days of orders: Inventory Hub's own cost for each order against the cost we put on it; and every SKU's cost today. */
 export async function checkHubCosts(): Promise<{ checks: Check[]; note: string }> {
-  const { url, apiKey } = await hubCreds();
-  if (!url || !apiKey) return { checks: [], note: "" };
+  if (!(await hubCreds()).url) return { checks: [], note: "" };
   const to = addDayKey(todayKey(), -1), from = addDayKey(to, -6);
   const hub = await orderCogs(from, to, "Shopify");
   const ours = await prisma.order.findMany({
@@ -813,7 +812,7 @@ export async function checkConnections(): Promise<Connection[]> {
   await t("Klaviyo", async () => { await klaviyoAuth(); return { ok: true, detail: `signed in to ${await klaviyoAccountName()}` }; });
   await t("Inventory Hub", async () => {
     const c = await hubCreds();
-    if (!c.url || !c.apiKey) return { ok: false, detail: "not connected" };
+    if (!c.url) return { ok: false, detail: "not connected" };
     const p = await productCogs(todayKey());
     return { ok: true, detail: `${p.products.length.toLocaleString("en-US")} products and ${p.listings.length.toLocaleString("en-US")} listings with costs` };
   });
