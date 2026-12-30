@@ -50,8 +50,9 @@ const isCodeAlert = (type: string, p: P) => type === "js_error" && str(p.src) ==
 const alertCode = (p: P) => str(p.code) || (/^(\S+) discount code /.exec(str(p.msg))?.[1] ?? "");
 
 /**
- * The one refusal Shopify sends without the code, in any event (tested live 2026-12-30 with a used-up code). The
- * checkout pixel reads the code from the shopper's cart instead; it stays unknown when that can't be read.
+ * The one refusal Shopify sends without the code, in any event (tested live 2026-12-30 with a used-up code). The code
+ * stays on the cart, but Shopify keeps the cart's key from checkout pixels, so we only learn it when the shopper is
+ * back on a store page (the "cart" event's `refused`, public/p.js).
  */
 export const USED_UP = /reached its usage limit/i;
 
@@ -70,7 +71,14 @@ export function typedCode(events: { type: string; props: unknown }[], i: number)
   for (let k = 0; k < i; k++) for (const c of codesOf(at(k))) before.add(c.toLowerCase());
   for (let k = i + 1; k < events.length && !isBox(k); k++) {
     const p = at(k);
-    if (isCodeAlert(events[k].type, p)) return { code: code || alertCode(p), result: "refused", msg: str(p.msg).trim(), hidden: p.hidden === true };
+    if (isCodeAlert(events[k].type, p)) {
+      let named = code || alertCode(p);
+      if (!named && USED_UP.test(str(p.msg))) for (let j = k + 1; j < events.length && !isBox(j); j++) {
+        const left = events[j].type === "cart" && Array.isArray(at(j).refused) ? (at(j).refused as unknown[]).map(str).filter(Boolean) : [];
+        if (left.length === 1) { named = left[0]; break; }
+      }
+      return { code: named, result: "refused", msg: str(p.msg).trim(), hidden: p.hidden === true };
+    }
     const got = codesOf(p).find((c) => (code ? c.toLowerCase() === code.toLowerCase() : typable(c) && !before.has(c.toLowerCase())));
     if (got) return { code: code || got, result: "accepted", msg: "", hidden: false };
   }
