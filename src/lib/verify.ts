@@ -829,7 +829,7 @@ export async function checkConnections(): Promise<Connection[]> {
     const p = await productCogs(todayKey());
     return { ok: true, detail: `${p.products.length.toLocaleString("en-US")} products and ${p.listings.length.toLocaleString("en-US")} listings with costs` };
   });
-  // Label prices come from FBM through Inventory Hub; Veeqo is only read directly when someone added its key.
+  // Label prices come from Veeqo through Inventory Hub; Veeqo is only read directly when someone added its key here.
   if (await veeqoKey()) await t("Veeqo", async () => {
     const l = await prisma.shippingLabel.aggregate({ _max: { syncedAt: true }, _count: { _all: true } });
     return { ok: true, detail: `${l._count._all.toLocaleString("en-US")} labels stored, last read ${l._max.syncedAt?.toISOString().slice(0, 16).replace("T", " ") ?? "never"} UTC` };

@@ -313,7 +313,7 @@ const base = {
   customerPaid: { label: "Customer paid", what: "What the customer was charged, as Shopify shows it.", how: "Total paid, including shipping and tax.", from: "From Shopify's payment record for this order." },
   refunded: { label: "Refunded", what: "Money paid back to the customer.", how: "Refunds Shopify has recorded on this order.", from: "From Shopify." },
   netPayment: { label: "Net payment", what: "What the store kept from the customer's payment.", how: "Customer paid − refunded." },
-  orderShipping: { label: "Shipping cost", what: "What the store paid for this order's shipping label.", how: "The price of the label FBM bought through Veeqo, read through Inventory Hub. The carrier's later corrections are not on single orders; they are in Shipping cost on Home." },
+  orderShipping: { label: "Shipping cost", what: "What the store paid for this order's shipping label.", how: "The price of the label in Veeqo, read through Inventory Hub. The carrier's later corrections are not on single orders; they are in Shipping cost on Home." },
   orderCosts: { label: "Costs on this order", what: "What this order cost the business.", how: "Product cost + shipping label + payment fee + marketplace fee." },
   orderProfit: { label: "Order profit (before ads)", what: "What this order earned before ads and overheads.", how: "Net sales + shipping charged − product cost − shipping label − payment fee − marketplace fee." },
   lifetimeNet: { label: "Lifetime net sales", what: "Everything this customer bought, after discounts and refunds.", how: "Net sales of all their orders (not cancelled), all sales channels." },
