@@ -1,16 +1,15 @@
 "use client";
 // The chart builder: drag numbers and breakdowns into Show / Across / Split by / Filter, or ask AI to do it.
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Popover, Chevron } from "@/components/ui/Popover";
 import { Select, Check } from "@/components/ui/Select";
-import { InfoTip } from "@/components/ui/InfoTip";
-import { isTerm } from "@/lib/glossary";
+import { TipCard } from "@/components/ui/Tip";
 import { fmt } from "@/lib/format";
 import { fmtRange } from "@/lib/days";
 import { MODEL_LABELS, ALL_MODELS } from "@/lib/attribution";
 import { autoTitle, emptySpec, fieldLabel, fits, isGrain, whyNot, type Block, type ChartSpec, type ChartType, type Filter, type Query } from "@/lib/reports/blocks";
-import { DIMS, GRAINS, METRIC, METRICS, plan } from "@/lib/reports/catalog";
+import { DIMS, GRAINS, METRIC, METRICS, isCredited, plan, whatIs } from "@/lib/reports/catalog";
 import { toCsv, type View } from "@/lib/reports/view";
 import { addToList } from "@/app/actions/lists";
 import { ChartView, type PointClick } from "./charts";
@@ -156,11 +155,15 @@ export function Builder({ backLabel, block, onDone, startAi, saveLabel = "Save t
   });
   const okFor = (z: Zone) => !drag ? "" : drag.kind === "metric" ? (z === "show" && metricOk(drag.key) ? "ok" : "no") : z === "show" ? "no" : isGrain(drag.key) && z !== "across" ? "no" : !fieldOk(drag.key) ? "no" : "ok";
 
-  const s = search.toLowerCase();
-  const mList = METRICS.filter((mm) => !s || mm.label.toLowerCase().includes(s) || mm.group.toLowerCase().includes(s));
-  const fList = FIELDS.filter((f) => !s || f.label.toLowerCase().includes(s) || f.group.toLowerCase().includes(s));
+  const s = search.trim().toLowerCase();
+  const found = (x: { key: string; label: string; group: string }) => !s || `${x.label} ${x.group} ${whatIs(x.key)}`.toLowerCase().includes(s);
+  // Names that match come before explainers that only mention the word.
+  const byName = <T extends { label: string }>(xs: T[]) => (s ? [...xs].sort((a, b) => Number(b.label.toLowerCase().includes(s)) - Number(a.label.toLowerCase().includes(s))) : xs);
+  const mList = byName(METRICS.filter(found)), fList = byName(FIELDS.filter(found));
+  // One list at a time; a search looks through both.
+  const [tab, setTab] = useState<"numbers" | "fields">("numbers");
   const productFilter = q.filters.find((f) => f.dim === "product");
-  const credited = q.metrics.some((k) => k.startsWith("credited") || ["roas", "cpa", "profitAfterAds"].includes(k));
+  const credited = q.metrics.some(isCredited);
   const xHead = isGrain(q.x ?? "day") ? "Date" : fieldLabel(q.x!);
 
   return (
@@ -191,26 +194,28 @@ export function Builder({ backLabel, block, onDone, startAi, saveLabel = "Save t
       <div className="rb-cols">
         <aside className="rb-data card">
           <input className="input rb-search" placeholder="Search all data" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search numbers and breakdowns" />
-          <div className="rb-data-scroll">
-            <div className="rb-head">Numbers</div>
-            {METRIC_GROUPS.map((g) => { const items = mList.filter((x) => x.group === g); if (!items.length) return null; return (
-              <div key={g} className="rb-grp"><div className="rb-grp-h">{g}</div>
-                {items.map((mm) => { const ok = metricOk(mm.key); const used = q.metrics.includes(mm.key); return (
-                  <div key={mm.key} className={`rb-item ${used ? "used" : ""} ${ok ? "" : "off"}`} draggable={ok && !used} onDragStart={dragStart({ kind: "metric", key: mm.key })} onDragEnd={dragEnd} title={ok ? "Drag into Show, or click +" : metricWhy(mm.key)}>
-                    <span className="rb-grip">{Icon.grip}</span><span className="flex-1 truncate">{mm.label}</span>
-                    {isTerm(mm.key) && <InfoTip term={mm.key} />}
-                    <button className="rb-add" disabled={!ok || used} aria-label={`Add ${mm.label}`} onClick={() => quickAdd({ kind: "metric", key: mm.key })}>{Icon.plus}</button>
-                  </div>); })}
-              </div>); })}
-            <div className="rb-head">Break down by</div>
-            {FIELD_GROUPS.map((g) => { const items = fList.filter((x) => x.group === g); if (!items.length) return null; return (
-              <div key={g} className="rb-grp"><div className="rb-grp-h">{g}</div>
-                {items.map((f) => { const ok = fieldOk(f.key); const used = q.x === f.key || q.split === f.key || q.filters.some((x) => x.dim === f.key); return (
-                  <div key={f.key} className={`rb-item field ${used ? "used" : ""} ${ok ? "" : "off"}`} draggable={ok} onDragStart={dragStart({ kind: "field", key: f.key })} onDragEnd={dragEnd} title={ok ? "Drag into Across, Split by or Filter, or click +" : fieldWhy(f.key)}>
-                    <span className="rb-grip">{Icon.grip}</span><span className="flex-1 truncate">{f.label}</span>
-                    <button className="rb-add" disabled={!ok} aria-label={`Add ${f.label}`} onClick={() => quickAdd({ kind: "field", key: f.key })}>{Icon.plus}</button>
-                  </div>); })}
-              </div>); })}
+          {!s && <div className="seg rb-data-tabs" role="group" aria-label="Which list">
+            <button type="button" className={tab === "numbers" ? "on" : ""} aria-pressed={tab === "numbers"} onClick={() => setTab("numbers")}>Numbers</button>
+            <button type="button" className={tab === "fields" ? "on" : ""} aria-pressed={tab === "fields"} onClick={() => setTab("fields")}>Break down by</button>
+          </div>}
+          <div className="rb-data-scroll" key={s ? "search" : tab}>
+            {s && !mList.length && !fList.length && <p className="muted text-sm">Nothing called &ldquo;{search}&rdquo;.</p>}
+            {(s ? mList.length > 0 : tab === "numbers") && <>
+              {s && <div className="rb-head">Numbers</div>}
+              {METRIC_GROUPS.map((g) => { const items = mList.filter((x) => x.group === g); if (!items.length) return null; return (
+                <div key={g} className="rb-grp"><div className="rb-grp-h">{g}</div>
+                  {items.map((mm) => { const ok = metricOk(mm.key); return (
+                    <DataItem key={mm.key} id={mm.key} label={mm.label} used={q.metrics.includes(mm.key)} once ok={ok} why={ok ? "" : metricWhy(mm.key)} dragging={!!drag} drag={dragStart({ kind: "metric", key: mm.key })} end={dragEnd} add={() => quickAdd({ kind: "metric", key: mm.key })} />); })}
+                </div>); })}
+            </>}
+            {(s ? fList.length > 0 : tab === "fields") && <>
+              {s && <div className="rb-head">Break down by</div>}
+              {FIELD_GROUPS.map((g) => { const items = fList.filter((x) => x.group === g); if (!items.length) return null; return (
+                <div key={g} className="rb-grp"><div className="rb-grp-h">{g}</div>
+                  {items.map((f) => { const ok = fieldOk(f.key); return (
+                    <DataItem key={f.key} id={f.key} label={f.label} field used={q.x === f.key || q.split === f.key || q.filters.some((x) => x.dim === f.key)} ok={ok} why={ok ? "" : fieldWhy(f.key)} dragging={!!drag} drag={dragStart({ kind: "field", key: f.key })} end={dragEnd} add={() => quickAdd({ kind: "field", key: f.key })} />); })}
+                </div>); })}
+            </>}
           </div>
         </aside>
 
@@ -268,6 +273,33 @@ export function Builder({ backLabel, block, onDone, startAi, saveLabel = "Save t
 }
 
 // ------------------------------------------------------------------ pieces
+
+/**
+ * One number or breakdown in the data list. Pointing at it (or reaching its + with Tab) shows what it is beside the
+ * list, and when it can't be used with the chart as it is, why not. On a phone, a tap on the name shows the same.
+ */
+function DataItem({ id, label, field, used, once, ok, why, dragging, drag, end, add }: { id: string; label: string; field?: boolean; used: boolean; once?: boolean; ok: boolean; why: string; dragging: boolean; drag: (e: React.DragEvent) => void; end: () => void; add: () => void }) {
+  const row = useRef<HTMLDivElement>(null), wait = useRef(0), tipId = useId();
+  const [at, setAt] = useState<{ top: number; left: number; right: number; bottom: number } | null>(null);
+  const hide = () => { window.clearTimeout(wait.current); setAt(null); };
+  const show = (ms: number) => { window.clearTimeout(wait.current); wait.current = window.setTimeout(() => { const r = row.current?.getBoundingClientRect(); if (r) setAt({ top: r.top, left: r.left, right: r.right, bottom: r.bottom }); }, ms); };
+  useEffect(() => () => window.clearTimeout(wait.current), []);
+  useEffect(() => {
+    if (!at) return;
+    const away = (e: Event) => { if (!row.current?.contains(e.target as Node)) hide(); };
+    window.addEventListener("scroll", hide, true); document.addEventListener("pointerdown", away);
+    return () => { window.removeEventListener("scroll", hide, true); document.removeEventListener("pointerdown", away); };
+  }, [at]);
+  const can = ok && !(once && used);
+  return (
+    <div ref={row} className={`rb-item ${field ? "dim" : ""} ${used ? "used" : ""} ${ok ? "" : "off"}`} draggable={can} onDragStart={(e) => { hide(); drag(e); }} onDragEnd={end}
+      onPointerEnter={(e) => { if (e.pointerType === "mouse") show(200); }} onPointerLeave={(e) => { if (e.pointerType === "mouse") hide(); }} onClick={() => show(0)}>
+      <span className="rb-grip">{Icon.grip}</span><span className="rb-name">{label}</span>
+      <button className="rb-add" disabled={!can} aria-label={`Add ${label}`} aria-describedby={at ? tipId : undefined} onFocus={(e) => { if (e.currentTarget.matches(":focus-visible")) show(0); }} onBlur={hide} onClick={(e) => { e.stopPropagation(); hide(); add(); }}>{Icon.plus}</button>
+      {at && !dragging && <TipCard at={at} side={window.innerWidth <= 760 ? "bottom" : "right"} id={tipId} className="info-card"><b>{label}</b><span className="info-p">{whatIs(id)}</span>{why && <span className="info-p info-src">{why}</span>}</TipCard>}
+    </div>
+  );
+}
 
 export function AiBar({ placeholder, onAsk, examples, busy }: { placeholder: string; onAsk: (t: string) => void; examples?: string[]; busy?: boolean }) {
   const [v, setV] = useState("");

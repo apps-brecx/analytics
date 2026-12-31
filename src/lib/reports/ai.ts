@@ -10,10 +10,12 @@ import { chatClient } from "../chat/run";
 import { unusable, withSchemaRetry } from "../structured";
 import { addDayKey, presetRange, todayKey, utcBounds, type Range } from "../tz";
 import { CHART_TYPES, ChartSpec, autoTitle, toEngine, type ChartSpec as Spec } from "./blocks";
-import { DIMS, GRAINS, METRICS, dimsFor } from "./catalog";
+import { DIMS, GRAINS, METRICS, dimsFor, whatIs } from "./catalog";
+import { fixedValues, valueLabel } from "./labels";
 import { checkSpec } from "./spec";
 import { TEMPLATES } from "./templates";
-import { PRODUCT_LABEL, distinct } from "./engine";
+import { PRODUCT_LABEL } from "./areas";
+import { distinct } from "./engine";
 
 const MODEL = process.env.AI_REPORTS_MODEL || "claude-opus-5-6";
 const PRESETS = ["today", "yesterday", "7d", "14d", "30d", "90d", "mtd", "qtd", "ytd", "custom"] as const;
@@ -68,21 +70,22 @@ async function names(range: Range, channels: string[]): Promise<Names> {
     ...distinct(products).map((p, i) => ({ dim: "product", key: p.key, label: p.label, extra: `#${i + 1} seller, $${Math.round(Number(p.net ?? 0))} in 90 days` })),
     ...campaigns.map((c) => ({ dim: "campaign", key: c.key, label: c.label ?? c.key, extra: `${c.key.split(":")[0]}, $${Math.round(Number(c.spend ?? 0))} spend in 90 days` })),
     ...chans.map((c) => ({ dim: "salesChannel", key: c.key, label: c.name, extra: c.included ? "in the top bar's default" : undefined })),
-    ...mkt.map((m) => ({ dim: "marketingChannel", key: m.channel, label: m.channel })),
-    ...["meta", "google", "tiktok"].map((p) => ({ dim: "platform", key: p, label: p })),
-    { dim: "customerType", key: "new", label: "New customers" }, { dim: "customerType", key: "returning", label: "Returning customers" },
-    ...["mobile", "desktop", "tablet"].map((d) => ({ dim: "device", key: d, label: d })),
+    ...mkt.map((m) => ({ dim: "marketingChannel", key: m.channel, label: valueLabel("marketingChannel", m.channel) })),
+    ...DIMS.flatMap((d) => fixedValues(d.key).map((key) => ({ dim: d.key, key, label: valueLabel(d.key, key) }))),
   ];
 }
 const prismaIn = (ch: string[]) => Prisma.sql`AND o."channelKey" IN (${Prisma.join(ch)})`;
 const prismaNone = () => Prisma.sql`AND false`;
 
 function catalogText() {
-  const m = METRICS.map((x) => `${x.key} | ${x.label} | ${x.group} | ${x.fmt} | breakdowns: ${dimsFor(x.key).join(", ") || "time only"}`).join("\n");
-  const d = DIMS.map((x) => `${x.key} | ${x.label}`).join("\n");
+  // Many numbers allow the same breakdowns: each set is listed once and named by a letter.
+  const sets = new Map<string, string>();
+  const setOf = (k: string) => { const l = dimsFor(k).join(", "); if (!l) return "time only"; if (!sets.has(l)) sets.set(l, `SET ${sets.size + 1}`); return sets.get(l)!; };
+  const m = METRICS.map((x) => `${x.key} | ${x.label} | ${x.group} | ${x.fmt} | breakdowns: ${setOf(x.key)} | ${whatIs(x.key)}`).join("\n");
+  const d = DIMS.map((x) => `${x.key} | ${x.label} | ${x.what}`).join("\n");
   const g = GRAINS.map((x) => `${x.key} | ${x.label}`).join("\n");
   const t = TEMPLATES.map((x) => `${x.key} | ${x.name} | ${x.desc}`).join("\n");
-  return `NUMBERS (key | label | group | format | breakdowns it allows)\n${m}\n\nBREAKDOWNS (key | label)\n${d}\n\nTIME (key | label)\n${g}\n\nTEMPLATES (key | name | what's in it)\n${t}`;
+  return `NUMBERS (key | label | group | format | breakdowns it allows | what it is)\n${m}\n\nBREAKDOWN SETS\n${[...sets].map(([l, n]) => `${n}: ${l}`).join("\n")}\n\nBREAKDOWNS (key | label | what it is)\n${d}\n\nTIME (key | label)\n${g}\n\nTEMPLATES (key | name | what's in it)\n${t}`;
 }
 
 const SYSTEM = `You set up charts in the custom report builder of Syruvia's analytics dashboard (a Shopify store selling flavored syrups, sugar free and regular, bundles and pumps). You never answer questions with numbers yourself: you only choose what the chart shows, and the dashboard works out the numbers.
@@ -90,6 +93,7 @@ const SYSTEM = `You set up charts in the custom report builder of Syruvia's anal
 Rules:
 - Use only number keys, breakdown keys, time keys and value keys that are listed. Never invent a key or a product.
 - A number can only be split, put across the bottom or filtered by a breakdown it allows (listed per number). If the person asks for something that isn't possible, do the nearest thing that is and say so in steps.
+- Breakdowns with no listed values take text: referrer and utmSource like "facebook.com", landingPage and page like "/products/vanilla", state like "Texas", country as two letters like "US", city like "Dallas, Texas", discountCode in capitals.
 - Up to 6 numbers per chart. Numbers in different formats (money and %) work best as chart "combo".
 - "Together", "combined", "all of them added up" = combined true. "Apart", "each", "compare them" = split by that breakdown.
 - Several named products: filter product to them AND split by product (one line each). Add combined when they say together/combined/total.
@@ -134,8 +138,8 @@ The person wrote: """${input.text.slice(0, 1000)}"""`;
 /** Keep only listed values, and check the chart against the catalog. */
 function check(out: AiOut, list: Names): { spec: Spec | null; problems: string[] } {
   const known = new Map(list.map((v) => [`${v.dim}|${v.key}`, v.label]));
-  const open = new Set(["trafficSource", "landingPage", "country"]); // values not listed: any text works
-  const keep = (dim: string, k: string) => open.has(dim) || known.has(`${dim}|${k}`);
+  const listed = new Set(list.map((v) => v.dim)); // a breakdown with no listed values (referrer, city, page...) takes any text
+  const keep = (dim: string, k: string) => !listed.has(dim) || known.has(`${dim}|${k}`);
   out.ask = out.ask.map((a) => ({ ...a, options: a.options.filter((o) => keep(a.dim, o.key)).map((o) => ({ key: o.key, label: known.get(`${a.dim}|${o.key}`) ?? o.label })) })).filter((a) => a.options.length > 0);
   if (out.action !== "chart" || !out.chart) {
     if (out.action === "template" && !TEMPLATES.some((t) => t.key === out.template)) return { spec: null, problems: ["That template key isn't listed."] };

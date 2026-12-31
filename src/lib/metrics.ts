@@ -164,7 +164,7 @@ const OVERHEAD_KINDS = ["fixed_monthly", "one_time", "pct_revenue", "per_order",
 export const COUNTED_EXPENSES = { kind: { in: OVERHEAD_KINDS }, category: { notIn: NOT_A_COST } };
 
 /** Custom expenses in the range: fixed monthly spread by day, one-time on its date, % of revenue, per order, per item. */
-export async function expenseTotal(r: Range, channels: string[], agg: StoreAgg): Promise<{ total: number; byCategory: Record<string, number> }> {
+export async function expenseTotal(r: Range, channels: string[], agg: Pick<StoreAgg, "netSales" | "orders" | "units">): Promise<{ total: number; byCategory: Record<string, number> }> {
   const rules = await prisma.expenseRule.findMany({ where: COUNTED_EXPENSES });
   const byCategory: Record<string, number> = {};
   let total = 0;
