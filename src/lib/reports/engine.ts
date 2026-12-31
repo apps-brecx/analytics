@@ -3,9 +3,14 @@
 // the same way the rest of the dashboard does. The builder, the AI, Home blocks, share links and emails all use it.
 import { Prisma } from "@prisma/client";
 import { prisma } from "../db";
-import { HUMAN } from "../site/common";
-import { addDayKey, eachDay, STORE_TZ, utcBounds, type Range } from "../tz";
-import { adWeight, dayCut, dayWeight } from "../day-cut";
+import { channelCredits } from "../marketing";
+import { CHANNEL_PAGES } from "../marketing-links";
+import { dailyExpenses, dailyStore, expenseTotal } from "../metrics";
+import { cached } from "../timed";
+import { addDayKey, eachDay, rangeKey, utcBounds, type Range } from "../tz";
+import { dayCut } from "../day-cut";
+import { AREAS, creditJoins, creditRows, TIED_DIMS, TZ, type AreaSql, type Built, type Key, type Tied } from "./areas";
+import { BLANKS, hasLabels, valueLabel } from "./labels";
 import { AREA_GRAINS, DIM, GRAINS, METRIC, plan, areaOf, atomOf, type Area, type Fmt, type Grain } from "./catalog";
 import { checkSpec, specDims, type ReportSpec } from "./spec";
 
@@ -22,135 +27,6 @@ export type Result = {
   totals: Record<string, Vals>;
   compare: { points: Point[]; totals: Record<string, Vals> } | null;
   notes: string[];
-};
-
-// ------------------------------------------------------------------ areas (the only SQL the engine runs)
-
-// The store time zone goes into the SQL text (not a parameter) so a time bucket reads the same in SELECT and
-// GROUP BY; it comes from the server's settings, never from a report, and is checked before use.
-const TZ = /^[A-Za-z0-9_+\-/]+$/.test(STORE_TZ) ? STORE_TZ : "America/New_York";
-
-/** A product's name, with its handle after a \x01 so two products with the same name can be told apart. */
-export const PRODUCT_LABEL = Prisma.sql`COALESCE(MAX(p.title), MAX(l.title)) || COALESCE(E'\x01' || MAX(p.handle), '')`;
-
-type Key = { key: Prisma.Sql; label?: Prisma.Sql };
-type AreaSql = {
-  from: (c: Built) => Prisma.Sql;
-  where: (c: Built) => Prisma.Sql;
-  time: Prisma.Sql; date?: boolean;
-  atoms: (c: Built) => Record<string, Prisma.Sql>;
-  dims: Record<string, Key>;
-};
-type Built = { range: Range; b: { gte: Date; lt: Date }; channels: string[]; spec: ReportSpec; cut: Awaited<ReturnType<typeof dayCut>> };
-
-const chan = (c: Built) => (c.channels.length ? Prisma.sql`AND o."channelKey" IN (${Prisma.join(c.channels)})` : Prisma.sql`AND false`);
-const storeDims: Record<string, Key> = {
-  salesChannel: { key: Prisma.sql`o."channelKey"`, label: Prisma.sql`MAX(o."channelName")` },
-  customerType: { key: Prisma.sql`(CASE WHEN o."isFirstOrder" THEN 'new' ELSE 'returning' END)` },
-};
-const campaignKey = (a: string) => Prisma.raw(`(${a}.platform || ':' || COALESCE(${a}."campaignId", ''))`);
-
-const AREAS: Record<Area, AreaSql> = {
-  sales: {
-    from: () => Prisma.sql`"SaleEntry" e JOIN "Order" o ON o.id = e."orderId"`,
-    where: (c) => Prisma.sql`NOT o.test AND e."happenedAt" >= ${c.b.gte} AND e."happenedAt" < ${c.b.lt} ${chan(c)}`,
-    time: Prisma.sql`e."happenedAt"`,
-    atoms: () => {
-      const net = Prisma.sql`(e.gross - e.discounts - e.returns)`;
-      return {
-        net: Prisma.sql`SUM(${net})`, gross: Prisma.sql`SUM(e.gross)`, discounts: Prisma.sql`SUM(e.discounts)`, returns: Prisma.sql`SUM(e.returns)`,
-        shipping: Prisma.sql`SUM(e.shipping)`, taxes: Prisma.sql`SUM(e.taxes)`, total: Prisma.sql`SUM(${net} + e.shipping + e.taxes + e.other)`,
-        units: Prisma.sql`SUM(e.units)`, orders: Prisma.sql`COUNT(*) FILTER (WHERE e.counted)`,
-        newNet: Prisma.sql`SUM(${net}) FILTER (WHERE o."isFirstOrder")`, retNet: Prisma.sql`SUM(${net}) FILTER (WHERE NOT o."isFirstOrder")`,
-      };
-    },
-    dims: storeDims,
-  },
-  // Shopify's per-product sales lines: what the Products page is built from (a return counts on the refund day).
-  lines: {
-    from: () => Prisma.sql`"SaleLine" s JOIN "OrderLine" l ON l.id = s."lineId" JOIN "Order" o ON o.id = s."orderId" LEFT JOIN "Product" p ON p.id = l."productId"`,
-    where: (c) => Prisma.sql`NOT o.test AND s."happenedAt" >= ${c.b.gte} AND s."happenedAt" < ${c.b.lt} ${chan(c)}`,
-    time: Prisma.sql`s."happenedAt"`,
-    atoms: () => {
-      const net = Prisma.sql`(s.gross - s.discounts - s.returns)`;
-      return {
-        net: Prisma.sql`SUM(${net})`, gross: Prisma.sql`SUM(s.gross)`, discounts: Prisma.sql`SUM(s.discounts)`, returns: Prisma.sql`SUM(s.returns)`,
-        units: Prisma.sql`SUM(s.quantity)`, orders: Prisma.sql`COUNT(DISTINCT o.id) FILTER (WHERE s.kind = 'order' AND s.quantity > 0)`,
-        newNet: Prisma.sql`SUM(${net}) FILTER (WHERE o."isFirstOrder")`, retNet: Prisma.sql`SUM(${net}) FILTER (WHERE NOT o."isFirstOrder")`,
-      };
-    },
-    dims: { ...storeDims, product: { key: Prisma.sql`COALESCE(l."productId", lower(l.sku), l.title)`, label: PRODUCT_LABEL } },
-  },
-  // Costs and customers, from the orders placed in the period (a cancelled order carries no cost), as on Summary.
-  orders: {
-    from: () => Prisma.sql`"Order" o LEFT JOIN "ShippingAdjustment" a ON a."orderId" = o.id`,
-    where: (c) => Prisma.sql`NOT o.test AND o."processedAt" >= ${c.b.gte} AND o."processedAt" < ${c.b.lt} ${chan(c)}`,
-    time: Prisma.sql`o."processedAt"`,
-    atoms: () => {
-      const live = Prisma.sql`FILTER (WHERE o."cancelledAt" IS NULL)`;
-      return {
-        paidOrders: Prisma.sql`COUNT(*) FILTER (WHERE o."totalSales" > 0)`, cogs: Prisma.sql`SUM(o.cogs) ${live}`,
-        shippingCost: Prisma.sql`SUM(COALESCE(o."shippingCost", 0) + COALESCE(a.amount, 0)) ${live}`,
-        paymentFees: Prisma.sql`SUM(o."paymentFees") ${live}`, channelFees: Prisma.sql`SUM(o."channelFees") ${live}`,
-        newCustomers: Prisma.sql`COUNT(DISTINCT o."customerId") FILTER (WHERE o."isFirstOrder")`,
-        returningCustomers: Prisma.sql`COUNT(DISTINCT o."customerId") FILTER (WHERE NOT o."isFirstOrder")`,
-      };
-    },
-    dims: storeDims,
-  },
-  // Ad platforms' daily rows plus other marketing spend, with today's part-day cut the same as the Summary page.
-  ads: {
-    from: (c) => Prisma.sql`(
-      SELECT s.date, s.platform, s."campaignId", s.spend * ${adWeight(c.cut, "s")} spend, s.impressions * ${adWeight(c.cut, "s")} impressions,
-             s.clicks * ${adWeight(c.cut, "s")} clicks, s."platValue" * ${adWeight(c.cut, "s")} "platValue"
-        FROM "AdStatDaily" s WHERE s.date >= ${new Date(c.range.from)}::date AND s.date <= ${new Date(c.range.to)}::date
-      UNION ALL
-      SELECT m.date, 'manual:' || m.channel, NULL, m.amount * ${dayWeight(c.cut, "m")}, 0, 0, 0
-        FROM "ManualSpend" m WHERE m.date >= ${new Date(c.range.from)}::date AND m.date <= ${new Date(c.range.to)}::date
-    ) ad LEFT JOIN "AdEntity" ce ON ce.id = ad.platform || ':campaign:' || ad."campaignId"`,
-    where: () => Prisma.sql`true`,
-    time: Prisma.sql`ad.date`, date: true,
-    atoms: () => ({ spend: Prisma.sql`SUM(ad.spend)`, impressions: Prisma.sql`SUM(ad.impressions)`, clicks: Prisma.sql`SUM(ad.clicks)`, platValue: Prisma.sql`SUM(ad."platValue")` }),
-    dims: {
-      platform: { key: Prisma.sql`ad.platform` },
-      campaign: { key: campaignKey("ad"), label: Prisma.sql`MAX(ce.name)` },
-    },
-  },
-  // Our own credit for each order (the picked model and window), dated by the order, as on the Attribution page.
-  credit: {
-    from: () => Prisma.sql`"AttributionCredit" c JOIN "Order" o ON o.id = c."orderId" LEFT JOIN "AdEntity" ce ON ce.id = c.platform || ':campaign:' || c."campaignId"`,
-    where: (c) => Prisma.sql`c.model = ${c.spec.credit.model} AND c.window = ${c.spec.credit.window} AND o."cancelledAt" IS NULL
-      AND o."processedAt" >= ${c.b.gte} AND o."processedAt" < ${c.b.lt} ${chan(c)}`,
-    time: Prisma.sql`o."processedAt"`,
-    atoms: () => ({ revenue: Prisma.sql`SUM(c.revenue)`, orders: Prisma.sql`SUM(c.weight)`, profit: Prisma.sql`SUM(c.profit)` }),
-    dims: {
-      ...storeDims,
-      marketingChannel: { key: Prisma.sql`c.channel` },
-      platform: { key: Prisma.sql`COALESCE(c.platform, '')` },
-      campaign: { key: campaignKey("c"), label: Prisma.sql`MAX(ce.name)` },
-    },
-  },
-  // Visits by people (bots and the team's own visits left out), as on the Website pages.
-  web: {
-    from: () => Prisma.sql`"WebSession" s JOIN "Visitor" v ON v.id = s."visitorId"`,
-    where: (c) => Prisma.sql`${HUMAN} AND s."startedAt" >= ${c.b.gte} AND s."startedAt" < ${c.b.lt}`,
-    time: Prisma.sql`s."startedAt"`,
-    atoms: (c) => ({
-      sessions: Prisma.sql`COUNT(*)`, visitors: Prisma.sql`COUNT(DISTINCT s."visitorId")`,
-      newVisitors: Prisma.sql`COUNT(DISTINCT s."visitorId") FILTER (WHERE v."firstSeen" >= ${c.b.gte})`,
-      buyers: Prisma.sql`COUNT(DISTINCT s."visitorId") FILTER (WHERE s."orderId" IS NOT NULL)`,
-      purchaseSessions: Prisma.sql`COUNT(*) FILTER (WHERE s."orderId" IS NOT NULL)`,
-      atcSessions: Prisma.sql`COUNT(*) FILTER (WHERE s."maxStep" >= 4)`, checkoutSessions: Prisma.sql`COUNT(*) FILTER (WHERE s."maxStep" >= 6)`,
-      bounces: Prisma.sql`COUNT(*) FILTER (WHERE s.pageviews <= 1 AND s."engagedMs" < 10000)`,
-      pageviews: Prisma.sql`SUM(s.pageviews)`, engagedMs: Prisma.sql`SUM(s."engagedMs")`,
-    }),
-    dims: {
-      trafficSource: { key: Prisma.sql`s.channel` },
-      device: { key: Prisma.sql`COALESCE(s.device, 'unknown')` },
-      landingPage: { key: Prisma.sql`COALESCE(NULLIF(split_part(s."landingPage", '?', 1), ''), '(none)')` },
-      country: { key: Prisma.sql`COALESCE(s.country, 'unknown')` },
-    },
-  },
 };
 
 const PATTERN: Record<Grain, string> = { day: "YYYY-MM-DD", week: "YYYY-MM-DD", month: "YYYY-MM", hour: "HH24", weekday: "ID" };
@@ -178,7 +54,7 @@ type Rows = Map<string, Record<string, number>>; // "x|split" (ALL for a total) 
 type Labels = { x: Map<string, string>; split: Map<string, string> };
 
 /** One area's atoms, grouped by bottom axis and split, with subtotals for each and a grand total in the same pass. */
-async function runArea(area: Area, atoms: string[], c: Built, xk: Key | null, sk: Key | null): Promise<{ rows: Rows; labels: Labels }> {
+async function runArea(area: Exclude<Area, "expenses">, atoms: string[], c: Built, xk: Key | null, sk: Key | null): Promise<{ rows: Rows; labels: Labels }> {
   const A = AREAS[area];
   const all = A.atoms(c);
   const sel = atoms.map((a) => Prisma.sql`COALESCE(${all[a]}, 0)::float8 AS ${Prisma.raw(`"${a}"`)}`);
@@ -210,23 +86,21 @@ async function runArea(area: Area, atoms: string[], c: Built, xk: Key | null, sk
   return { rows, labels };
 }
 
-const VALUE_LABEL: Record<string, Record<string, string>> = {
-  customerType: { new: "New customers", returning: "Returning customers" },
-  device: { mobile: "Phone", desktop: "Computer", tablet: "Tablet", unknown: "Unknown" },
-};
 const WEEKDAYS = ["", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+/** The bucket a store day falls in. */
+function bucket(day: string, g: Grain): string {
+  if (g === "month") return day.slice(0, 7);
+  const wd = (new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7;
+  return g === "week" ? addDayKey(day, -wd) : g === "weekday" ? String(wd + 1) : day;
+}
 
 function timeKeys(r: Range, g: Grain): string[] {
   const days = eachDay(r.from, r.to);
   if (g === "day") return days;
   if (g === "hour") return Array.from({ length: 24 }, (_, h) => String(h).padStart(2, "0"));
   if (g === "weekday") return ["1", "2", "3", "4", "5", "6", "7"];
-  const s = new Set<string>();
-  for (const d of days) {
-    if (g === "month") s.add(d.slice(0, 7));
-    else { const wd = (new Date(`${d}T00:00:00Z`).getUTCDay() + 6) % 7; s.add(addDayKey(d, -wd)); }
-  }
-  return [...s];
+  return [...new Set(days.map((d) => bucket(d, g)))];
 }
 
 function timeLabel(k: string, g: Grain): string {
@@ -237,10 +111,38 @@ function timeLabel(k: string, g: Grain): string {
     : `${g === "week" ? "Week of " : ""}${d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}`;
 }
 
+/** Overheads aren't rows in the database: they are rules (so much a month, a % of sales...), worked out day by day as on Home. */
+async function runExpenses(c: Built, grain: Grain | null): Promise<{ rows: Rows; labels: Labels }> {
+  const days = await dailyStore(c.range, c.channels);
+  const [byDay, all] = await Promise.all([
+    grain ? dailyExpenses(c.range, c.channels, days) : [],
+    expenseTotal(c.range, c.channels, { netSales: days.reduce((t, d) => t + d.netSales, 0), orders: days.reduce((t, d) => t + d.orders, 0), units: days.reduce((t, d) => t + d.units, 0) }),
+  ]);
+  const rows: Rows = new Map([[`${ALL}|${ALL}`, { total: all.total }]]);
+  byDay.forEach((v, i) => {
+    const key = `${bucket(days[i].day, grain!)}|${ALL}`;
+    rows.set(key, { total: (rows.get(key)?.total ?? 0) + v });
+  });
+  return { rows, labels: { x: new Map(), split: new Map() } };
+}
+
+/** Credit of each ad channel tied to its campaign, ad set and ad the way the Ads page ties it (kept for a minute). */
+async function tiedCredit(range: Range, channels: string[], credit: ReportSpec["credit"]): Promise<NonNullable<Built["tied"]>> {
+  const pages = CHANNEL_PAGES.filter((p) => p.channel.endsWith("_paid") && p.platform);
+  const rows = await cached(`reports:tied:${rangeKey(range)}:${credit.model}:${credit.window}:${channels.join(",")}`, 60_000, async () => {
+    const out: Tied[] = [];
+    for (const p of pages) for (const r of (await channelCredits(p, { range, channels, model: credit.model, window: credit.window })).credits)
+      out.push({ orderId: r.orderId, channel: p.channel, platform: p.platform!, campaignId: r.campaignId ?? r.campaignText, adsetId: r.adsetId, adId: r.adId, weight: r.weight, revenue: r.revenue, profit: r.profit, isNew: r.isNew });
+    return out;
+  });
+  return { rows, channels: pages.map((p) => p.channel) };
+}
+
 type Plan = { metric: string; parts: Record<string, string> }[];
 
 async function runOnce(spec: ReportSpec, plans: Plan, range: Range, channels: string[]) {
-  const c: Built = { range, b: utcBounds(range), channels, spec, cut: await dayCut(range) };
+  const dims = new Set(specDims(spec));
+  const c: Built = { range, b: utcBounds(range), channels, spec, cut: await dayCut(range), dims, tied: null };
   const need = new Map<Area, Set<string>>();
   for (const p of plans) for (const alt of Object.values(p.parts)) {
     const a = areaOf(alt);
@@ -249,13 +151,15 @@ async function runOnce(spec: ReportSpec, plans: Plan, range: Range, channels: st
   }
   const grain = spec.across && "time" in spec.across ? spec.across.time : null;
   const xDim = spec.across && "dim" in spec.across ? spec.across.dim : null;
+  if (need.has("credit") && TIED_DIMS.some((d) => dims.has(d))) c.tied = await tiedCredit(range, channels, spec.credit);
   const runs = await Promise.all([...need].map(async ([area, atoms]) => {
+    if (area === "expenses") return [area, await runExpenses(c, grain)] as const;
     const A = AREAS[area];
     const xk: Key | null = grain ? { key: timeKey(A, grain) } : xDim ? A.dims[xDim] : null;
     const sk: Key | null = spec.split ? A.dims[spec.split] : null;
     return [area, await runArea(area, [...atoms], c, xk, sk)] as const;
   }));
-  return new Map(runs);
+  return new Map<Area, Awaited<ReturnType<typeof runArea>>>(runs);
 }
 
 type AreaRuns = Awaited<ReturnType<typeof runOnce>>;
@@ -292,7 +196,7 @@ export async function runReport(input: unknown, ctx: Ctx): Promise<Result> {
   // Split values: biggest first by the first number's total, then "Others" for the rest.
   const labelOf = (dim: string, k: string, from: "x" | "split") => {
     for (const r of runs.values()) { const l = r.labels[from].get(k); if (l) return l; }
-    return VALUE_LABEL[dim]?.[k] ?? (k === "" ? "(none)" : k);
+    return valueLabel(dim, k);
   };
   let series: Series[] = [{ key: ALL, label: "All", kind: "all" }];
   let othersKeys: string[] = [];
@@ -368,18 +272,21 @@ export function distinct<T extends { key: string; label: string }>(items: T[]): 
 export async function dimValues(dim: string, ctx: Ctx, search = "", limit = 50): Promise<{ key: string; label: string }[]> {
   const d = DIM.get(dim);
   if (!d) throw new ReportError([`There is no breakdown called "${dim}".`]);
-  const area = d.areas[0];
-  const A = AREAS[area];
-  const spec = checkSpec({ metrics: ["netSales"] });
-  const c: Built = { range: ctx.range, b: utcBounds(ctx.range), channels: ctx.channels, spec: (spec as { spec: ReportSpec }).spec, cut: null };
+  const base: Omit<Built, "tied"> = { range: ctx.range, b: utcBounds(ctx.range), channels: ctx.channels, spec: (checkSpec({ metrics: ["netSales"] }) as { spec: ReportSpec }).spec, cut: null, dims: new Set([dim]) };
+  // Read where the breakdown was first met: product from sales (not page views), referrer from visits.
+  const area = d.areas[0] as Exclude<Area, "expenses">;
+  const A = AREAS[area], c: Built = { ...base, tied: null };
   const k = A.dims[dim];
   const label = k.label ?? Prisma.sql`MAX(${k.key})`;
-  const q = search.trim().slice(0, 100);
+  const q = search.trim().slice(0, 100), named = hasLabels(dim), max = Math.min(200, Math.max(1, limit));
+  const blanks = q ? BLANKS.filter((b) => valueLabel(dim, b).toLowerCase().includes(q.toLowerCase())) : [];
+  // Values with a name of their own ("Phone" for mobile) are searched by that name, here; the rest in the database.
   const rows = await readOnly(Prisma.sql`
     SELECT ${k.key} AS key, ${label} AS label, COUNT(*) AS n FROM ${A.from(c)} WHERE ${A.where(c)}
-     GROUP BY 1 ${q ? Prisma.sql`HAVING ${k.key} ILIKE ${`%${q}%`} OR ${label} ILIKE ${`%${q}%`}` : Prisma.empty}
-     ORDER BY 3 DESC LIMIT ${Math.min(200, Math.max(1, limit))}`);
-  return distinct(rows.map((r) => ({ key: String(r.key ?? ""), label: r.label != null ? String(r.label) : VALUE_LABEL[dim]?.[String(r.key)] ?? String(r.key ?? "(none)") })));
+     GROUP BY 1 ${q && !named ? Prisma.sql`HAVING ${k.key} ILIKE ${`%${q}%`} OR ${label} ILIKE ${`%${q}%`} ${blanks.length ? Prisma.sql`OR ${k.key} IN (${Prisma.join(blanks)})` : Prisma.empty}` : Prisma.empty}
+     ORDER BY 3 DESC LIMIT ${q && named ? 2000 : max}`);
+  const out = distinct(rows.map((r) => ({ key: String(r.key ?? ""), label: k.label && r.label != null ? String(r.label) : valueLabel(dim, String(r.key ?? "")) })));
+  return q && named ? out.filter((v) => `${v.label} ${v.key}`.toLowerCase().includes(q.toLowerCase())).slice(0, max) : out;
 }
 
 export class ReportError extends Error {
@@ -417,36 +324,37 @@ export async function behind(input: unknown, ctx: Ctx, at: { x: string | null; s
   if (!p.ok) throw new ReportError([p.why]);
   const area = areaOf(Object.values(p.parts)[0]);
   if (area === "ads") return { kind: "none", why: "Ad platforms send totals per day and campaign, not single orders. Credited sales and ROAS list the orders they credit." };
+  if (area === "email") return { kind: "none", why: "Email tools send totals per message and day, not single orders. Credited sales by marketing channel list the orders." };
+  if (area === "expenses") return { kind: "none", why: "Overheads come from the Costs page, not from single orders." };
   // Conditions: filters, the clicked breakdown value and the clicked series.
   const conds: { dim: string; values: string[]; exclude?: boolean }[] = spec.filters.map((f) => ({ ...f }));
   if (at.x != null && spec.across && "dim" in spec.across) conds.push({ dim: spec.across.dim, values: [at.x] });
   if (at.split != null && spec.split && !at.split.startsWith("__")) conds.push({ dim: spec.split, values: [at.split] });
-  const b = utcBounds(ctx.range);
-  if (area === "web") {
-    const W = AREAS.web;
-    const where = conds.map((c) => { const k = W.dims[c.dim]?.key; return k ? (c.exclude ? Prisma.sql`AND ${k} NOT IN (${Prisma.join(c.values)})` : Prisma.sql`AND ${k} IN (${Prisma.join(c.values)})`) : Prisma.empty; });
-    const t = grain && at.x != null ? timeEq(Prisma.sql`s."startedAt"`, grain, at.x) : Prisma.empty;
-    const base = Prisma.sql`FROM "WebSession" s JOIN "Visitor" v ON v.id = s."visitorId" WHERE ${HUMAN} AND s."startedAt" >= ${b.gte} AND s."startedAt" < ${b.lt} ${t} ${where.length ? Prisma.join(where, " ") : Prisma.empty}`;
+  const b = utcBounds(ctx.range), dims = new Set(conds.map((x) => x.dim));
+  const c: Built = { range: ctx.range, b, channels: ctx.channels, spec, cut: null, dims, tied: null };
+  const is = (key: Prisma.Sql, f: { values: string[]; exclude?: boolean }) => (f.exclude ? Prisma.sql`AND ${key} NOT IN (${Prisma.join(f.values)})` : Prisma.sql`AND ${key} IN (${Prisma.join(f.values)})`);
+  if (!["sales", "lines", "orders", "credit"].includes(area)) {
+    const W = AREAS[area];
+    const where = conds.map((f) => is(W.dims[f.dim].key, f));
+    const t = grain && at.x != null ? timeEq(W.time, grain, at.x) : Prisma.empty;
+    const base = Prisma.sql`FROM ${W.from(c)} WHERE ${W.where(c)} ${t} ${where.length ? Prisma.join(where, " ") : Prisma.empty}`;
     const [rows, [cnt]] = await Promise.all([
-      readOnly(Prisma.sql`SELECT s.id, s."startedAt" at, s."landingPage" landing, s.device, s.channel source, s."orderId" IS NOT NULL bought ${base} ORDER BY s."startedAt" DESC LIMIT 50`),
-      readOnly(Prisma.sql`SELECT COUNT(*)::int n ${base}`),
+      readOnly(Prisma.sql`SELECT s.id, MAX(s."startedAt") at, MAX(s."landingPage") landing, MAX(s.device) device, MAX(s.channel) source, BOOL_OR(s."orderId" IS NOT NULL) bought ${base} GROUP BY s.id ORDER BY 2 DESC LIMIT 50`),
+      readOnly(Prisma.sql`SELECT COUNT(DISTINCT s.id)::int n ${base}`),
     ]);
     return { kind: "visits", total: num(cnt?.n), rows: rows.map((r) => ({ id: String(r.id), at: new Date(r.at as Date).toISOString(), landing: (r.landing as string) ?? null, device: (r.device as string) ?? null, source: String(r.source ?? ""), bought: !!r.bought })) };
   }
   // Orders: placed in the range (for sales, returns may sit on another day), narrowed like the chart.
-  const c: Built = { range: ctx.range, b, channels: ctx.channels, spec, cut: null };
+  if (TIED_DIMS.some((d) => dims.has(d))) c.tied = await tiedCredit(ctx.range, ctx.channels, spec.credit);
+  const O = AREAS.orders;
   const where = conds.map((f) => {
-    const vals = Prisma.join(f.values);
-    const not = f.exclude ? Prisma.sql`NOT` : Prisma.empty;
-    if (f.dim === "salesChannel") return Prisma.sql`AND ${not} (o."channelKey" IN (${vals}))`;
-    if (f.dim === "customerType") return Prisma.sql`AND ${not} ((CASE WHEN o."isFirstOrder" THEN 'new' ELSE 'returning' END) IN (${vals}))`;
-    if (f.dim === "product") return Prisma.sql`AND ${not} EXISTS (SELECT 1 FROM "OrderLine" l WHERE l."orderId" = o.id AND COALESCE(l."productId", lower(l.sku), l.title) IN (${vals}))`;
-    const k = AREAS.credit.dims[f.dim]?.key;
-    if (k) return Prisma.sql`AND ${not} EXISTS (SELECT 1 FROM "AttributionCredit" c LEFT JOIN "AdEntity" ce ON false WHERE c."orderId" = o.id AND c.model = ${spec.credit.model} AND c.window = ${spec.credit.window} AND ${k} IN (${vals}))`;
-    return Prisma.empty;
+    if (O.dims[f.dim]) return is(O.dims[f.dim].key, f);
+    const not = f.exclude ? Prisma.sql`NOT` : Prisma.empty, vals = Prisma.join(f.values);
+    if (AREAS.lines.dims[f.dim]) return Prisma.sql`AND ${not} EXISTS (SELECT 1 FROM "OrderLine" l LEFT JOIN "Product" p ON p.id = l."productId" WHERE l."orderId" = o.id AND ${AREAS.lines.dims[f.dim].key} IN (${vals}))`;
+    return Prisma.sql`AND ${not} EXISTS (SELECT 1 FROM ${creditRows(c)} c ${creditJoins(c)} WHERE c."orderId" = o.id AND ${AREAS.credit.dims[f.dim].key} IN (${vals}))`;
   });
   const t = grain && at.x != null ? timeEq(Prisma.sql`o."processedAt"`, grain, at.x) : Prisma.empty;
-  const base = Prisma.sql`FROM "Order" o WHERE NOT o.test AND o."processedAt" >= ${c.b.gte} AND o."processedAt" < ${c.b.lt} ${chan(c)} ${t} ${where.length ? Prisma.join(where, " ") : Prisma.empty}`;
+  const base = Prisma.sql`FROM ${O.from(c)} WHERE ${O.where(c)} ${t} ${where.length ? Prisma.join(where, " ") : Prisma.empty}`;
   const [rows, [cnt]] = await Promise.all([
     readOnly(Prisma.sql`SELECT o.id, o.name, o."processedAt" at, o."totalSales" total, o."isFirstOrder" "isNew", o."channelName" channel ${base} ORDER BY o."processedAt" DESC LIMIT 50`),
     readOnly(Prisma.sql`SELECT COUNT(*)::int n ${base}`),
